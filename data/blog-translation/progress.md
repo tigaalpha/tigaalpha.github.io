@@ -67,3 +67,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 22 (English sources): 25 translated, 25 pass. Inserted so far: 543. Waiting for insert: 25 (round 22). Thai from English sources left: 230.
 - Round 23 (English sources): 25 translated, 25 pass. Inserted so far: 568. Waiting for insert: 25 (round 23). Thai from English sources left: 205.
 - Round 24 (English sources): 25 translated, 25 pass. Inserted so far: 593. Waiting for insert: 25 (round 24). Thai from English sources left: 180.
+- Round 25 (English sources): 25 translated, 25 pass. Inserted so far: 618. Waiting for insert: 25 (round 25). Thai from English sources left: 155.
