@@ -105,3 +105,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 60 (2026-11-29): 25 Thai articles from ja sources. th files: 1498. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 60).
 - Round 61 (2026-11-29): 25 Thai articles from ja (19) and ko (6) sources. th files: 1523. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 61).
 - Round 62 (2026-11-30): 25 Thai articles from ko sources. th files: 1548. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 62).
+- Round 63 (2026-11-30): 25 Thai articles from ko sources. th files: 1573. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 63).
