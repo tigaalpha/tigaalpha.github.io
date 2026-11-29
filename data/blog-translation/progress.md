@@ -102,3 +102,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 57 (sources ru 20 / ja 5): 25 translated, 25 pass; script scan, meta, heading counts and promo block (799 + tigastudio link) verified (th files: 1423). inserted-th.json shows rounds up to 56 inserted; waiting for insert: 25 (round 57). Non-English sources left for th: about 675.
 - Round 58 (2026-11-29): 25 Thai articles from ja sources. th files: 1448. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 58).
 - Round 59 (2026-11-29): 25 Thai articles from ja sources. th files: 1473. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 59).
+- Round 60 (2026-11-29): 25 Thai articles from ja sources. th files: 1498. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 60).
