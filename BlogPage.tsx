@@ -45,8 +45,9 @@ function inline(s: string, k: string) {
   }
   if (last < s.length) out.push(s.slice(last)); return out;
 }
+const hideBlogImgTokens = (text: string) => String(text || "").replace(/[ \t]*\{\{IMG:[^}]+\}\}[ \t]*/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
 export function BlogBody({ text }: { text: string }) {
-  const lines = (text || "").replace(/\r/g, "").split("\n"), els: any[] = []; let bullets: string[] = [], key = 0;
+  const lines = hideBlogImgTokens(text || "").replace(/\r/g, "").split("\n"), els: any[] = []; let bullets: string[] = [], key = 0;
   // the bullets' indent is paddingInlineStart, never a physical left padding: in a right-to-left article the bullets sit on the right
   const flush = () => { if (bullets.length) { els.push(<ul key={"u" + key++} style={{ paddingInlineStart: 22, margin: "8px 0" }}>{bullets.map((b, i) => <li key={i} style={{ margin: "4px 0" }}>{inline(b, "b" + i)}</li>)}</ul>); bullets = []; } };
   for (const ln of lines) {

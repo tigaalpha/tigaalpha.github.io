@@ -106,8 +106,8 @@ export function AdminBlog({ lang }: { lang: string }) {
       let slug = (f.slug.trim() ? slugOf(f.slug) : slugOf(f.title)) || "post-" + Date.now().toString(36);
       const row: any = { lang: f.lang, category: f.category, slug, title: f.title.trim(), excerpt: f.excerpt.trim(), body: f.body, cover_url: f.cover_url.trim() || null, published: publish === undefined ? f.published : publish, updated_at: new Date().toISOString() };
       const alt = (f.cover_alt || "").trim();
-      // cover_alt is optional. Send it when the table already has the column, or when the editor typed one. A missing column must not block Publish.
-      if (f.coverAltOn || alt) row.cover_alt = alt || null;
+      // The live table has cover_alt (nullable text). Always send it. If a future environment lacks the column, retry without it so Publish is not blocked.
+      row.cover_alt = alt || null;
       const write = (payload: any) => f.id ? sb.from("blog_posts").update(payload).eq("id", f.id) : sb.from("blog_posts").insert({ ...payload, author_id: u && u.user ? u.user.id : null });
       let { error } = await write(row);
       let altSkipped = false;
@@ -202,6 +202,7 @@ export function AdminBlog({ lang }: { lang: string }) {
           <div style={lab}>7 · {T("ลิงก์สั้นของบทความ (ไม่ต้องกรอกก็ได้)", "Article web address (optional)", "文章网址名（可选）")}</div>
           <input style={inp} placeholder="piano-posture" value={f.slug} onChange={e => set("slug", e.target.value)} />
           <div style={{ fontSize: 12, color: "var(--muted)", marginTop: -6 }}>{T("ใช้ตัวอักษรอังกฤษ ตัวเลข และ - เท่านั้น ถ้าเขียนบทความเดียวกันหลายภาษา ให้ใช้ลิงก์สั้นเดียวกัน ระบบจะเชื่อมภาษาให้อัตโนมัติ", "Letters, numbers and - only. Use the same address for the same article in other languages and they link up for search engines.", "仅限字母、数字和 -。同一篇文章的不同语言版本请使用相同网址名，搜索引擎会自动关联。")}</div>
+          {/\{\{IMG:[^}]+\}\}/.test(f.body || "") && <div data-blog-img-token-warn style={{ fontSize: 13, color: "#b3261e" }}>{T("ตัวยึด {{IMG:…}} ในเนื้อหาจะไม่กลายเป็นรูปบนเว็บ โปรดลบออกแล้วใส่รูปด้วยปุ่ม Picture", "The {{IMG:…}} placeholder in the text will not become a picture on the site. Remove it and add the picture with the Picture button.", "正文里的 {{IMG:…}} 占位符不会在网站上变成图片。请删掉，然后用 Picture 按钮插入图片。")}</div>}
           <label style={{ fontSize: 14, display: "flex", gap: 8, alignItems: "center" }}><input type="checkbox" checked={prev} onChange={e => setPrev(e.target.checked)} style={{ width: 18, height: 18 }} /> 👁 {T("ดูตัวอย่างบทความ", "Preview the article", "预览文章")}</label>
           {prev && <div data-blog-preview dir={dirOf(f.lang)} style={{ border: "1px dashed var(--bd, #e2d8cf)", borderRadius: 12, padding: 14, background: "var(--card)" }}>{f.cover_url && <img src={f.cover_url} alt="" style={{ width: "100%", borderRadius: 10, marginBottom: 8 }} />}<h2 style={{ marginTop: 0 }}>{f.title}</h2><BlogBody text={f.body} /></div>}
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", position: "sticky", bottom: 0, background: "var(--bg, #faf6f1)", padding: "10px 0" }}>
