@@ -79,3 +79,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 34 (Chinese sources): 25 translated, 25 pass (th files: 848). Waiting for insert: 155 (rounds 28-34). Non-English sources left for th: about 1,245; src-bodies stored: zh 440 (50 used), ja 68, ko 69, ru 23.
 - Round 35 (Chinese sources): 25 translated, 25 pass (th files: 873). Waiting for insert: 180 (rounds 28-35). Non-English sources left for th: about 1,220; src-bodies stored: zh 440 (75 used), ja 68, ko 69, ru 23.
 - Round 36 (Chinese sources): 25 translated, 25 pass (th files: 898). Waiting for insert: 205 (rounds 28-36). Non-English sources left for th: about 1,195; src-bodies stored: zh 440 (100 used), ja 68, ko 69, ru 23.
+- Round 37 (Chinese sources): 25 translated, 25 pass (th files: 923). Waiting for insert: 230 (rounds 28-37). Non-English sources left for th: about 1,170; src-bodies stored: zh 440 (125 used), ja 68, ko 69, ru 23.
