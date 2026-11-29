@@ -73,3 +73,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 28 (English sources): 25 translated, 25 pass. Inserted so far: 668. Waiting for insert: 50 (rounds 27 and 28). Thai from English sources left: 80.
 - Round 29 (English sources): 25 translated, 25 pass. Inserted so far: 693. Waiting for insert: 50 (rounds 28 and 29). Thai from English sources left: 55.
 - Round 30 (English sources): 25 translated, 25 pass. Inserted so far: 719. Waiting for insert: 75 (rounds 28-30). Thai from English sources left: 30.
+- Round 31 (English sources): 25 translated, 25 pass. Inserted so far: 719. Waiting for insert: 100 (rounds 28-31). Thai from English sources left: 5.
