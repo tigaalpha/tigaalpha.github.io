@@ -75,3 +75,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 30 (English sources): 25 translated, 25 pass. Inserted so far: 719. Waiting for insert: 75 (rounds 28-30). Thai from English sources left: 30.
 - Round 31 (English sources): 25 translated, 25 pass. Inserted so far: 719. Waiting for insert: 100 (rounds 28-31). Thai from English sources left: 5.
 - Round 32 (English sources, last): 5 translated, 5 pass. All Thai from English sources are now translated (798 files). Waiting for insert: 105 (rounds 28-32). Next: Thai from non-English sources (blog-source-bodies run for th queued).
+- Round 33 (Chinese sources, first non-English round): 25 translated, 25 pass (th files: 823). Waiting for insert: 130 (rounds 28-33; the insert workflow reads the zh source row for category/cover/date). Non-English sources left for th: about 1,270; src-bodies stored: zh 440, ja 68, ko 69, ru 23.
