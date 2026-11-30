@@ -113,3 +113,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Owner order 2026-11-30 04:44: the 03:00-06:00 no-push rule does not apply to blog translation; push at any hour and keep running rounds.
 - Round 68 (2026-11-30): 25 Thai articles from ru sources. th files: 1698. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 68).
 - Round 69 (2026-11-30): 25 Thai articles from ru (14), ja (10) and ko (1) sources. th files: 1723. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 69).
+- Round 70 (2026-11-30): 25 Thai articles from ru (10), ko (9), ja (4) and zh (2) sources. th files: 1748. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 70).
