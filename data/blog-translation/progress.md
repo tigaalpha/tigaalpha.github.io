@@ -146,3 +146,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Thai is complete except 3 held topics. English now: topics with no English article, source zh when available (bodies come from data/blog-snapshot/src-bodies). Command: SRC=nonen node scripts/blog-translation-batch.mjs en 25 <dir>; then finalize en and check en.
 - en round 1 (2026-11-30): 25 English articles from zh sources. en files: 25. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 1). Note: cta.json has no zh entry yet (needed before the zh rounds).
 - en round 2 (2026-11-30): 25 English articles from zh sources. en files: 50. Checker 0 problems, script scan clean (a doubled "## ##" promo heading copied from zh sources was fixed to "##"). Waiting for insert: 25 (en round 2).
+- en round 3 (2026-11-30): 25 English articles from zh sources. en files: 75. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 3).
