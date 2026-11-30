@@ -117,3 +117,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 71 (2026-11-30): 25 Thai articles from ko (10), ru (9) and ja (6) sources. th files: 1773. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 71).
 - Round 72 (2026-11-30): 25 Thai articles from ja (10), ko (10), zh (3) and ru (2) sources. th files: 1798. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 72).
 - Round 73 (2026-11-30): 25 Thai articles from ja (9), ru (8) and ko (8) sources. th files: 1823. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 73).
+- Round 74 (2026-11-30): 25 Thai articles from hi (10), ru (10) and es (5) sources. th files: 1848. Checker 0 problems, script scan (incl. Devanagari) clean. Waiting for insert: 25 (round 74).
