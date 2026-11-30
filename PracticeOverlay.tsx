@@ -8,6 +8,7 @@ import { tigaStrategyLabel } from "./tiga-strategy-labels";   // light static mo
 import { newStudentFeedback, rerunLoopWithSelfReport, tigaNow } from "./tiga-gateway";   // model fns via the lazy gateway (SELF_REPORT_CHOICES was an unused import — dropped). Never import tigamodel/web directly here: a static import drags the whole engine into the main chunk (bench bar engine-out-of-main).
 import { tomorrowPromise, warmReturnBlocks, pickLang } from "./retention";
 import { readMemory } from "./ai-chat-context";
+import { GuestSaveCard } from "./guest-strips";
 import { sttSupported, getSR, TTS_LOCALES } from "./speech";
 import { selfReportFromTranscript } from "./tiga-gateway";   // via the lazy gateway
 import { usePracticeCoach } from "./use-practice-coach";
@@ -149,7 +150,7 @@ function TomorrowBridge({ lang, restartPractice }) {
   );
 }
 
-function PracticeResultView({ kid = false, practiceResult, lang, lc, restartPractice, exitPractice, onKeepGoing, showKeepGoing, practiceTarget, metroBpm, onSetTempo, onTipUpdate, startSpotPractice, hand = "right", setHand = null }) {
+function PracticeResultView({ guestSave = null, kid = false, practiceResult, lang, lc, restartPractice, exitPractice, onKeepGoing, showKeepGoing, practiceTarget, metroBpm, onSetTempo, onTipUpdate, startSpotPractice, hand = "right", setHand = null }) {
   const r = practiceResult;
   // Practice v4 A1/A2: per-index miss counts flushed by finishPractice into the
   // result snapshot — chips render the exact missed notes; the launcher's count
@@ -324,6 +325,8 @@ function PracticeResultView({ kid = false, practiceResult, lang, lc, restartPrac
           invented numbers). ── */}
       <PracticeCoachCard lang={lang} lc={lc} practiceResult={r} rhythmPct={rhythmPct} dynPct={dynPct} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} restartPractice={restartPractice} />
 
+      {guestSave && <GuestSaveCard lang={lang} onSave={guestSave} />}
+
       <TomorrowBridge lang={lang} restartPractice={restartPractice} />
 
       {(r.aiLoading || r.aiText) && (
@@ -342,7 +345,7 @@ function PracticeResultView({ kid = false, practiceResult, lang, lc, restartPrac
     </div>
   );
 }
-export function PracticeOverlay({ practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null }) {
+export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null }) {
   // plan 28 · C3: a light tap when the right key lands (nothing on a miss; the phone buzzes only if it can)
   const prevIdxRef = useRef(practiceIdx);
   useEffect(() => { if (practiceIdx > prevIdxRef.current) { try { haptic(6); } catch (e) {} } prevIdxRef.current = practiceIdx; }, [practiceIdx]);
@@ -399,7 +402,7 @@ export function PracticeOverlay({ practiceHelp = null, kid = false, detail = fal
           <div className="practicehtitle">{lc.practiceTitle}<small>{practiceLabel}</small></div>
           <button className="cbtn" onClick={exitPractice}>{lc.close}</button>
         </div>
-        <PracticeResultView kid={kid} practiceResult={practiceResult} lang={lang} lc={lc} restartPractice={restartPractice} exitPractice={exitPractice} onKeepGoing={onKeepGoing} showKeepGoing={showKeepGoing} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} onTipUpdate={onTipUpdate} startSpotPractice={startSpotPractice} hand={hand} setHand={setHand} />
+        <PracticeResultView guestSave={guestSave} kid={kid} practiceResult={practiceResult} lang={lang} lc={lc} restartPractice={restartPractice} exitPractice={exitPractice} onKeepGoing={onKeepGoing} showKeepGoing={showKeepGoing} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} onTipUpdate={onTipUpdate} startSpotPractice={startSpotPractice} hand={hand} setHand={setHand} />
         <div className="practicefoot">
           <button className="practicerestart" onClick={restartPractice}>↻ {lc.practiceRestart}</button>
           <button className="practiceexit" onClick={exitPractice}>✕ {lc.practiceExit}</button>

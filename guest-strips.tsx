@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { pickT, xl } from "./lang-extra";
+import { pickT, xl, by } from "./lang-extra";
 import { logUsage } from "./shared-infra";
 import { inAppBrowser, escapeNow, EscapeGuide } from "./app-shell";
 import { TRIAL_DAYS_STANDARD } from "./payment";
@@ -12,6 +12,12 @@ import { trialPriceFor } from "./use-conversion";
       (the log-in card) and the price line; the cross remembers the choice on this device (tg_guest_hero_closed, device-only in cloud-sync.ts).
    2. the in-app browser notice: Google refuses to sign anybody in inside Facebook / LINE / TikTok, so a guest in one is told once, shortly, with the two ways out. */
 const HERO_KEY = "tg_guest_hero_closed";
+/* the headline (D3, owner 2026-11-30): try at once, sign up (free) only to keep the progress */
+const HERO_TITLE: any = {
+  th: "ลองได้ทันที สมัครฟรีเพื่อเก็บความคืบหน้า", en: "Try it right now. Sign up free to save your progress.", zh: "立即试玩，免费注册即可保存学习进度", ja: "今すぐ試せます。無料登録で進捗を保存", ko: "바로 체험해 보세요. 무료 가입으로 진행 상황을 저장하세요",
+  ru: "Попробуйте сразу. Бесплатная регистрация сохранит ваш прогресс", hi: "अभी आज़माएँ। प्रगति सहेजने के लिए मुफ़्त साइन-अप करें", es: "Pruébalo ahora. Regístrate gratis para guardar tu progreso", fr: "Essayez tout de suite. Inscrivez-vous gratuitement pour garder votre progression",
+  ar: "جرّب الآن. سجّل مجانًا لحفظ تقدّمك", de: "Sofort ausprobieren. Kostenlos registrieren, um deinen Fortschritt zu speichern",
+};
 let shownLogged = false;   // one "shown" row per page load (StrictMode runs an effect twice in development)
 
 export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () => void }) {
@@ -25,7 +31,7 @@ export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () =
 
   const price = trialPriceFor(lang || "th");
   const days = String(TRIAL_DAYS_STANDARD);
-  const title = T("เรียนเปียโนกับครู AI ของ TIGA ALPHA — เริ่มได้เลย ไม่ต้องสมัคร", "Learn piano with the AI teacher of TIGA ALPHA — start now, no sign-up", "和 TIGA ALPHA 的 AI 老师一起学钢琴 — 马上开始，无需注册");
+  const title = by(HERO_TITLE, lang);
   const tryLabel = T("ลองเล่นทันที", "Try it now", "马上试玩");
   const trialLabel = T("ทดลอง Premium ฟรี " + days + " วัน", xl(lang, "Try Premium free for {0} days").split("{0}").join(days), "免费试用 Premium " + days + " 天");
   const fine = lang === "th" ? "จากนั้น " + price + " บาท/เดือน ไม่ต้องผูกบัตร"
@@ -120,6 +126,25 @@ export function GuestValueCard({ lang, onJoin, onClose }: { lang: string; onJoin
         <button type="button" className="gvalue-go" data-guest-value-cta onClick={() => { logUsage("gate", "value:cta"); onJoin(); }}>{T("ทดลอง Premium ฟรี " + days + " วัน", xl(lang, "Try Premium free for {0} days").split("{0}").join(days), "免费试用 Premium " + days + " 天")}</button>
         <button type="button" className="gvalue-x" data-guest-value-close onClick={() => { logUsage("gate", "value:close"); onClose(); }}>{T("เล่นต่อก่อน", xl(lang, "Keep playing first"), "先继续玩")}</button>
       </div>
+    </div>
+  );
+}
+
+
+/* ── "save your progress" card (D3, owner 2026-11-30): shown to a guest on the result page of a finished lesson drill, below everything the page already has. One line and one button; the button opens the
+   existing sign-in card (the caller does that), and the guest's progress travels with the log-in through saveGuestProfile + mergeGuestProgressIntoProfile (App.tsx). Never an overlay. ── */
+const SAVE_T: any = {
+  th: { t: "บันทึกความคืบหน้าของคุณไว้", b: "สมัครฟรีเพื่อเก็บความคืบหน้า" }, en: { t: "Keep the progress you just made", b: "Sign up free to save it" }, zh: { t: "保存你刚取得的进度", b: "免费注册即可保存" },
+  ja: { t: "いまの進捗を残しましょう", b: "無料登録で保存" }, ko: { t: "방금 쌓은 진행 상황을 저장하세요", b: "무료 가입으로 저장" }, ru: { t: "Сохраните свой прогресс", b: "Бесплатная регистрация" },
+  hi: { t: "अपनी प्रगति सहेजें", b: "सहेजने के लिए मुफ़्त साइन-अप" }, es: { t: "Guarda tu progreso", b: "Regístrate gratis para guardarlo" }, fr: { t: "Gardez votre progression", b: "Inscrivez-vous gratuitement" },
+  ar: { t: "احفظ تقدّمك", b: "سجّل مجانًا للحفظ" }, de: { t: "Speichere deinen Fortschritt", b: "Kostenlos registrieren" },
+};
+export function GuestSaveCard({ lang, onSave }: { lang: string; onSave: () => void }) {
+  const T = by(SAVE_T, lang);
+  return (
+    <div data-guest-save style={{ margin: "14px 0 6px", padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(217,119,87,.45)", background: "rgba(217,119,87,.10)", textAlign: "center", direction: lang === "ar" ? "rtl" : "ltr" }}>
+      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>{T.t}</div>
+      <button type="button" data-guest-save-btn onClick={onSave} style={{ minHeight: 44, padding: "10px 16px", borderRadius: 10, border: "none", background: "#d97757", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>{T.b}</button>
     </div>
   );
 }

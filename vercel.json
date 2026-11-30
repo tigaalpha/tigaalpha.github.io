@@ -64,6 +64,8 @@
     { "source": "/atom.xml", "destination": "/blog/th/feed.xml", "permanent": true },
     { "source": "/blog/:lang/:file.html/", "destination": "/blog/:lang/:file.html", "permanent": true },
     { "source": "/songs/:lang/:file.html/", "destination": "/songs/:lang/:file.html", "permanent": true },
+    { "source": "/songs/:lang(th|en|zh)/:slug([^./]+)", "destination": "/songs/:lang/:slug.html", "permanent": true },
+    { "source": "/songs/:lang(ja|ko|ru|hi|es|fr|ar|de)/:slug([^./]+)", "destination": "/songs/en/:slug.html", "permanent": true },
     { "source": "/sitemap-blog.xml", "destination": "/sitemap.xml", "statusCode": 301 }
   ],
   "rewrites": [

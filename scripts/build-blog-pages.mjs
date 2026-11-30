@@ -8,7 +8,8 @@
 // Run by `npm run build` after build-song-pages.mjs (it appends to that script's sitemap.xml). SITE_URL overrides the domain.
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange } from "./blog-paths.mjs";
-import { gateTail, patchArticle, BOT_SRC } from "./blog-gate.mjs";
+import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
+import { ctaHref } from "./blog-cta-map.mjs";
 export { STATIC_LANGS };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
@@ -113,7 +114,7 @@ const head = (lang, title, desc, canon, extra, ld) => `<!doctype html>
 ${extra}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="article"><meta property="og:url" content="${canon}"><meta property="og:image" content="${SITE}/og-card.png"><meta property="og:locale" content="${LG[lang].loc}">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(LG[lang].name)}" href="${SITE}/blog/${lang}/feed.xml">
-<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>${forLang(CSS, lang)}.rel{margin-top:28px}.rel a{display:block;margin:6px 0}.pager{display:flex;gap:16px;margin:18px 0}${langCss(lang)}</style><script src="/ga.js" defer></script></head>
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>${forLang(CSS, lang)}${CTA_CSS}.rel{margin-top:28px}.rel a{display:block;margin:6px 0}.pager{display:flex;gap:16px;margin:18px 0}${langCss(lang)}</style><script src="/ga.js" defer></script></head>
 `;
 const topbar = (lang) => `<header class="top"><div><a href="${SITE}/">TIGA ALPHA</a><a href="${SITE}/blog/${lang}/" style="font-weight:600">${LG[lang].name}</a></div></header>`;
 const KW = { th: "สอนเปียโน, เรียนเปียโน, คอร์สเรียนเปียโน, เล่นเปียโน, เล่นดนตรี, สอนดนตรี, คอร์สเปียโน, เรียนเปียโนออนไลน์, เรียนดนตรี, แอปพลิเคชันสอนเปียโนออนไลน์, สอนเปียโนด้วยเอไอ, แอปสอนเปียโน, แอปสอนเปียโนออนไลน์, แอปสอนเปียโน AI, คอร์สเรียนเปียโนออนไลน์ AI", en: "piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course", zh: "钢琴教学, 学钢琴, 钢琴学习课程, 弹钢琴, 演奏音乐, 音乐教学, 钢琴课程, 在线学钢琴, 学音乐, 在线钢琴教学应用, 用AI教钢琴, 钢琴教学App, 在线钢琴教学App, AI钢琴教学App, AI在线钢琴课程",
@@ -148,7 +149,8 @@ const CATN = { tips: { th: "เทคนิคการฝึก", en: "Practice
    Google sign-in at once), "sign up" and "log in" open that card on its own tab (?wall=signup | ?wall=login, app-shell.tsx); every link carries utm_source=blog&utm_campaign=<article> so the admin funnel can say
    how many members this channel brings. Members, crawlers and browsers without JavaScript see the whole article (the full text is in the HTML: a gate, not cloaking); the JSON-LD says isAccessibleForFree false with
    cssSelector .tg-locked only on a page that really has a locked part. */
-const gateBase = (lang, slug) => `${SITE}/?utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}&lg=${lang}`;
+const songPageExists = (l, w) => fs.existsSync(path.join(ROOT, "songs", l, w + ".html"));
+const gateBase = (lang, slug) => ctaHref(lang, slug, songPageExists);   // the "try this lesson" link of an article (scripts/blog-cta-map.mjs)
 const J = (v) => JSON.stringify(v).replace(/</g, "\\u003c");   // JSON inside an inline <script>: never let a slug close it
 const VIEWS_CSS = `.tg-views{color:#7a6a5e;white-space:nowrap}.tg-cv{display:block;margin-top:6px;color:#8a7a6e;font-size:13px}`;
 // In a right-to-left page the badge is its own bidi island: the number keeps its digits in order and the Arabic unit does not pull the "·" and the eye to the wrong side of the date.
@@ -169,12 +171,11 @@ const LOC_JS = (lang) => ["th", "en", "zh"].includes(lang) ? `LANG==="th"?"th-TH
    links is tapped, and remembers the article (tg_blog_return) so the app can bring the reader back after the log-in. Until 2026-11-21 it opened the 3-second pop-up wall instead.
    Every call fails soft: before the migration is applied the page shows no number and nothing else changes. Crawlers are not counted. A page kept from an earlier build is re-patched
    between the two markers, so the committed pages follow the generator. The test door: with localStorage.tg_test_hook = "1" the page reads ?read_ms=<ms> instead of 3000. */
-const GATE_MARK = "<!--tg-gate:v9-->", GATE_END = "<!--/tg-gate-->";
+const GATE_MARK = "<!--tg-gate:v10-->", GATE_END = "<!--/tg-gate-->";
 function gateHtml(lang, slug) {
-  const js = `(function(){var D=document,W=window,LS=null,SS=null,H=D.documentElement,MS=3000,READ=0,SENT=0,SEEN=0,API=${J(URL_)},KEY=${J(KEY)},LANG=${J(lang)},SLUG=${J(slug)},VID="",BOT=false,OFF=false,LBL=${J(VIEWS_LBL[lang] || VIEWS_LBL.en)},badge=null;
+  const js = `(function(){var D=document,W=window,LS=null,SS=null,H=D.documentElement,MS=3000,READ=0,SENT=0,API=${J(URL_)},KEY=${J(KEY)},LANG=${J(lang)},SLUG=${J(slug)},VID="",BOT=false,OFF=false,LBL=${J(VIEWS_LBL[lang] || VIEWS_LBL.en)},badge=null;
 try{LS=W.localStorage}catch(e){}try{SS=W.sessionStorage}catch(e){}
 try{BOT=/${BOT_SRC}/i.test(navigator.userAgent||"")}catch(e){}
-function isAuth(){try{if(LS)for(var i=0;i<LS.length;i++){var k=LS.key(i);if(k&&/^sb-.*-auth-token$/.test(k)&&LS.getItem(k))return true}}catch(e){}return false}
 try{if(LS&&LS.getItem("tg_test_hook")==="1"){var q=/[?&]read_ms=(\\d+)/.exec(location.search);if(q){MS=+q[1]}}}catch(e){}
 try{OFF=!!(SS&&SS.getItem("tg_blog_rpc_off"))}catch(e){}
 function rnd(){var s="",c="abcdefghijklmnopqrstuvwxyz0123456789",n=20,j;try{var a=new Uint8Array(n);W.crypto.getRandomValues(a);for(j=0;j<n;j++)s+=c.charAt(a[j]%36)}catch(e){s="";for(j=0;j<n;j++)s+=c.charAt(Math.floor(Math.random()*36))}return s}
@@ -188,34 +189,28 @@ function hit(kind,cb,ka){rpc("blog_hit",{p_lang:LANG,p_slug:SLUG,p_vid:VID,p_kin
 function badgeEl(){if(badge)return badge;var t=D.querySelector("article time");if(!t||!t.parentNode)return null;badge=D.createElement("span");badge.className="tg-views";badge.setAttribute("data-nosnippet","");badge.hidden=true;t.parentNode.appendChild(badge);return badge}
 function show(n){if(typeof n!=="number"||!(n>=1))return;var b=badgeEl();if(!b)return;var s;try{s=n.toLocaleString(${LOC_JS(lang)})}catch(e){s=String(n)}b.textContent=" \\u00b7 \\ud83d\\udc41 "+s+${J(VIEWS_SEP(lang))}+${UNIT_JS(lang)};b.hidden=false}
 /* the view is counted once the page is really in front of the reader: not while it is only prerendered, not in a tab that was opened in the background and never looked at */
-var VIEWED=0;function view(){if(VIEWED)return;if(D.prerendering||D.hidden)return;VIEWED=1;hit("view",show)}
+var VIEWED=0;function view(){if(VIEWED)return;if(D.prerendering||D.hidden)return;VIEWED=1;hit("view",show);if(!BOT)ev("article_view",{article_id:LANG+"."+SLUG,lang:LANG})}
 if(D.prerendering)D.addEventListener("prerenderingchange",view);D.addEventListener("visibilitychange",function(){last=Date.now();view()});view();
-function gated(){return /(^|\\s)tg-gated(\\s|$)/.test(H.className)}
-/* the reader has a session now (logged in, even in another tab): the rest of the article is theirs */
-function lift(){try{H.className=H.className.replace(/(^|\\s)tg-gated(?=\\s|$)/g,"")}catch(e){}}
 /* the reading clock: a gap of more than 1.5 s between two 250 ms ticks means the page was frozen or throttled (another app, a locked phone), and that time is not reading */
-var last=Date.now();setInterval(function(){var n=Date.now(),d=n-last;last=n;if(gated()&&isAuth())lift();if(D.hidden||d>1500||d<0)return;READ+=d;if(!SENT&&READ>=MS){SENT=1;hit("read");ev("blog_read",{slug:SLUG,seconds:Math.round(READ/1000)})}},250);
-W.addEventListener("storage",function(){if(gated()&&isAuth())lift()});
-W.addEventListener("pageshow",function(e){last=Date.now();if(gated()&&isAuth())lift()});
-var card=D.getElementById("tg-unlock");
-/* the unlock card counts as shown once half of it is on screen (and only for a gated reader), and as tapped on a click; the article is remembered so the app can bring the reader back after the log-in */
-function seen(){if(SEEN||!gated())return;SEEN=1;ev("blog_gate_shown",{slug:SLUG});hit("gate")}
-if(card&&!BOT){
-if(W.IntersectionObserver){try{var io=new IntersectionObserver(function(es){for(var i=0;i<es.length;i++)if(es[i].isIntersecting){seen();io.disconnect();break}},{threshold:.5});io.observe(card)}catch(e){}}
-function gk(e){var t=e.target;while(t&&t!==card){if(t.getAttribute&&t.getAttribute("data-gate"))return t;t=t.parentNode}return null}
-function keep(){try{if(LS){var p=JSON.parse(LS.getItem("tg_guest_profile")||"{}")||{};p.lang=LANG;LS.setItem("tg_guest_profile",JSON.stringify(p));LS.setItem("tg_blog_return",JSON.stringify({p:location.pathname,t:Date.now()}))}}catch(e){}}
-function tap(e){var t=gk(e);if(!t)return;ev("blog_gate_click",{method:t.getAttribute("data-gate"),slug:SLUG});hit("click",null,true);keep()}
-card.addEventListener("click",tap);card.addEventListener("auxclick",tap);card.addEventListener("contextmenu",function(e){if(gk(e))keep()});
-}
-if(W.__tgGate===undefined)W.__tgGate={state:function(){return{gated:gated(),read:READ,auth:isAuth(),seen:!!SEEN}}};})();`;
+var last=Date.now();setInterval(function(){var n=Date.now(),d=n-last;last=n;if(D.hidden||d>1500||d<0)return;READ+=d;if(!SENT&&READ>=MS){SENT=1;hit("read");ev("blog_read",{slug:SLUG,seconds:Math.round(READ/1000)})}},250);
+})();`;
   return `${GATE_MARK}<style>${viewsCss(lang)}</style><script>${js}</script>${GATE_END}`;
 }
-/* The JSON-LD of a page kept from an earlier build: the gated part is named only when the page really has one (cssSelector .tg-locked); a page left whole carries no gating markup. */
-const LD_GATED = /"isAccessibleForFree":false,"hasPart":\{"@type":"WebPageElement","isAccessibleForFree":false,"cssSelector":"[^"]*"\},/;
-function setLdGate(html, gated) {
-  const frag = '"isAccessibleForFree":false,"hasPart":{"@type":"WebPageElement","isAccessibleForFree":false,"cssSelector":".tg-locked"},';
-  if (LD_GATED.test(html)) return gated ? html.replace(LD_GATED, () => frag) : html.replace(LD_GATED, "");
-  return gated ? html.replace('"@type":"BlogPosting","@id"', () => '"@type":"BlogPosting",' + frag + '"@id"') : html;
+/* The JSON-LD of a page kept from an earlier build: the gate fields (isAccessibleForFree / hasPart / cssSelector) are removed, and the FAQPage node is set from the FAQ that is visible in the article (or removed
+   when there is none). The first ld+json script is the one that holds the BlogPosting graph. */
+const LD_RE = /<script type="application\/ld\+json">([\s\S]*?)<\/script>/;
+function setLd(html, faq) {
+  const m = LD_RE.exec(html);
+  if (!m) return html;
+  let j; try { j = JSON.parse(m[1]); } catch (e) { return html; }
+  const g = Array.isArray(j["@graph"]) ? j["@graph"] : null;
+  if (!g) return html;
+  for (const n of g) if (n && n["@type"] === "BlogPosting") { delete n.isAccessibleForFree; delete n.hasPart; }
+  const rest = g.filter((n) => !(n && n["@type"] === "FAQPage"));
+  const at = rest.findIndex((n) => n && n["@type"] === "BreadcrumbList");
+  if (faq) rest.splice(at < 0 ? rest.length : at, 0, faq);
+  j["@graph"] = rest;
+  return html.slice(0, m.index) + `<script type="application/ld+json">${JSON.stringify(j).replace(/</g, "\\u003c")}</script>` + html.slice(m.index + m[0].length);
 }
 /* The article lists show the same number on every card (one call per list). Patched into kept pages like the gate. */
 const IDX_MARK = "<!--tg-idx:v1-->", IDX_END = "<!--/tg-idx-->";
@@ -266,11 +261,12 @@ export function articleHtml(p, set, related = []) {
   const articleBody = plainText(p.body).slice(0, 8000);
   const words = ["zh", "ja", "ko"].includes(p.lang) ? articleBody.replace(/\s/g, "").length : articleBody.split(/\s+/).filter(Boolean).length;   // no spaces between words in Chinese / Japanese, so characters are counted (Korean the same way, by the owner's rule)
   // the preview gate: the body is cut at about 30% (blog-gate.mjs); the other blocks, the related list and the call-to-action sit inside .tg-locked
-  const g = gateTail(body(p.body) + relatedHtml(p.lang, related) + `<p><a class="cta" href="${SITE}/">${L.cta}</a></p>`, { lang: p.lang, base: gateBase(p.lang, p.slug) });
+  const g = ctaTail(body(p.body) + relatedHtml(p.lang, related) + `<p><a class="cta" href="${SITE}/">${L.cta}</a></p>`, { lang: p.lang, href: gateBase(p.lang, p.slug) });
+  const faq = faqLd(body(p.body));
   const ld = { "@context": "https://schema.org", "@graph": [
-    { "@type": "BlogPosting", "@id": canon + "#article", ...(g.gated ? { isAccessibleForFree: false, hasPart: { "@type": "WebPageElement", isAccessibleForFree: false, cssSelector: ".tg-locked" } } : {}), headline: p.title, keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(p.cover_url || "") || `${SITE}/og-card.png` }, author: { "@id": SITE + "/#teacher-aum" }, publisher: { "@id": SITE + "/#org" } },
+    { "@type": "BlogPosting", "@id": canon + "#article", headline: p.title, keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(p.cover_url || "") || `${SITE}/og-card.png` }, author: { "@id": SITE + "/#teacher-aum" }, publisher: { "@id": SITE + "/#org" } },
     { "@type": "Person", "@id": SITE + "/#teacher-aum", name: AUM[p.lang], jobTitle: "Founder & CEO, TIGA ALPHA", worksFor: { "@id": SITE + "/#org" }, sameAs: ["https://www.tigastudio.net/", "https://www.tigaalpha.com/"] },
-    { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
+    ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = String(p.cover_alt || "").trim() || p.title;
   return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? `<img src="${safeUrl(p.cover_url)}" alt="${esc(coverAlt)}">` : ""}${g.html}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
@@ -447,9 +443,10 @@ if (!fetched) {
       const fp = path.join(dir, f), h0 = fs.readFileSync(fp, "utf8");
       if (h0.includes("</body>")) {
         let h1 = h0.replace(OLD_GATE, "").replace(lastBody, () => gateHtml(lang, f.slice(0, -5)) + "</body>");
-        const pa = patchArticle(h1, { lang, base: gateBase(lang, f.slice(0, -5)) });   // the preview cut, in place (idempotent: an earlier cut is removed first)
-        h1 = setLdGate(pa.html, pa.state === "gated"); kept[pa.state] = (kept[pa.state] || 0) + 1;
-        if (pa.state === "skipped") console.log("build-blog-pages: could not cut " + lang + "/" + f + " (" + pa.why + ")");
+        const pa = patchArticle(h1, { lang, href: gateBase(lang, f.slice(0, -5)) });   // the "try this lesson" blocks, in place (idempotent: the old cut and any earlier block are removed first)
+        const za = pa.html.indexOf("<article>"), zz = pa.html.lastIndexOf("</article>");
+        h1 = setLd(pa.html, za >= 0 && zz > za ? faqLd(pa.html.slice(za, zz)) : null); kept[pa.state] = (kept[pa.state] || 0) + 1;
+        if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
         h1 = addAlternates(h1, f.slice(0, -5), bySlug[baseSlug(f.slice(0, -5), lang)] || bySlug[f.slice(0, -5)]);   // a translation added after this page was rendered: link to it (and it links back, see the pages written from blog-src)
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }

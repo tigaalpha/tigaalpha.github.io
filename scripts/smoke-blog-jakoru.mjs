@@ -6,6 +6,7 @@
      node scripts/smoke-blog-jakoru.mjs */
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import http from "node:http";
 import { execSync, execFileSync, spawnSync } from "node:child_process"; import { pathToFileURL, fileURLToPath } from "node:url";
+const { CTA_T, CTA_CSS } = await import(pathToFileURL(path.join(path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), "scripts/blog-gate.mjs")).href); const esc2 = (x) => String(x).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) { pass++; console.log("  ✓", m); } else { fail++; console.log("  ✗ FAIL:", m); } };
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "blog-jkr-"));
@@ -88,17 +89,16 @@ for (const lang of STAT) {
   ok(alt.includes(`x-default=${SITE}/blog/en/piano-posture.html`), lang + ": x-default is the English version when there is one");
   ok(alt.includes(`${lang}=${SITE}/blog/${lang}/piano-posture.html`) && alt.includes(`th=${SITE}/blog/th/piano-posture.html`), lang + ": each alternate points at /blog/<lang>/<slug>.html");
   ok(h.includes(`"inLanguage":"${lang}"`) && h.includes('"@type":"BlogPosting"'), lang + ": BlogPosting JSON-LD with inLanguage " + lang);
-  ok(h.includes('"isAccessibleForFree":false') && h.includes('"cssSelector":".tg-locked"') && !h.includes('"cssSelector":"article"'), lang + ": gated-content markup names the locked part");
+  ok(!h.includes("isAccessibleForFree") && !h.includes("tg-locked") && !h.includes('"cssSelector"'), lang + ": no gated-content markup: the whole article is open");
   ok(h.includes(`"name":"${AUM[lang]}"`), lang + ": the teacher's name in " + lang + " (" + AUM[lang] + ")");
   ok(h.includes(CAT[lang]) && h.includes(BACK[lang]) && h.includes(CTA[lang]), lang + ": category, 'all articles' and call-to-action in " + lang);
   ok(h.includes(`href="${SITE}/blog/${lang}/feed.xml"`), lang + ": the feed is linked from the head");
-  ok(wall[lang].slice(0, 3).every(w => nb(h).includes(nb(w))) && nb(h).includes("TIGA ALPHA"), lang + ": the unlock card copy is in " + lang + " and names the TIGA ALPHA app");
-  ok(h.includes("<!--tg-gate:v9-->") && h.includes("<!--/tg-gate-->") && h.includes("<!--tg-cut:v1-->") && (h.match(/id="tg-unlock"/g) || []).length === 1 && (h.match(/class="tg-locked"/g) || []).length === 1, lang + ": one unlock card and one locked part, reader block <!--tg-gate:v9-->");
-  ok(h.includes(`lg=${lang}`) && h.includes("utm_campaign=piano-posture") && h.includes("go=google") && h.includes("wall=signup") && h.includes("wall=login"), lang + ": wall links carry lg=" + lang + ", the attribution and the three entry points");
+  ok(h.includes(esc2(CTA_T[lang])) && nb(h).includes("TIGA ALPHA"), lang + ": the try-this-lesson sentence is in " + lang + " and the page names the TIGA ALPHA app");
+  ok(h.includes("<!--tg-gate:v10-->") && h.includes("<!--/tg-gate-->") && (h.match(/data-cta="mid"/g) || []).length === 1 && (h.match(/data-cta="end"/g) || []).length === 1 && !/tg-unlock|tg-locked|tg-cut/.test(h), lang + ": one block at the old cut, one at the end, reader block <!--tg-gate:v10-->");
+  ok(h.includes(`lg=${lang}`) && h.includes("utm_campaign=piano-posture") && h.includes("utm_source=blog") && !/go=google|wall=signup|wall=login/.test(h), lang + ": the links carry lg=" + lang + " and the attribution, and no ?go=google");
   ok(h.includes(`LANG="${lang}"`) && h.includes(`LBL="${WORDS[lang]}"`), lang + ": the reader script knows its language and the unit '" + WORDS[lang] + "'");
   ok(h.includes("MS=3000") && !/data-gate-close|tg-g-x|tg-g-later/.test(h) && !h.includes('id="tg-gate"') && !h.includes("tg-g-card"), lang + ": the read count is 3 s and no pop-up wall is left");
-  ok(trialWords[lang].every(w => nb(h).includes(w)) && h.includes("<!--tg-gate:v9-->"), lang + ": the card says it is free, that no credit card is needed and the 7-day trial, in " + lang, trialWords[lang].join(" / "));
-  ok(/<div class="tg-unlock" id="tg-unlock" data-nosnippet/.test(h), lang + ": the unlock card is marked data-nosnippet");
+  ok(/<aside class="tg-cta" data-cta="mid"><a href="[^"]+">/.test(h), lang + ": the block is a plain link");
   ok(h.includes("<time datetime=\"2026-11-11\">2026-11-11</time>"), lang + ": a plain date string in created_at gives a valid date");
   ok(/class="tg-views"|\.tg-views\{/.test(h), lang + ": the view counter styles are in");
 }
@@ -110,9 +110,9 @@ for (const lang of STAT) {
   ok(!/Hiragino|Malgun/.test(ru) && !/Hiragino|Malgun/.test(en), "ru and en keep the old font stack");
   ok((ja.match(/Hiragino Sans/g) || []).length === 1, "ja: the page names the Japanese faces once (the unlock card inherits them)");
   ok(/"Noto Sans Devanagari","Nirmala UI","Mangal","Noto Sans SC"/.test(hi) && (hi.match(/Noto Sans Devanagari/g) || []).length === 1 && !/Hiragino|Malgun|Naskh/.test(hi), "hi: the page names the Devanagari faces (Noto Sans Devanagari, Nirmala UI, Mangal) and the unlock card inherits them");
-  ok(/font:17px\/1\.75 /.test(hi) && /h1\{line-height:1\.5\}/.test(hi) && /\.tg-u-title\{line-height:1\.5\}/.test(hi) && /header\.top a:not\(:first-child\)\{letter-spacing:0\}/.test(hi), "hi: body line-height 1.75, taller headings and unlock card, no letter-spacing on the blog name");
+  ok(/font:17px\/1\.75 /.test(hi) && /h1\{line-height:1\.5\}/.test(hi) && /header\.top a:not\(:first-child\)\{letter-spacing:0\}/.test(hi), "hi: body line-height 1.75, taller headings, no letter-spacing on the blog name");
   ok(/font:17px\/1\.75 "Noto Naskh Arabic","Noto Sans Arabic",Tahoma,system-ui/.test(ar) && (ar.match(/"Noto Naskh Arabic","Noto Sans Arabic",Tahoma/g) || []).length === 1 && !/Hiragino|Malgun|Devanagari/.test(ar), "ar: the page uses Noto Naskh Arabic, Noto Sans Arabic, Tahoma, system-ui (the unlock card inherits it)");
-  ok(/\[dir=rtl\] body\{line-height:1\.85\}/.test(ar) && /\.tg-u-try\{line-height:1\.85\}/.test(ar) && /padding-inline-start/.test(ar) && /border-inline-start/.test(ar) && /text-align:start/.test(ar), "ar: line-height 1.85, a taller unlock card, logical padding / border for lists and quotes, text-align:start");
+  ok(/\[dir=rtl\] body\{line-height:1\.85\}/.test(ar) && /padding-inline-start/.test(ar) && /border-inline-start/.test(ar) && /text-align:start/.test(ar), "ar: line-height 1.85, logical padding / border for lists and quotes, text-align:start");
   const cssOf = (h) => [...h.matchAll(/<style>([\s\S]*?)<\/style>/g)].map(m => m[1]).join("\n");
   ok(/\[dir=rtl\] time\{direction:ltr;unicode-bidi:isolate\}/.test(ar) && /\[dir=rtl\] \.tg-views,\[dir=rtl\] \.tg-cv\{unicode-bidi:isolate\}/.test(ar) && !/(^|[^-])(left|right)\s*:|margin-left|margin-right|padding-left|padding-right|border-left|border-right/.test(cssOf(ar)), "ar: the date and the reader counter are bidi islands, and no physical left / right property is in its CSS (page and wall)");
   ok(![es, fr].some(h => /Noto Sans Devanagari|Naskh|Hiragino|Malgun/.test(h)) && [es, fr].every(h => h.includes('font:17px/1.75 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Thai","Noto Sans SC",sans-serif')), "es and fr keep the old font stack (system-ui, Noto Sans Thai, Noto Sans SC)");
@@ -227,7 +227,7 @@ console.log("the six older languages are not changed by the four new ones");
     const none = path.join(tmp, "no-src6"), A = path.join(tmp, "six-old"), B = path.join(tmp, "six-new"); fs.mkdirSync(none, { recursive: true });
     const ra = gen({ __script: path.join(br, "scripts", "build-blog-pages.mjs"), BLOG_FIXTURE: path.join(tmp, "six.json"), BLOG_OUT: A, BLOG_SRC: none }), rb = gen({ BLOG_FIXTURE: path.join(tmp, "six.json"), BLOG_OUT: B, BLOG_SRC: none });
     const walk = (d, base = d, o = []) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, f.name); if (f.isDirectory()) walk(p, base, o); else o.push(path.relative(base, p)); } return o.sort(); };
-    const noWall = (h) => h.replace(/<!--tg-gate:v\d+-->[\s\S]*?<!--\/tg-gate-->/g, "<!--WALL-->").replace(/<!--tg-cut:v\d+-->[\s\S]*?<div class="tg-locked"[^>]*>/g, "").replace(/<\/div><!--\/tg-cut-->/g, "").replace(/"isAccessibleForFree":false,"hasPart":\{[^}]*\},/g, "").replace(/\/googlebot\|[^\/]*\/i\.test/g, "/BOTS/i.test"), noAlt = (h) => h.replace(/<link rel="alternate" hreflang="[^"]+" href="[^"]+">/g, "");
+    const noWall = (h) => h.split(CTA_CSS).join("").replace(/<!--tg-cta:v\d+-->[\s\S]*?<!--\/tg-cta-->\n?/g, "").replace(/\{"@type":"FAQPage","mainEntity":\[[\s\S]*?\]\},/g, "").replace(/<!--tg-gate:v\d+-->[\s\S]*?<!--\/tg-gate-->/g, "<!--WALL-->").replace(/<!--tg-cut:v\d+-->[\s\S]*?<div class="tg-locked"[^>]*>/g, "").replace(/<\/div><!--\/tg-cut-->/g, "").replace(/"isAccessibleForFree":false,"hasPart":\{[^}]*\},/g, "").replace(/\/googlebot\|[^\/]*\/i\.test/g, "/BOTS/i.test"), noAlt = (h) => h.replace(/<link rel="alternate" hreflang="[^"]+" href="[^"]+">/g, "");
     const fa = ra.code === 0 ? walk(A) : [], fb = rb.code === 0 ? walk(B) : [], diff = [];
     for (const f of fa) { if (!fb.includes(f)) { diff.push(f + ": missing"); continue; } const x = noWall(rd(path.join(A, f))), y = noWall(rd(path.join(B, f))), same = /(^|\/)index\.html$/.test(f) ? noAlt(x) === noAlt(y) : x === y; if (!same) diff.push(f); }
     ok(ra.code === 0 && rb.code === 0 && fa.length === 25 && JSON.stringify(fa) === JSON.stringify(fb), "(both generators ran and wrote the same " + fa.length + " files: 18 article pages, the ja / ko / ru indexes and feeds, the static sitemap)");
@@ -266,8 +266,7 @@ console.log("the real articles in blog-src/ (every source-file language, offline
     const h = rd(f), a = alts(h);
     if (!h.includes(`<html lang="${p.lang}"${p.lang === "ar" ? ' dir="rtl"' : ""}>`) || !h.includes(`<link rel="canonical" href="${me}">`)) problems.push(where + ": <html lang / dir> or canonical");
     if (PLACEHOLDER.test(visibleMarkup(h))) problems.push(where + ": placeholder text");
-    if ((h.match(/id="tg-unlock"/g) || []).length !== 1 || (h.match(/class="tg-locked"/g) || []).length !== 1 || h.includes('id="tg-gate"')) problems.push(where + ": not exactly one unlock card / locked part, or a pop-up wall is left");
-    { const said = +((/class="tg-u-bar"[^>]*><i style="width:(\d+)%/.exec(h) || [])[1]); if (!h.includes("<!--tg-cut:v1-->")) problems.push(where + ": no cut (too short, or a first block that is most of the article)"); else if (!(said >= 15 && said <= 45)) problems.push(where + ": the preview share is " + said + "%"); }
+    if ((h.match(/data-cta="mid"/g) || []).length !== 1 || (h.match(/data-cta="end"/g) || []).length !== 1 || /tg-locked|tg-unlock|tg-cut|id="tg-gate"/.test(h)) problems.push(where + ": not exactly one middle and one end block, or gate markup is left");
     if (!a.some(([l, u]) => l === HL[p.lang] && u === me) || !a.some(([l]) => l === "x-default") || new Set(a.map(x => x[0])).size !== a.length) problems.push(where + ": hreflang has no self link, no x-default, or a language twice");
     for (const [l, u] of a) { if (l === "x-default") continue; const tf = local(u); if (!fs.existsSync(tf)) problems.push(where + ": hreflang " + l + " points at a file that is not there"); else if (!alts(rd(tf)).some(([, v]) => v === me)) problems.push(where + ": " + l + " does not link back (hreflang has to be reciprocal)"); }
     for (const m of h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)) { blocks++; try { JSON.parse(m[1]); } catch (e) { problems.push(where + ": the JSON-LD does not parse"); } }
@@ -321,7 +320,7 @@ console.log("offline: a th / en page rendered before hi / es / fr / ar existed i
     const h = rd(path.join(keep, l, "piano-posture.html"));
     ok(altOf(h).join() === "th,en,zh-Hans,ja,ko,ru,hi,es,fr,ar,x-default" && h === rd(path.join(OUT, l, "piano-posture.html")), l + ": the kept page lists hi, es, fr, ar before x-default and is byte for byte the page a networked build renders");
   }
-  ok(rd(path.join(keep, "th", "no-translation.html")) === lone0, "a kept page of an article with no translation is not touched");
+  ok(altOf(rd(path.join(keep, "th", "no-translation.html"))).join() === altOf(lone0).join(), "a kept page of an article with no translation gets no alternates added (it only gets the current try-this-lesson blocks)");
   const th1 = rd(path.join(keep, "th", "piano-posture.html")); gen({ BLOG_OFFLINE: "1", BLOG_OUT: keep, BLOG_SRC: S });
   ok(rd(path.join(keep, "th", "piano-posture.html")) === th1, "running it again changes nothing (nothing is added twice)");
   // an alternate that is already there is never rewritten or dropped, whatever it points at; only the missing languages are added
@@ -365,7 +364,7 @@ console.log("sitemap index gets one more entry (what build-song-pages.mjs writes
 {
   const BP = await import(pathToFileURL(path.join(ROOT, "scripts/blog-paths.mjs")).href + "?idx=" + Date.now());
   const root = path.join(tmp, "root"); fs.mkdirSync(path.join(root, "scripts"), { recursive: true });
-  fs.copyFileSync(GEN, path.join(root, "scripts/build-blog-pages.mjs")); fs.copyFileSync(path.join(ROOT, "scripts/blog-paths.mjs"), path.join(root, "scripts/blog-paths.mjs")); fs.copyFileSync(path.join(ROOT, "scripts/blog-gate.mjs"), path.join(root, "scripts/blog-gate.mjs")); fs.copyFileSync(path.join(ROOT, "supabase-client.ts"), path.join(root, "supabase-client.ts")); fs.cpSync(S, path.join(root, "blog-src"), { recursive: true });
+  fs.copyFileSync(GEN, path.join(root, "scripts/build-blog-pages.mjs")); fs.copyFileSync(path.join(ROOT, "scripts/blog-paths.mjs"), path.join(root, "scripts/blog-paths.mjs")); fs.copyFileSync(path.join(ROOT, "scripts/blog-gate.mjs"), path.join(root, "scripts/blog-gate.mjs")); fs.copyFileSync(path.join(ROOT, "scripts/blog-cta-map.mjs"), path.join(root, "scripts/blog-cta-map.mjs")); fs.copyFileSync(path.join(ROOT, "supabase-client.ts"), path.join(root, "supabase-client.ts")); fs.cpSync(S, path.join(root, "blog-src"), { recursive: true });
   const idx = `<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n<sitemap><loc>${SITE}/sitemap-pages.xml</loc><lastmod>2026-11-10</lastmod></sitemap>\n${BP.blogSitemapIndexEntries(SITE, "2026-11-10").join("\n")}\n</sitemapindex>\n`;
   W(path.join(root, "sitemap.xml"), idx);
   const run = () => gen({ __script: path.join(root, "scripts/build-blog-pages.mjs"), BLOG_FIXTURE: path.join(tmp, "posts.json") }, { cwd: root });
@@ -550,20 +549,10 @@ for (const lang of STAT) {
   ok(b && !b.hidden && b.inMeta && b.text.replace(/[\s\u00a0\u202f]+/g, " ").includes(want), lang + ": the reader count shows beside the date as '" + want + "' (" + (b && b.text.trim()) + ")");
   const v = calls.find(c => c.name === "blog_hit" && c.p_kind === "view");
   ok(v && v.p_lang === lang && v.p_slug === "piano-posture", lang + ": one view is sent with p_lang = " + lang);
-  ok(await vis(page), lang + ": a guest sees the unlock card and the locked part is hidden");
-  const txt = await page.evaluate(() => document.getElementById("tg-unlock").innerText);
-  ok(wall[lang].every(x => nb(txt).includes(nb(x))) && trialWords[lang].every(w => nb(txt).includes(nb(w))), lang + ": the card text is in " + lang + ", with the free and no-credit-card lines (" + wall[lang][0] + ")");
-  // direction: only Arabic is right-to-left; the card stays centred either way, and in Arabic the Google mark sits on the right of its label (the start of the line)
-  const dr = await page.evaluate(() => { const g = document.querySelector("[data-gate=google]"), s = g.querySelector("svg").getBoundingClientRect(), tn = [...g.childNodes].find(n => n.nodeType === 3), rg = document.createRange(); rg.selectNodeContents(tn); const t = rg.getBoundingClientRect(); const de = document.documentElement; return { dir: getComputedStyle(de).direction, attr: de.getAttribute("dir"), iconRightOfText: s.left > t.left, align: getComputedStyle(document.getElementById("tg-unlock")).textAlign, sx: de.scrollWidth > innerWidth }; });
-  ok(dr.dir === (lang === "ar" ? "rtl" : "ltr") && dr.attr === (lang === "ar" ? "rtl" : null) && dr.iconRightOfText === (lang === "ar") && dr.align === "center" && !dr.sx, lang + ": computed direction " + dr.dir + (lang === "ar" ? " (dir=\"rtl\", the Google mark on the right of its label)" : ", the mark on the left") + ", text centred, no sideways scroll");
-  ok((await page.$$eval("#tg-unlock button", b => b.length)) === 0, lang + ": no button in it, only the three links");
-  const hrefs = await page.$$eval("#tg-unlock a[data-gate]", as => as.map(a => a.getAttribute("href")));
-  ok(hrefs.length === 3 && hrefs.every(h => h.startsWith(ORIGIN + "/?") && h.includes("lg=" + lang)), lang + ": three links into the app with lg=" + lang);
-  await page.route("**/*", route => { const u = route.request().url(); if (route.request().isNavigationRequest() && !u.includes("/blog/")) return route.fulfill({ status: 200, contentType: "text/html", body: "<title>app</title>" }); route.fallback(); });
-  await page.click("#tg-unlock [data-gate=signup]"); await page.waitForTimeout(400);
-  const gl = await page.evaluate(() => { try { return JSON.parse(localStorage.getItem("tg_guest_profile") || "{}").lang; } catch (e) { return null; } });
-  ok(gl === lang, lang + ": the app is told to open in " + lang + " (guest profile lang = " + gl + ")");
-  ok(calls.some(c => c.p_kind === "click"), lang + ": a tap on a log-in button is recorded");
+  ok(await page.evaluate(() => { const ps = [...document.querySelectorAll("article p")]; return ps.length > 3 && ps.every(p => p.getBoundingClientRect().height > 0) && !/tg-gated/.test(document.documentElement.className); }), lang + ": a guest reads the whole article, nothing is hidden");
+  const cl = await page.$$eval(".tg-cta a", as => as.map(a => ({ h: a.getAttribute("href"), t: a.textContent, ht: a.getBoundingClientRect().height })));
+  ok(cl.length === 2 && cl.every(c => c.h.includes("lg=" + lang) && c.h.includes("utm_source=blog") && c.ht >= 40), lang + ": two visible links into the app with lg=" + lang);
+  ok(!calls.some(c => c.p_kind === "gate" || c.p_kind === "click"), lang + ": no gate events are sent");
   await ctx.close();
 }
 {
@@ -600,11 +589,9 @@ for (const lang of STAT) {
 {
   // a phone: the long Russian / Korean / French copy still fits (the card is inline now: it has to fit the WIDTH, no label may be cut off, the buttons stay tall enough to tap)
   for (const [w, h] of [[360, 640], [320, 568]]) for (const lang of (w === 360 ? ["ru", "ko", "ja", ...NEWL] : NEWL)) {
-    const { ctx, page } = await open(lang, { ms: 600, w, h }); await waitFor(page, cardShown, 5000);
-    const m = await page.evaluate(() => { const card = document.getElementById("tg-unlock"), c = card.getBoundingClientRect(), links = [...card.querySelectorAll("a.tg-u-btn, a.tg-u-login")]; return { l: c.left, r: c.right, w: innerWidth, hs: links.map(b => Math.round(b.getBoundingClientRect().height)), cut: [...card.querySelectorAll("a, li, p")].filter(b => b.scrollWidth > b.clientWidth + 1).length, sx: document.documentElement.scrollWidth > innerWidth }; });
-    ok(await vis(page) && m.l >= 0 && m.r <= m.w && !m.sx && m.cut === 0, lang + ": the card fits a " + w + " px phone with no sideways scroll and no cut-off label");
-    ok(m.hs.slice(0, 2).every(x => x >= 44), lang + ": the Google and sign-up buttons are at least 44 px tall at " + w + " px (" + m.hs.join("/") + ")");
-    if (process.env.SHOT) { await page.evaluate(() => document.getElementById("tg-unlock").scrollIntoView({ block: "center" })); await page.waitForTimeout(150); await page.screenshot({ path: `${process.env.SHOT}-${lang}-${w}.png` }); }
+    const { ctx, page } = await open(lang, { ms: 600, w, h });
+    const m = await page.evaluate(() => { const c = [...document.querySelectorAll(".tg-cta")].map(e => { const r = e.getBoundingClientRect(), a = e.querySelector("a").getBoundingClientRect(); return { l: r.left, r: r.right, ah: a.height }; }); return { c, w: window.innerWidth, sx: document.documentElement.scrollWidth > window.innerWidth + 1 }; });
+    ok(m.c.length === 2 && m.c.every(x => x.l >= 0 && x.r <= m.w && x.ah >= 44) && !m.sx, lang + ": the blocks fit a " + w + " px phone, no sideways scroll, the link is at least 44 px tall");
     await ctx.close();
   }
 }
