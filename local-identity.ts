@@ -331,6 +331,7 @@ export function handoffUrl(href, extra = {}) {
     const rf = readRef(); if (rf && !u.searchParams.has("ref")) u.searchParams.set("ref", rf);   // the friend's code too, for a magic link opened in another browser
     const ut = utmForSignup();   // the campaign rides the link too, so a magic link opened in another browser is still counted for it
     if (!u.searchParams.has("utm_source")) { if (ut.utm_source) u.searchParams.set("utm_source", ut.utm_source); if (ut.utm_medium) u.searchParams.set("utm_medium", ut.utm_medium); if (ut.utm_campaign) u.searchParams.set("utm_campaign", ut.utm_campaign); }
+    try { const a = sessionStorage.getItem("tg_article_id") || ""; if (/^[A-Za-z0-9._-]{3,100}$/.test(a) && !u.searchParams.has("aid")) u.searchParams.set("aid", a); } catch (e) {}   // D4: the blog article that brought them, for a link opened in another browser
     u.searchParams.set("hsrc", trafficSource());
     u.searchParams.set("hua", uaKind());
     // hlg: the landing language the sign-up started on; hvia=mail: this URL rides

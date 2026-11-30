@@ -30,7 +30,8 @@ export async function verifyEmailCode(sb: any, email: string, code: string): Pro
   try {
     const { data, error } = await sb.auth.verifyOtp({ email: String(email || "").trim(), token: String(code || "").trim(), type: "email" });
     if (error) return { ok: false, error: error.message || "error" };
-    return data && data.session ? { ok: true } : { ok: false, error: "no-session" };
+    if (data && data.session) { try { sessionStorage.setItem("tg_auth_via", "email_code"); } catch (e) {} return { ok: true }; }
+    return { ok: false, error: "no-session" };
   } catch (e: any) {
     return { ok: false, error: (e && e.message) || "error" };
   }

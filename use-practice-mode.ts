@@ -1,4 +1,5 @@
 import { pctOf } from "./learn-plan";
+import { track as trackEvent } from "./analytics";
 import { planRecordRound } from "./plan-store";
 import { useState, useRef, useEffect } from "react";
 import {
@@ -491,6 +492,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // a guest's free preview (App.tsx guestStart): a drill is one use unless it is the lesson's own drill (the lesson paid for it). A spot drill is no exception: the exemption that used to sit here keyed on
     // lastSeq.isSpot, a flag that is never cleared, so it would have let the chat page's Practice button repeat the spot drill for free for ever.
     if (guestStart && !guestStart("practice")) return;
+    trackEvent("lesson_start", { kind: "drill", guest: !!isGuest });   // D4 funnel (analytics.ts)
     clearSeq(); // actually silence any still-ringing demo chord before the mic starts listening (clearSeq now really stops the audio, not just the UI state)
     practicePaidRef.current = false;   // a fresh run is unpaid
     // finger numbers for the currently selected hand (falls back to the played fingers)
@@ -957,6 +959,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        e2e) — awaited above, so tigaTip is the REAL resolved loop result. */
     const tigaTip = tigaLoop && tigaLoop.response ? { text: tigaLoop.response.text, strategyId: tigaLoop.decision ? tigaLoop.decision.strategy_id : null, states: tigaLoop.states } : null;
 
+    trackEvent("lesson_complete", { kind: "drill", guest: !!isGuest, accuracy: Math.round(Number(accuracy) || 0) });   // D4 funnel; a number, never a name
     setPracticeResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, aiText: null, aiLoading: !isGuest, tigaTip, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun });
 
     // Jev practice-next (admin ⚡ toggle): after the result reveals, one ~70-500ms

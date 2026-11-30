@@ -1115,6 +1115,7 @@ function SignupCard({ q, quota, timeUp, t, lang, focus = false, onGuide = undefi
     storeLang(lang);
     try {
       const sb = await getSb();
+      try { sessionStorage.setItem("tg_auth_via", "password"); } catch (e) {}
       const { data, error } = await sb.auth.signUp({
         email: email.trim(),
         password,

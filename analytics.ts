@@ -90,9 +90,36 @@ export function cleanParams(p: Record<string, any> = {}) {
   return o;
 }
 
+/* ── D4 funnel (owner 2026-11-30): article_view, lesson_start, lesson_complete, save_progress_click, sign_up, login, trial_start, purchase ──
+   No event is sent for a crawler or a driven browser (likelyBot). The article that brought the visitor (?aid=<lang>.<slug> on the link of a blog "try this lesson" block, see scripts/blog-cta-map.mjs)
+   is kept in sessionStorage tg_article_id (this tab only, no localStorage key, nothing to sync) and rides on every funnel event as article_id; handoffUrl() puts it back on an e-mail link, so a link opened in
+   another browser keeps it. Nothing personal is ever attached: article_id is "<lang>.<slug>", the other parameters are a method name, a value and a currency. */
+const BOT_UA = /googlebot|bingbot|baiduspider|yandex|duckduckbot|applebot|slurp|crawler|spider|lighthouse|headlesschrome|prerender|facebookexternalhit|ahrefsbot|semrushbot|gptbot|claudebot|petalbot|bytespider|google-inspectiontool|googleother|adsbot|bot\b/i;
+export function likelyBot(): boolean {
+  try { return !!(navigator as any).webdriver || BOT_UA.test(navigator.userAgent || ""); } catch (e) { return false; }
+}
+export const FUNNEL_EVENTS = ["article_view", "lesson_start", "lesson_complete", "save_progress_click", "sign_up", "login", "trial_start", "purchase"];
+const ARTICLE_KEY = "tg_article_id";
+export function captureArticle() {
+  try {
+    const a = new URLSearchParams(window.location.search).get("aid") || "";
+    if (/^[A-Za-z0-9._-]{3,100}$/.test(a)) sessionStorage.setItem(ARTICLE_KEY, a);
+  } catch (e) {}
+}
+export function articleIdNow(): string {
+  try { const a = sessionStorage.getItem(ARTICLE_KEY) || ""; return /^[A-Za-z0-9._-]{3,100}$/.test(a) ? a : ""; } catch (e) { return ""; }
+}
+/* how this sign-in was made: "password" and "email_code" are written where they happen (sessionStorage, this tab); a Google sign-in is read from the provider; the rest of the e-mail ones are links */
+export function markAuthVia(v: string) { try { sessionStorage.setItem("tg_auth_via", v); } catch (e) {} }
+export function authViaNow(): string { try { return sessionStorage.getItem("tg_auth_via") || ""; } catch (e) { return ""; } }
+if (typeof window !== "undefined") { try { captureArticle(); } catch (e) {} }
+
 export function track(name: string, params: Record<string, any> = {}) {
   try {
-    const clean = cleanParams(params), w: any = window;
+    if (likelyBot()) return;
+    const w: any = window;
+    if (FUNNEL_EVENTS.indexOf(name) >= 0 && params.article_id == null) { const a = articleIdNow(); if (a) params = { ...params, article_id: a }; }
+    const clean = cleanParams(params);
     if (typeof w.gtag === "function") w.gtag("event", name, clean);
     const map = PIXEL_MAP[name];
     if (map && readConsent().m && realHost()) {

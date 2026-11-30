@@ -4,6 +4,7 @@ import { sb } from "./supabase-client";
 import { saveGuestProfile, setSkipOnboard, logUsage, LINE_LOGIN_ENABLED, LINE_PROVIDER_ID } from "./shared-infra";
 import { handoffUrl } from "./local-identity";
 import { EmailCodeEntry } from "./otp-code";
+import { markAuthVia } from "./analytics";
 import { by, ALL_LANGS, LANG_META, isRtl, isExtraLang, xl as xlBase, hasCatalog, loadCatalog } from "./lang-extra";
 import { zhEarly } from "./early-zh";
 import { useCatalog } from "./use-catalog";
@@ -439,6 +440,7 @@ function LoginOptions({ profile, onGoogleLogin, lg, noHead = false, onMode = nul
     try {
       saveGuestProfile(profile); // progress made as a guest follows them in
       try { sessionStorage.setItem("tiga_page", "pathway"); } catch (e) {}   // and they land on the Learning Pathway after the log-in (App.tsx signInWith does the same for Google)
+      markAuthVia("password");
       const { data, error } = signup
         ? await sb.auth.signUp({
             email: email.trim(),
@@ -886,6 +888,7 @@ function LoginWall({ profile, onGoogleLogin, onClose = null }) {
     try {
       saveGuestProfile(profile);
       try { sessionStorage.setItem("tiga_page", "pathway"); } catch (e) {}
+      markAuthVia("password");
       const { data, error } = signup
         ? await sb.auth.signUp({ email: email.trim(), password: pass, options: { emailRedirectTo: handoffUrl(window.location.origin + "/", { via: "mail" }), data: { full_name: name.trim(), pdpa_version: PDPA_VERSION, marketing_consent: false } } })
         : await sb.auth.signInWithPassword({ email: email.trim(), password: pass });
@@ -1004,6 +1007,7 @@ export function GuestGateScreen({ reason, profile, onLogin, onClose = null }) {
     try {
       saveGuestProfile(profile);
       if (signupEmail.trim()) {
+        markAuthVia("password");
         const { data, error } = await sb.auth.signUp({
           email: signupEmail.trim(),
           password: signupPassword,
