@@ -137,3 +137,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 91 (2026-11-30): 25 Thai articles from ko, ja, zh, ru, hi, es, fr and ar sources. th files: 2273. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 91).
 - Round 92 (2026-11-30): 25 Thai articles from mixed sources. th files: 2298. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 92).
 - Round 93 (2026-11-30): 25 Thai articles from mixed sources. th files: 2323. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 93).
+- Round 94 (2026-11-30): 25 Thai articles from mixed sources. th files: 2348. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 94).
