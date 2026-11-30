@@ -151,3 +151,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - en round 5 (2026-11-30): 25 English articles from zh sources. en files: 125. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 5).
 - en round 6 (2026-11-30): 25 English articles from zh sources. en files: 150. Checker 0 problems, script scan clean (3 FAQ questions reworded "I cannot" -> "I can't" because the junk-text check matches "i cannot"). Waiting for insert: 25 (en round 6).
 - en round 7 (2026-11-30): 25 English articles from zh sources. en files: 175. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 7).
+- en round 8 (2026-11-30): 25 English articles from zh sources. en files: 200. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 8).
