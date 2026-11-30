@@ -148,3 +148,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - en round 2 (2026-11-30): 25 English articles from zh sources. en files: 50. Checker 0 problems, script scan clean (a doubled "## ##" promo heading copied from zh sources was fixed to "##"). Waiting for insert: 25 (en round 2).
 - en round 3 (2026-11-30): 25 English articles from zh sources. en files: 75. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 3).
 - en round 4 (2026-11-30): 25 English articles from zh sources. en files: 100. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 4).
+- en round 5 (2026-11-30): 25 English articles from zh sources. en files: 125. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 5).
