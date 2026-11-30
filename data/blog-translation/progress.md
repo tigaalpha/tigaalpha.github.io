@@ -138,3 +138,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 92 (2026-11-30): 25 Thai articles from mixed sources. th files: 2298. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 92).
 - Round 93 (2026-11-30): 25 Thai articles from mixed sources. th files: 2323. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 93).
 - Round 94 (2026-11-30): 25 Thai articles from mixed sources. th files: 2348. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 94).
+- Round 95 (2026-11-30): 24 Thai articles pass (+1 held: sample-rate-and-bit-depth-recording, a Russian source whose decimal comma / space thousands (44,1 / 44 100) the number check reads as different numbers; the translation is right, file in held/th/, listed in skip-th.json). th files: 2372. Waiting for insert: 24 (round 95).
