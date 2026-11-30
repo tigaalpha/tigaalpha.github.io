@@ -130,21 +130,3 @@ export function GuestValueCard({ lang, onJoin, onClose }: { lang: string; onJoin
   );
 }
 
-
-/* ── "save your progress" card (D3, owner 2026-11-30): shown to a guest on the result page of a finished lesson drill, below everything the page already has. One line and one button; the button opens the
-   existing sign-in card (the caller does that), and the guest's progress travels with the log-in through saveGuestProfile + mergeGuestProgressIntoProfile (App.tsx). Never an overlay. ── */
-const SAVE_T: any = {
-  th: { t: "บันทึกความคืบหน้าของคุณไว้", b: "สมัครฟรีเพื่อเก็บความคืบหน้า" }, en: { t: "Keep the progress you just made", b: "Sign up free to save it" }, zh: { t: "保存你刚取得的进度", b: "免费注册即可保存" },
-  ja: { t: "いまの進捗を残しましょう", b: "無料登録で保存" }, ko: { t: "방금 쌓은 진행 상황을 저장하세요", b: "무료 가입으로 저장" }, ru: { t: "Сохраните свой прогресс", b: "Бесплатная регистрация" },
-  hi: { t: "अपनी प्रगति सहेजें", b: "सहेजने के लिए मुफ़्त साइन-अप" }, es: { t: "Guarda tu progreso", b: "Regístrate gratis para guardarlo" }, fr: { t: "Gardez votre progression", b: "Inscrivez-vous gratuitement" },
-  ar: { t: "احفظ تقدّمك", b: "سجّل مجانًا للحفظ" }, de: { t: "Speichere deinen Fortschritt", b: "Kostenlos registrieren" },
-};
-export function GuestSaveCard({ lang, onSave }: { lang: string; onSave: () => void }) {
-  const T = by(SAVE_T, lang);
-  return (
-    <div data-guest-save style={{ margin: "14px 0 6px", padding: "12px 14px", borderRadius: 12, border: "1px solid rgba(217,119,87,.45)", background: "rgba(217,119,87,.10)", textAlign: "center", direction: lang === "ar" ? "rtl" : "ltr" }}>
-      <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 8 }}>{T.t}</div>
-      <button type="button" data-guest-save-btn onClick={onSave} style={{ minHeight: 44, padding: "10px 16px", borderRadius: 10, border: "none", background: "#d97757", color: "#fff", fontWeight: 700, fontSize: 15, cursor: "pointer" }}>{T.b}</button>
-    </div>
-  );
-}

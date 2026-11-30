@@ -8,7 +8,7 @@ import { tigaStrategyLabel } from "./tiga-strategy-labels";   // light static mo
 import { newStudentFeedback, rerunLoopWithSelfReport, tigaNow } from "./tiga-gateway";   // model fns via the lazy gateway (SELF_REPORT_CHOICES was an unused import — dropped). Never import tigamodel/web directly here: a static import drags the whole engine into the main chunk (bench bar engine-out-of-main).
 import { tomorrowPromise, warmReturnBlocks, pickLang } from "./retention";
 import { readMemory } from "./ai-chat-context";
-import { GuestSaveCard } from "./guest-strips";
+import { GuestSaveCard } from "./guest-save-card";
 import { sttSupported, getSR, TTS_LOCALES } from "./speech";
 import { selfReportFromTranscript } from "./tiga-gateway";   // via the lazy gateway
 import { usePracticeCoach } from "./use-practice-coach";

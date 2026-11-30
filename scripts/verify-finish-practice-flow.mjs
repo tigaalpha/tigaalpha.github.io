@@ -55,6 +55,7 @@ let hookSrc = readFileSync("use-practice-mode.ts", "utf8");
 hookSrc = hookSrc
   .replace('from "./App"', `from "${process.cwd()}/${OUT}/app-stubs.js"`)
   .replace('from "./music-engine"', `from "${process.cwd()}/${OUT}/music-engine-stub.js"`)
+  .replace('from "./guest-save-card"', `from "${process.cwd()}/guest-save-card.tsx"`)
   .replace('from "./piano-guard"', `from "${process.cwd()}/piano-guard.ts"`)
   .replace('from "./tigamodel/web"', `from "${process.cwd()}/${OUT}/ovroot/web.js"`)
   .replace('from "./tiga-gateway"', `from "${process.cwd()}/tiga-gateway.ts"`)   // plan v3 1.5: real gateway (bundles the real web.js tree through its dynamic import)
@@ -127,6 +128,7 @@ export async function fetchChatCompletion() { return ""; }
    vocabulary module from the project root, which doesn't exist inside OUT/. */
 writeFileSync(`${OUT}/supabase-client.js`, `export const sb = { from: () => ({ select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) }) }), insert: () => Promise.resolve({ data: null, error: null }) }), auth: { getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: null } }) } };
 export default sb;\n`);
+writeFileSync(`${OUT}/analytics.js`, `export function track() {}\n`);   // use-practice-mode.ts sends the D4 funnel events; this test has no analytics
 writeFileSync(`${OUT}/tiga-strategy-labels.js`, `export const TIGA_STRATEGY_LABELS = {};
 export function tigaStrategyLabel() { return null; }\n`);
 execSync(
@@ -140,6 +142,7 @@ execSync(
 {
   let ovSrc = readFileSync("PracticeOverlay.tsx", "utf8").replaceAll('from "./tigamodel/web"', `from "${process.cwd()}/${OUT}/ovroot/web.js"`)
     .replaceAll('from "./tiga-gateway"', `from "${process.cwd()}/tiga-gateway.ts"`)   // plan v3 1.5: real gateway (bundles the real web.js tree through its dynamic import) — 2 import sites in this file
+    .replace('from "./guest-save-card"', `from "${process.cwd()}/guest-save-card.tsx"`)
     .replace('from "./tiga-strategy-labels"', `from "${process.cwd()}/tiga-strategy-labels.ts"`)   // plan v3 1.5: light vocabulary module
     /* i18n + music-engine live at the project root — point at the REAL files
        (esbuild bundles their trees; music-engine's React import is external) */
