@@ -124,3 +124,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - Round 78 (2026-11-30): 25 Thai articles from ar (10), fr (10), zh (3) and es (2) sources. th files: 1948. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 78).
 - Round 79 (2026-11-30): 25 Thai articles from ja (10), zh (9) and ko (6) sources. th files: 1973. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 79).
 - Round 80 (2026-11-30): 25 Thai articles from hi (10), ru (9), ko (4) and es (2) sources. th files: 1998. Source bodies re-fetched by the blog-source-bodies Action (427 th topics lacked bodies). Checker 0 problems, script scan clean. Waiting for insert: 25 (round 80).
+- Round 81 (2026-11-30): 25 Thai articles from fr (10), es (8) and ar (7) sources. th files: 2023. Checker 0 problems, script scan clean. Waiting for insert: 25 (round 81).
