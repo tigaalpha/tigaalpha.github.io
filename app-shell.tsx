@@ -3,6 +3,7 @@ import { useState, useEffect, useRef, Component } from "react";
 import { sb } from "./supabase-client";
 import { saveGuestProfile, setSkipOnboard, logUsage, LINE_LOGIN_ENABLED, LINE_PROVIDER_ID } from "./shared-infra";
 import { handoffUrl } from "./local-identity";
+import { EmailCodeEntry } from "./otp-code";
 import { by, ALL_LANGS, LANG_META, isRtl, isExtraLang, xl as xlBase, hasCatalog, loadCatalog } from "./lang-extra";
 import { zhEarly } from "./early-zh";
 import { useCatalog } from "./use-catalog";
@@ -445,7 +446,7 @@ function LoginOptions({ profile, onGoogleLogin, lg, noHead = false, onMode = nul
             // Carried as auth metadata so handle_new_user() can land the
             // consent record even when e-mail confirmation means there is no
             // session yet to write with.
-            options: { data: {
+            options: { emailRedirectTo: handoffUrl(window.location.origin + "/", { via: "mail" }), data: {
               full_name: name.trim(),
               pdpa_version: PDPA_VERSION,
               marketing_consent: !!marketing,
@@ -820,6 +821,7 @@ function MagicLinkForm({ profile, lg, via = "app-gate-otp", email: emailProp, on
         {solo(lg, "เปิดอีเมลแล้วกดลิงก์เพื่อเข้าเรียนต่อ ไม่ต้องตั้งรหัสผ่าน", xl(lg, "Open your email and tap the link to keep learning. No password to set."))}
         <div style={{ opacity: 0.8, fontSize: 12, marginTop: 6 }}>{solo(lg, "ไม่เห็นอีเมล? ลองดูในโฟลเดอร์ Spam หรือ Promotions", xl(lg, "Can't find it? Check your Spam or Promotions folder."))}</div>
         {err && <div role="alert" style={{ fontSize: 12.5, color: light ? "#b3261e" : "#ff8a80", marginTop: 6 }}>{err}</div>}
+        <EmailCodeEntry getSb={() => sb} email={email} lang={lg || "th"} inApp={inAppBrowser()} light={light} onEvent={n => logUsage("gate", n + ":" + via)} />
         <button type="button" data-magic-resend disabled={busy || cool > 0} onClick={send} className={light ? undefined : "au-link"}
           style={light ? { marginTop: 6, background: "none", border: "none", color: clay, fontWeight: 700, fontSize: 13, textDecoration: "underline", cursor: cool > 0 ? "default" : "pointer", opacity: cool > 0 ? 0.55 : 1, fontFamily: "inherit", padding: 3 } : { opacity: cool > 0 ? 0.55 : 1, marginTop: 4 }}>
           {solo(lg, againTh, again)}
@@ -885,7 +887,7 @@ function LoginWall({ profile, onGoogleLogin, onClose = null }) {
       saveGuestProfile(profile);
       try { sessionStorage.setItem("tiga_page", "pathway"); } catch (e) {}
       const { data, error } = signup
-        ? await sb.auth.signUp({ email: email.trim(), password: pass, options: { data: { full_name: name.trim(), pdpa_version: PDPA_VERSION, marketing_consent: false } } })
+        ? await sb.auth.signUp({ email: email.trim(), password: pass, options: { emailRedirectTo: handoffUrl(window.location.origin + "/", { via: "mail" }), data: { full_name: name.trim(), pdpa_version: PDPA_VERSION, marketing_consent: false } } })
         : await sb.auth.signInWithPassword({ email: email.trim(), password: pass });
       if (error) { setErr(friendlyAuthError(error.message, lg)); return; }   // lg: an extra language reads its own language, Thai / English / Chinese keep the "Thai · English" pair
       if (signup && data && data.user && !data.session) setOk(t.created);
@@ -1009,7 +1011,7 @@ export function GuestGateScreen({ reason, profile, onLogin, onClose = null }) {
           // recorded even when e-mail confirmation leaves no session to write
           // with — which is exactly when the old client-side upsert below
           // silently did nothing.
-          options: { data: {
+          options: { emailRedirectTo: handoffUrl(window.location.origin + "/", { via: "mail" }), data: {
             full_name: signupName.trim(),
             pdpa_version: PDPA_VERSION,
             marketing_consent: !!gateMarketing,

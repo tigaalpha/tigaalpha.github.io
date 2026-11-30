@@ -13,8 +13,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
      STRIPE_SECRET_KEY — sk_live_... / sk_test_...
 */
 
-const SITE = "https://tigaalpha.github.io";
-const ALLOW = [SITE, "https://www.tigaalpha.com", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
+const SITE = "https://www.tigaalpha.com";
+const ALLOW = [SITE, "https://tigaalpha.github.io", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
 // the buyer comes back to the domain they paid from (www.tigaalpha.com or the old github.io), never bounced to the other one
 function siteOf(req: Request) { const o = req.headers.get("origin"); return o && ALLOW.includes(o) && o.startsWith("https://") ? o : SITE; }
 function cors(origin: string | null) {

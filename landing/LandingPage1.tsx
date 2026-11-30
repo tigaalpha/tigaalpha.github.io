@@ -7,6 +7,7 @@ import { inAppBrowser, inAppKind, openInRealBrowser, waitForPageLeave, escapeUrl
 import { LESSONS } from "./landing-lessons";
 import { C, LANGS, FLAGS, FLAG_NAMES, LANG_SHORT, pickLang, dirOf } from "./landing-copy";
 import { askLandingAI } from "./landing-ai";
+import { EmailCodeEntry } from "../otp-code";
 import "./landing.css";
 
 /* LINE Login (Step 2.2): read straight from the build env, NOT from shared-infra.ts (importing that file would pull the whole supabase chunk into this bundle). Off unless the build has VITE_LINE_LOGIN_ENABLED=1;
@@ -1149,6 +1150,7 @@ function SignupCard({ q, quota, timeUp, t, lang, focus = false, onGuide = undefi
 
       {err && <div className="lp-err">{err}</div>}
       {done && <div className="lp-ok">{done}</div>}
+      {done && done === t.otpDone && <EmailCodeEntry getSb={getSb} email={email} lang={lang} inApp={inApp} onEvent={n => land(n)} onDone={() => { land("signup:email-code"); window.location.href = APP_URL; }} />}
 
       {inApp && <div className="lp-inapp">{t.inApp}</div>}
 

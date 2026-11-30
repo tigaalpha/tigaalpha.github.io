@@ -150,6 +150,7 @@ import {
 } from "./shared-infra";
 import { startCloudSync, stopCloudSync, wipeAfterSignOut, cloudSyncReady, onCloudPulled } from "./cloud-sync";
 import { Splash, BannedScreen, GuestGateScreen, TrialInviteModal, ProfileForm, LangPickerScreen, CountUp, LoginModal, SafeZone, inAppBrowser, withExternalBrowserFlag } from "./app-shell";
+import { AUTH_RETURN_ERROR, AuthReturnNotice, likelyBot } from "./auth-return";
 import { GuestHeroStrips, GuestValueCard, TrialReminderStrip, valueSeen, markValueSeen } from "./guest-strips";
 import { shareUrl, SHARE_HOST } from "./share-links";
 import { PricingOverlay } from "./PricingOverlay";
@@ -11954,6 +11955,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     let go = ""; try { go = new URLSearchParams(window.location.search).get("go") || ""; } catch (e) {}
     if (go !== "google") return;
     try { const u = new URL(window.location.href); u.searchParams.delete("go"); window.history.replaceState(null, "", u.pathname + u.search + u.hash); } catch (e) {}
+    if (likelyBot()) return;   // a crawler or headless browser that followed the blog link is not a person: never START a sign-in for it (content stays fully readable, nothing is blocked)
     if (inAppBrowser()) { raiseGate("wall"); return; }   // Google refuses a Facebook / LINE webview: the standard card says so and offers the e-mail form (it used to be the wall)
     saveGuestProfile(profile); signInWith("google");
   }, [isGuest]);
@@ -14458,6 +14460,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* COSMETICS SHOP */}
       {friendsOpen && <FriendsModal lang={lang} onClose={() => setFriendsOpen(false)} />}
       {loginModalOpen && <LoginModal profile={profile} onGoogleLogin={() => { saveGuestProfile(profile); signInWith("google"); }} onClose={() => setLoginModalOpen(false)} />}
+      {AUTH_RETURN_ERROR && <AuthReturnNotice error={AUTH_RETURN_ERROR} profileLang={!isGuest && profile ? profile.lang : null} onRetryGoogle={() => { saveGuestProfile(profile); signInWith("google"); }} onNewCode={() => setLoginModalOpen(true)} />}
 
       {shopOpen && (() => {
         /* Categories, gear first. The weapon rack is the biggest and newest part

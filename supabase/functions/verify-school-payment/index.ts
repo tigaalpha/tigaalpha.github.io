@@ -29,8 +29,8 @@ import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 // smallest units per major unit (satang, cents, fen); keep in step with school-stripe-checkout
 const MINOR: Record<string, number> = { thb: 100, usd: 100, cny: 100 };
 
-const SITE = "https://tigaalpha.github.io";
-const ALLOW = [SITE, "https://www.tigaalpha.com", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
+const SITE = "https://www.tigaalpha.com";
+const ALLOW = [SITE, "https://tigaalpha.github.io", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
 function cors(origin: string | null) {
   const allow = origin && ALLOW.includes(origin) ? origin : SITE;
   return { "Access-Control-Allow-Origin": allow, "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type", "Access-Control-Allow-Methods": "POST, OPTIONS", "Vary": "Origin" };

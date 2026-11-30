@@ -12,9 +12,9 @@ TIGA ALPHA runs in the web browser on phone, tablet or computer. Learners can pl
 
 ## Start here
 - [TIGA ALPHA (app)](https://www.tigaalpha.com/): the web app home page
-- [Try TIGA ALPHA in Thai](https://www.tigaalpha.com/landing/): ลองเรียนเปียโนกับครู AI ไม่ต้องสมัคร (also reachable at https://tigaalpha.github.io/landing/)
-- [Try TIGA ALPHA in English](https://www.tigaalpha.com/landing-en/): try an AI piano lesson, no sign-up (also https://tigaalpha.github.io/landing-en/)
-- [Try TIGA ALPHA in Chinese](https://www.tigaalpha.com/landing-zh/): 免注册试用 AI 钢琴课 (also https://tigaalpha.github.io/landing-zh/)
+- [Try TIGA ALPHA in Thai](https://www.tigaalpha.com/landing/): ลองเรียนเปียโนกับครู AI ไม่ต้องสมัคร
+- [Try TIGA ALPHA in English](https://www.tigaalpha.com/landing-en/): try an AI piano lesson, no sign-up
+- [Try TIGA ALPHA in Chinese](https://www.tigaalpha.com/landing-zh/): 免注册试用 AI 钢琴课
 - [TIGA Studio](https://www.tigastudio.net/): Teacher Aum's in-person piano studio in Rangsit, Pathum Thani, Thailand
 
 ## FAQ

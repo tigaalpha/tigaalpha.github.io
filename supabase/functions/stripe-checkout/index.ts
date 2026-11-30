@@ -40,7 +40,7 @@ const YEAR_PLANS = ["premium"];
 /* What checkout will actually open a session for. "free" is never bought (the
    app switches it locally), so this list is the single on-sale set. */
 const BUYABLE = ["premium"];
-const SITE = "https://tigaalpha.github.io";
+const SITE = "https://www.tigaalpha.com";
 
 // yearly = 12 months − 3%, rounded the way yearPriceByCur() rounds
 const yearOf = (cur: string, monthly: number) => {
@@ -48,7 +48,7 @@ const yearOf = (cur: string, monthly: number) => {
   return cur === "usd" ? Math.round(n * 100) / 100 : Math.round(n);
 };
 
-const ALLOW = [SITE, "https://www.tigaalpha.com", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
+const ALLOW = [SITE, "https://tigaalpha.github.io", "https://tigaalpha.com", "http://localhost:5173", "http://localhost:8080", "http://localhost:4173"];
 // the buyer comes back to the domain they paid from (www.tigaalpha.com or the old github.io), never bounced to the other one
 function siteOf(req: Request) { const o = req.headers.get("origin"); return o && ALLOW.includes(o) && o.startsWith("https://") ? o : SITE; }
 function cors(origin: string | null) {
