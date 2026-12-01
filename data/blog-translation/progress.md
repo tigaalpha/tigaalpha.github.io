@@ -160,3 +160,4 @@ en round 13 (2026-12-01): 25 translated zh→en, finalize ok, check ok (1 Japane
 en round 14 (2026-12-01): 25 translated zh→en, finalize ok, check ok (month numbers kept as digits in 4 files); en files: 350
 en round 15 (2026-12-01): 25 translated zh→en, finalize ok, check ok first pass (0 problems, script scan clean); en files: 375
 en round 16 (2026-12-01): 25 translated zh→en, finalize ok, check ok (0 problems, script scan clean); en files: 400
+en round 17 (2026-12-01): 25 translated zh→en, finalize ok, check ok after restoring 1 missing promo block (liszt thematic transformation); en files: 425
