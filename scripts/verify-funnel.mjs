@@ -76,6 +76,7 @@ console.log("call sites in the source");
 {
   const src = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
   ok(/trackEvent\("lesson_start"/.test(src("use-practice-mode.ts")) && /trackEvent\("lesson_complete"/.test(src("use-practice-mode.ts")), "lesson_start / lesson_complete are sent by the practice engine (use-practice-mode.ts)");
+  ok(/trackEvent\("lesson_start"/.test(src("use-play-along.ts")) && /trackEvent\("lesson_complete"/.test(src("use-play-along.ts")), "lesson_start / lesson_complete are also sent when a song run starts and finishes (use-play-along.ts)");
   ok(/trackEvent\("save_progress_click"/.test(src("App.tsx")) && /trackEvent\("sign_up"/.test(src("App.tsx")) && /trackEvent\("trial_start"/.test(src("App.tsx")) && /trackEvent\("login"/.test(src("App.tsx")), "save_progress_click, sign_up, trial_start and login are sent from App.tsx");
   ok(/trackEvent\("purchase"/.test(src("use-payment.ts")), "purchase is sent from use-payment.ts");
   ok(/authViaNow\(\) === "password"/.test(src("App.tsx")) && /markAuthVia\("password"\)/.test(src("app-shell.tsx")) && /"email_code"/.test(src("otp-code.tsx")), "sign_up.method is google | email_link | email_code | password");

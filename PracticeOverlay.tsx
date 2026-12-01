@@ -162,8 +162,10 @@ function PracticeResultView({ guestSave = null, kid = false, practiceResult, lan
   // not a start). Local state only; a new result resets the card naturally.
   const [spotCleared, setSpotCleared] = useState(false);
   const [tipsOpen, setTipsOpen] = useState(false);
+  const [saveClosed, setSaveClosed] = useState(false);
   useEffect(() => { setTipsOpen(false); }, [r && r.label]);
   useEffect(() => { setSpotCleared(false); }, [r && r.label]);
+  useEffect(() => { setSaveClosed(false); }, [r && r.label]);
   const dynPct = r.dyn ? pctOf(r.dyn.ok, r.dyn.ok + r.dyn.miss) : null;
   const rhythmPct = r.rhythm ? pctOf(r.rhythm.ok, r.rhythm.ok + r.rhythm.miss) : null;
   const tierIcon = { bronze: "🥉", silver: "🥈", gold: "🥇" };
@@ -272,6 +274,9 @@ function PracticeResultView({ guestSave = null, kid = false, practiceResult, lan
           learner knows the small loop paid off and the full drill is next. */}
       {r.spotUsed && <div className="presultsub" style={{ color: "#34c759" }}>✓ {lc.practiceSpotDone}</div>}
 
+      {/* D3 save-progress card: must live in the visible result body, not in the teacher's-tips portal (that sheet is display:none until opened). */}
+      {guestSave && !saveClosed && <GuestSaveCard lang={lang} onSave={guestSave} onClose={() => setSaveClosed(true)} />}
+
       <button className="prtipsbtn" data-prtips="1" onClick={() => setTipsOpen(true)}>💡 {lang === "th" ? "ดูคำแนะนำจากครู" : lang === "zh" ? "查看老师建议" : xl(lang, "See the teacher's tips")}</button>
       {/* The teacher's tips live in a pop-up sheet (owner 2026-10-22). It stays MOUNTED while closed (display:none) so the poll, coach and AI loops keep recording. */}
       {createPortal(
@@ -324,8 +329,6 @@ function PracticeResultView({ guestSave = null, kid = false, practiceResult, lan
           data doesn't exist (no BPM → no tempo line; the coach never shows
           invented numbers). ── */}
       <PracticeCoachCard lang={lang} lc={lc} practiceResult={r} rhythmPct={rhythmPct} dynPct={dynPct} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} restartPractice={restartPractice} />
-
-      {guestSave && <GuestSaveCard lang={lang} onSave={guestSave} />}
 
       <TomorrowBridge lang={lang} restartPractice={restartPractice} />
 

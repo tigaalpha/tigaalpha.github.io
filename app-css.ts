@@ -4098,7 +4098,7 @@ ${UX2_CSS}
 .gpsheet-r{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,.08);font-size:13px}.gpsheet-r span{width:22px;text-align:center}.gpsheet-r em{font-style:normal;font-weight:800;color:#7df3ff;min-width:34px;font-family:var(--f-num,monospace)}.gpsheet-r em.neg{color:#ffb089}.gpsheet-r b{font-weight:600}
 .gpsheet-n{margin-top:8px;font-size:10.5px;color:#9fb4d0;line-height:1.5}
 .gpsheet-go{margin-top:12px;width:100%;border:0;border-radius:99px;padding:12px;font-weight:800;font-size:14px;cursor:pointer;color:#fff;background:linear-gradient(180deg,#8a5cff,#6a3dd8);box-shadow:0 6px 16px -6px #6a3dd8}
-.gptoast{position:fixed;z-index:99995;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:99px;font-weight:800;font-size:13px;color:#eaf6ff;background:linear-gradient(135deg,#0a1a3a,#3a1a7a);border:1.5px solid rgba(94,226,255,.6);box-shadow:0 10px 28px -8px #6a3dd8,0 0 18px -4px #38d6ff;animation:gpIn .3s ease-out}
+.gptoast{position:fixed;z-index:1200;top:calc(env(safe-area-inset-top,0px) + 64px);left:50%;transform:translateX(-50%);padding:8px 16px;border-radius:99px;font-weight:800;font-size:13px;color:#eaf6ff;background:linear-gradient(135deg,#0a1a3a,#3a1a7a);border:1.5px solid rgba(94,226,255,.6);box-shadow:0 10px 28px -8px #6a3dd8,0 0 18px -4px #38d6ff;animation:gpIn .3s ease-out}
 @keyframes gpIn{from{opacity:0;transform:translate(-50%,-8px)}to{opacity:1;transform:translate(-50%,0)}}
 
 /* Teacher page: tighter gaps (owner 2026-10-17, red lines under the keys and under the record row) */

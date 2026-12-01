@@ -11422,23 +11422,29 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // they must be read through refs inside effects — referencing the binding
   // directly here crashed the whole app at boot (Cannot access before
   // initialization) and the owner got a blank Home page.
-  const eduBlockersRef = useRef({ broadcast: null, autoTeachTip: null, eduTip: null });
-  useEffect(() => { eduBlockersRef.current = { broadcast, autoTeachTip, eduTip }; });
+  const eduBlockersRef = useRef({ broadcast: null, autoTeachTip: null, eduTip: null, badgeUp: null, levelUp: null, valueOpen: false });
+  useEffect(() => { eduBlockersRef.current = { broadcast, autoTeachTip, eduTip, badgeUp, levelUp, valueOpen }; });
   const eduEvalRef = useRef(null);
   useEffect(() => {
     eduEvalRef.current = () => {
       const b = eduBlockersRef.current;
-      if (convPopup || b.broadcast || b.autoTeachTip || b.eduTip) return;   // priority guard
+      if (convPopup || b.broadcast || b.autoTeachTip || b.eduTip || b.badgeUp || b.levelUp || b.valueOpen) return;   // priority guard: one celebration / conversion overlay at a time
       if (isGuest && !((profile && profile.coins) > 0)) return;   // a guest's first screen is the Pathway alone (owner 2026-11-21): "Your first coins!" waits until the guest has really earned coins (the guest profile's own balance: the tg_coins mirror of a member who just signed out is not one)
       const next = eduTipFor({ coins, chestAvail, firstCoinsSeen: firstCoinsSeenRef.current, shopOpenNow: false });
       if (next && isGuest && next.id !== "firstCoins") return;   // a guest who comes back with coins from an earlier visit must not meet the chest / pet / shop tips over the Pathway on arrival: those wait for an account
-      if (next) { setEduTip(next); markEduSeen(next.id); }
+      if (next) { setEduTip(next); markEduSeen(next.id); if (next.id === "firstCoins") firstCoinsSeenRef.current = true; }
     };
   });
   useEffect(() => {
     const t = setTimeout(() => { if (eduEvalRef.current) eduEvalRef.current(); }, 2500);
     return () => clearTimeout(t);
   }, [coins, chestAvail]);   // page intentionally not here: declared later in PianoApp (TDZ crash)
+  // When a level-up or badge overlay closes, try the next education tip so they never stack.
+  useEffect(() => {
+    if (badgeUp || levelUp) return;
+    const t = setTimeout(() => { if (eduEvalRef.current) eduEvalRef.current(); }, 400);
+    return () => clearTimeout(t);
+  }, [badgeUp, levelUp]);
   function dismissEduTip() { setEduTip(null); }
   /* "Not enough gems" (buyWithGems, on a failed attempt only): says how many
      are missing and where gems are earned. It used to lead into a paid
@@ -12360,9 +12366,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const valueResultOn = !!practiceResult || (songPhase === "done" && !!songResult && !songResult.practice && Number(songResult.stars) >= 1);
   useEffect(() => {
     if (!isGuest || PLAY_BUILD) { setValueOpen(false); return; }
+    // A finished practice drill already has the D3 inline save-progress card. The older Premium trial
+    // sheet (GuestValueCard) must not cover Restart/Exit or duplicate that card. Mark it seen so it
+    // also does not pop after the result is closed.
+    if (practiceResult) {
+      if (!valueSeen()) markValueSeen();
+      if (valueOpen) setValueOpen(false);
+      return;
+    }
+    // Queue behind celebrations: one overlay at a time (badge / level-up / first-coins, then this sheet).
+    if (badgeUp || levelUp || eduTip) return;
     if (valueResultOn && !valueOpen && !valueSeen()) { markValueSeen(); setValueOpen(true); }
     if (!valueResultOn && valueOpen) setValueOpen(false);
-  }, [isGuest, valueResultOn]);
+  }, [isGuest, valueResultOn, practiceResult, badgeUp, levelUp, eduTip]);
   /* ── Step 3.1: the 3-minute first run of a NEW member (first-run.tsx) ──
      tg_firstrun = "pending:<uid>" is written once, at the first login of a fresh account (the sign_up block of loadProfile); it becomes "done:<uid>" on finish or skip. Welcome (level in one tap) -> the
      easiest short song through the normal ready screen (chooseSong; no second player) -> a local tip + trial status after the result. Skippable on every page; no AI call. */
@@ -14112,7 +14128,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {sightOpen && <SightReadingOverlay lang={lang} exitSight={exitSight} sightDone={sightDone} sightIdx={sightIdx} SIGHT_ROUND={SIGHT_ROUND} sightScore={sightScore} sightClef={sightClef} pickSightClef={pickSightClef} sightFeedback={sightFeedback} sightTarget={sightTarget} sightHint={sightHint} sightNoteClef={sightNoteClef} sightHandlerRef={sightHandlerRef} sightSrc={sightSrc} openSight={openSight} sightStreak={sightStreak} sightPhrasePos={sightPhrasePos} sightPhraseLen={sightPhraseLen} sightMode={sightMode} pickSightMode={pickSightMode} sightSprintLeft={sightSprintLeft} sightSprintSecs={sightSprintSecs} sightTip={sightTip} sightBelts={sightBelts} sightBestStreakMap={sightBestStreakMap} sightBestSprintMap={sightBestSprintMap} sightTotalRead={sightTotalRead} />}
 
       {/* HAND-POSTURE COACH overlay (camera) */}
-      <PowerToast lang={lang} />
+      {!(levelUp || badgeUp || eduTip) && <PowerToast lang={lang} />}
       {camOpen && <SafeZone label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><CameraCoachOverlay lang={lang} exitCamera={exitCamera} camVideoRef={camVideoRef} camCanvasRef={camCanvasRef} camStatus={camStatus} camMsg={camMsg} camCoach={camCoach} retryCamera={retryCamera} setCamCoach={setCamCoach} analyzeHands={analyzeHands} premium={premium} camRecap={camRecap} camSpeaking={camSpeaking} camStreakInfo={camStreakInfo} closeCameraAfterRecap={closeCameraAfterRecap} camGame={camGame} camPraise={camPraise} camMission={camMission} /></SafeZone>}
 
       {/* AI VOICE TUTOR overlay */}
@@ -15136,7 +15152,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* Game-feature education tip (owner-approved 2026-09-19): teaches the
           pets/PvP/chest/shop loop at the exact moment it matters. Every CTA
           navigates straight to the feature — plan rule 3. */}
-      {eduTip && !convPopup && !broadcast && !autoTeachTip && (() => {
+      {eduTip && !convPopup && !broadcast && !autoTeachTip && !badgeUp && !levelUp && (() => {
         const ec = (by(EDU_COPY, lang) || EDU_COPY.en)[eduTip.kind];
         const dest = EDU_COPY.en[eduTip.kind].go;   // the destination CODE comes from the English table: by() runs every string of it through an extra language's catalog ("pet" -> "mascota"), which sent the pet and shop tips to the profile page
         const go = () => {

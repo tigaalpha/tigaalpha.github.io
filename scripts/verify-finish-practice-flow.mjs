@@ -440,7 +440,40 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     ok("overlay shows score 100%", html.includes("100%"));
     ok("overlay renders TIGA verdict header", html.includes("ครู TIGA ALPHA วิเคราะห์") || html.includes("TIGA Model วิเคราะห์"), "markup: " + html.slice(0, 300));
     ok("overlay renders verdict text", r2.tigaTip && html.includes(r2.tigaTip.text.slice(0, 20).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")));
+
+    /* ── 4c. D3 guest save card is in the VISIBLE result body, not the hidden tips sheet ── */
+    const saveMount = globalThis.document.createElement("div");
+    globalThis.document.body.appendChild(saveMount);
+    const saveRoot = createRoot(saveMount);
+    let saveClicked = 0;
+    saveRoot.render(React.createElement(PracticeOverlay, {
+      guestSave: () => { saveClicked += 1; },
+      practiceModeRef: { current: "scale" }, chordStyle: "broken",
+      practiceTarget: [], practiceHitIdxs: [], practiceFingers: [], lang: "th",
+      practiceLabel: r2.label, exitPractice: () => {}, practiceSrc: null, practiceTune: null,
+      hand: "right", setHand: () => {}, practiceIdx: 0, practiceHeard: null, practiceMiss: 0,
+      practiceStreak: 0, practiceResult: r2, restartPractice: () => {}, practiceHandlerRef: { current: () => {} },
+      switchPracticeChordStyle: () => {}, chordGroupSize: 0,
+      metroBpm: 100, onSetTempo: () => {}, onTipUpdate: () => {},
+      onKeepGoing: () => {}, showKeepGoing: false,
+    }));
+    await new Promise(r => setTimeout(r, 40));
+    const card = saveMount.querySelector("[data-guest-save]");
+    const sheet = globalThis.document.body.querySelector(".prsheet");
+    const cardInSheet = !!(sheet && sheet.querySelector("[data-guest-save]"));
+    const foot = saveMount.querySelector(".practicefoot");
+    ok("guest save card is in the visible result overlay", !!card, "missing [data-guest-save]");
+    ok("guest save card is Thai D3 copy", !!(card && card.textContent.includes("บันทึกความคืบหน้า")), card && card.textContent.slice(0, 80));
+    ok("guest save card is NOT inside the hidden teacher's-tips sheet", !cardInSheet);
+    ok("Restart / Exit footer still present with the save card", !!(foot && /เริ่มใหม่/.test(foot.textContent) && /ออก/.test(foot.textContent)));
+    const btn = saveMount.querySelector("[data-guest-save-btn]");
+    if (btn) btn.dispatchEvent(new (globalThis.window.MouseEvent || globalThis.MouseEvent)("click", { bubbles: true }));
+    ok("save card button calls guestSave (save_progress_click path)", saveClicked === 1, "clicks=" + saveClicked);
+    saveRoot.unmount();
+    saveMount.remove();
+
     ok("NO crash-boundary artifacts", !html.includes("Something went wrong"));
+
 
     /* ── 4b. coach card renders per language — CLIENT mount (usePracticeCoach
        fills data in a useEffect, invisible to renderToStaticMarkup), then read

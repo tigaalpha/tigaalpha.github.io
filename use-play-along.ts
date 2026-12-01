@@ -29,6 +29,7 @@ import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIs
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
+import { track as trackEvent } from "./analytics";
 /* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
    One row into the unified journal (k="share") from the same shared-
    infrastructure every other mode reports to, plus a usage event. Called
@@ -920,6 +921,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const practice = !!(opts && opts.practice) && !continueSetlist && !(meta && meta.intro);
     practiceRef.current = practice ? { waitSince: 0, hinted: false } : null;
     setSongPractice(practice);
+    if (!(meta && meta.intro)) {
+      try { trackEvent("lesson_start", { kind: practice ? "song_practice" : "song", guest: !!isGuest }); } catch (e) {}
+    }
     clearTimeout(resumeTRef.current); pausedRef.current = null; setSongPause(null);
     drillRef.current = null; setDrillHud(null); setDrillActive(false);
     setSongBest(loadBest());
@@ -2254,6 +2258,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // of those pays coins or EXP, and they are for playing, not for pressing
     // Start.
     const played = runPlayed({ hits, mash: g.mash, acc });
+    try { trackEvent("lesson_complete", { kind: "song", guest: !!isGuest, accuracy: Math.round(Number(acc) || 0), stars: Number(stars) || 0, played: !!played }); } catch (e) {}
     /* Plan 25 · D1 — the reward for coming back to a song you already know.
        Coins stop after the third run of a day (below) and a medal pays once, so
        this is the part of a replay that still grows. Only a run that was really
