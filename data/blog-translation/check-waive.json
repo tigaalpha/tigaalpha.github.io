@@ -1,0 +1,26 @@
+{
+ "_note": "Owner-approved (Tiga, voice call 2026-12-02 06:21 Bangkok): these articles are released although the listed checks fail. Only the named checks of that single file are skipped. th/sample-rate + en/sample-rate: numbers_differ is a false positive (Russian source writes 44,1 and 65 536; the translation has 44.1 and 65,536). th/adult-piano-restart-paths and th/kids-piano-practice-parent-guide: the Thai text translates an earlier English version of the article (3 profiles, picture, longer promo); the English source in data/blog-snapshot was rewritten later, so structure/link/number parity with the current English fails; the promo was trimmed to one short paragraph with a landing link instead of the stored 3-bullet block.",
+ "th/sample-rate-and-bit-depth-recording": [
+  "numbers_differ"
+ ],
+ "en/sample-rate-and-bit-depth-recording": [
+  "numbers_differ"
+ ],
+ "th/adult-piano-restart-paths": [
+  "site_link_count",
+  "image_urls_differ",
+  "bullet_count",
+  "faq_count",
+  "numbers_differ",
+  "stored_promo_block_missing"
+ ],
+ "th/kids-piano-practice-parent-guide": [
+  "site_link_count",
+  "image_urls_differ",
+  "heading_count",
+  "bullet_count",
+  "faq_count",
+  "numbers_differ",
+  "stored_promo_block_missing"
+ ]
+}

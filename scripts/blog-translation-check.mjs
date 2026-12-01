@@ -16,6 +16,7 @@ const SRC = JSON.parse(fs.readFileSync(path.join(ROOT, "data/blog-snapshot/en-bo
 // a translation whose source is NOT English (owner 2026-11-28: every language gets every topic) carries source_lang; its source text is read from data/blog-snapshot/src-bodies/<srclang>.json (fetched by the blog-source-bodies Action)
 const SRCX = {}; const srcOf = (t) => { if (!t.source_lang || t.source_lang === "en") return SRC[t.source_slug || t.slug]; const f = path.join(ROOT, "data/blog-snapshot/src-bodies", t.source_lang + ".json"); SRCX[t.source_lang] = SRCX[t.source_lang] || (fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, "utf8")) : {}); return SRCX[t.source_lang][t.source_slug]; };
 const CTA = (() => { try { return JSON.parse(fs.readFileSync(path.join(D, "cta.json"), "utf8"))[lang]; } catch (e) { return null; } })();
+const WAIVE = (() => { try { return JSON.parse(fs.readFileSync(path.join(D, "check-waive.json"), "utf8")); } catch (e) { return {}; } })();
 const LIST_OK = process.argv.includes("--ok");   // print only the slugs that pass (used by the insert script)
 const dir = path.join(D, lang); const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json") && (!only || f === only + ".json")) : [];
 // same bands and shares as blog_check_staged (English is the source here, so the length bands are relative to English; zh/ja/ko are shorter, de/ru/es/fr longer)
@@ -67,6 +68,8 @@ for (const f of files) {
   }
   if (lang !== "th" && /THB|฿|บาท|¥|元|RMB/.test(t.body)) P.push("wrong_price_text");
   if (CTA && (!t.body.includes(CTA.paragraph) || !t.body.includes(CTA.bullets))) P.push("stored_promo_block_missing");   // blog_check_staged: cta_paragraph_missing / cta_links_missing
+  // owner-approved per-article waivers (2026-12-02, voice call): data/blog-translation/check-waive.json = { "<lang>/<slug>": ["check_name", ...] }. Only the named checks of that one file are skipped; every other check and every other file is unchanged.
+  const W = WAIVE[lang + "/" + f.replace(/\.json$/, "")] || []; for (let i = P.length - 1; i >= 0; i--) if (W.some((w) => P[i] === w || P[i].startsWith(w + "("))) P.splice(i, 1);
   if (LIST_OK) { if (!P.length) console.log(f.replace(/\.json$/, "")); } else console.log((P.length ? "✗ " : "✓ ") + f + (P.length ? "  " + P.join(", ") : ""));
   if (P.length) bad++;
 }
