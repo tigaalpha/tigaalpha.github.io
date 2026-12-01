@@ -174,3 +174,4 @@ en round 27 (2026-12-01): 25 translated (25 th); finalize ok, check ok first pas
 en round 28 (2026-12-01): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 689
 en round 29 (2026-12-01): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 714
 en round 30 (2026-12-01): 25 translated (22 th, 3 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 739
+en round 31 (2026-12-01): 25 translated (16 zh, 9 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 764. Note: zh-source bodies are in the fetched src-bodies too, so the fetched set is not yet exhausted
