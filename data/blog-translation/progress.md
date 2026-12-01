@@ -168,3 +168,4 @@ en round 21 (2026-12-01): 25 translated (24 th, 1 zh) from bodies fetched by blo
 en round 22 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok (1 reworded: 'an AI that' in wavenet); every file has exactly one promo block; en files: 539
 en round 23 (2026-12-01): 25 translated (20 th, 5 zh); finalize ok, check ok first pass; one promo block per file; iso-principle disclaimer note moved above the promo block; en files: 564
 en round 24 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok (1 reworded: 'as an aid' -> 'to help with'); one promo block per file; en files: 589
+en round 25 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray 799 baht / 176 yuan price); en files: 614
