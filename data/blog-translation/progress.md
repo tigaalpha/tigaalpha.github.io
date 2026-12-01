@@ -171,3 +171,4 @@ en round 24 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok (1 
 en round 25 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray 799 baht / 176 yuan price); en files: 614
 en round 26 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, keys ok); en files: 639
 en round 27 (2026-12-01): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 664
+en round 28 (2026-12-01): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 689
