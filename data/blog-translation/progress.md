@@ -167,3 +167,4 @@ en round 20 (2026-12-01): 15 translated (14 zh, 1 ru) = ALL en topics whose sour
 en round 21 (2026-12-01): 25 translated (24 th, 1 zh) from bodies fetched by blog-source-bodies lang=en; finalize ok, check ok (2 fixed by hand: stray old promo section removed in ai-stem-separation, 'as an AI' phrase reworded in andragogy); en files: 514
 en round 22 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok (1 reworded: 'an AI that' in wavenet); every file has exactly one promo block; en files: 539
 en round 23 (2026-12-01): 25 translated (20 th, 5 zh); finalize ok, check ok first pass; one promo block per file; iso-principle disclaimer note moved above the promo block; en files: 564
+en round 24 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok (1 reworded: 'as an aid' -> 'to help with'); one promo block per file; en files: 589
