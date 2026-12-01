@@ -157,3 +157,4 @@ Updated 2026-11-28 (owner order 16:37 of 27 Nov, done).
 - en round 11 (2026-11-30): 25 English articles from zh sources. en files: 275. Checker 0 problems, script scan clean. Waiting for insert: 25 (en round 11).
 en round 12 (2026-11-30): 25 translated zh→en, finalize ok, check ok (fixed 4 image placeholders, 1 wording); en files: 300
 en round 13 (2026-12-01): 25 translated zh→en, finalize ok, check ok (1 Japanese title removed); en files: 325
+en round 14 (2026-12-01): 25 translated zh→en, finalize ok, check ok (month numbers kept as digits in 4 files); en files: 350
