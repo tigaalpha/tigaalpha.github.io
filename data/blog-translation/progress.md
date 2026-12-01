@@ -159,3 +159,4 @@ en round 12 (2026-11-30): 25 translated zh→en, finalize ok, check ok (fixed 4 
 en round 13 (2026-12-01): 25 translated zh→en, finalize ok, check ok (1 Japanese title removed); en files: 325
 en round 14 (2026-12-01): 25 translated zh→en, finalize ok, check ok (month numbers kept as digits in 4 files); en files: 350
 en round 15 (2026-12-01): 25 translated zh→en, finalize ok, check ok first pass (0 problems, script scan clean); en files: 375
+en round 16 (2026-12-01): 25 translated zh→en, finalize ok, check ok (0 problems, script scan clean); en files: 400
