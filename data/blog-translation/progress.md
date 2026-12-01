@@ -173,3 +173,4 @@ en round 26 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok fir
 en round 27 (2026-12-01): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 664
 en round 28 (2026-12-01): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 689
 en round 29 (2026-12-01): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 714
+en round 30 (2026-12-01): 25 translated (22 th, 3 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 739
