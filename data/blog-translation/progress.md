@@ -191,3 +191,4 @@ en round 43 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pas
 en round 44 (2026-12-02): 25 translated (25 th); finalize ok, check ok after 1 fix (5th digit form); en files: 1090
 en round 45 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems); en files: 1115
 en round 46 (2026-12-02): 25 translated (25 th); finalize ok, check ok after 2 fixes (note-value digits in left-hand-independence-exercises, triplets-even-three-note-groups); en files: 1140. Owner to review: seventh-chords-basics-four-notes (solfege converted to letter names, half-diminished chord B-D-F-A; source also has a possible error 'B-flat with finger 4 in F major' kept as written)
+en round 47 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems); en files: 1165
