@@ -183,3 +183,4 @@ en round 35 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pas
 en round 36 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, banned-word grep clean); en files: 890
 en round 37 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, banned-word grep clean); en files: 915
 en round 38 (2026-12-02): 25 translated (24 th, 1 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, banned-word grep clean); en files: 940
+en round 39 (2026-12-02): 25 translated (23 th, 2 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, banned-word grep clean); en files: 965
