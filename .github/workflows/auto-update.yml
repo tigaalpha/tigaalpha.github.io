@@ -61,7 +61,25 @@ jobs:
           fi
           NEW_VER="$(node -p "require('./package.json').version")"
           git commit -m "Auto-release v${NEW_VER} (OTA)"
-          git push origin main
+          # main moves while this job runs (other sessions, studio-sync.yml, blog
+          # commits). A plain push is then rejected and the whole release is lost,
+          # and so is deploy-bos, which needs this job. Replay the release commit
+          # on the new tip and try again; a real content conflict still fails
+          # (cleanly), as it always did.
+          for i in 1 2 3 4 5; do
+            if git push origin main; then
+              exit 0
+            fi
+            echo "push rejected (attempt $i): main moved, rebasing the release commit"
+            if ! git pull --rebase origin main; then
+              git rebase --abort || true
+              echo "rebase conflict: this release cannot be replayed on the new main"
+              exit 1
+            fi
+            sleep $((i * 3))
+          done
+          echo "push kept being rejected"
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
 
