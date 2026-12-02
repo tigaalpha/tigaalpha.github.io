@@ -180,3 +180,4 @@ en round 32 (2026-12-01): 25 translated (23 th, 2 zh); finalize ok, check ok fir
 en round 33 (2026-12-01): 25 translated (25 th) from the second blog-source-bodies run; finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no image placeholders); en files: 815
 en round 34 (2026-12-02): 25 translated (23 th, 2 zh); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, no image placeholders); en files: 840
 en round 35 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, no image placeholders); en files: 865
+en round 36 (2026-12-02): 25 translated (25 th); finalize ok, check ok first pass (0 problems, script scan clean, one promo block per file, no stray price, banned-word grep clean); en files: 890
