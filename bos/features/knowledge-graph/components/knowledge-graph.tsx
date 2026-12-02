@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { Copy, Download, Plus, RefreshCw, ExternalLink } from "lucide-react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -8,6 +8,23 @@ import { createClient } from "@/services/supabase/client";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useLang } from "@/lib/language-context";
 import { cn } from "@/lib/utils";
+import { EDGES, HUB_ID, NODES, TABLE_LIST, type GraphNodeDef } from "../lib/graph-data";
+import {
+  LABEL_FONT_PX,
+  LABEL_GAP,
+  LABEL_LINE_PX,
+  buildLayoutNode,
+  clamp,
+  initPositions,
+  nodeBounds,
+  radiusScale,
+  relax,
+  simulate,
+  splitLabel,
+  type LayoutOptions,
+  type SimNode,
+} from "../lib/graph-layout";
+import { darken, lighten, rgba } from "../lib/graph-color";
 
 /* ── Knowledge Graph ───────────────────────────────────────────────────────
    One map of everything the business knows: each node is a data domain
@@ -16,149 +33,6 @@ import { cn } from "@/lib/utils";
    Download) so any future AI model can read the business's shape without
    scraping the UI — that's the point of this page: a stable, human-and-agent
    readable base to re-point new models at as the trend moves. ────────────── */
-
-interface GraphNodeDef {
-  id: string;
-  label: { th: string; en: string };
-  desc: { th: string; en: string };
-  color: string;
-  /** Tables counted for this domain (head-count, RLS-scoped). */
-  tables: string[];
-  /** Deep link into the app, when the domain has its own page. */
-  page?: string;
-}
-
-interface GraphEdgeDef {
-  from: string;
-  to: string;
-  rel: { th: string; en: string };
-}
-
-const HUB_ID = "snapshot";
-
-const NODES: GraphNodeDef[] = [
-  {
-    id: HUB_ID,
-    label: { th: "ภาพรวมธุรกิจ", en: "Business Snapshot" },
-    desc: { th: "จุดสรุปรวมตัวเลขหลัก ๆ ของธุรกิจในที่เดียว", en: "The single spot where the business's headline numbers roll up" },
-    color: "#a78bfa",
-    tables: ["business_snapshot"],
-    page: "/dashboard",
-  },
-  {
-    id: "crm",
-    label: { th: "ลูกค้า / CRM", en: "Customers & CRM" },
-    desc: { th: "ข้อมูลลูกค้า นักเรียน และครู — หัวใจของทุกข้อมูลอื่น", en: "Students, customers and teachers — the spine every other dataset hangs off" },
-    color: "#8b5cf6",
-    tables: ["customers", "teachers"],
-    page: "/students",
-  },
-  {
-    id: "sales",
-    label: { th: "Pipeline การขาย", en: "Sales Pipeline" },
-    desc: { th: "สถานะการขาย ประวัติการสนทนาปิดการขาย", en: "Deal stages and the conversation history behind each close" },
-    color: "#6366f1",
-    tables: ["sales_status_history", "sales_chat_examples"],
-    page: "/sales",
-  },
-  {
-    id: "booking",
-    label: { th: "การจอง / ปฏิทิน", en: "Bookings & Calendar" },
-    desc: { th: "ตารางเรียน การจอง และปฏิทิน Google ที่เชื่อมไว้", en: "Lesson bookings plus the connected Google Calendars" },
-    color: "#3b82f6",
-    tables: ["bookings", "google_calendar_connections"],
-    page: "/calendar",
-  },
-  {
-    id: "course",
-    label: { th: "คอร์ส / บทเรียน", en: "Courses & Lessons" },
-    desc: { th: "คอร์สเรียนทั้งหมดของสตูดิโอ", en: "Every course the studio runs" },
-    color: "#06b6d4",
-    tables: ["courses"],
-  },
-  {
-    id: "knowledge",
-    label: { th: "คลังความรู้", en: "Knowledge Base" },
-    desc: { th: "เอกสาร RAG บทความ และนโยบายที่ AI ใช้อ้างอิง", en: "The RAG documents, articles and policies the AI answers from" },
-    color: "#f59e0b",
-    tables: ["knowledge_documents", "knowledge_chunks", "articles", "company_policies", "course_articles"],
-    page: "/knowledge",
-  },
-  {
-    id: "chat",
-    label: { th: "บทสนทนา", en: "Conversations" },
-    desc: { th: "แชท LINE/เว็บทั้งหมดพร้อมข้อความย่อย", en: "Every LINE/web thread and its messages" },
-    color: "#ec4899",
-    tables: ["conversations", "messages"],
-    page: "/chat",
-  },
-  {
-    id: "ai",
-    label: { th: "เอเจนต์ & อัตโนมัติ", en: "AI Agents & Automation" },
-    desc: { th: "กฎอัตโนมัติ รอบการทำงานของเอเจนต์ และบันทึกการใช้ AI", en: "Automation rules, agent workflow runs and the AI usage log" },
-    color: "#d946ef",
-    tables: ["automation_rules", "agent_workflow_runs", "agent_schedules", "ai_usage_log"],
-    page: "/automation",
-  },
-  {
-    id: "finance",
-    label: { th: "การเงิน", en: "Finance" },
-    desc: { th: "รายรับรายจ่าย ใบเสร็จ และการชำระเงิน", en: "Income, expenses, receipts and payments" },
-    color: "#22c55e",
-    tables: ["transactions", "payments", "receipts"],
-    page: "/accounting",
-  },
-  {
-    id: "marketing",
-    label: { th: "การตลาด / คอนเทนต์", en: "Marketing & Content" },
-    desc: { th: "โพสต์โซเชียล ปฏิทินคอนเทนต์ และรูปที่สร้าง", en: "Social posts, the content calendar and generated images" },
-    color: "#f97316",
-    tables: ["social_posts", "social_accounts", "content_calendar", "generated_images"],
-    page: "/marketing-dashboard",
-  },
-  {
-    id: "strategy",
-    label: { th: "กลยุทธ์ & คู่แข่ง", en: "Strategy & Intel" },
-    desc: { th: "ห้องกลยุทธ์ การวิเคราะห์คู่แข่ง และเทรนด์โซเชียล", en: "Strategy sessions, competitor analyses and social trends" },
-    color: "#f43f5e",
-    tables: ["strategy_sessions", "competitor_analyses", "social_trend_manual_items"],
-    page: "/strategy",
-  },
-  {
-    id: "system",
-    label: { th: "ระบบ & การแจ้งเตือน", en: "System & Alerts" },
-    desc: { th: "เหตุการณ์ระบบ การแจ้งเตือน และ audit log", en: "System events, notifications and the audit trail" },
-    color: "#94a3b8",
-    tables: ["system_events", "notifications", "audit_log"],
-    page: "/system-health",
-  },
-];
-
-const EDGES: GraphEdgeDef[] = [
-  { from: "crm", to: "booking", rel: { th: "จองบทเรียน", en: "creates bookings" } },
-  { from: "crm", to: "course", rel: { th: "ลงทะเบียนเรียน", en: "enrolled in" } },
-  { from: "crm", to: "chat", rel: { th: "คุยกับ AI", en: "talks with the AI" } },
-  { from: "crm", to: "sales", rel: { th: "อยู่ใน pipeline ขาย", en: "enters the pipeline" } },
-  { from: "crm", to: "finance", rel: { th: "ชำระเงิน", en: "pays" } },
-  { from: "crm", to: HUB_ID, rel: { th: "สรุปในภาพรวม", en: "summarized in snapshot" } },
-  { from: "booking", to: "course", rel: { th: "จองเพื่อคอร์ส", en: "booking is for a course" } },
-  { from: "booking", to: "finance", rel: { th: "เรียกเก็บเงิน", en: "billed" } },
-  { from: "course", to: "knowledge", rel: { th: "สอนจากคลังความรู้", en: "taught from the knowledge base" } },
-  { from: "knowledge", to: "chat", rel: { th: "อ้างอิงคำตอบ AI (RAG)", en: "grounds AI answers (RAG)" } },
-  { from: "knowledge", to: "ai", rel: { th: "ป้อนเอเจนต์ AI", en: "feeds the AI agents" } },
-  { from: "knowledge", to: "strategy", rel: { th: "สนับสนุนกลยุทธ์", en: "informs strategy" } },
-  { from: "knowledge", to: "marketing", rel: { th: "ข้อความจากคลัง", en: "copy comes from the base" } },
-  { from: "chat", to: "ai", rel: { th: "ให้ระบบอัตโนมัติดูแล", en: "handled by automation" } },
-  { from: "chat", to: "sales", rel: { th: "คัดกรอง lead", en: "qualifies leads" } },
-  { from: "ai", to: "system", rel: { th: "บันทึกการทำงาน/เหตุการณ์", en: "writes runs & events" } },
-  { from: "marketing", to: "sales", rel: { th: "สร้าง lead", en: "generates leads" } },
-  { from: "marketing", to: HUB_ID, rel: { th: "สรุปในภาพรวม", en: "summarized in snapshot" } },
-  { from: "strategy", to: "marketing", rel: { th: "กำหนดแคมเปญ", en: "guides campaigns" } },
-  { from: "strategy", to: "sales", rel: { th: "กำหนดกลยุทธ์ขาย", en: "sets sales plays" } },
-  { from: "finance", to: HUB_ID, rel: { th: "สรุปในภาพรวม", en: "summarized in snapshot" } },
-];
-
-const TABLE_LIST: string[] = [...new Set(NODES.flatMap((n) => n.tables))];
 
 const COPY = {
   th: {
@@ -215,119 +89,9 @@ const COPY = {
   },
 } as const;
 
-/* ── physics ───────────────────────────────────────────────────────────── */
+/* ── physics: see ../lib/graph-layout.ts ─────────────────────────────── */
 
-interface SimNode {
-  x: number;
-  y: number;
-  vx: number;
-  vy: number;
-}
-
-const REPULSION = 5200;
-const SPRING_K = 0.014;
-const GRAVITY = 0.011;
-const DAMPING = 0.86;
-const PAD = 36;
-
-function clamp(v: number, lo: number, hi: number): number {
-  return Math.max(lo, Math.min(hi, v));
-}
-
-function springLength(w: number, h: number): number {
-  return clamp(Math.min(w, h) * 0.27, 92, 172);
-}
-
-function initPositions(w: number, h: number): Record<string, SimNode> {
-  const cx = w / 2;
-  const cy = h / 2;
-  const ring = Math.max(60, Math.min(w, h) * 0.34);
-  const m = NODES.length - 1; // everything except the hub
-  const out: Record<string, SimNode> = {};
-  NODES.forEach((n, i) => {
-    if (n.id === HUB_ID) {
-      out[n.id] = { x: cx, y: cy, vx: 0, vy: 0 };
-      return;
-    }
-    const j = i - 1;
-    const ang = (j / m) * Math.PI * 2 - Math.PI / 2;
-    // deterministic spread — no Math.random, so tests and reloads agree
-    const jitter = 0.8 + (((j * 2654435761) % 997) / 997) * 0.4;
-    out[n.id] = { x: cx + Math.cos(ang) * ring * jitter, y: cy + Math.sin(ang) * ring * jitter, vx: 0, vy: 0 };
-  });
-  return out;
-}
-
-function simulate(pos: Record<string, SimNode>, w: number, h: number, alpha: number, dragged: string | null): void {
-  const cx = w / 2;
-  const cy = h / 2;
-  const target = springLength(w, h);
-  const lo = Math.min(PAD, w - PAD);
-  const hi = Math.max(PAD, w - PAD);
-  const loY = Math.min(PAD, h - PAD);
-  const hiY = Math.max(PAD, h - PAD);
-
-  // pairwise repulsion (n is small — 13 — so O(n²) is nothing)
-  for (let i = 0; i < NODES.length; i++) {
-    const na = NODES[i];
-    const a = na ? pos[na.id] : undefined;
-    if (!na || !a) continue;
-    for (let j = i + 1; j < NODES.length; j++) {
-      const nb = NODES[j];
-      const b = nb ? pos[nb.id] : undefined;
-      if (!nb || !b) continue;
-      let dx = b.x - a.x;
-      let dy = b.y - a.y;
-      let d2 = dx * dx + dy * dy;
-      if (d2 < 1) {
-        dx = ((i * 31 + j * 17) % 13) - 6 || 4;
-        dy = ((i * 17 + j * 7) % 11) - 5 || 3;
-        d2 = dx * dx + dy * dy;
-      }
-      const f = (REPULSION / Math.max(d2, 400)) * alpha;
-      const d = Math.sqrt(d2);
-      const fx = (dx / d) * f;
-      const fy = (dy / d) * f;
-      a.vx -= fx;
-      a.vy -= fy;
-      b.vx += fx;
-      b.vy += fy;
-    }
-  }
-
-  // springs along the real relations
-  for (const e of EDGES) {
-    const a = pos[e.from];
-    const b = pos[e.to];
-    if (!a || !b) continue;
-    const dx = b.x - a.x;
-    const dy = b.y - a.y;
-    const d = Math.sqrt(dx * dx + dy * dy);
-    if (d < 1) continue;
-    const f = SPRING_K * (d - target) * alpha;
-    a.vx += (dx / d) * f;
-    a.vy += (dy / d) * f;
-    b.vx -= (dx / d) * f;
-    b.vy -= (dy / d) * f;
-  }
-
-  // settle toward the centre, integrate, clamp
-  for (const n of NODES) {
-    const p = pos[n.id];
-    if (!p) continue;
-    p.vx += (cx - p.x) * GRAVITY * alpha;
-    p.vy += (cy - p.y) * GRAVITY * alpha;
-    if (dragged === n.id) {
-      p.vx = 0;
-      p.vy = 0;
-      continue;
-    }
-    p.vx *= DAMPING;
-    p.vy *= DAMPING;
-    p.x = clamp(p.x + p.vx, lo, hi);
-    p.y = clamp(p.y + p.vy, loY, hiY);
-  }
-}
+const LAYOUT_OPTS: LayoutOptions = { hubId: HUB_ID, padTop: 30 };
 
 function scheduleRaf(fn: FrameRequestCallback): number {
   return typeof requestAnimationFrame !== "undefined" ? requestAnimationFrame(fn) : (setTimeout(fn, 32) as unknown as number);
@@ -338,12 +102,66 @@ function cancelRaf(id: number): void {
   else clearTimeout(id);
 }
 
-/** Node radius from row count: log scale so a 40-row table is still visible next to a 40k one. */
-function nodeRadius(rows: number | null): number {
-  if (rows == null) return 16;
-  const decades = Math.min(Math.log10(1 + rows), 4.5);
-  return 15 + (decades / 4.5) * 17;
+/* ── look: neon / cyberpunk, Obsidian-style graph ────────────────────────
+   The graph card is always dark (a "monitor" in both themes) because glow only
+   reads on a dark ground: soft-bloom halos under glass-like orbs, edges that
+   fade from one domain's colour into the other's with a light pulse running
+   along them, a faint grid + scanlines, corner brackets and a mono HUD line.
+   Everything that moves is CSS-only (no per-frame JS) and switches off for
+   prefers-reduced-motion and while the card is off screen. ───────────── */
+
+const KG_CSS = `
+@keyframes kg-breathe { 0%,100% { opacity:.62; transform:scale(.94) } 50% { opacity:1; transform:scale(1.08) } }
+@keyframes kg-flow { from { stroke-dashoffset:100 } to { stroke-dashoffset:0 } }
+@keyframes kg-spin { to { transform:rotate(360deg) } }
+@keyframes kg-twinkle { 0%,100% { opacity:.12 } 50% { opacity:.9 } }
+@keyframes kg-pop { from { opacity:0; transform:scale(.3) } to { opacity:1; transform:scale(1) } }
+@keyframes kg-fade { from { opacity:0 } to { opacity:1 } }
+@keyframes kg-blink { 0%,100% { opacity:1 } 50% { opacity:.2 } }
+@keyframes kg-sweep { to { transform:translate(-50%,-50%) rotate(360deg) } }
+.kg-breathe { animation:kg-breathe 4.8s ease-in-out infinite }
+.kg-flow { animation:kg-flow 4.4s steps(110,end) infinite }
+.kg-spin { animation:kg-spin 16s linear infinite }
+.kg-twinkle { animation:kg-twinkle 4.5s ease-in-out infinite }
+.kg-pop { animation:kg-pop .7s cubic-bezier(.2,.9,.25,1.15) both }
+.kg-appear { animation:kg-fade .8s ease-out both }
+.kg-blink { animation:kg-blink 1.6s ease-in-out infinite }
+.kg-sweep { animation:kg-sweep 22s linear infinite }
+.kg-paused *, .kg-paused { animation-play-state:paused !important }
+@media (prefers-reduced-motion: reduce) {
+  .kg-breathe,.kg-flow,.kg-spin,.kg-twinkle,.kg-pop,.kg-appear,.kg-blink,.kg-sweep { animation:none !important }
 }
+`;
+
+const KG_BACKGROUND = [
+  "radial-gradient(62% 52% at 50% 46%, rgba(99,102,241,0.26), transparent 72%)",
+  "radial-gradient(42% 36% at 88% 12%, rgba(236,72,153,0.18), transparent 70%)",
+  "radial-gradient(46% 40% at 8% 92%, rgba(6,182,212,0.18), transparent 70%)",
+  "radial-gradient(30% 26% at 78% 86%, rgba(217,70,239,0.10), transparent 70%)",
+  "linear-gradient(180deg, #070a18 0%, #04060e 100%)",
+].join(",");
+
+const KG_GRID =
+  "linear-gradient(rgba(125,211,252,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(125,211,252,0.08) 1px, transparent 1px)";
+const KG_GRID_MASK = "radial-gradient(ellipse 70% 62% at 50% 46%, #000 25%, transparent 78%)";
+const KG_SCAN = "repeating-linear-gradient(0deg, rgba(255,255,255,0.028) 0px, rgba(255,255,255,0.028) 1px, transparent 1px, transparent 3px)";
+
+/** Dust in the dark: deterministic so the picture is the same on every load. */
+const KG_PARTICLES = Array.from({ length: 34 }, (_, i) => {
+  const rnd = (k: number) => {
+    const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453;
+    return x - Math.floor(x);
+  };
+  const palette = ["#7dd3fc", "#f0abfc", "#ffffff", "#a5b4fc", "#67e8f9"];
+  return {
+    x: rnd(1) * 100,
+    y: rnd(2) * 100,
+    r: 0.5 + rnd(3) * 1.1,
+    color: palette[Math.floor(rnd(4) * palette.length)]!,
+    dur: 3 + rnd(5) * 5,
+    delay: -rnd(6) * 8,
+  };
+});
 
 /* ── component ─────────────────────────────────────────────────────────── */
 
@@ -351,10 +169,15 @@ export function KnowledgeGraph() {
   const { lang } = useLang();
   const c = lang === "th" ? COPY.th : COPY.en;
   const nf = useMemo(() => new Intl.NumberFormat(lang === "th" ? "th-TH" : "en-US"), [lang]);
+  const labelOf = (n: GraphNodeDef): string => (lang === "th" ? n.label.th : n.label.en);
+  const descOf = (n: GraphNodeDef): string => (lang === "th" ? n.desc.th : n.desc.en);
 
   const [counts, setCounts] = useState<Record<string, number | null> | null>(null);
   const [fetchedAt, setFetchedAt] = useState<string | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const [onScreen, setOnScreen] = useState(true);
+  const cardRef = useRef<HTMLDivElement | null>(null);
   const [copied, setCopied] = useState(false);
   const copyTimerRef = useRef<number | null>(null);
 
@@ -439,6 +262,18 @@ export function KnowledgeGraph() {
     return () => ro.disconnect();
   }, []);
 
+  /* ── layout inputs: radius from row count, label lines from the language ── */
+  const radiusK = size ? radiusScale(size.w, size.h) : 1;
+  const layoutNodes = useMemo(
+    () => NODES.map((n) => buildLayoutNode(n.id, lang === "th" ? n.label.th : n.label.en, counts ? (domainRows[n.id]?.known ?? 0) : null, radiusK)),
+    [lang, counts, domainRows, radiusK]
+  );
+  const layoutById = useMemo(() => Object.fromEntries(layoutNodes.map((n) => [n.id, n])), [layoutNodes]);
+  const layoutRef = useRef(layoutNodes);
+  useEffect(() => {
+    layoutRef.current = layoutNodes;
+  }, [layoutNodes]);
+
   /* ── simulation loop ── */
   const posRef = useRef<Record<string, SimNode>>({});
   const prevSizeRef = useRef<{ w: number; h: number } | null>(null);
@@ -452,7 +287,7 @@ export function KnowledgeGraph() {
     if (!size) return;
     const prev = prevSizeRef.current;
     if (!prev) {
-      posRef.current = initPositions(size.w, size.h);
+      posRef.current = initPositions(layoutRef.current, size.w, size.h, LAYOUT_OPTS);
     } else if (prev.w > 0 && prev.h > 0 && (prev.w !== size.w || prev.h !== size.h)) {
       const sx = size.w / prev.w;
       const sy = size.h / prev.h;
@@ -475,10 +310,13 @@ export function KnowledgeGraph() {
     const tick = () => {
       raf = null;
       if (stopped) return;
-      simulate(posRef.current, size.w, size.h, alphaRef.current, dragRef.current);
+      simulate(layoutRef.current, EDGES, posRef.current, size.w, size.h, alphaRef.current, dragRef.current, LAYOUT_OPTS);
       alphaRef.current *= 0.98;
+      const cooled = alphaRef.current <= 0.02 && dragRef.current === null;
+      // cooled: make sure no orb or name is left on top of another
+      if (cooled) relax(layoutRef.current, posRef.current, size.w, size.h, LAYOUT_OPTS);
       setFrame((f) => f + 1);
-      if (alphaRef.current > 0.02 || dragRef.current !== null) raf = scheduleRaf(tick);
+      if (!cooled) raf = scheduleRaf(tick);
     };
     kickRef.current = () => {
       if (!stopped && raf === null) raf = scheduleRaf(tick);
@@ -491,6 +329,22 @@ export function KnowledgeGraph() {
       kickRef.current = null;
     };
   }, [size]);
+
+  // new radii (row counts arrived) or new label lines (language) → shake the layout loose again
+  useEffect(() => {
+    if (!size) return;
+    alphaRef.current = Math.max(alphaRef.current, 0.55);
+    kickRef.current?.();
+  }, [layoutNodes, size]);
+
+  // park the CSS animations while the card is scrolled out of view
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const io = new IntersectionObserver(([entry]) => setOnScreen(entry?.isIntersecting ?? true), { threshold: 0.05 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
 
   const startDrag = useCallback((id: string, e: React.PointerEvent<SVGCircleElement>) => {
     e.stopPropagation();
@@ -507,8 +361,12 @@ export function KnowledgeGraph() {
     const rect = rectRef.current;
     const p = posRef.current[id];
     if (!rect || !p) return;
-    p.x = e.clientX - rect.left;
-    p.y = e.clientY - rect.top;
+    const node = layoutRef.current.find((n) => n.id === id);
+    const bd = node ? nodeBounds(node, rect.width, rect.height, LAYOUT_OPTS) : null;
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    p.x = bd ? clamp(x, bd.xlo, bd.xhi) : x;
+    p.y = bd ? clamp(y, bd.ylo, bd.yhi) : y;
     p.vx = 0;
     p.vy = 0;
     alphaRef.current = Math.max(alphaRef.current, 0.35);
@@ -523,16 +381,17 @@ export function KnowledgeGraph() {
     kickRef.current?.();
   }, []);
 
-  /* ── selection ── */
+  /* ── selection (a tap pins it, hovering with a mouse previews it) ── */
+  const focusId = selected ?? hovered;
   const neighborIds = useMemo(() => {
-    if (!selected) return null;
-    const s = new Set<string>([selected]);
+    if (!focusId) return null;
+    const s = new Set<string>([focusId]);
     for (const e of EDGES) {
-      if (e.from === selected) s.add(e.to);
-      if (e.to === selected) s.add(e.from);
+      if (e.from === focusId) s.add(e.to);
+      if (e.to === focusId) s.add(e.from);
     }
     return s;
-  }, [selected]);
+  }, [focusId]);
 
   const selectedNode = selected ? NODES.find((n) => n.id === selected) ?? null : null;
   const selectedEdges = selected ? EDGES.filter((e) => e.from === selected || e.to === selected) : [];
@@ -616,8 +475,6 @@ export function KnowledgeGraph() {
     }
   };
 
-  const labelOf = (n: GraphNodeDef): string => (lang === "th" ? n.label.th : n.label.en);
-  const descOf = (n: GraphNodeDef): string => (lang === "th" ? n.desc.th : n.desc.en);
 
   return (
     <div className="space-y-5">
@@ -657,29 +514,146 @@ export function KnowledgeGraph() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* ── graph card ── */}
-        <div className="rounded-2xl border border-line/10 bg-white p-3 shadow-card lg:col-span-2 dark:border-white/10 dark:bg-[#0d1017]">
-          <div ref={wrapRef} className="relative h-[420px] w-full sm:h-[480px] md:h-[560px]">
+        <div
+          ref={cardRef}
+          className="relative overflow-hidden rounded-2xl border border-cyan-300/15 bg-[#05070f] shadow-[0_0_0_1px_rgba(99,102,241,0.14),0_26px_80px_-28px_rgba(99,102,241,0.6)] lg:col-span-2"
+        >
+          <style>{KG_CSS}</style>
+
+          {/* atmosphere: colour wash, grid, scanlines */}
+          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: KG_BACKGROUND }} />
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0"
+            style={{ backgroundImage: KG_GRID, backgroundSize: "30px 30px", WebkitMaskImage: KG_GRID_MASK, maskImage: KG_GRID_MASK }}
+          />
+          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: KG_SCAN }} />
+
+          {/* corner brackets + HUD line */}
+          {(["left-2.5 top-2.5 border-l border-t", "right-2.5 top-2.5 border-r border-t", "bottom-2.5 left-2.5 border-b border-l", "bottom-2.5 right-2.5 border-b border-r"] as const).map((pos) => (
+            <span
+              key={pos}
+              aria-hidden
+              className={cn("pointer-events-none absolute z-10 h-3.5 w-3.5 border-cyan-300/70", pos)}
+              style={{ filter: "drop-shadow(0 0 4px rgba(103,232,249,0.9))" }}
+            />
+          ))}
+          <div className="pointer-events-none absolute left-6 top-4 z-10 flex items-center gap-2 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-200/70 sm:tracking-[0.18em]">
+            <span className="kg-blink h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300" style={{ boxShadow: "0 0 8px 1px rgba(110,231,183,0.9)" }} />
+            <span>knowledge.graph</span>
+            <span className="text-fuchsia-300/70">
+              {"// "}
+              {NODES.length} nodes · {EDGES.length} links
+              {counts ? <span className="hidden sm:inline">{` · ${nf.format(totals.knownRows)} rows`}</span> : null}
+            </span>
+          </div>
+
+          <div ref={wrapRef} className={cn("relative h-[500px] w-full sm:h-[520px] md:h-[580px]", !onScreen && "kg-paused")}>
+            {/* radar: concentric rings and a slow sweep behind the graph */}
+            <div
+              aria-hidden
+              className="pointer-events-none absolute inset-0"
+              style={{
+                backgroundImage: "repeating-radial-gradient(circle at 50% 48%, transparent 0px, transparent 61px, rgba(125,211,252,0.07) 62px, transparent 63px)",
+                WebkitMaskImage: KG_GRID_MASK,
+                maskImage: KG_GRID_MASK,
+              }}
+            />
+            <div
+              aria-hidden
+              className="kg-sweep pointer-events-none absolute left-1/2 top-[48%] aspect-square w-[150%] rounded-full"
+              style={{
+                transform: "translate(-50%, -50%)",
+                background: "conic-gradient(from 0deg, rgba(34,211,238,0) 0deg, rgba(34,211,238,0.13) 34deg, rgba(167,139,250,0.05) 35deg, rgba(34,211,238,0) 36deg)",
+                WebkitMaskImage: "radial-gradient(circle, #000 12%, transparent 62%)",
+                maskImage: "radial-gradient(circle, #000 12%, transparent 62%)",
+              }}
+            />
             {counts === null ? (
-              <Skeleton className="absolute inset-2 bg-white/5" />
+              <Skeleton className="absolute inset-4 rounded-xl bg-white/5" />
             ) : size ? (
               <svg
                 ref={svgRef}
                 width="100%"
                 height="100%"
-                className="block select-none"
+                className="kg-appear block select-none"
                 onPointerDown={(e) => {
                   if (e.target === e.currentTarget) setSelected(null);
                 }}
               >
-                {/* edges */}
-                <g className="pointer-events-none">
+                <defs>
+                  <filter id="kg-bloom" x="-30%" y="-30%" width="160%" height="160%" colorInterpolationFilters="sRGB">
+                    <feGaussianBlur stdDeviation="3.6" />
+                  </filter>
+                  {NODES.map((n) => (
+                    <Fragment key={n.id}>
+                      {/* soft bloom around the orb */}
+                      <radialGradient id={`kg-halo-${n.id}`}>
+                        <stop offset="0" stopColor={n.color} stopOpacity="0.72" />
+                        <stop offset="0.4" stopColor={n.color} stopOpacity="0.26" />
+                        <stop offset="1" stopColor={n.color} stopOpacity="0" />
+                      </radialGradient>
+                      {/* glass orb: hot highlight → colour → deep rim */}
+                      <radialGradient id={`kg-orb-${n.id}`} cx="34%" cy="28%" r="80%">
+                        <stop offset="0" stopColor={lighten(n.color, 0.82)} />
+                        <stop offset="0.34" stopColor={lighten(n.color, 0.18)} />
+                        <stop offset="0.72" stopColor={n.color} />
+                        <stop offset="1" stopColor={darken(n.color, 0.5)} />
+                      </radialGradient>
+                    </Fragment>
+                  ))}
                   {EDGES.map((e) => {
                     const a = posRef.current[e.from];
                     const b = posRef.current[e.to];
-                    const fromNode = NODES.find((n) => n.id === e.from);
-                    if (!a || !b || !fromNode) return null;
-                    const active = selected === e.from || selected === e.to;
-                    const dim = selected !== null && !active;
+                    const from = NODES.find((n) => n.id === e.from);
+                    const to = NODES.find((n) => n.id === e.to);
+                    if (!a || !b || !from || !to) return null;
+                    return (
+                      <linearGradient key={`${e.from}-${e.to}`} id={`kg-edge-${e.from}-${e.to}`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
+                        <stop offset="0" stopColor={lighten(from.color, 0.12)} />
+                        <stop offset="1" stopColor={lighten(to.color, 0.12)} />
+                      </linearGradient>
+                    );
+                  })}
+                </defs>
+
+                {/* dust */}
+                <g aria-hidden className="pointer-events-none">
+                  {KG_PARTICLES.map((d, i) => (
+                    <circle key={i} cx={`${d.x}%`} cy={`${d.y}%`} r={d.r} fill={d.color} className="kg-twinkle" style={{ animationDuration: `${d.dur}s`, animationDelay: `${d.delay}s` }} />
+                  ))}
+                </g>
+
+                {/* edges: bloom underlay, bright core, travelling pulse */}
+                <g className="pointer-events-none" style={{ mixBlendMode: "screen" }}>
+                  <g filter="url(#kg-bloom)">
+                    {EDGES.map((e) => {
+                      const a = posRef.current[e.from];
+                      const b = posRef.current[e.to];
+                      if (!a || !b) return null;
+                      const active = focusId === e.from || focusId === e.to;
+                      const dim = focusId !== null && !active;
+                      return (
+                        <line
+                          key={`${e.from}-${e.to}`}
+                          x1={a.x}
+                          y1={a.y}
+                          x2={b.x}
+                          y2={b.y}
+                          stroke={`url(#kg-edge-${e.from}-${e.to})`}
+                          strokeWidth={active ? 8 : 5}
+                          strokeLinecap="round"
+                          opacity={active ? 0.8 : dim ? 0.03 : 0.38}
+                        />
+                      );
+                    })}
+                  </g>
+                  {EDGES.map((e) => {
+                    const a = posRef.current[e.from];
+                    const b = posRef.current[e.to];
+                    if (!a || !b) return null;
+                    const active = focusId === e.from || focusId === e.to;
+                    const dim = focusId !== null && !active;
                     return (
                       <line
                         key={`${e.from}-${e.to}`}
@@ -687,47 +661,112 @@ export function KnowledgeGraph() {
                         y1={a.y}
                         x2={b.x}
                         y2={b.y}
-                        stroke={fromNode.color}
-                        strokeWidth={active ? 1.9 : 1.1}
+                        stroke={`url(#kg-edge-${e.from}-${e.to})`}
+                        strokeWidth={active ? 2 : 1.25}
                         strokeLinecap="round"
-                        opacity={active ? 0.95 : dim ? 0.07 : 0.24}
+                        opacity={active ? 1 : dim ? 0.1 : 0.72}
+                      />
+                    );
+                  })}
+                  {EDGES.map((e, i) => {
+                    const a = posRef.current[e.from];
+                    const b = posRef.current[e.to];
+                    if (!a || !b) return null;
+                    const active = focusId === e.from || focusId === e.to;
+                    const dim = focusId !== null && !active;
+                    if (dim) return null;
+                    return (
+                      <line
+                        key={`${e.from}-${e.to}`}
+                        x1={a.x}
+                        y1={a.y}
+                        x2={b.x}
+                        y2={b.y}
+                        pathLength={100}
+                        stroke="#ffffff"
+                        strokeWidth={active ? 2.6 : 1.7}
+                        strokeLinecap="round"
+                        strokeDasharray="1.6 98.4"
+                        opacity={active ? 0.95 : 0.55}
+                        className="kg-flow"
+                        style={{ animationDuration: `${active ? 2.2 : 3.6 + (i % 5) * 0.55}s`, animationDelay: `${-(i * 0.73) % 4}s` }}
                       />
                     );
                   })}
                 </g>
+
                 {/* nodes */}
-                {NODES.map((n) => {
+                {NODES.map((n, idx) => {
                   const p = posRef.current[n.id];
-                  if (!p) return null;
-                  const r = nodeRadius(domainRows[n.id]?.known ?? null);
+                  const ln = layoutById[n.id];
+                  if (!p || !ln) return null;
+                  const r = ln.r;
                   const connected = !neighborIds || neighborIds.has(n.id);
-                  const isSel = selected === n.id;
+                  const isFocus = focusId === n.id;
+                  const lines = splitLabel(labelOf(n));
                   return (
-                    <g key={n.id} opacity={connected ? 1 : 0.3} className="cursor-grab active:cursor-grabbing">
-                      {isSel ? <circle cx={p.x} cy={p.y} r={r + 5} fill="none" stroke={n.color} strokeWidth={2} opacity={0.85} /> : null}
-                      <circle
-                        cx={p.x}
-                        cy={p.y}
-                        r={r}
-                        fill={n.color}
-                        onPointerDown={(e) => startDrag(n.id, e)}
-                        onPointerMove={(e) => moveDrag(n.id, e)}
-                        onPointerUp={endDrag}
-                        onPointerCancel={endDrag}
-                        onLostPointerCapture={endDrag}
-                        style={{ touchAction: "none" }}
-                      >
-                        <title>{`${labelOf(n)} — ${fmtRows(domainRows[n.id]?.known ?? null)} ${c.rowsLabel}`}</title>
-                      </circle>
-                      <text
-                        x={p.x}
-                        y={p.y + r + 14}
-                        textAnchor="middle"
-                        className="pointer-events-none fill-secondary/75 text-[11.5px] font-medium dark:fill-white/75"
-                        style={{ paintOrder: "stroke", stroke: "var(--card)", strokeWidth: 3.5, strokeLinejoin: "round" }}
-                      >
-                        {labelOf(n)}
-                      </text>
+                    <g key={n.id} transform={`translate(${p.x} ${p.y})`} opacity={connected ? 1 : 0.26} style={{ transition: "opacity 220ms ease" }}>
+                      <g className="kg-pop" style={{ animationDelay: `${idx * 70}ms` }}>
+                        <circle r={r * 3.6} fill={`url(#kg-halo-${n.id})`} className="kg-breathe pointer-events-none" style={{ mixBlendMode: "screen", animationDelay: `${-idx * 0.6}s` }} />
+                        {isFocus ? (
+                          <>
+                            <circle r={r + 9} fill="none" stroke={n.color} strokeWidth={1.3} strokeDasharray="2 7" strokeLinecap="round" opacity={0.95} className="kg-spin pointer-events-none" />
+                            <circle r={r + 15} fill="none" stroke={n.color} strokeWidth={0.8} opacity={0.4} className="pointer-events-none" />
+                          </>
+                        ) : null}
+                        {/* grab area, a little wider than the orb so a thumb can find it */}
+                        <circle
+                          r={r + 10}
+                          fill="transparent"
+                          className="cursor-grab active:cursor-grabbing"
+                          onPointerDown={(e) => startDrag(n.id, e)}
+                          onPointerMove={(e) => moveDrag(n.id, e)}
+                          onPointerUp={endDrag}
+                          onPointerCancel={endDrag}
+                          onLostPointerCapture={endDrag}
+                          onPointerEnter={(e) => {
+                            if (e.pointerType === "mouse") setHovered(n.id);
+                          }}
+                          onPointerLeave={() => setHovered((h) => (h === n.id ? null : h))}
+                          style={{ touchAction: "none" }}
+                        >
+                          <title>{`${labelOf(n)} — ${fmtRows(domainRows[n.id]?.known ?? null)} ${c.rowsLabel}`}</title>
+                        </circle>
+                        <circle
+                          r={r}
+                          fill={`url(#kg-orb-${n.id})`}
+                          stroke={lighten(n.color, 0.55)}
+                          strokeWidth={isFocus ? 1.8 : 1.2}
+                          strokeOpacity={0.9}
+                          className="pointer-events-none"
+                          style={{ filter: `drop-shadow(0 0 ${isFocus ? 16 : 10}px ${rgba(n.color, 0.95)})` }}
+                        />
+                        {/* specular glint: the "light bouncing off glass" */}
+                        <ellipse cx={-r * 0.3} cy={-r * 0.42} rx={r * 0.4} ry={r * 0.2} fill="#ffffff" opacity={0.62} transform={`rotate(-30 ${-r * 0.3} ${-r * 0.42})`} className="pointer-events-none" />
+                        <circle cx={r * 0.34} cy={r * 0.4} r={Math.max(1.2, r * 0.09)} fill="#ffffff" opacity={0.35} className="pointer-events-none" />
+                        <text
+                          textAnchor="middle"
+                          y={r + LABEL_GAP + LABEL_FONT_PX * 0.8}
+                          className="pointer-events-none"
+                          style={{
+                            fontSize: LABEL_FONT_PX,
+                            fontWeight: isFocus ? 700 : 500,
+                            letterSpacing: "0.02em",
+                            fill: isFocus ? "#ffffff" : "rgba(226,238,255,0.92)",
+                            paintOrder: "stroke",
+                            stroke: "#04060e",
+                            strokeWidth: 3,
+                            strokeLinejoin: "round",
+                            filter: `drop-shadow(0 0 ${isFocus ? 7 : 3.5}px ${rgba(n.color, isFocus ? 0.95 : 0.6)})`,
+                          }}
+                        >
+                          {lines.map((line, li) => (
+                            <tspan key={li} x={0} dy={li === 0 ? 0 : LABEL_LINE_PX}>
+                              {line}
+                            </tspan>
+                          ))}
+                        </text>
+                      </g>
                     </g>
                   );
                 })}
@@ -736,25 +775,26 @@ export function KnowledgeGraph() {
           </div>
 
           {/* legend / tap-to-select */}
-          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 px-1">
+          <div className="relative flex flex-wrap items-center gap-x-2 gap-y-2 px-3 pb-3 pt-1">
             {NODES.map((n) => (
               <button
                 key={n.id}
                 type="button"
                 aria-pressed={selected === n.id}
                 onClick={() => setSelected((s) => (s === n.id ? null : n.id))}
+                style={{ "--kg-c": n.color } as CSSProperties}
                 className={cn(
-                  "inline-flex items-center gap-1.5 rounded-full px-2 py-1 text-[11px] font-medium transition-colors",
+                  "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur transition-all",
                   selected === n.id
-                    ? "bg-line/10 text-secondary dark:bg-white/10 dark:text-white"
-                    : "text-secondary/50 hover:text-secondary/80 dark:text-white/50 dark:hover:text-white/80"
+                    ? "border-white/35 bg-white/10 text-white shadow-[0_0_16px_-2px_var(--kg-c)]"
+                    : "border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25 hover:text-white/90"
                 )}
               >
-                <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: n.color }} />
+                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: n.color, boxShadow: `0 0 8px 1px ${n.color}` }} />
                 {labelOf(n)}
               </button>
             ))}
-            <span className="w-full text-[11px] text-secondary/35 dark:text-white/35 sm:w-auto">{c.tapHint}</span>
+            <span className="w-full px-1 font-mono text-[10px] uppercase tracking-wider text-cyan-200/40 sm:w-auto">{c.tapHint}</span>
           </div>
         </div>
 
