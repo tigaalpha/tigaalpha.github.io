@@ -323,7 +323,7 @@ function DeptCard({ dept, lastMessage, lastTime, onClick, onEdit }: DeptCardProp
           onEdit();
         }
       }}
-      title="แตะค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
+      title="กดค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
       data-agent-slug={dept.slug}
       className={cn(
         "flex w-full select-none items-center gap-3 border-b border-gray-100 px-4 py-3.5 text-left transition-colors hover:bg-gray-50 active:bg-gray-100 [-webkit-touch-callout:none]",
@@ -406,7 +406,7 @@ function ThreadView({
         </button>
         <div
           {...namePress}
-          title="แตะค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
+          title="กดค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
           className="flex min-w-0 flex-1 select-none items-center gap-3 [-webkit-touch-callout:none]"
         >
           <DeptAvatar dept={dept} size={36} />
@@ -875,7 +875,7 @@ export function AiAutomationChat() {
           <div className="mt-1.5 flex items-center justify-between gap-3">
             <p className="min-w-0 text-[11px] leading-snug text-gray-400">
               สนทนากับ AI แยกตามแผนก
-              <span className="block text-[10px] text-gray-400/80">แตะค้างที่ชื่อเอเจนต์เพื่อแก้ไข</span>
+              <span className="block text-[10px] text-gray-400/80">กดค้างที่ชื่อเอเจนต์เพื่อแก้ไข</span>
             </p>
             <button
               type="button"
