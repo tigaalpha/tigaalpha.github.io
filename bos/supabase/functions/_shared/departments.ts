@@ -205,9 +205,13 @@ async function loadProfileMeta(db: SettingsDb): Promise<ProfileMeta> {
 export async function allDepartments(db: SettingsDb): Promise<DepartmentDef[]> {
   const [custom, meta] = await Promise.all([loadCustomDepartments(db), loadProfileMeta(db)]);
   const builtIn = new Set(DEPARTMENTS.map((d) => d.slug));
-  return [...DEPARTMENTS, ...custom.filter((d) => !builtIn.has(d.slug))].map((d) => {
-    if (d.custom) return meta.groups[d.slug] ? { ...d, group: meta.groups[d.slug] } : d;
-    return meta.names[d.slug] ? { ...d, label: meta.names[d.slug] } : d;
+  return [...DEPARTMENTS, ...custom.filter((d) => !builtIn.has(d.slug))].map((d): DepartmentDef => {
+    if (d.custom) {
+      const group = meta.groups[d.slug];
+      return group ? { ...d, group } : d;
+    }
+    const name = meta.names[d.slug];
+    return name ? { ...d, label: name } : d;
   });
 }
 
@@ -215,7 +219,8 @@ export async function findDepartment(db: SettingsDb, slug: string): Promise<Depa
   const builtIn = departmentBySlug(slug);
   if (builtIn) {
     const { names } = await loadProfileMeta(db);
-    return names[slug] ? { ...builtIn, label: names[slug] } : builtIn;
+    const name = names[slug];
+    return name ? { ...builtIn, label: name } : builtIn;
   }
   return (await allDepartments(db)).find((d) => d.slug === slug);
 }
