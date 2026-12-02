@@ -5,7 +5,7 @@ import {
   MessageSquare,
   Send,
   ArrowLeft,
-  Search,
+  Plus,
   Megaphone,
   TrendingUp,
   Shield,
@@ -23,22 +23,41 @@ import { createClient } from "@/services/supabase/client";
 import { createRepositories } from "@/services/repositories";
 import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID } from "@/lib/chat-models";
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import type { Tables } from "@/types/database";
+import { AgentEditor, type AgentEditorValues } from "./agent-editor";
+import { AGENT_ICONS, DeptAvatar, type Department } from "./agent-avatar";
+import {
+  AGENT_COLORS,
+  AGENT_COLOR_BY_ID,
+  CUSTOM_DEPARTMENTS_KEY,
+  MAX_CUSTOM_AGENTS,
+  PROFILES_KEY,
+  buildAgentRecord,
+  cleanName,
+  hashSlug,
+  orderAgents,
+  parseCustomRecords,
+  parseProfiles,
+  patchProfile,
+  removeProfile,
+  renameInPersona,
+  sameLabel,
+  serializeCustomRecords,
+  serializeProfiles,
+  type AgentIconId,
+  type AgentProfiles,
+  type CustomAgentRecord,
+} from "../lib/agent-profiles";
+import { useLongPress } from "../lib/use-long-press";
 
 /* ── Department registry ──────────────────────────────────────────────── */
-interface Department {
-  slug: string;
-  label: string;
-  icon: typeof Megaphone;
-  color: string;
-  bg: string;
-  systemPrompt: string;
-  custom?: boolean;
-}
+// The built-in departments. baseLabel / look overrides are filled in by
+// buildDepartments() from the owner's saved agent_profiles.
+type BuiltInDepartment = Omit<Department, "baseLabel">;
 
-const DEPARTMENTS: Department[] = [
+const DEPARTMENTS: BuiltInDepartment[] = [
   {
     slug: "chief_of_staff",
     label: "Chief of Staff",
@@ -131,11 +150,13 @@ const DEPARTMENTS: Department[] = [
   },
 ];
 
-/* ── Agents created by the Chief of Staff ─────────────────────────────────
-   Stored by the ai-chat edge function in integration_settings under
-   custom_departments (JSON array of {slug,label,systemPrompt}). They are shown
-   after the built-in departments with a generic robot avatar. */
-const CUSTOM_DEPARTMENTS_KEY = "custom_departments";
+/* ── Agents: created by the Chief of Staff or added here ───────────────────
+   Both kinds live in integration_settings under custom_departments (JSON array
+   of {slug,label,systemPrompt}, the shape the ai-chat edge function reads). The
+   owner's own touches — a display name for a built-in department, a colour, an
+   icon or emoji, the department an agent sits under — live in a SEPARATE
+   agent_profiles setting, because the edge function rewrites custom_departments
+   from a fixed shape and would drop any extra field stored there. */
 const CUSTOM_LOOKS: { color: string; bg: string }[] = [
   { color: "text-cyan-500", bg: "bg-cyan-500" },
   { color: "text-indigo-500", bg: "bg-indigo-500" },
@@ -145,25 +166,48 @@ const CUSTOM_LOOKS: { color: string; bg: string }[] = [
   { color: "text-sky-500", bg: "bg-sky-500" },
 ];
 
-function parseCustomDepartments(raw: string | null): Department[] {
-  if (!raw) return [];
-  try {
-    const list = JSON.parse(raw);
-    if (!Array.isArray(list)) return [];
-    const builtIn = new Set(DEPARTMENTS.map((d) => d.slug));
-    return list
-      .filter((d) => d && typeof d.slug === "string" && typeof d.label === "string" && !builtIn.has(d.slug))
-      .map((d, i) => ({
-        slug: d.slug as string,
-        label: d.label as string,
-        icon: Bot,
-        ...CUSTOM_LOOKS[i % CUSTOM_LOOKS.length]!,
-        systemPrompt: "",
-        custom: true,
-      }));
-  } catch {
-    return [];
-  }
+// Departments a new agent can be filed under: every built-in except the Chief
+// of Staff (an agent with no department already reports to it).
+const GROUPABLE = DEPARTMENTS.filter((d) => d.slug !== "chief_of_staff");
+
+function applyProfile(base: Department, profiles: AgentProfiles): Department {
+  const p = profiles[base.slug];
+  if (!p) return base;
+  const iconId = p.icon && p.icon in AGENT_ICONS ? (p.icon as AgentIconId) : undefined;
+  const group = base.custom && p.group && GROUPABLE.some((g) => g.slug === p.group) ? p.group : undefined;
+  return {
+    ...base,
+    label: p.name ?? base.label,
+    icon: iconId ? AGENT_ICONS[iconId] : base.icon,
+    iconId,
+    colorId: p.color,
+    hex: p.color ? AGENT_COLOR_BY_ID[p.color]?.hex : undefined,
+    emoji: p.emoji,
+    group,
+    customized: true,
+  };
+}
+
+function buildDepartments(customs: CustomAgentRecord[], profiles: AgentProfiles): Department[] {
+  const builtInSlugs = new Set(DEPARTMENTS.map((d) => d.slug));
+  const builtIns = DEPARTMENTS.map((d) => applyProfile({ ...d, baseLabel: d.label }, profiles));
+  const added = customs
+    .filter((r) => !builtInSlugs.has(r.slug))
+    .map((r) =>
+      applyProfile(
+        {
+          slug: r.slug,
+          label: r.label,
+          baseLabel: r.label,
+          icon: Bot,
+          ...CUSTOM_LOOKS[hashSlug(r.slug) % CUSTOM_LOOKS.length]!,
+          systemPrompt: "",
+          custom: true,
+        },
+        profiles
+      )
+    );
+  return orderAgents(builtIns, added);
 }
 
 /* ── Conversation helpers (Supabase) ─────────────────────────────────── */
@@ -244,19 +288,6 @@ async function sendAiMessage(
   return data?.reply ?? "ขออภัย เกิดข้อผิดพลาดในการตอบกลับ";
 }
 
-/* ── UI: Department avatar ────────────────────────────────────────────── */
-function DeptAvatar({ dept, size = 44 }: { dept: Department; size?: number }) {
-  const Icon = dept.icon;
-  return (
-    <div
-      className={cn("flex items-center justify-center rounded-full shrink-0", dept.bg)}
-      style={{ width: size, height: size }}
-    >
-      <Icon className="text-white" style={{ width: size * 0.45, height: size * 0.45 }} />
-    </div>
-  );
-}
-
 function formatTime(iso: string): string {
   const d = new Date(iso);
   const now = new Date();
@@ -273,15 +304,33 @@ interface DeptCardProps {
   lastMessage?: string;
   lastTime?: string;
   onClick: () => void;
+  // Long press (touch hold, mouse hold, right click, F2) opens the editor.
+  onEdit: () => void;
 }
 
-function DeptCard({ dept, lastMessage, lastTime, onClick }: DeptCardProps) {
+function DeptCard({ dept, lastMessage, lastTime, onClick, onEdit }: DeptCardProps) {
+  const press = useLongPress(onEdit);
+  // An agent filed under a department sits indented below it.
+  const nested = Boolean(dept.group);
   return (
     <button
+      type="button"
+      {...press}
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors hover:bg-gray-50 active:bg-gray-100 border-b border-gray-100"
+      onKeyDown={(e) => {
+        if (e.key === "F2") {
+          e.preventDefault();
+          onEdit();
+        }
+      }}
+      title="แตะค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
+      data-agent-slug={dept.slug}
+      className={cn(
+        "flex w-full select-none items-center gap-3 border-b border-gray-100 px-4 py-3.5 text-left transition-colors hover:bg-gray-50 active:bg-gray-100 [-webkit-touch-callout:none]",
+        nested && "bg-gray-50/60 pl-9"
+      )}
     >
-      <DeptAvatar dept={dept} />
+      <DeptAvatar dept={dept} size={nested ? 38 : 44} />
       <div className="flex-1 min-w-0">
         <div className="flex items-center justify-between gap-2">
           <span className="text-sm font-semibold text-gray-900 truncate">{dept.label}</span>
@@ -313,6 +362,7 @@ function ThreadView({
   error,
   onDismissError,
   deptLabels,
+  onEdit,
 }: {
   dept: Department;
   messages: Tables<"messages">[];
@@ -326,12 +376,18 @@ function ThreadView({
   error: string | null;
   onDismissError: () => void;
   deptLabels: Record<string, string>;
+  onEdit: () => void;
 }) {
   const [draft, setDraft] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const namePress = useLongPress(onEdit);
+  const scrollRef = useRef<HTMLDivElement>(null);
 
+  // Scroll the message list itself. scrollIntoView() also scrolled the WINDOW, so
+  // on a phone opening a chat pushed the chat header (back arrow, agent name,
+  // model picker) up behind the app bar.
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = scrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [messages]);
 
   function handleSubmit(e: React.FormEvent) {
@@ -348,10 +404,16 @@ function ThreadView({
         <button onClick={onBack} className="lg:hidden p-1 text-gray-400 hover:text-gray-600">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <DeptAvatar dept={dept} size={36} />
-        <div className="flex-1 min-w-0">
-          <span className="text-sm font-semibold text-gray-900">{dept.label}</span>
-          <p className="text-[11px] text-gray-400">AI Automation</p>
+        <div
+          {...namePress}
+          title="แตะค้างที่ชื่อเพื่อแก้ไขชื่อ / หน้าตา"
+          className="flex min-w-0 flex-1 select-none items-center gap-3 [-webkit-touch-callout:none]"
+        >
+          <DeptAvatar dept={dept} size={36} />
+          <div className="flex-1 min-w-0">
+            <span className="block truncate text-sm font-semibold text-gray-900">{dept.label}</span>
+            <p className="text-[11px] text-gray-400">AI Automation</p>
+          </div>
         </div>
         <div className="flex shrink-0 items-center gap-1 rounded-lg border border-gray-200 bg-gray-50 pl-2 pr-1 py-1">
           <Cpu className="h-3.5 w-3.5 shrink-0 text-blue-500" />
@@ -382,7 +444,7 @@ function ThreadView({
       )}
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-gray-50">
+      <div ref={scrollRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-3 bg-gray-50">
         {messages.length === 0 && (
           <div className="flex flex-col items-center justify-center h-full text-center py-12">
             <DeptAvatar dept={dept} size={56} />
@@ -447,7 +509,6 @@ function ThreadView({
             </div>
           </div>
         )}
-        <div ref={bottomRef} />
       </div>
 
       {error && (
@@ -460,7 +521,9 @@ function ThreadView({
       )}
 
       {/* Input */}
-      <form onSubmit={handleSubmit} className="border-t border-gray-200 px-4 py-3 shrink-0 bg-white">
+      {/* pr-[5.5rem]: the round assistant button floats in the bottom-right corner
+          of every page and used to sit right on top of the send button. */}
+      <form onSubmit={handleSubmit} className="border-t border-gray-200 py-3 pl-4 pr-[5.5rem] shrink-0 bg-white">
         <div className="flex gap-2">
           <Textarea
             value={draft}
@@ -493,6 +556,22 @@ function ThreadView({
 }
 
 /* ── Main component ───────────────────────────────────────────────────── */
+type EditorState = { mode: "add" } | { mode: "edit"; slug: string } | null;
+
+// PostgREST errors are plain objects ({ message, code, ... }), not Error instances.
+function describeSaveError(error: unknown): string {
+  const message =
+    typeof error === "object" && error !== null && "message" in error
+      ? String((error as { message: unknown }).message)
+      : error instanceof Error
+        ? error.message
+        : "";
+  if (/row-level security|permission denied|42501/i.test(message)) {
+    return "บัญชีนี้ไม่มีสิทธิ์บันทึก — ต้องเป็นเจ้าของหรือแอดมิน";
+  }
+  return message ? `บันทึกไม่สำเร็จ: ${message}` : "บันทึกไม่สำเร็จ ลองใหม่อีกครั้ง";
+}
+
 export function AiAutomationChat() {
   const [selectedSlug, setSelectedSlug] = useState<string | null>(null);
   const [messages, setMessages] = useState<Tables<"messages">[]>([]);
@@ -501,26 +580,50 @@ export function AiAutomationChat() {
   const [lastMessages, setLastMessages] = useState<
     Record<string, { text: string; time: string }>
   >({});
-  const [query, setQuery] = useState("");
   const [mobileShowThread, setMobileShowThread] = useState(false);
   const [chatModel, setChatModel] = useState(DEFAULT_CHAT_MODEL_ID);
   const [savingModel, setSavingModel] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
-  const [customDepts, setCustomDepts] = useState<Department[]>([]);
-  const departments = [...DEPARTMENTS, ...customDepts];
+  const [customRecords, setCustomRecords] = useState<CustomAgentRecord[]>([]);
+  const [profiles, setProfiles] = useState<AgentProfiles>({});
+  const [editor, setEditor] = useState<EditorState>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const departments = buildDepartments(customRecords, profiles);
   const deptLabels: Record<string, string> = Object.fromEntries(departments.map((d) => [d.slug, d.label]));
   const selectedDept = departments.find((d) => d.slug === selectedSlug) ?? null;
+  const editingDept = editor?.mode === "edit" ? (departments.find((d) => d.slug === editor.slug) ?? null) : null;
 
-  // Agents the Chief of Staff created. Returns the fresh list so a caller that
-  // just sent a message can refresh the sidebar in the same step.
-  async function loadCustomDepartments(): Promise<Department[]> {
+  function flash(message: string) {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  }
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  // The two settings that describe the agents: the ones the Chief of Staff
+  // created (or the owner added here) and the owner's name / look overrides.
+  async function readStored() {
+    const repos = createRepositories(createClient());
+    const [rawCustom, rawProfiles] = await Promise.all([
+      repos.integrations.get(CUSTOM_DEPARTMENTS_KEY),
+      repos.integrations.get(PROFILES_KEY),
+    ]);
+    return { repos, rawProfiles, customs: parseCustomRecords(rawCustom), profiles: parseProfiles(rawProfiles) };
+  }
+
+  // Returns the fresh list so a caller that just sent a message can refresh the
+  // sidebar previews in the same step.
+  async function loadStored(): Promise<Department[]> {
     try {
-      const repos = createRepositories(createClient());
-      const list = parseCustomDepartments(await repos.integrations.get(CUSTOM_DEPARTMENTS_KEY));
-      setCustomDepts(list);
-      return list;
+      const stored = await readStored();
+      setCustomRecords(stored.customs);
+      setProfiles(stored.profiles);
+      return buildDepartments(stored.customs, stored.profiles);
     } catch {
-      return customDepts;
+      return departments;
     }
   }
 
@@ -566,11 +669,111 @@ export function AiAutomationChat() {
 
   useEffect(() => {
     (async () => {
-      const customs = await loadCustomDepartments();
-      await loadPreviews([...DEPARTMENTS, ...customs]);
+      const list = await loadStored();
+      await loadPreviews(list);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /* ── Add / edit / delete an agent ─────────────────────────────────────
+     Every handler re-reads both settings first, so an agent the Chief of Staff
+     created since this page loaded is never overwritten, then writes only what
+     changed. They resolve to an error message (shown in the sheet) or null. */
+  async function saveAgent(values: AgentEditorValues, target: Department | null): Promise<string | null> {
+    try {
+      const stored = await readStored();
+      const { repos } = stored;
+      let customs = stored.customs;
+      let nextProfiles = stored.profiles;
+      const name = cleanName(values.name);
+      const latest = buildDepartments(customs, nextProfiles);
+      const clash = latest.find((d) => d.slug !== target?.slug && sameLabel(d.label, name));
+      if (clash) return `มีเอเจนต์ชื่อ “${clash.label}” อยู่แล้ว — ใช้ชื่ออื่น`;
+      const look = { color: values.colorId, icon: values.iconId, emoji: values.emoji };
+
+      if (!target) {
+        if (customs.length >= MAX_CUSTOM_AGENTS) {
+          return `เพิ่มเอเจนต์ได้สูงสุด ${MAX_CUSTOM_AGENTS} ตัว — ลบตัวที่ไม่ใช้ก่อน`;
+        }
+        const record = buildAgentRecord({
+          label: name,
+          role: values.role,
+          groupLabel: values.group ? latest.find((d) => d.slug === values.group)?.label : undefined,
+          takenSlugs: [...DEPARTMENTS.map((d) => d.slug), ...customs.map((c) => c.slug)],
+        });
+        customs = [...customs, record];
+        await repos.integrations.set(CUSTOM_DEPARTMENTS_KEY, serializeCustomRecords(customs));
+        nextProfiles = patchProfile(nextProfiles, record.slug, { ...look, group: values.group || null });
+      } else if (target.custom) {
+        const current = customs.find((c) => c.slug === target.slug);
+        if (current && current.label !== name) {
+          customs = customs.map((c) =>
+            c.slug === target.slug
+              ? { ...c, label: name, systemPrompt: renameInPersona(c.systemPrompt, c.label, name) }
+              : c
+          );
+          await repos.integrations.set(CUSTOM_DEPARTMENTS_KEY, serializeCustomRecords(customs));
+        }
+        nextProfiles = patchProfile(nextProfiles, target.slug, { ...look, group: values.group || null });
+      } else {
+        nextProfiles = patchProfile(nextProfiles, target.slug, {
+          ...look,
+          name: name === target.baseLabel ? null : name,
+        });
+      }
+
+      if (serializeProfiles(nextProfiles) !== serializeProfiles(stored.profiles)) {
+        await repos.integrations.set(PROFILES_KEY, serializeProfiles(nextProfiles));
+      }
+      setCustomRecords(customs);
+      setProfiles(nextProfiles);
+      flash(target ? `บันทึก “${name}” แล้ว` : `เพิ่มเอเจนต์ “${name}” แล้ว`);
+      return null;
+    } catch (error) {
+      void loadStored();
+      return describeSaveError(error);
+    }
+  }
+
+  async function deleteAgent(target: Department): Promise<string | null> {
+    try {
+      const stored = await readStored();
+      const customs = stored.customs.filter((c) => c.slug !== target.slug);
+      const nextProfiles = removeProfile(stored.profiles, target.slug);
+      await stored.repos.integrations.set(CUSTOM_DEPARTMENTS_KEY, serializeCustomRecords(customs));
+      if (serializeProfiles(nextProfiles) !== serializeProfiles(stored.profiles)) {
+        await stored.repos.integrations.set(PROFILES_KEY, serializeProfiles(nextProfiles));
+      }
+      setCustomRecords(customs);
+      setProfiles(nextProfiles);
+      if (selectedSlug === target.slug) {
+        setSelectedSlug(null);
+        setMobileShowThread(false);
+        setMessages([]);
+        setConvId(null);
+      }
+      flash(`ลบ “${target.label}” แล้ว`);
+      return null;
+    } catch (error) {
+      void loadStored();
+      return describeSaveError(error);
+    }
+  }
+
+  // Built-in department back to its own name and look.
+  async function resetAgent(target: Department): Promise<string | null> {
+    try {
+      const stored = await readStored();
+      const nextProfiles = removeProfile(stored.profiles, target.slug);
+      await stored.repos.integrations.set(PROFILES_KEY, serializeProfiles(nextProfiles));
+      setProfiles(nextProfiles);
+      flash(`คืนค่าเดิมของ “${target.baseLabel}” แล้ว`);
+      return null;
+    } catch (error) {
+      void loadStored();
+      return describeSaveError(error);
+    }
+  }
 
   // Chief of Staff can command every other department — show a hint so the
   // owner knows to just type orders here ("ให้การตลาดทำแคมเปญใหม่") and the
@@ -620,22 +823,19 @@ export function AiAutomationChat() {
     // Refresh the sidebar: a delegated reply may have landed in another
     // department's chat, and the Chief of Staff may have created a new agent.
     try {
-      const customs = await loadCustomDepartments();
-      await loadPreviews([...DEPARTMENTS, ...customs]);
+      const list = await loadStored();
+      await loadPreviews(list);
     } catch {
       // previews are best-effort
     }
   }
 
-  const filteredDepts = departments.filter((d) =>
-    !query.trim()
-      ? true
-      : d.label.toLowerCase().includes(query.toLowerCase()) ||
-        d.slug.includes(query.toLowerCase())
-  );
-
   return (
-    <div className="flex h-[calc(100vh-4rem)] overflow-hidden bg-white">
+    // On phones the app bar (4rem), the page padding (1rem) and the bottom tab bar
+    // (~4.75rem) take the rest of the screen, so the chat fits exactly between
+    // them: the department list scrolls inside it and the composer is never left
+    // behind the tab bar. md and up (no tab bar) keep the old height.
+    <div className="flex h-[calc(100dvh-9.75rem)] overflow-hidden bg-white md:h-[calc(100vh-4rem)]">
       {/* Sidebar: department list */}
       <div
         className={cn(
@@ -643,7 +843,8 @@ export function AiAutomationChat() {
           mobileShowThread ? "hidden lg:flex" : "flex"
         )}
       >
-        {/* Header — model selector sits right beside the title */}
+        {/* Header — model selector sits right beside the title, the add button
+            right under it */}
         <div className="border-b border-gray-200 px-4 py-4 bg-white">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-bold text-gray-900 flex items-center gap-2 shrink-0">
@@ -671,41 +872,47 @@ export function AiAutomationChat() {
               </div>
             </div>
           </div>
-          <p className="mt-0.5 text-[11px] text-gray-400">
-            สนทนากับ AI แยกตามแผนก
-          </p>
-        </div>
-
-        {/* Search */}
-        <div className="px-4 py-3 border-b border-gray-100">
-          <div className="relative">
-            <Search className="absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
-            <Input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="ค้นหาแผนก..."
-              className="pl-9 bg-gray-50 border-gray-200 text-gray-900 placeholder:text-gray-400"
-            />
+          <div className="mt-1.5 flex items-center justify-between gap-3">
+            <p className="min-w-0 text-[11px] leading-snug text-gray-400">
+              สนทนากับ AI แยกตามแผนก
+              <span className="block text-[10px] text-gray-400/80">แตะค้างที่ชื่อเอเจนต์เพื่อแก้ไข</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => setEditor({ mode: "add" })}
+              aria-label="เพิ่มเอเจนต์"
+              title="เพิ่มเอเจนต์"
+              data-testid="add-agent"
+              className="inline-flex shrink-0 items-center gap-1 rounded-full bg-blue-600 py-1.5 pl-2.5 pr-3.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-blue-500 active:bg-blue-700"
+            >
+              <Plus className="h-4 w-4" strokeWidth={2.5} />
+              เพิ่มเอเจนต์
+            </button>
           </div>
         </div>
 
+        {toast && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="shrink-0 border-b border-emerald-100 bg-emerald-50 px-4 py-2 text-xs font-medium text-emerald-700"
+          >
+            ✓ {toast}
+          </div>
+        )}
+
         {/* Department list */}
         <div className="flex-1 overflow-y-auto">
-          {filteredDepts.map((dept) => (
+          {departments.map((dept) => (
             <DeptCard
               key={dept.slug}
               dept={dept}
               lastMessage={lastMessages[dept.slug]?.text}
               lastTime={lastMessages[dept.slug]?.time}
               onClick={() => selectDept(dept.slug)}
+              onEdit={() => setEditor({ mode: "edit", slug: dept.slug })}
             />
           ))}
-          {filteredDepts.length === 0 && (
-            <div className="flex flex-col items-center py-12 text-gray-400">
-              <Search className="h-8 w-8 mb-2" />
-              <p className="text-sm">ไม่พบแผนกที่ค้นหา</p>
-            </div>
-          )}
         </div>
       </div>
 
@@ -730,6 +937,7 @@ export function AiAutomationChat() {
             error={sendError}
             onDismissError={() => setSendError(null)}
             deptLabels={deptLabels}
+            onEdit={() => setEditor({ mode: "edit", slug: selectedDept.slug })}
           />
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-center bg-gray-50">
@@ -743,6 +951,24 @@ export function AiAutomationChat() {
           </div>
         )}
       </div>
+
+      {editor && (editor.mode === "add" || editingDept) && (
+        <AgentEditor
+          key={editor.mode === "edit" ? editor.slug : "add"}
+          mode={editor.mode}
+          agent={editingDept ?? undefined}
+          groups={GROUPABLE.map((g) => ({
+            slug: g.slug,
+            label: departments.find((d) => d.slug === g.slug)?.label ?? g.label,
+          }))}
+          takenLabels={departments.filter((d) => d.slug !== editingDept?.slug).map((d) => d.label)}
+          suggestedColorId={AGENT_COLORS[(6 + customRecords.length) % AGENT_COLORS.length]!.id}
+          onClose={() => setEditor(null)}
+          onSave={(values) => saveAgent(values, editingDept)}
+          onDelete={editingDept?.custom ? () => deleteAgent(editingDept) : undefined}
+          onReset={editingDept && !editingDept.custom ? () => resetAgent(editingDept) : undefined}
+        />
+      )}
     </div>
   );
 }
