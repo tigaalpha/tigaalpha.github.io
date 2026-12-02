@@ -25,6 +25,7 @@ import {
   type SimNode,
 } from "../lib/graph-layout";
 import { darken, lighten, rgba } from "../lib/graph-color";
+import { useIsDark } from "../lib/use-is-dark";
 
 /* ── Knowledge Graph ───────────────────────────────────────────────────────
    One map of everything the business knows: each node is a data domain
@@ -103,12 +104,14 @@ function cancelRaf(id: number): void {
 }
 
 /* ── look: neon / cyberpunk, Obsidian-style graph ────────────────────────
-   The graph card is always dark (a "monitor" in both themes) because glow only
-   reads on a dark ground: soft-bloom halos under glass-like orbs, edges that
-   fade from one domain's colour into the other's with a light pulse running
-   along them, a faint grid + scanlines, corner brackets and a mono HUD line.
-   Everything that moves is CSS-only (no per-frame JS) and switches off for
-   prefers-reduced-motion and while the card is off screen. ───────────── */
+   One graph, two grounds. Dark mode: a "monitor" — deep indigo-black with a
+   colour wash, grid, scanlines, soft-bloom halos that add up (screen blend),
+   a radar sweep. Light mode: the same graph on the page's own white card —
+   neon colours kept, but the glow becomes coloured light on white (normal
+   blend, tinted halos and bloom underlay) and text turns dark. Edges blend one
+   domain's colour into the other's with a light pulse running along them.
+   Everything that moves is CSS (no per-frame JS) and stops for
+   prefers-reduced-motion and while the card is off screen. ────────────── */
 
 const KG_CSS = `
 @keyframes kg-breathe { 0%,100% { opacity:.62; transform:scale(.94) } 50% { opacity:1; transform:scale(1.08) } }
@@ -131,33 +134,57 @@ const KG_CSS = `
 @media (prefers-reduced-motion: reduce) {
   .kg-breathe,.kg-flow,.kg-spin,.kg-twinkle,.kg-pop,.kg-appear,.kg-blink,.kg-sweep { animation:none !important }
 }
+
+/* light: the page's own white card */
+.kg-root { --kg-blend:normal; --kg-label:#0b1220; --kg-label-focus:#000; --kg-label-stroke:#fff; }
+.kg-bg { background:
+  radial-gradient(60% 50% at 50% 46%, rgba(124,92,255,0.10), transparent 72%),
+  radial-gradient(40% 34% at 90% 10%, rgba(255,45,155,0.09), transparent 70%),
+  radial-gradient(44% 38% at 8% 92%, rgba(0,200,255,0.11), transparent 70%),
+  radial-gradient(30% 26% at 80% 86%, rgba(225,43,255,0.06), transparent 70%),
+  linear-gradient(180deg, #ffffff 0%, #f6f8ff 100%); }
+.kg-grid { background-image:
+  linear-gradient(rgba(70,90,160,0.085) 1px, transparent 1px),
+  linear-gradient(90deg, rgba(70,90,160,0.085) 1px, transparent 1px); background-size:30px 30px; }
+.kg-scan { display:none }
+.kg-rings { background-image: repeating-radial-gradient(circle at 50% 48%, transparent 0px, transparent 61px, rgba(70,100,200,0.10) 62px, transparent 63px) }
+.kg-sweepdisc { background: conic-gradient(from 0deg, rgba(0,190,255,0) 0deg, rgba(0,190,255,0.16) 34deg, rgba(140,90,255,0.07) 35deg, rgba(0,190,255,0) 36deg) }
+
+/* dark: the monitor */
+.dark .kg-root { --kg-blend:screen; --kg-label:rgba(226,238,255,0.92); --kg-label-focus:#fff; --kg-label-stroke:#04060e; }
+.dark .kg-bg { background:
+  radial-gradient(62% 52% at 50% 46%, rgba(99,102,241,0.26), transparent 72%),
+  radial-gradient(42% 36% at 88% 12%, rgba(236,72,153,0.18), transparent 70%),
+  radial-gradient(46% 40% at 8% 92%, rgba(6,182,212,0.18), transparent 70%),
+  radial-gradient(30% 26% at 78% 86%, rgba(217,70,239,0.10), transparent 70%),
+  linear-gradient(180deg, #070a18 0%, #04060e 100%); }
+.dark .kg-grid { background-image:
+  linear-gradient(rgba(125,211,252,0.08) 1px, transparent 1px),
+  linear-gradient(90deg, rgba(125,211,252,0.08) 1px, transparent 1px); }
+.dark .kg-scan { display:block; background-image: repeating-linear-gradient(0deg, rgba(255,255,255,0.028) 0px, rgba(255,255,255,0.028) 1px, transparent 1px, transparent 3px) }
+.dark .kg-rings { background-image: repeating-radial-gradient(circle at 50% 48%, transparent 0px, transparent 61px, rgba(125,211,252,0.07) 62px, transparent 63px) }
+.dark .kg-sweepdisc { background: conic-gradient(from 0deg, rgba(34,211,238,0) 0deg, rgba(34,211,238,0.13) 34deg, rgba(167,139,250,0.05) 35deg, rgba(34,211,238,0) 36deg) }
 `;
 
-const KG_BACKGROUND = [
-  "radial-gradient(62% 52% at 50% 46%, rgba(99,102,241,0.26), transparent 72%)",
-  "radial-gradient(42% 36% at 88% 12%, rgba(236,72,153,0.18), transparent 70%)",
-  "radial-gradient(46% 40% at 8% 92%, rgba(6,182,212,0.18), transparent 70%)",
-  "radial-gradient(30% 26% at 78% 86%, rgba(217,70,239,0.10), transparent 70%)",
-  "linear-gradient(180deg, #070a18 0%, #04060e 100%)",
-].join(",");
-
-const KG_GRID =
-  "linear-gradient(rgba(125,211,252,0.08) 1px, transparent 1px), linear-gradient(90deg, rgba(125,211,252,0.08) 1px, transparent 1px)";
 const KG_GRID_MASK = "radial-gradient(ellipse 70% 62% at 50% 46%, #000 25%, transparent 78%)";
-const KG_SCAN = "repeating-linear-gradient(0deg, rgba(255,255,255,0.028) 0px, rgba(255,255,255,0.028) 1px, transparent 1px, transparent 3px)";
+const KG_SWEEP_MASK = "radial-gradient(circle, #000 12%, transparent 62%)";
 
-/** Dust in the dark: deterministic so the picture is the same on every load. */
+const KG_DUST_COLORS = {
+  dark: ["#7dd3fc", "#f0abfc", "#ffffff", "#a5b4fc", "#67e8f9"],
+  light: ["#00b8d9", "#e12bff", "#7a3cff", "#ff2d9b", "#14c46a"],
+} as const;
+
+/** Dust: deterministic so the picture is the same on every load. */
 const KG_PARTICLES = Array.from({ length: 34 }, (_, i) => {
   const rnd = (k: number) => {
     const x = Math.sin((i + 1) * 12.9898 + k * 78.233) * 43758.5453;
     return x - Math.floor(x);
   };
-  const palette = ["#7dd3fc", "#f0abfc", "#ffffff", "#a5b4fc", "#67e8f9"];
   return {
     x: rnd(1) * 100,
     y: rnd(2) * 100,
     r: 0.5 + rnd(3) * 1.1,
-    color: palette[Math.floor(rnd(4) * palette.length)]!,
+    c: Math.floor(rnd(4) * 5),
     dur: 3 + rnd(5) * 5,
     delay: -rnd(6) * 8,
   };
@@ -168,6 +195,7 @@ const KG_PARTICLES = Array.from({ length: 34 }, (_, i) => {
 export function KnowledgeGraph() {
   const { lang } = useLang();
   const c = lang === "th" ? COPY.th : COPY.en;
+  const isDark = useIsDark();
   const nf = useMemo(() => new Intl.NumberFormat(lang === "th" ? "th-TH" : "en-US"), [lang]);
   const labelOf = (n: GraphNodeDef): string => (lang === "th" ? n.label.th : n.label.en);
   const descOf = (n: GraphNodeDef): string => (lang === "th" ? n.desc.th : n.desc.en);
@@ -281,6 +309,10 @@ export function KnowledgeGraph() {
   const dragRef = useRef<string | null>(null);
   const rectRef = useRef<DOMRect | null>(null);
   const kickRef = useRef<(() => void) | null>(null);
+  // The tight glow (CSS drop-shadow on every orb and name) is the costly part of
+  // a frame, so it stays off while the layout first settles (the soft halos are
+  // gradients and always on) and fades in once it has cooled.
+  const warmedRef = useRef(false);
   const [, setFrame] = useState(0);
 
   useEffect(() => {
@@ -314,7 +346,10 @@ export function KnowledgeGraph() {
       alphaRef.current *= 0.98;
       const cooled = alphaRef.current <= 0.02 && dragRef.current === null;
       // cooled: make sure no orb or name is left on top of another
-      if (cooled) relax(layoutRef.current, posRef.current, size.w, size.h, LAYOUT_OPTS);
+      if (cooled) {
+        relax(layoutRef.current, posRef.current, size.w, size.h, LAYOUT_OPTS);
+        warmedRef.current = true;
+      }
       setFrame((f) => f + 1);
       if (!cooled) raf = scheduleRaf(tick);
     };
@@ -516,32 +551,28 @@ export function KnowledgeGraph() {
         {/* ── graph card ── */}
         <div
           ref={cardRef}
-          className="relative overflow-hidden rounded-2xl border border-cyan-300/15 bg-[#05070f] shadow-[0_0_0_1px_rgba(99,102,241,0.14),0_26px_80px_-28px_rgba(99,102,241,0.6)] lg:col-span-2"
+          className="kg-root relative overflow-hidden rounded-2xl border border-line/10 bg-white shadow-card dark:border-cyan-300/15 dark:bg-[#05070f] dark:shadow-[0_0_0_1px_rgba(99,102,241,0.14),0_26px_80px_-28px_rgba(99,102,241,0.6)] lg:col-span-2"
         >
           <style>{KG_CSS}</style>
 
-          {/* atmosphere: colour wash, grid, scanlines */}
-          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ background: KG_BACKGROUND }} />
-          <div
-            aria-hidden
-            className="pointer-events-none absolute inset-0"
-            style={{ backgroundImage: KG_GRID, backgroundSize: "30px 30px", WebkitMaskImage: KG_GRID_MASK, maskImage: KG_GRID_MASK }}
-          />
-          <div aria-hidden className="pointer-events-none absolute inset-0" style={{ backgroundImage: KG_SCAN }} />
+          {/* atmosphere: colour wash, grid, scanlines (dark only) */}
+          <div aria-hidden className="kg-bg pointer-events-none absolute inset-0" />
+          <div aria-hidden className="kg-grid pointer-events-none absolute inset-0" style={{ WebkitMaskImage: KG_GRID_MASK, maskImage: KG_GRID_MASK }} />
+          <div aria-hidden className="kg-scan pointer-events-none absolute inset-0" />
 
           {/* corner brackets + HUD line */}
           {(["left-2.5 top-2.5 border-l border-t", "right-2.5 top-2.5 border-r border-t", "bottom-2.5 left-2.5 border-b border-l", "bottom-2.5 right-2.5 border-b border-r"] as const).map((pos) => (
             <span
               key={pos}
               aria-hidden
-              className={cn("pointer-events-none absolute z-10 h-3.5 w-3.5 border-cyan-300/70", pos)}
-              style={{ filter: "drop-shadow(0 0 4px rgba(103,232,249,0.9))" }}
+              className={cn("pointer-events-none absolute z-10 h-3.5 w-3.5 border-cyan-500/80 dark:border-cyan-300/70", pos)}
+              style={{ filter: `drop-shadow(0 0 4px ${isDark ? "rgba(103,232,249,0.9)" : "rgba(0,200,255,0.6)"})` }}
             />
           ))}
-          <div className="pointer-events-none absolute left-6 top-4 z-10 flex items-center gap-2 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-cyan-200/70 sm:tracking-[0.18em]">
-            <span className="kg-blink h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-300" style={{ boxShadow: "0 0 8px 1px rgba(110,231,183,0.9)" }} />
+          <div className="pointer-events-none absolute left-6 top-4 z-10 flex items-center gap-2 whitespace-nowrap font-mono text-[10px] uppercase tracking-[0.14em] text-slate-500 dark:text-cyan-200/70 sm:tracking-[0.18em]">
+            <span className="kg-blink h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-400 dark:bg-emerald-300" style={{ boxShadow: "0 0 8px 1px rgba(16,255,122,0.8)" }} />
             <span>knowledge.graph</span>
-            <span className="text-fuchsia-300/70">
+            <span className="text-fuchsia-600/80 dark:text-fuchsia-300/70">
               {"// "}
               {NODES.length} nodes · {EDGES.length} links
               {counts ? <span className="hidden sm:inline">{` · ${nf.format(totals.knownRows)} rows`}</span> : null}
@@ -550,27 +581,14 @@ export function KnowledgeGraph() {
 
           <div ref={wrapRef} className={cn("relative h-[500px] w-full sm:h-[520px] md:h-[580px]", !onScreen && "kg-paused")}>
             {/* radar: concentric rings and a slow sweep behind the graph */}
+            <div aria-hidden className="kg-rings pointer-events-none absolute inset-0" style={{ WebkitMaskImage: KG_GRID_MASK, maskImage: KG_GRID_MASK }} />
             <div
               aria-hidden
-              className="pointer-events-none absolute inset-0"
-              style={{
-                backgroundImage: "repeating-radial-gradient(circle at 50% 48%, transparent 0px, transparent 61px, rgba(125,211,252,0.07) 62px, transparent 63px)",
-                WebkitMaskImage: KG_GRID_MASK,
-                maskImage: KG_GRID_MASK,
-              }}
-            />
-            <div
-              aria-hidden
-              className="kg-sweep pointer-events-none absolute left-1/2 top-[48%] aspect-square w-[150%] rounded-full"
-              style={{
-                transform: "translate(-50%, -50%)",
-                background: "conic-gradient(from 0deg, rgba(34,211,238,0) 0deg, rgba(34,211,238,0.13) 34deg, rgba(167,139,250,0.05) 35deg, rgba(34,211,238,0) 36deg)",
-                WebkitMaskImage: "radial-gradient(circle, #000 12%, transparent 62%)",
-                maskImage: "radial-gradient(circle, #000 12%, transparent 62%)",
-              }}
+              className="kg-sweep kg-sweepdisc pointer-events-none absolute left-1/2 top-[48%] aspect-square w-[150%] rounded-full"
+              style={{ transform: "translate(-50%, -50%)", WebkitMaskImage: KG_SWEEP_MASK, maskImage: KG_SWEEP_MASK }}
             />
             {counts === null ? (
-              <Skeleton className="absolute inset-4 rounded-xl bg-white/5" />
+              <Skeleton className="absolute inset-4 rounded-xl bg-line/5 dark:bg-white/5" />
             ) : size ? (
               <svg
                 ref={svgRef}
@@ -583,22 +601,22 @@ export function KnowledgeGraph() {
               >
                 <defs>
                   <filter id="kg-bloom" x="-30%" y="-30%" width="160%" height="160%" colorInterpolationFilters="sRGB">
-                    <feGaussianBlur stdDeviation="3.6" />
+                    <feGaussianBlur stdDeviation={isDark ? 3.6 : 3.2} />
                   </filter>
                   {NODES.map((n) => (
                     <Fragment key={n.id}>
-                      {/* soft bloom around the orb */}
+                      {/* soft bloom around the orb (adds up on dark, tints the white on light) */}
                       <radialGradient id={`kg-halo-${n.id}`}>
-                        <stop offset="0" stopColor={n.color} stopOpacity="0.72" />
-                        <stop offset="0.4" stopColor={n.color} stopOpacity="0.26" />
+                        <stop offset="0" stopColor={n.color} stopOpacity={isDark ? 0.72 : 0.5} />
+                        <stop offset="0.4" stopColor={n.color} stopOpacity={isDark ? 0.26 : 0.2} />
                         <stop offset="1" stopColor={n.color} stopOpacity="0" />
                       </radialGradient>
-                      {/* glass orb: hot highlight → colour → deep rim */}
+                      {/* glass orb: hot highlight → neon colour → deep rim */}
                       <radialGradient id={`kg-orb-${n.id}`} cx="34%" cy="28%" r="80%">
-                        <stop offset="0" stopColor={lighten(n.color, 0.82)} />
-                        <stop offset="0.34" stopColor={lighten(n.color, 0.18)} />
-                        <stop offset="0.72" stopColor={n.color} />
-                        <stop offset="1" stopColor={darken(n.color, 0.5)} />
+                        <stop offset="0" stopColor={lighten(n.color, 0.85)} />
+                        <stop offset="0.32" stopColor={lighten(n.color, isDark ? 0.14 : 0.2)} />
+                        <stop offset="0.7" stopColor={n.color} />
+                        <stop offset="1" stopColor={darken(n.color, isDark ? 0.5 : 0.3)} />
                       </radialGradient>
                     </Fragment>
                   ))}
@@ -610,22 +628,22 @@ export function KnowledgeGraph() {
                     if (!a || !b || !from || !to) return null;
                     return (
                       <linearGradient key={`${e.from}-${e.to}`} id={`kg-edge-${e.from}-${e.to}`} gradientUnits="userSpaceOnUse" x1={a.x} y1={a.y} x2={b.x} y2={b.y}>
-                        <stop offset="0" stopColor={lighten(from.color, 0.12)} />
-                        <stop offset="1" stopColor={lighten(to.color, 0.12)} />
+                        <stop offset="0" stopColor={from.color} />
+                        <stop offset="1" stopColor={to.color} />
                       </linearGradient>
                     );
                   })}
                 </defs>
 
                 {/* dust */}
-                <g aria-hidden className="pointer-events-none">
+                <g aria-hidden className="pointer-events-none" opacity={isDark ? 1 : 0.55}>
                   {KG_PARTICLES.map((d, i) => (
-                    <circle key={i} cx={`${d.x}%`} cy={`${d.y}%`} r={d.r} fill={d.color} className="kg-twinkle" style={{ animationDuration: `${d.dur}s`, animationDelay: `${d.delay}s` }} />
+                    <circle key={i} cx={`${d.x}%`} cy={`${d.y}%`} r={d.r} fill={KG_DUST_COLORS[isDark ? "dark" : "light"][d.c]} className="kg-twinkle" style={{ animationDuration: `${d.dur}s`, animationDelay: `${d.delay}s` }} />
                   ))}
                 </g>
 
                 {/* edges: bloom underlay, bright core, travelling pulse */}
-                <g className="pointer-events-none" style={{ mixBlendMode: "screen" }}>
+                <g className="pointer-events-none" style={{ mixBlendMode: "var(--kg-blend)" as CSSProperties["mixBlendMode"] }}>
                   <g filter="url(#kg-bloom)">
                     {EDGES.map((e) => {
                       const a = posRef.current[e.from];
@@ -643,7 +661,7 @@ export function KnowledgeGraph() {
                           stroke={`url(#kg-edge-${e.from}-${e.to})`}
                           strokeWidth={active ? 8 : 5}
                           strokeLinecap="round"
-                          opacity={active ? 0.8 : dim ? 0.03 : 0.38}
+                          opacity={active ? (isDark ? 0.8 : 0.6) : dim ? 0.03 : isDark ? 0.38 : 0.28}
                         />
                       );
                     })}
@@ -662,9 +680,9 @@ export function KnowledgeGraph() {
                         x2={b.x}
                         y2={b.y}
                         stroke={`url(#kg-edge-${e.from}-${e.to})`}
-                        strokeWidth={active ? 2 : 1.25}
+                        strokeWidth={active ? 2.2 : isDark ? 1.25 : 1.5}
                         strokeLinecap="round"
-                        opacity={active ? 1 : dim ? 0.1 : 0.72}
+                        opacity={active ? 1 : dim ? 0.1 : isDark ? 0.72 : 0.85}
                       />
                     );
                   })}
@@ -683,11 +701,12 @@ export function KnowledgeGraph() {
                         x2={b.x}
                         y2={b.y}
                         pathLength={100}
-                        stroke="#ffffff"
-                        strokeWidth={active ? 2.6 : 1.7}
+                        // white beads on the dark card, saturated neon beads on the white one
+                        stroke={isDark ? "#ffffff" : `url(#kg-edge-${e.from}-${e.to})`}
+                        strokeWidth={isDark ? (active ? 2.6 : 1.7) : active ? 4.2 : 3.2}
                         strokeLinecap="round"
                         strokeDasharray="1.6 98.4"
-                        opacity={active ? 0.95 : 0.55}
+                        opacity={active ? 0.95 : isDark ? 0.55 : 0.9}
                         className="kg-flow"
                         style={{ animationDuration: `${active ? 2.2 : 3.6 + (i % 5) * 0.55}s`, animationDelay: `${-(i * 0.73) % 4}s` }}
                       />
@@ -707,11 +726,11 @@ export function KnowledgeGraph() {
                   return (
                     <g key={n.id} transform={`translate(${p.x} ${p.y})`} opacity={connected ? 1 : 0.26} style={{ transition: "opacity 220ms ease" }}>
                       <g className="kg-pop" style={{ animationDelay: `${idx * 70}ms` }}>
-                        <circle r={r * 3.6} fill={`url(#kg-halo-${n.id})`} className="kg-breathe pointer-events-none" style={{ mixBlendMode: "screen", animationDelay: `${-idx * 0.6}s` }} />
+                        <circle r={r * 3.6} fill={`url(#kg-halo-${n.id})`} className="kg-breathe pointer-events-none" style={{ mixBlendMode: "var(--kg-blend)" as CSSProperties["mixBlendMode"], animationDelay: `${-idx * 0.6}s` }} />
                         {isFocus ? (
                           <>
-                            <circle r={r + 9} fill="none" stroke={n.color} strokeWidth={1.3} strokeDasharray="2 7" strokeLinecap="round" opacity={0.95} className="kg-spin pointer-events-none" />
-                            <circle r={r + 15} fill="none" stroke={n.color} strokeWidth={0.8} opacity={0.4} className="pointer-events-none" />
+                            <circle r={r + 9} fill="none" stroke={isDark ? n.color : darken(n.color, 0.12)} strokeWidth={1.4} strokeDasharray="2 7" strokeLinecap="round" opacity={0.95} className="kg-spin pointer-events-none" />
+                            <circle r={r + 15} fill="none" stroke={isDark ? n.color : darken(n.color, 0.12)} strokeWidth={0.8} opacity={0.45} className="pointer-events-none" />
                           </>
                         ) : null}
                         {/* grab area, a little wider than the orb so a thumb can find it */}
@@ -735,15 +754,18 @@ export function KnowledgeGraph() {
                         <circle
                           r={r}
                           fill={`url(#kg-orb-${n.id})`}
-                          stroke={lighten(n.color, 0.55)}
+                          stroke={isDark ? lighten(n.color, 0.55) : darken(n.color, 0.18)}
                           strokeWidth={isFocus ? 1.8 : 1.2}
-                          strokeOpacity={0.9}
+                          strokeOpacity={isDark ? 0.9 : 0.75}
                           className="pointer-events-none"
-                          style={{ filter: `drop-shadow(0 0 ${isFocus ? 16 : 10}px ${rgba(n.color, 0.95)})` }}
+                          style={{
+                            filter: warmedRef.current ? `drop-shadow(0 0 ${isFocus ? 16 : 10}px ${rgba(n.color, isDark ? 0.95 : 0.8)})` : "drop-shadow(0 0 0px rgba(0,0,0,0))",
+                            transition: "filter 500ms ease",
+                          }}
                         />
                         {/* specular glint: the "light bouncing off glass" */}
-                        <ellipse cx={-r * 0.3} cy={-r * 0.42} rx={r * 0.4} ry={r * 0.2} fill="#ffffff" opacity={0.62} transform={`rotate(-30 ${-r * 0.3} ${-r * 0.42})`} className="pointer-events-none" />
-                        <circle cx={r * 0.34} cy={r * 0.4} r={Math.max(1.2, r * 0.09)} fill="#ffffff" opacity={0.35} className="pointer-events-none" />
+                        <ellipse cx={-r * 0.3} cy={-r * 0.42} rx={r * 0.4} ry={r * 0.2} fill="#ffffff" opacity={0.7} transform={`rotate(-30 ${-r * 0.3} ${-r * 0.42})`} className="pointer-events-none" />
+                        <circle cx={r * 0.34} cy={r * 0.4} r={Math.max(1.2, r * 0.09)} fill="#ffffff" opacity={0.4} className="pointer-events-none" />
                         <text
                           textAnchor="middle"
                           y={r + LABEL_GAP + LABEL_FONT_PX * 0.8}
@@ -752,12 +774,17 @@ export function KnowledgeGraph() {
                             fontSize: LABEL_FONT_PX,
                             fontWeight: isFocus ? 700 : 500,
                             letterSpacing: "0.02em",
-                            fill: isFocus ? "#ffffff" : "rgba(226,238,255,0.92)",
+                            fill: isFocus ? "var(--kg-label-focus)" : "var(--kg-label)",
                             paintOrder: "stroke",
-                            stroke: "#04060e",
+                            stroke: "var(--kg-label-stroke)",
                             strokeWidth: 3,
                             strokeLinejoin: "round",
-                            filter: `drop-shadow(0 0 ${isFocus ? 7 : 3.5}px ${rgba(n.color, isFocus ? 0.95 : 0.6)})`,
+                            filter: !warmedRef.current
+                              ? "drop-shadow(0 0 0px rgba(0,0,0,0))"
+                              : isDark
+                                ? `drop-shadow(0 0 ${isFocus ? 7 : 3.5}px ${rgba(n.color, isFocus ? 0.95 : 0.6)})`
+                                : `drop-shadow(0 0 ${isFocus ? 5 : 0}px ${rgba(n.color, isFocus ? 0.55 : 0)})`,
+                            transition: "filter 500ms ease",
                           }}
                         >
                           {lines.map((line, li) => (
@@ -786,15 +813,15 @@ export function KnowledgeGraph() {
                 className={cn(
                   "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-medium backdrop-blur transition-all",
                   selected === n.id
-                    ? "border-white/35 bg-white/10 text-white shadow-[0_0_16px_-2px_var(--kg-c)]"
-                    : "border-white/10 bg-white/[0.03] text-white/60 hover:border-white/25 hover:text-white/90"
+                    ? "border-line/30 bg-line/[0.05] text-secondary shadow-[0_0_16px_-2px_var(--kg-c)] dark:border-white/35 dark:bg-white/10 dark:text-white"
+                    : "border-line/15 bg-white/70 text-secondary/65 hover:border-line/30 hover:text-secondary dark:border-white/10 dark:bg-white/[0.03] dark:text-white/60 dark:hover:border-white/25 dark:hover:text-white/90"
                 )}
               >
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: n.color, boxShadow: `0 0 8px 1px ${n.color}` }} />
+                <span className="h-2 w-2 rounded-full ring-1 ring-black/10 dark:ring-0" style={{ backgroundColor: n.color, boxShadow: `0 0 8px 1px ${rgba(n.color, 0.85)}` }} />
                 {labelOf(n)}
               </button>
             ))}
-            <span className="w-full px-1 font-mono text-[10px] uppercase tracking-wider text-cyan-200/40 sm:w-auto">{c.tapHint}</span>
+            <span className="w-full px-1 font-mono text-[10px] uppercase tracking-wider text-slate-400 dark:text-cyan-200/40 sm:w-auto">{c.tapHint}</span>
           </div>
         </div>
 
