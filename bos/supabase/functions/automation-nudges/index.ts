@@ -42,7 +42,9 @@ Deno.serve(async (req: Request) => {
     .from("customers")
     .select("id, name, line_user_id, sales_status, last_reactivation_at")
     .not("line_user_id", "is", null)
-    .not("sales_status", "in", "('won','lost','renewed')")
+    // PostgREST takes bare (or double-quoted) enum values; single quotes are sent
+    // literally and Postgres rejects "'won'" (22P02), which made every hourly run 500.
+    .not("sales_status", "in", "(won,lost,renewed)")
     .limit(MAX_PER_RUN * 5);
   if (candErr) throw candErr;
 
