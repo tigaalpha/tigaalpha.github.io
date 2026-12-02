@@ -302,11 +302,13 @@ export function simulate(
     b.vy -= (dy / d) * f;
   }
 
-  // settle toward the centre, integrate, clamp
+  // settle toward the centre, integrate, clamp. A wide card pulls less sideways,
+  // so the picture spreads over it instead of huddling in the middle.
+  const gravityX = GRAVITY * clamp(h / w, 0.5, 1);
   for (const n of nodes) {
     const p = pos[n.id];
     if (!p) continue;
-    p.vx += (cx - p.x) * GRAVITY * alpha;
+    p.vx += (cx - p.x) * gravityX * alpha;
     p.vy += (cy - p.y) * GRAVITY * alpha;
     if (dragged === n.id) {
       p.vx = 0;
