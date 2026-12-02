@@ -25,8 +25,11 @@ export interface DepartmentDef {
   slug: string;
   label: string;
   systemPrompt: string;
-  // true for agents the Chief of Staff created (custom_departments).
+  // true for agents the Chief of Staff created or the owner added in the page
+  // (custom_departments).
   custom?: boolean;
+  // Slug of the department an added agent was filed under (agent_profiles).
+  group?: string;
 }
 
 export const DEPARTMENTS: DepartmentDef[] = [
@@ -153,16 +156,68 @@ export async function loadCustomDepartments(db: SettingsDb): Promise<DepartmentD
   return parseCustom(data?.value);
 }
 
+// ── Owner's display names / placement (agent_profiles) ─────────────────────
+// The AI Automation Chat page lets the owner rename a built-in department and
+// file an added agent under a department. Only the pieces that change what the
+// AI should call things are read here: `name` for a built-in (so "ให้การเติบโต…"
+// reaches the right slug) and `group` for an added agent. Looks (colour, icon,
+// emoji) are the page's business.
+
+export const AGENT_PROFILES_KEY = "agent_profiles";
+
+interface ProfileMeta {
+  names: Record<string, string>;
+  groups: Record<string, string>;
+}
+
+const SLUG_RE = /^[a-z0-9_]{1,32}$/;
+
+function parseProfileMeta(raw: unknown): ProfileMeta {
+  const meta: ProfileMeta = { names: {}, groups: {} };
+  if (typeof raw !== "string" || !raw.trim()) return meta;
+  try {
+    const data = JSON.parse(raw);
+    if (!data || typeof data !== "object" || Array.isArray(data)) return meta;
+    for (const [slug, v] of Object.entries(data as Record<string, unknown>)) {
+      if (!SLUG_RE.test(slug) || !v || typeof v !== "object") continue;
+      const { name, group } = v as { name?: unknown; group?: unknown };
+      if (typeof name === "string") {
+        const clean = name.replace(/["“”„‟]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+        if (clean) meta.names[slug] = clean;
+      }
+      if (typeof group === "string" && SLUG_RE.test(group)) meta.groups[slug] = group;
+    }
+  } catch {
+    // a broken setting must never stop the chat
+  }
+  return meta;
+}
+
+async function loadProfileMeta(db: SettingsDb): Promise<ProfileMeta> {
+  try {
+    const { data } = await db.from("integration_settings").select("value").eq("key", AGENT_PROFILES_KEY).maybeSingle();
+    return parseProfileMeta(data?.value);
+  } catch {
+    return { names: {}, groups: {} };
+  }
+}
+
 export async function allDepartments(db: SettingsDb): Promise<DepartmentDef[]> {
-  const custom = await loadCustomDepartments(db);
+  const [custom, meta] = await Promise.all([loadCustomDepartments(db), loadProfileMeta(db)]);
   const builtIn = new Set(DEPARTMENTS.map((d) => d.slug));
-  return [...DEPARTMENTS, ...custom.filter((d) => !builtIn.has(d.slug))];
+  return [...DEPARTMENTS, ...custom.filter((d) => !builtIn.has(d.slug))].map((d) => {
+    if (d.custom) return meta.groups[d.slug] ? { ...d, group: meta.groups[d.slug] } : d;
+    return meta.names[d.slug] ? { ...d, label: meta.names[d.slug] } : d;
+  });
 }
 
 export async function findDepartment(db: SettingsDb, slug: string): Promise<DepartmentDef | undefined> {
   const builtIn = departmentBySlug(slug);
-  if (builtIn) return builtIn;
-  return (await loadCustomDepartments(db)).find((d) => d.slug === slug);
+  if (builtIn) {
+    const { names } = await loadProfileMeta(db);
+    return names[slug] ? { ...builtIn, label: names[slug] } : builtIn;
+  }
+  return (await allDepartments(db)).find((d) => d.slug === slug);
 }
 
 // A slug is the stable id used in conversations.line_user_id ("dept:<slug>"),
@@ -229,8 +284,12 @@ export function buildDelegateTool(departments: DepartmentDef[]) {
 
 // Roster text appended to the Chief of Staff's prompt so it knows who it can command.
 export function rosterPrompt(departments: DepartmentDef[]): string {
+  const labelOf = (slug: string) => departments.find((d) => d.slug === slug)?.label;
   const lines = departments
     .filter((d) => d.slug !== CHIEF_OF_STAFF_SLUG)
-    .map((d) => `- ${d.slug} = ${d.label}${d.custom ? " (เอเจนต์ที่คุณสร้างเอง)" : ""}`);
+    .map((d) => {
+      const group = d.custom && d.group ? labelOf(d.group) : undefined;
+      return `- ${d.slug} = ${d.label}${d.custom ? " (เอเจนต์เพิ่มเติม" + (group ? ` ในแผนก${group}` : "") + ")" : ""}`;
+    });
   return `## ลูกน้องที่คุณสั่งงานได้ตอนนี้ (ใช้ slug นี้กับ delegate_to_department)\n${lines.join("\n")}`;
 }

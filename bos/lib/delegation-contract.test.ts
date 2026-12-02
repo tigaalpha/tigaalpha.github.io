@@ -122,3 +122,75 @@ describe("Agents created by the Chief of Staff", () => {
     expect([...MESSAGE_CHIEF_TOOL.parameters.required]).toEqual(["message"]);
   });
 });
+
+// ── the owner's own touches from the AI Automation Chat page (agent_profiles) ──
+
+// Answers per key, like the real integration_settings table.
+function keyedDb(settings: Record<string, string>) {
+  return {
+    from: () => {
+      let key = "";
+      const query = {
+        select: () => query,
+        eq: (_column: string, value: string) => {
+          key = value;
+          return query;
+        },
+        maybeSingle: async () => ({ data: key in settings ? { value: settings[key] } : null }),
+      };
+      return query;
+    },
+  };
+}
+
+describe("Owner renames and placement (agent_profiles)", () => {
+  const custom = JSON.stringify([
+    { slug: "review_agent", label: "รีวิวลูกค้า", systemPrompt: "คุณคือเอเจนต์รีวิว" },
+    { slug: "free_agent", label: "อิสระ", systemPrompt: "คุณคืออิสระ" },
+  ]);
+  const profiles = JSON.stringify({
+    growth: { name: "การเติบโต", color: "teal", icon: "rocket" },
+    review_agent: { name: "ชื่อที่ไม่ควรถูกใช้", group: "customer", emoji: "🦊" },
+    free_agent: { group: "no_such_department" },
+    "Bad Slug": { name: "x" },
+  });
+
+  it("calls a renamed built-in department by its new name, same slug", async () => {
+    const db = keyedDb({ custom_departments: custom, agent_profiles: profiles });
+    const all = await allDepartments(db);
+    expect(all.find((d) => d.slug === "growth")?.label).toBe("การเติบโต");
+    expect(all.find((d) => d.slug === "growth")?.systemPrompt).toBe(departmentBySlug("growth")?.systemPrompt);
+    expect((await findDepartment(db, "growth"))?.label).toBe("การเติบโต");
+    expect(rosterPrompt(all)).toContain("- growth = การเติบโต");
+  });
+
+  it("never takes an added agent's name from agent_profiles (custom_departments owns it)", async () => {
+    const all = await allDepartments(keyedDb({ custom_departments: custom, agent_profiles: profiles }));
+    expect(all.find((d) => d.slug === "review_agent")?.label).toBe("รีวิวลูกค้า");
+  });
+
+  it("tells the Chief of Staff which department an added agent belongs to", async () => {
+    const all = await allDepartments(keyedDb({ custom_departments: custom, agent_profiles: profiles }));
+    expect(all.find((d) => d.slug === "review_agent")?.group).toBe("customer");
+    expect(rosterPrompt(all)).toContain("- review_agent = รีวิวลูกค้า (เอเจนต์เพิ่มเติม ในแผนกลูกค้า)");
+    // a department that does not exist is not announced
+    expect(rosterPrompt(all)).toContain("- free_agent = อิสระ (เอเจนต์เพิ่มเติม)");
+  });
+
+  it("is unaffected when the setting is missing, broken, or the wrong shape", async () => {
+    for (const bad of [undefined, "not json", "[1,2]", '"x"', "null"]) {
+      const settings: Record<string, string> = { custom_departments: custom };
+      if (bad !== undefined) settings.agent_profiles = bad;
+      const all = await allDepartments(keyedDb(settings));
+      expect(all.find((d) => d.slug === "growth")?.label).toBe("Growth");
+      expect(all.map((d) => d.slug)).toContain("review_agent");
+    }
+  });
+
+  it("keeps the delegation tool contract: renamed departments are still addressed by slug", async () => {
+    const all = await allDepartments(keyedDb({ custom_departments: custom, agent_profiles: profiles }));
+    const tool = buildDelegateTool(all);
+    expect(tool.parameters.properties.department.enum).toContain("growth");
+    expect(tool.parameters.properties.department.enum).not.toContain(CHIEF_OF_STAFF_SLUG);
+  });
+});
