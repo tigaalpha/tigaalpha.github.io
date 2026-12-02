@@ -1,0 +1,93 @@
+name: BOS studio sync
+
+# WHY THIS EXISTS (found 2026-12-02 while shipping BOS changes the owner could not see)
+#
+# /studio/ (the BOS) is published from TWO places and they disagree:
+#   1. deploy-bos in auto-update.yml builds the BOS and uploads it as a Pages
+#      artifact. Correct, but it only runs for pushes that Auto-release handles.
+#   2. GitHub's own "pages build and deployment" publishes the REPO TREE on every
+#      push to main, including the pushes blog-translation-insert makes with the
+#      default token (those trigger no other workflow). The committed studio/
+#      folder in that tree had been frozen at v13.7.1092 (2026-11-13).
+# Whichever deployment finished last won, so /studio/ went back to a three-week-old
+# BOS after every such push and only came right again after the next deploy-bos.
+#
+# FIX: keep the committed studio/ equal to a fresh BOS build whenever bos/ changes.
+# Then both publishers serve the same /studio/ and the order no longer matters.
+# (studio/** is already excluded from Auto-release's paths filter, and a push made
+# with the default token starts no workflow, so this cannot loop.)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "bos/**"
+      - "!bos/supabase/**"
+      - "!bos/docs/**"
+      - "!bos/**/*.md"
+      - "!bos/**/*.test.ts"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# One sync at a time; a newer push replaces a waiting one.
+concurrency:
+  group: studio-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      # Build the tip of main, not the commit that fired the run: a newer push
+      # may already be in, and the committed studio/ should match the newest code.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: bos/package-lock.json
+
+      - name: "[BOS] Install dependencies"
+        working-directory: bos
+        run: npm ci
+
+      - name: "[BOS] Build"
+        working-directory: bos
+        run: npm run build
+
+      - name: Refresh studio/ from the build and push it
+        run: |
+          test -s bos/out/index.html || { echo "bos/out/index.html is missing: the build did not export"; exit 1; }
+          test -d bos/out/_next || { echo "bos/out/_next is missing: the build did not export"; exit 1; }
+          git config user.name "BOS studio sync"
+          git config user.email "actions@github.com"
+          # main moves all the time (Auto-release, other sessions). The checkout is
+          # shallow, so instead of rebasing, a rejected push drops our commit,
+          # adopts the new tip and redoes the (cheap) copy: bos/out is git-ignored
+          # and survives the reset.
+          for i in 1 2 3 4 5 6; do
+            rm -rf studio
+            mkdir -p studio
+            cp -r bos/out/. studio/
+            echo "studio/: $(find studio -type f | wc -l) files, $(du -sh studio | cut -f1)"
+            git add -A studio
+            if git diff --cached --quiet; then
+              echo "studio/ is already current"
+              exit 0
+            fi
+            git commit -m "BOS studio sync ($(git rev-parse --short HEAD))"
+            if git push origin HEAD:main; then
+              exit 0
+            fi
+            echo "push rejected (attempt $i): main moved, retrying on the new tip"
+            git fetch --depth=1 origin main
+            git reset --hard origin/main
+            sleep $((i * 4))
+          done
+          echo "could not push studio/ after 6 attempts"
+          exit 1
