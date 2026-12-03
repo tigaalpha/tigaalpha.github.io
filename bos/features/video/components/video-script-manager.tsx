@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/ui/empty-state";
 import { describeFunctionError } from "@/lib/utils";
 import { cn } from "@/lib/utils";
-import { CHAT_MODELS } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 import type { Tables } from "@/types/database";
 
 interface VideoScriptManagerProps {
@@ -217,11 +217,7 @@ export function VideoScriptManager({ scripts, onChanged }: VideoScriptManagerPro
               onChange={(e) => setSelectedModel(e.target.value)}
               className="h-10 w-full rounded-xl border border-line/10 bg-card px-3 text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
-              {CHAT_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
+              <ChatModelOptions />
             </select>
           </div>
 
