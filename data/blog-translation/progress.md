@@ -291,3 +291,4 @@ ru round 4 (2026-12-03) auto-closed; ru files: 194
 ja round 4 (2026-12-03) auto-closed; ja files: 194
 ar round 4 (2026-12-03) auto-closed; ar files: 188
 ar round 4 keyword clause fixes; ar files: 188
+ko round 4 (2026-12-03) auto-closed; ko files: 194
