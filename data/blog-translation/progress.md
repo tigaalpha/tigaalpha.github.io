@@ -261,3 +261,4 @@ ar round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restar
 es round 13 (2026-12-03) 48 articles; 2 more held; es files: 616
 fr round 2 (2026-12-03) auto-closed; fr files: 92
 de round 2 (2026-12-03) auto-closed; de files: 90
+ja round 2 (2026-12-03) auto-closed; ja files: 98
