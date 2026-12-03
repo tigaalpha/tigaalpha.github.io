@@ -23,9 +23,24 @@ import { readFileSync } from "node:fs";
 const CATALOGUE = "https://openrouter.ai/api/v1/models";
 const STRICT = process.argv.includes("--strict");
 
-// Vendors whose newest models are listed (any price); free models are listed for every vendor.
-const VENDORS = ["anthropic", "google", "openai", "meta", "meta-llama", "x-ai", "deepseek", "z-ai", "minimax", "moonshotai", "qwen", "mistralai", "nvidia", "xiaomi"];
-const NEWEST_PER_VENDOR = 8;
+// Vendors whose newest models are listed (any price): [prefix, how many]. Free models are listed for every vendor.
+const VENDORS = [
+  ["anthropic", 8],
+  ["google", 24],
+  ["openai", 10],
+  ["meta", 12],
+  ["meta-llama", 4],
+  ["x-ai", 8],
+  ["deepseek", 10],
+  ["z-ai", 10],
+  ["minimax", 6],
+  ["moonshotai", 8],
+  ["qwen", 12],
+  ["mistralai", 6],
+  ["nvidia", 8],
+  ["xiaomi", 6],
+  ["baidu", 6],
+];
 
 function slugTable(file) {
   const text = readFileSync(new URL(`../supabase/functions/_shared/${file}`, import.meta.url), "utf8");
@@ -116,6 +131,26 @@ for (const file of ["ai-provider.ts", "strategy-models.ts"]) {
     }
   }
 }
+// The Gemini models called on Google's own API (GEMINI_DIRECT_MODELS in ai-provider.ts) cannot be checked
+// without a Google key, but OpenRouter lists Google's models under google/<same code>: a code that is not
+// there is very likely retired on Google's side too (Google shuts previews down).
+{
+  const text = readFileSync(new URL("../supabase/functions/_shared/ai-provider.ts", import.meta.url), "utf8");
+  const start = text.indexOf("const GEMINI_DIRECT_MODELS = {");
+  const end = text.indexOf("} as const;", start);
+  const block = start >= 0 && end > start ? text.slice(start, end) : "";
+  for (const m of block.matchAll(/"([^"]+)":\s*\{\s*envVar:\s*"([^"]+)",\s*model:\s*"([^"]+)"/g)) {
+    const [, id, , code] = m;
+    const hit = byId.get(`google/${code}`);
+    const label = `ai ${id}`.padEnd(30);
+    if (hit) console.log(`OK      ${label} google/${code}`.padEnd(88) + ` ${describe(hit)}  (direct Google API; OpenRouter mirror)`);
+    else {
+      missing++;
+      console.log(`MISSING ${label} google/${code}  (direct Google API code not listed on OpenRouter: probably retired)`);
+      console.log(`::warning title=Gemini code not on OpenRouter::${code} (${id})`);
+    }
+  }
+}
 console.log(`\nconfigured slugs missing from the catalogue: ${missing}; without tool support: ${noTools}`);
 
 // ── 2. every free model, newest first ──────────────────────────────────────────────────────────
@@ -125,11 +160,11 @@ for (const m of free) console.log(`${m.id.padEnd(58)} ${describe(m)}`);
 
 // ── 3. newest models of the big vendors, any price ─────────────────────────────────────────────
 console.log("\n=== 3. NEWEST PER VENDOR (any price; :free listed in section 2) ===");
-for (const vendor of VENDORS) {
+for (const [vendor, limit] of VENDORS) {
   const rows = models
     .filter((m) => m.id.startsWith(`${vendor}/`) && !m.id.includes(":"))
     .sort((a, b) => (b.created ?? 0) - (a.created ?? 0))
-    .slice(0, NEWEST_PER_VENDOR);
+    .slice(0, limit);
   console.log(`--- ${vendor} (${models.filter((m) => m.id.startsWith(`${vendor}/`)).length} models) ---`);
   for (const m of rows) console.log(`${m.id.padEnd(58)} ${describe(m)}`);
 }

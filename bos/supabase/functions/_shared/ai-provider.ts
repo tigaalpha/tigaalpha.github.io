@@ -26,29 +26,33 @@ export type { ModelTier } from "./model-tiers.ts";
 
 // An id, once it has been stored in integration_settings (ai_chat_model and the
 // per-tier keys), must never be removed or renamed: an id this file does not
-// know falls back to Gemini silently. New models are added, old ones stay.
-// bos/lib/chat-models.ts mirrors this list for the browser, and
-// bos/lib/chat-models.test.ts fails when the two drift apart.
+// know falls back to Gemini silently. New models are added, old ones stay; when a
+// vendor retires the model behind an old id, the id is repointed to its successor
+// (OPENROUTER_MODEL_SLUGS) and relabelled, never deleted. bos/lib/chat-models.ts
+// mirrors this list for the browser, and bos/lib/chat-models.test.ts fails when the
+// two drift apart. bos/scripts/check-model-slugs.mjs checks every slug against
+// OpenRouter's live catalogue (run by .github/workflows/bos-model-slugs.yml).
 export type ChatModelId =
-  // Google, called straight on Google's API with the owner's own key
-  | "gemini" | "gemini-flash" | "gemini-pro"
+  // Google: Gemini 3.x on Google's own API with the owner's key, Gemini 4 through OpenRouter
+  | "gemini" | "gemini-flash" | "gemini-pro" | "gemini4-carbon" | "gemini4-neon" | "gemini4-hydrogen"
   // Anthropic
   | "claude-fable" | "claude-opus" | "claude-sonnet" | "claude-haiku" | "claude"
   // OpenAI
-  | "gpt6" | "gpt"
+  | "gpt6" | "gpt6-sol" | "gpt"
   // Meta
-  | "muse" | "muse-open"
+  | "muse-wonder" | "muse" | "muse-open" | "muse-ember"
   // China
   | "deepseek-pro" | "deepseek-flash-latest" | "deepseek"
-  | "glm-latest" | "glm53" | "glm52" | "glm"
+  | "glm-latest" | "glm54" | "glm53" | "glm53-flash" | "glm52" | "glm"
   | "minimax-m31-flash" | "minimax-m3"
-  | "kimi-k3" | "kimi"
-  | "qwen38" | "qwen"
+  | "kimi-k31-pro" | "kimi-k3" | "kimi"
+  | "qwen" | "qwen38" | "qwen-flash"
   | "mimo"
   // xAI
-  | "grok43" | "grok"
+  | "grok" | "grok43"
   // Free routes
-  | "minimax-m3-free" | "nemotron-ultra-free" | "auto-free" | "deepseek-v3-free";
+  | "gemma-31-free" | "gemma-26-free" | "nemotron-ultra-free" | "nemotron-vl-free" | "nemotron-lightning-free"
+  | "ernie-flash-free" | "auto-free" | "deepseek-v3-free";
 
 export interface ChatModelDef {
   id: ChatModelId;
@@ -56,41 +60,56 @@ export interface ChatModelDef {
   envKey: string;
 }
 
-// Every model but the Gemini ones is reached through OpenRouter (one key, one
-// prepaid balance) -- see openrouter.ts for why. Newest first inside a vendor.
+// Every model but the Gemini 3.x ones is reached through OpenRouter (one key, one
+// prepaid balance) -- see openrouter.ts for why. Newest or strongest first inside
+// a vendor. Order and labels here must equal bos/lib/chat-models.ts.
 export const CHAT_MODELS: ChatModelDef[] = [
-  { id: "gemini", label: "Gemini 2.0 Flash", envKey: "GEMINI_API_KEY" },
+  { id: "gemini4-carbon", label: "Gemini 4 Carbon", envKey: "OPENROUTER_API_KEY" },
+  { id: "gemini4-neon", label: "Gemini 4 Neon", envKey: "OPENROUTER_API_KEY" },
+  { id: "gemini4-hydrogen", label: "Gemini 4 Hydrogen", envKey: "OPENROUTER_API_KEY" },
   { id: "gemini-flash", label: "Gemini 3.8 Flash", envKey: "GEMINI_API_KEY" },
   { id: "gemini-pro", label: "Gemini 3.1 Pro (Preview)", envKey: "GEMINI_API_KEY" },
+  { id: "gemini", label: "Gemini 2.0 Flash", envKey: "GEMINI_API_KEY" },
   { id: "claude-fable", label: "Claude Fable 5.2", envKey: "OPENROUTER_API_KEY" },
   { id: "claude-opus", label: "Claude Opus 5.5", envKey: "OPENROUTER_API_KEY" },
   { id: "claude-sonnet", label: "Claude Sonnet 5.5", envKey: "OPENROUTER_API_KEY" },
   { id: "claude-haiku", label: "Claude Haiku 5.5", envKey: "OPENROUTER_API_KEY" },
   { id: "claude", label: "Claude Sonnet 5", envKey: "OPENROUTER_API_KEY" },
-  { id: "gpt6", label: "GPT-6 Astra", envKey: "OPENROUTER_API_KEY" },
+  { id: "gpt6", label: "GPT-6.2 Astra", envKey: "OPENROUTER_API_KEY" },
+  { id: "gpt6-sol", label: "GPT-6.2 Sol", envKey: "OPENROUTER_API_KEY" },
   { id: "gpt", label: "ChatGPT 5.1", envKey: "OPENROUTER_API_KEY" },
+  { id: "muse-wonder", label: "Meta Muse Wonder", envKey: "OPENROUTER_API_KEY" },
   { id: "muse", label: "Meta Muse Spark 1.3", envKey: "OPENROUTER_API_KEY" },
   { id: "muse-open", label: "Meta Muse Spark Open", envKey: "OPENROUTER_API_KEY" },
+  { id: "muse-ember", label: "Meta Muse Ember", envKey: "OPENROUTER_API_KEY" },
   { id: "deepseek-pro", label: "DeepSeek V4 Pro", envKey: "OPENROUTER_API_KEY" },
   { id: "deepseek-flash-latest", label: "DeepSeek Flash (ล่าสุดอัตโนมัติ)", envKey: "OPENROUTER_API_KEY" },
   { id: "deepseek", label: "DeepSeek V4 Flash", envKey: "OPENROUTER_API_KEY" },
   { id: "glm-latest", label: "GLM ล่าสุด (อัตโนมัติ)", envKey: "OPENROUTER_API_KEY" },
+  { id: "glm54", label: "GLM 5.4", envKey: "OPENROUTER_API_KEY" },
   { id: "glm53", label: "GLM 5.3", envKey: "OPENROUTER_API_KEY" },
+  { id: "glm53-flash", label: "GLM 5.3 Flash", envKey: "OPENROUTER_API_KEY" },
   { id: "glm52", label: "GLM 5.2", envKey: "OPENROUTER_API_KEY" },
   { id: "glm", label: "GLM 5.1", envKey: "OPENROUTER_API_KEY" },
   { id: "minimax-m31-flash", label: "MiniMax M3.1 Flash", envKey: "OPENROUTER_API_KEY" },
   { id: "minimax-m3", label: "MiniMax M3", envKey: "OPENROUTER_API_KEY" },
+  { id: "kimi-k31-pro", label: "Kimi K3.1 Pro", envKey: "OPENROUTER_API_KEY" },
   { id: "kimi-k3", label: "Kimi K3", envKey: "OPENROUTER_API_KEY" },
-  { id: "kimi", label: "Kimi K2", envKey: "OPENROUTER_API_KEY" },
+  { id: "kimi", label: "Kimi K2.6", envKey: "OPENROUTER_API_KEY" },
+  { id: "qwen", label: "Qwen4 Max", envKey: "OPENROUTER_API_KEY" },
   { id: "qwen38", label: "Qwen3.8 Max", envKey: "OPENROUTER_API_KEY" },
-  { id: "qwen", label: "Qwen3 Max", envKey: "OPENROUTER_API_KEY" },
-  { id: "mimo", label: "MiMo 7B RL (Xiaomi)", envKey: "OPENROUTER_API_KEY" },
+  { id: "qwen-flash", label: "Qwen3.8 Flash", envKey: "OPENROUTER_API_KEY" },
+  { id: "mimo", label: "MiMo v2.6 Flash (Xiaomi)", envKey: "OPENROUTER_API_KEY" },
+  { id: "grok", label: "Grok 4.7", envKey: "OPENROUTER_API_KEY" },
   { id: "grok43", label: "Grok 4.3", envKey: "OPENROUTER_API_KEY" },
-  { id: "grok", label: "Grok", envKey: "OPENROUTER_API_KEY" },
-  { id: "minimax-m3-free", label: "MiniMax M3 (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "gemma-31-free", label: "Google Gemma 4 31B (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "gemma-26-free", label: "Google Gemma 4 26B (ฟรี)", envKey: "OPENROUTER_API_KEY" },
   { id: "nemotron-ultra-free", label: "NVIDIA Nemotron 3 Ultra (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "nemotron-vl-free", label: "NVIDIA Nemotron 3.5 Super VL (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "nemotron-lightning-free", label: "NVIDIA Nemotron 3.5 Lightning (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "ernie-flash-free", label: "Baidu ERNIE 5.5 Flash Preview (ฟรี)", envKey: "OPENROUTER_API_KEY" },
   { id: "auto-free", label: "OpenRouter Free Router (ฟรี)", envKey: "OPENROUTER_API_KEY" },
-  { id: "deepseek-v3-free", label: "DeepSeek V3 (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "deepseek-v3-free", label: "DeepSeek V3 (ฟรี) — เลิกให้บริการแล้ว", envKey: "OPENROUTER_API_KEY" },
 ];
 
 // The Gemini models that are called on Google's own API with GEMINI_API_KEY,
@@ -127,52 +146,73 @@ function geminiDirectModelCode(id: GeminiDirectModelId): string {
 // without a redeploy -- same escape hatch these vars already offered when
 // they held each vendor's native model name.
 //
-// The 2026-12-03 additions below use slugs taken from OpenRouter model-page
-// addresses seen in web-search results; the machine that wrote them cannot reach
-// openrouter.ai, so NONE of them was test-called. A wrong slug is not silent:
+// 2026-12-03: every slug below except the ones marked was checked against
+// OpenRouter's live catalogue by bos/scripts/check-model-slugs.mjs (GitHub's
+// runners can reach openrouter.ai; the machine that edits this repo cannot).
+// Run it again after any change: .github/workflows/bos-model-slugs.yml does so
+// on every push that touches this file. A wrong or retired slug is not silent:
 // OpenRouter answers 404 and the user sees the "model unavailable, switch model"
-// message (ModelUnavailableError); the fix is the env var, not a redeploy. The
-// two "~...-latest" entries are OpenRouter's own aliases, which always point at
-// the newest model of a family -- they follow new releases without any change.
+// message (ModelUnavailableError); the fix is the env var, not a redeploy. The two
+// "~...-latest" entries are OpenRouter's own aliases, which always point at the
+// newest model of a family -- they follow new releases without any change.
 const OPENROUTER_MODEL_SLUGS: Record<Exclude<ChatModelId, "gemini" | GeminiDirectModelId>, { envVar: string; slug: string }> = {
+  "gemini4-carbon": { envVar: "GEMINI4_CARBON_CHAT_MODEL", slug: "google/gemini-4-carbon" },
+  "gemini4-neon": { envVar: "GEMINI4_NEON_CHAT_MODEL", slug: "google/gemini-4-neon" },
+  "gemini4-hydrogen": { envVar: "GEMINI4_HYDROGEN_CHAT_MODEL", slug: "google/gemini-4-hydrogen" },
   "claude-fable": { envVar: "ANTHROPIC_FABLE_CHAT_MODEL", slug: "anthropic/claude-fable-5.2" },
   "claude-opus": { envVar: "ANTHROPIC_OPUS_CHAT_MODEL", slug: "anthropic/claude-opus-5.5" },
   "claude-sonnet": { envVar: "ANTHROPIC_SONNET_CHAT_MODEL", slug: "anthropic/claude-sonnet-5.5" },
   "claude-haiku": { envVar: "ANTHROPIC_HAIKU_CHAT_MODEL", slug: "anthropic/claude-haiku-5.5" },
-  gpt6: { envVar: "OPENAI_GPT6_CHAT_MODEL", slug: "openai/gpt-6-astra" },
+  gpt6: { envVar: "OPENAI_GPT6_CHAT_MODEL", slug: "openai/gpt-6.2-astra" },
+  "gpt6-sol": { envVar: "OPENAI_GPT6_SOL_CHAT_MODEL", slug: "openai/gpt-6.2-sol" },
+  "muse-wonder": { envVar: "META_MUSE_WONDER_CHAT_MODEL", slug: "meta/muse-wonder" },
   muse: { envVar: "META_MUSE_CHAT_MODEL", slug: "meta/muse-spark-1.3" },
   "muse-open": { envVar: "META_MUSE_OPEN_CHAT_MODEL", slug: "meta/muse-spark-open" },
-  "deepseek-pro": { envVar: "DEEPSEEK_PRO_CHAT_MODEL", slug: "deepseek/deepseek-v4-pro" },
+  "muse-ember": { envVar: "META_MUSE_EMBER_CHAT_MODEL", slug: "meta/muse-ember" },
+  "deepseek-pro": { envVar: "DEEPSEEK_PRO_CHAT_MODEL", slug: "deepseek/deepseek-v4-pro-0813" },
   "deepseek-flash-latest": { envVar: "DEEPSEEK_FLASH_LATEST_CHAT_MODEL", slug: "~deepseek/deepseek-v4-flash-latest" },
   "glm-latest": { envVar: "ZHIPU_CHAT_MODEL_LATEST", slug: "~z-ai/glm-latest" },
+  glm54: { envVar: "ZHIPU_CHAT_MODEL_54", slug: "z-ai/glm-5.4" },
   glm53: { envVar: "ZHIPU_CHAT_MODEL_53", slug: "z-ai/glm-5.3" },
+  "glm53-flash": { envVar: "ZHIPU_CHAT_MODEL_53_FLASH", slug: "z-ai/glm-5.3-flash" },
   "minimax-m31-flash": { envVar: "MINIMAX_FLASH_CHAT_MODEL", slug: "minimax/minimax-m3.1-flash" },
   "minimax-m3": { envVar: "MINIMAX_CHAT_MODEL", slug: "minimax/minimax-m3" },
+  "kimi-k31-pro": { envVar: "MOONSHOT_K31_PRO_CHAT_MODEL", slug: "moonshotai/kimi-k3.1-pro" },
   "kimi-k3": { envVar: "MOONSHOT_K3_CHAT_MODEL", slug: "moonshotai/kimi-k3" },
-  qwen38: { envVar: "DASHSCOPE_QWEN38_CHAT_MODEL", slug: "qwen/qwen3.8-max" },
+  qwen38: { envVar: "DASHSCOPE_QWEN38_CHAT_MODEL", slug: "qwen/qwen3.8-max-0902" },
+  "qwen-flash": { envVar: "DASHSCOPE_QWEN_FLASH_CHAT_MODEL", slug: "qwen/qwen3.8-flash" },
   grok43: { envVar: "XAI_GROK43_CHAT_MODEL", slug: "x-ai/grok-4.3" },
   /* Free routes. They cost nothing but OpenRouter rate-limits them, they can be
-     withdrawn without notice (landing-chat's FREE_LADDER says the same), and the
-     provider may keep the prompts -- so the picker marks them and Settings warns
-     against customer data. Each has an env override for the day a route moves. */
-  "minimax-m3-free": { envVar: "MINIMAX_FREE_CHAT_MODEL", slug: "minimax/minimax-m3:free" },
+     withdrawn without notice (OpenRouter's free list on 2026-12-03 had 14 entries,
+     and four routes this repo had used earlier were already gone), and the provider
+     may keep the prompts -- so the picker marks them and Settings warns against
+     customer data. Each has an env override for the day a route moves. */
+  "gemma-31-free": { envVar: "GEMMA_31_FREE_MODEL", slug: "google/gemma-4-31b-it:free" },
+  "gemma-26-free": { envVar: "GEMMA_26_FREE_MODEL", slug: "google/gemma-4-26b-a4b-it:free" },
   "nemotron-ultra-free": { envVar: "NEMOTRON_ULTRA_FREE_MODEL", slug: "nvidia/nemotron-3-ultra-550b-a55b:free" },
+  "nemotron-vl-free": { envVar: "NEMOTRON_VL_FREE_MODEL", slug: "nvidia/nemotron-3.5-super-vl:free" },
+  "nemotron-lightning-free": { envVar: "NEMOTRON_LIGHTNING_FREE_MODEL", slug: "nvidia/nemotron-3.5-lightning:free" },
+  "ernie-flash-free": { envVar: "ERNIE_FLASH_FREE_MODEL", slug: "baidu/ernie-5.5-flash-preview:free" },
   "auto-free": { envVar: "OPENROUTER_FREE_MODEL", slug: "openrouter/free" },
   claude: { envVar: "ANTHROPIC_CHAT_MODEL", slug: "anthropic/claude-sonnet-5" },
   gpt: { envVar: "OPENAI_CHAT_MODEL", slug: "openai/gpt-5.1" },
-  qwen: { envVar: "DASHSCOPE_CHAT_MODEL", slug: "qwen/qwen3-max" },
-  kimi: { envVar: "MOONSHOT_CHAT_MODEL", slug: "moonshotai/kimi-k2" },
+  /* The next five ids were stored before 2026-12-03 and the model behind each had
+     been retired from OpenRouter by then (checked against the live catalogue), so
+     they were repointed to the successor of the same family and relabelled; an id is
+     never deleted. A retired free route with no free successor stays as it was. */
+  qwen: { envVar: "DASHSCOPE_CHAT_MODEL", slug: "qwen/qwen4-max" },
+  kimi: { envVar: "MOONSHOT_CHAT_MODEL", slug: "moonshotai/kimi-k2.6" },
   glm: { envVar: "ZHIPU_CHAT_MODEL", slug: "z-ai/glm-5.1" },
   glm52: { envVar: "ZHIPU_CHAT_MODEL_52", slug: "z-ai/glm-5.2" },
-  grok: { envVar: "XAI_CHAT_MODEL", slug: "x-ai/grok-4" },
+  grok: { envVar: "XAI_CHAT_MODEL", slug: "x-ai/grok-4.7" },
   deepseek: { envVar: "DEEPSEEK_CHAT_MODEL", slug: "deepseek/deepseek-v4-flash" },
-  /* The :free suffix is what makes this cost nothing — the same model without
-     it is a normal paid route. OpenRouter rate-limits free routes rather than
-     billing them, so this is the model to pick when the answer matters less
-     than the bill. DEEPSEEK_V3_FREE_MODEL can repoint it without a redeploy
-     if the free route is ever withdrawn. */
+  /* RETIRED: OpenRouter withdrew this free route (it answered 404 "unavailable for
+     free" on 2026-09-10 and is not in the catalogue on 2026-12-03) and has no free
+     DeepSeek route at all. The id is kept so a stored setting still resolves; picking
+     it shows the "model unavailable, switch model" message. DEEPSEEK_V3_FREE_MODEL
+     can repoint it without a redeploy if a free DeepSeek route ever returns. */
   "deepseek-v3-free": { envVar: "DEEPSEEK_V3_FREE_MODEL", slug: "deepseek/deepseek-chat-v3-0324:free" },
-  mimo: { envVar: "MIMO_CHAT_MODEL", slug: "xiaomi/mimo-7b-rl" },
+  mimo: { envVar: "MIMO_CHAT_MODEL", slug: "xiaomi/mimo-v2.6-flash" },
 };
 
 const DEFAULT_CHAT_MODEL: ChatModelId = "gemini";

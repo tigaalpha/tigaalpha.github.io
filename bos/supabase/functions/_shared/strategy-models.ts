@@ -24,23 +24,26 @@ export const STRATEGY_MODELS: StrategyModelDef[] = [
   { id: "gpt", label: "GPT (OpenAI)", envKey: "OPENROUTER_API_KEY" },
   { id: "grok", label: "Grok (xAI)", envKey: "OPENROUTER_API_KEY" },
   { id: "deepseek", label: "DeepSeek V4 Flash", envKey: "OPENROUTER_API_KEY" },
-  { id: "deepseek-v3-free", label: "DeepSeek V3 (ฟรี)", envKey: "OPENROUTER_API_KEY" },
+  { id: "deepseek-v3-free", label: "DeepSeek V3 (ฟรี) — เลิกให้บริการแล้ว", envKey: "OPENROUTER_API_KEY" },
   { id: "kimi", label: "Kimi (Moonshot AI)", envKey: "OPENROUTER_API_KEY" },
   { id: "glm", label: "GLM (Zhipu / Z.ai)", envKey: "OPENROUTER_API_KEY" },
-  { id: "mimo", label: "MiMo 7B RL (Xiaomi)", envKey: "OPENROUTER_API_KEY" },
+  { id: "mimo", label: "MiMo v2.6 Flash (Xiaomi)", envKey: "OPENROUTER_API_KEY" },
 ];
 
-// One slug per model, all reached through the same OpenRouter connection.
+// One slug per model, all reached through the same OpenRouter connection. On 2026-12-03 the
+// slugs that OpenRouter no longer listed (grok-4, kimi-k2, mimo-7b-rl) were repointed to the
+// successor of the same family; bos/scripts/check-model-slugs.mjs checks this table too.
 const OPENROUTER_MODEL_SLUGS: Record<Exclude<StrategyModelId, "gemini">, { envVar: string; slug: string }> = {
   claude: { envVar: "ANTHROPIC_STRATEGY_MODEL", slug: "anthropic/claude-opus-5" },
   gpt: { envVar: "OPENAI_STRATEGY_MODEL", slug: "openai/gpt-5.1" },
-  grok: { envVar: "XAI_STRATEGY_MODEL", slug: "x-ai/grok-4" },
+  grok: { envVar: "XAI_STRATEGY_MODEL", slug: "x-ai/grok-4.7" },
   deepseek: { envVar: "DEEPSEEK_STRATEGY_MODEL", slug: "deepseek/deepseek-v4-flash" },
-  // the :free route — no cost, rate-limited rather than billed
+  // RETIRED: OpenRouter withdrew this free route (404 on 2026-09-10, not in the catalogue on 2026-12-03);
+  // the id is kept so a stored selection still resolves, and it answers "model unavailable".
   "deepseek-v3-free": { envVar: "DEEPSEEK_V3_FREE_STRATEGY_MODEL", slug: "deepseek/deepseek-chat-v3-0324:free" },
-  kimi: { envVar: "MOONSHOT_STRATEGY_MODEL", slug: "moonshotai/kimi-k2" },
+  kimi: { envVar: "MOONSHOT_STRATEGY_MODEL", slug: "moonshotai/kimi-k2.6" },
   glm: { envVar: "ZHIPU_STRATEGY_MODEL", slug: "z-ai/glm-4.6" },
-  mimo: { envVar: "MIMO_STRATEGY_MODEL", slug: "xiaomi/mimo-7b-rl" },
+  mimo: { envVar: "MIMO_STRATEGY_MODEL", slug: "xiaomi/mimo-v2.6-flash" },
 };
 
 export function availableStrategyModels(): StrategyModelDef[] {
