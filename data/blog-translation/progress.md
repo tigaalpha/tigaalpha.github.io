@@ -315,3 +315,4 @@ ar keyword fixes; ar files: 281
 hi round 6 (2026-12-03) auto-closed; hi files: 275
 fr round 8 (2026-12-03) auto-closed; fr files: 377
 ja round 7 (2026-12-03) auto-closed; ja files: 338
+ru round 7 (2026-12-03) auto-closed; ru files: 338
