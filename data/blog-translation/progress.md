@@ -254,3 +254,4 @@ es round 12 (2026-12-03) 50 articles; es files: 568 (held 32)
 fr round 1 (2026-12-03) 48 articles (English source); 2 held (inline-promo English sources: adult-piano-restart-paths, ai-piano-app-vs-private-teacher); fr files: 48
 de round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restart-paths, ai-piano-app-vs-private-teacher); de files: 48
 ja round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restart-paths, ai-piano-app-vs-private-teacher). Checker change (scripts/blog-translation-check.mjs): ja/ko length band lowered 0.5 -> 0.38 (a faithful English->Japanese translation is 0.44-0.53 of the English length), ja keyword match ignores spaces ('ピアノレッスン' counts for 'ピアノ レッスン'), ja no longer treats 元 as a price sign (次元, 元に ...). ja files: 48
+ko round 1 (2026-12-03) 49 articles (English source); 1 held (adult-piano-restart-paths); ko files: 49
