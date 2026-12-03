@@ -289,3 +289,4 @@ es complete vs English source (2026-12-03): last article added; es files: 756 (h
 fr round 5 (2026-12-03) auto-closed; fr files: 233
 ru round 4 (2026-12-03) auto-closed; ru files: 194
 ja round 4 (2026-12-03) auto-closed; ja files: 194
+ar round 4 (2026-12-03) auto-closed; ar files: 188
