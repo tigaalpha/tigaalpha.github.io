@@ -245,3 +245,4 @@ es round 3 (2026-12-03) 42 articles; 4 more held (inline-promo English sources: 
 es round 4 (2026-12-03) 50 articles; es files: 188 (held 12)
 es round 5 (2026-12-03) 44 articles; 6 more held (inline-promo English sources: folk-rnn-ai-folk-tunes, four-chord-songs-piano, gamification-piano-practice-streaks, gershwin-rhapsody-in-blue-piano-learners, harpsichord-to-piano-history, ii-v-i-progression-piano-guide); es files: 232; held es total 18
 es round 6 (2026-12-03) 43 articles; 7 more held (inline-promo English sources); es files: 275; held es total 25
+es round 7 (2026-12-03) 48 articles; 2 more held; es files: 323; held es total 27
