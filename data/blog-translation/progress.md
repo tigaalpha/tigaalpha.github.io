@@ -279,3 +279,4 @@ ja round 3 (2026-12-03) auto-closed; ja files: 147
 ru round 3 (2026-12-03) auto-closed; ru files: 147
 fr round 4 (2026-12-03) auto-closed; fr files: 188
 ko round 3 (2026-12-03) auto-closed; ko files: 147
+hi round 3 (2026-12-03) auto-closed; hi files: 138
