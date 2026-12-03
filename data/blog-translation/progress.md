@@ -252,3 +252,4 @@ es round 10 (2026-12-03) 49 articles; 1 more held; es files: 470; held es total 
 es round 11 (2026-12-03) 48 articles; 2 more held; es files: 518; held es total 32
 es round 12 (2026-12-03) 50 articles; es files: 568 (held 32)
 fr round 1 (2026-12-03) 48 articles (English source); 2 held (inline-promo English sources: adult-piano-restart-paths, ai-piano-app-vs-private-teacher); fr files: 48
+de round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restart-paths, ai-piano-app-vs-private-teacher); de files: 48
