@@ -310,3 +310,4 @@ ru excerpt fix; ru files: 291
 de round 7 (2026-12-03) auto-closed; de files: 323
 ko round 6 (2026-12-03) auto-closed; ko files: 290
 ko excerpt fixes; ko files: 290
+ar round 6 (2026-12-03) auto-closed; ar files: 281
