@@ -227,3 +227,4 @@ en round 78 (2026-12-03): 25 translated (25 th); finalize ok, check ok first pas
 en round 79 (2026-12-03) 25 articles; owner review: primary-chords-one-four-five (source F major chords 'F, C flat, C' kept, likely B flat), minor scale article ('E minor or D minor' reading); en files: 1965
 en round 80 (2026-12-03) 25 articles; owner review: augmented-diminished-triads-tension (source G#-B#-D## and E-G#-B#, likely typos); en files: 1990
 en round 81 (2026-12-03) 25 articles; owner review: dorian-mode-on-the-white-keys (solfege turned into letters although no key stated), old-macdonald-had-a-farm-easy-piano ('take' for source word, maybe typo); en files: 2015
+en round 82 (2026-12-03) 25 articles (two zh-source files had Chinese image alt text replaced with English alt, URLs unchanged); owner review: meunier-tu-dors-nursery-song-piano (source F major 'C flat' changed to B flat), happy-new-year-song-three-chord-accomp (term unclear in source); en files: 2040
