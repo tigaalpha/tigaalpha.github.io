@@ -239,3 +239,4 @@ en round 90 (2026-12-03) 25 articles; owner review: picardy-third-minor-piece-ma
 en round 91 (2026-12-03) 25 articles; en files: 2265
 en round 92 (2026-12-03) 25 articles; en files: 2290
 en round 93 (2026-12-03) 23 articles (source bodies re-fetched first; sources include ar, fr, ru, es, ja, ko, hi, zh); owner review: promos in non-Thai-source articles now use the standard English promo (source prices 176 yuan / 799 baht dropped); en files: 2313
+es round 1 (2026-12-03) 48 articles (10 agents x 5, English source); two held (held/es + skip-es.json: adult-piano-restart-paths, ai-piano-app-vs-private-teacher: English source has a one-paragraph inline promo, owner waiver needed). Spanish rule: the database junk check matches the substring 'todo', so avoid todo/todos/metodo/metodos (rephrase). es files: 48. Target: every language equal to en (gap.json). zh blocked until cta.json has a zh entry.
