@@ -238,3 +238,4 @@ en round 89 (2026-12-03) 25 articles; en files: 2215
 en round 90 (2026-12-03) 25 articles; owner review: picardy-third-minor-piece-major-ending (source claim about overtone series kept as written), arpeggio-smooth-wrist-and-thumb (source 'thumb 2 3' typo kept as written); en files: 2240
 en round 91 (2026-12-03) 25 articles; en files: 2265
 en round 92 (2026-12-03) 25 articles; en files: 2290
+en round 93 (2026-12-03) 23 articles (source bodies re-fetched first; sources include ar, fr, ru, es, ja, ko, hi, zh); owner review: promos in non-Thai-source articles now use the standard English promo (source prices 176 yuan / 799 baht dropped); en files: 2313
