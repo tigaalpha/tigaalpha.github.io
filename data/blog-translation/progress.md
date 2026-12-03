@@ -237,3 +237,4 @@ en round 88 (2026-12-03) 25 articles; owner review: F major 'C flat' in source c
 en round 89 (2026-12-03) 25 articles; en files: 2215
 en round 90 (2026-12-03) 25 articles; owner review: picardy-third-minor-piece-major-ending (source claim about overtone series kept as written), arpeggio-smooth-wrist-and-thumb (source 'thumb 2 3' typo kept as written); en files: 2240
 en round 91 (2026-12-03) 25 articles; en files: 2265
+en round 92 (2026-12-03) 25 articles; en files: 2290
