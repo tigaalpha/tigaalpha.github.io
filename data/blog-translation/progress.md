@@ -265,3 +265,4 @@ ja round 2 (2026-12-03) auto-closed; ja files: 98
 es round 14 (2026-12-03) auto-closed; es files: 660
 ru round 2 (2026-12-03) auto-closed; ru files: 98
 ru keyword fixes 2026-12-03: one clause added to the intro of 18 round-2 files so a core glossary phrase appears; ru files: 98
+ko round 2 (2026-12-03) auto-closed; ko files: 98
