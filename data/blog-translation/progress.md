@@ -295,3 +295,4 @@ ko round 4 (2026-12-03) auto-closed; ko files: 194
 ko: binary-form-ab-sections held (translation structurally off: image/heading/FAQ counts differ; needs retranslation); ko files: 193
 hi round 4 (2026-12-03) auto-closed; hi files: 188
 de round 5 (2026-12-03) auto-closed; de files: 232
+fr round 6 (2026-12-03) auto-closed; fr files: 281
