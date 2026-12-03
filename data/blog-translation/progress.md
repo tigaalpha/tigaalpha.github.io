@@ -308,3 +308,4 @@ ja round 6 (2026-12-03) auto-closed; ja files: 291
 ru round 6 (2026-12-03) auto-closed; ru files: 291
 ru excerpt fix; ru files: 291
 de round 7 (2026-12-03) auto-closed; de files: 323
+ko round 6 (2026-12-03) auto-closed; ko files: 290
