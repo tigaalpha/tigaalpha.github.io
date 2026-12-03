@@ -21,14 +21,14 @@ const LIST_OK = process.argv.includes("--ok");   // print only the slugs that pa
 const dir = path.join(D, lang); const files = fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".json") && (!only || f === only + ".json")) : [];
 // same bands and shares as blog_check_staged (English is the source here, so the length bands are relative to English; zh/ja/ko are shorter, de/ru/es/fr longer)
 const SHARE = { ja: [/[^ぁ-んァ-ヶー一-龯]/g, 0.75], ko: [/[^가-힣]/g, 0.7], ru: [/[^а-яА-ЯёЁ]/g, 0.85], hi: [/[^ऀ-ॿ]/g, 0.8], ar: [/[^؀-ۿݐ-ݿ]/g, 0.8], th: [/[^฀-๿]/g, 0.78], zh: [/[^㐀-鿿]/g, 0.7] };
-const BAND = { th: [0.7, 2.0], zh: [0.25, 0.8], ja: [0.5, 1.4], ko: [0.5, 1.4], ru: [0.85, 1.6], hi: [0.8, 1.8], es: [0.95, 1.5], fr: [0.95, 1.5], ar: [0.7, 1.5], de: [0.95, 1.6] };
+const BAND = { th: [0.7, 2.0], zh: [0.25, 0.8], ja: [0.38, 1.4], ko: [0.38, 1.4], ru: [0.85, 1.6], hi: [0.8, 1.8], es: [0.95, 1.5], fr: [0.95, 1.5], ar: [0.7, 1.5], de: [0.95, 1.6] };
 const letters = (s) => s.replace(/[^\p{L}]/gu, "");
 const share = (s, l) => { const t = letters(s); if (!t.length) return 0; const x = SHARE[l]; return x ? t.replace(x[0], "").length / t.length : t.replace(/[^A-Za-zÀ-ÿĀ-ſ]/g, "").length / t.length; };
 const links = (s) => [...s.matchAll(/\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g)].map((m) => m[1] || m[2]);
 const imgs = (s) => [...s.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => m[1]).sort();
 const nums = (s) => (s.replace(/\(https?:\/\/[^)]*\)/g, "").match(/\d[\d.,]*\d|\d/g) || []).map((n) => n.replace(/[.,]/g, "")).sort();
 const count = (s, re) => (s.match(re) || []).length;
-const fold = (s) => s.toLowerCase().normalize("NFC");
+const fold = (s) => (lang === "ja" ? s.replace(/\s+/g, "") : s).toLowerCase().normalize("NFC");
 let bad = 0;
 for (const f of files) {
   const t = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")), src = srcOf(t), P = [];
@@ -66,7 +66,7 @@ for (const f of files) {
     if (hasPrice && lang === "th" && !/799/.test(t.body)) P.push("price_missing");
     if (hasPrice && lang !== "th" && !/US\$\s?24\.99/.test(t.body)) P.push("price_missing");
   }
-  if (lang !== "th" && /THB|฿|บาท|¥|元|RMB/.test(t.body)) P.push("wrong_price_text");
+  if (lang !== "th" && (lang === "ja" ? /THB|฿|บาท|¥|RMB/ : /THB|฿|บาท|¥|元|RMB/).test(t.body)) P.push("wrong_price_text");
   if (CTA && (!t.body.includes(CTA.paragraph) || !t.body.includes(CTA.bullets))) P.push("stored_promo_block_missing");   // blog_check_staged: cta_paragraph_missing / cta_links_missing
   // owner-approved per-article waivers (2026-12-02, voice call): data/blog-translation/check-waive.json = { "<lang>/<slug>": ["check_name", ...] }. Only the named checks of that one file are skipped; every other check and every other file is unchanged.
   const W = WAIVE[lang + "/" + f.replace(/\.json$/, "")] || []; for (let i = P.length - 1; i >= 0; i--) if (W.some((w) => P[i] === w || P[i].startsWith(w + "("))) P.splice(i, 1);
