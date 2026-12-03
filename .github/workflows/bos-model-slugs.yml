@@ -1,0 +1,39 @@
+name: BOS model slug check
+
+# Reads OpenRouter's PUBLIC model catalogue (no key, nothing about this repo is
+# sent) and compares it with the model slugs the BOS edge functions call, and
+# prints which free / newest models each big vendor offers. Why a workflow: the
+# machine that edits this repo cannot reach openrouter.ai, GitHub's runners can,
+# and OpenRouter retires free routes without notice. Read the log of the
+# "Check slugs" step; a slug that is not in the catalogue is also shown as a
+# warning on the run. It never fails the push: the report is the product.
+#
+# Runs when the model list changes and on demand (Actions > BOS model slug check
+# > Run workflow). No schedule on purpose: nobody asked for a recurring job.
+
+on:
+  push:
+    paths:
+      - "bos/supabase/functions/_shared/ai-provider.ts"
+      - "bos/supabase/functions/_shared/strategy-models.ts"
+      - "bos/scripts/check-model-slugs.mjs"
+      - ".github/workflows/bos-model-slugs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Check slugs
+        working-directory: bos
+        run: node scripts/check-model-slugs.mjs
