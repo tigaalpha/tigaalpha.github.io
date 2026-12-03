@@ -272,3 +272,4 @@ fr round 3 (2026-12-03) auto-closed; fr files: 138
 ar round 2 (2026-12-03) auto-closed; ar files: 91
 ar round 2 keyword fix; ar files: 91
 fr round 3 excerpt keyword fix; fr files: 138
+de round 3 (2026-12-03) auto-closed; de files: 137
