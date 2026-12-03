@@ -282,3 +282,4 @@ ko round 3 (2026-12-03) auto-closed; ko files: 147
 hi round 3 (2026-12-03) auto-closed; hi files: 138
 ar round 3 (2026-12-03) auto-closed; ar files: 138
 ar round 3 fix: decade words in clavioline article given the source years; ar files: 138
+de round 4 (2026-12-03) auto-closed; de files: 187
