@@ -21,7 +21,8 @@ import {
 } from "lucide-react";
 import { createClient } from "@/services/supabase/client";
 import { createRepositories } from "@/services/repositories";
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID } from "@/lib/chat-models";
+import { DEFAULT_CHAT_MODEL_ID } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -425,11 +426,7 @@ function ThreadView({
             title="โมเดล AI ที่แผนกนี้ใช้ตอบ — เปลี่ยนได้ที่นี่"
             className="min-w-0 max-w-[120px] cursor-pointer appearance-none border-0 bg-transparent py-0.5 pr-1 text-xs font-medium text-gray-700 focus:outline-none focus:ring-0"
           >
-            {CHAT_MODELS.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.label}
-              </option>
-            ))}
+            <ChatModelOptions />
           </select>
           {savingModel && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-gray-400" />}
         </div>
@@ -862,11 +859,7 @@ export function AiAutomationChat() {
                   title="โมเดล AI ที่ทุกแผนกใช้ตอบ — เปลี่ยนได้ที่นี่"
                   className="min-w-0 max-w-[150px] truncate cursor-pointer appearance-none border-0 bg-transparent py-0.5 pr-1 text-xs font-medium text-gray-700 focus:outline-none focus:ring-0"
                 >
-                  {CHAT_MODELS.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.label}
-                    </option>
-                  ))}
+                  <ChatModelOptions />
                 </select>
                 {savingModel && <Loader2 className="h-3 w-3 shrink-0 animate-spin text-gray-400" />}
               </div>

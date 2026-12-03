@@ -11,7 +11,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { describeFunctionError } from "@/lib/utils";
-import { CHAT_MODELS } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 import type { Tables } from "@/types/database";
 
 interface ImageStudioProps {
@@ -197,9 +197,7 @@ export function ImageStudio({ images, referencePhotos, onChanged }: ImageStudioP
                 onChange={(e) => setSelectedModel(e.target.value)}
                 className="w-full rounded-xl border border-line/20 bg-background px-3 py-2 text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary/30"
               >
-                {CHAT_MODELS.map((m) => (
-                    <option key={m.id} value={m.id}>{m.label}</option>
-                ))}
+                <ChatModelOptions />
               </select>
             </div>
           </div>

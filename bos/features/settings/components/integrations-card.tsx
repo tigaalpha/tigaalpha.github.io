@@ -10,7 +10,8 @@ import { Badge } from "@/components/ui/badge";
 import { Copy, Check, RefreshCw, Trash2 } from "lucide-react";
 import { env } from "@/lib/env";
 import { cn } from "@/lib/utils";
-import { CHAT_MODELS } from "@/lib/chat-models";
+import { isFreeChatModel } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 import type { GoogleCalendarConnectionSummary } from "@/services/repositories/google-calendar-connections.repository";
 
 interface StatusCheck {
@@ -35,23 +36,36 @@ function StatusBadge({ status, fetchFailed }: { status: StatusCheck | null; fetc
   return <Badge variant={status.connected ? "success" : "danger"}>{status.connected ? "Connected" : "Not connected"}</Badge>;
 }
 
+// Shown under a model picker when a free route is chosen. A free route costs
+// nothing, but OpenRouter rate-limits it, can withdraw it without notice, and the
+// provider behind it may keep the messages it receives -- so it is fine for
+// drafts and experiments and wrong for customer chats or personal data.
+function FreeModelNotice({ id }: { id: string }) {
+  if (!isFreeChatModel(id)) return null;
+  return (
+    <p className="rounded-lg bg-warning/10 px-3 py-2 text-xs text-warning">
+      โมเดลฟรีมีโควตาจำกัด อาจถูกถอนออกโดยไม่แจ้ง และผู้ให้บริการอาจเก็บข้อความที่ส่งไป — เหมาะกับงานร่าง/ทดลอง
+      ไม่ควรใช้กับแชทลูกค้าหรือข้อมูลส่วนตัว
+    </p>
+  );
+}
+
 // Per-tier model picker: empty value = fall back to the master model
 // (ai_chat_model) set in the cost-control card below.
 function TierModelSelect({ value, disabled, onChange }: { value: string; disabled: boolean; onChange: (value: string) => void }) {
   return (
-    <select
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      disabled={disabled}
-      className="h-10 w-full rounded-xl border border-line/10 bg-card px-3 text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary/40"
-    >
-      <option value="">ใช้ค่าเริ่มต้น (ตามโมเดลหลักด้านบน)</option>
-      {CHAT_MODELS.map((m) => (
-        <option key={m.id} value={m.id}>
-          {m.label}
-        </option>
-      ))}
-    </select>
+    <>
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={disabled}
+        className="h-10 w-full rounded-xl border border-line/10 bg-card px-3 text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary/40"
+      >
+        <option value="">ใช้ค่าเริ่มต้น (ตามโมเดลหลักด้านบน)</option>
+        <ChatModelOptions />
+      </select>
+      <FreeModelNotice id={value} />
+    </>
   );
 }
 
@@ -1010,12 +1024,13 @@ export function IntegrationsCard() {
               disabled={savingChatModel}
               className="h-10 w-full rounded-xl border border-line/10 bg-card px-3 text-sm text-secondary focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
-              {CHAT_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label} {status?.[m.statusKey]?.connected ? "— เชื่อมต่อแล้ว" : m.id === "gemini" ? "" : "— ยังไม่เชื่อมต่อ"}
-                </option>
-              ))}
+              <ChatModelOptions
+                describe={(m) =>
+                  `${m.label} ${status?.[m.statusKey]?.connected ? "— เชื่อมต่อแล้ว" : m.statusKey === "gemini" ? "" : "— ยังไม่เชื่อมต่อ"}`
+                }
+              />
             </select>
+            <FreeModelNotice id={chatModel} />
           </div>
 
           <div className="space-y-1">

@@ -3,6 +3,7 @@
 // AIProvider interface in ai-provider.ts.
 
 import type { AIProvider, ChatMessage, GenerateResult, ToolDefinition } from "./ai-types.ts";
+import { ModelUnavailableError } from "./openai-compatible.ts";
 
 const BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
@@ -107,10 +108,13 @@ interface SystemCacheEntry {
 const systemCache: Map<string, SystemCacheEntry> = new Map();
 const systemPromptSeen: Map<string, number> = new Map();
 
-async function ensureSystemCache(systemText: string): Promise<string | null> {
+async function ensureSystemCache(systemText: string, modelName: string): Promise<string | null> {
   if (!systemText) return null;
-  const key = promptHash(systemText);
-  const currentModel = model();
+  // Keyed by model as well as by prompt: the same system prompt can now be
+  // asked on the default model and on a Gemini picked in the model list, and a
+  // cachedContent resource only works for the model it was created for.
+  const key = `${modelName}:${promptHash(systemText)}`;
+  const currentModel = modelName;
 
   const existing = systemCache.get(key);
   if (existing && existing.model === currentModel && existing.expiresAt > Date.now()) return existing.name;
@@ -183,17 +187,31 @@ function toGeminiContents(messages: ChatMessage[]): GeminiContent[] {
   return contents;
 }
 
+// A Gemini picked by name in the model list (gemini-3.x, see
+// generateOnModel below) differs from the AI_MODEL default path in two ways:
+//  - Google's guidance for Gemini 3 is to leave the temperature at its default
+//    of 1.0 (lower values can make it loop), so it is not sent;
+//  - its thinking tokens count against maxOutputTokens, so the 1,024 a chat
+//    reply asks for would be eaten by thinking and the answer cut off. The cap
+//    is raised by this much; it does not make answers longer, it only stops
+//    thinking from truncating them.
+const THINKING_HEADROOM_TOKENS = 4096;
+
 async function generate(
   messages: ChatMessage[],
   tools?: ToolDefinition[],
   temperature = 0.6,
-  maxOutputTokens = 1024
+  maxOutputTokens = 1024,
+  modelOverride?: string
 ): Promise<GenerateResult> {
+  const modelName = modelOverride ?? model();
   const systemMessages = messages.filter((m) => m.role === "system").map((m) => m.content);
 
   const body: Record<string, unknown> = {
     contents: toGeminiContents(messages),
-    generationConfig: { temperature, maxOutputTokens },
+    generationConfig: modelOverride
+      ? { maxOutputTokens: maxOutputTokens + THINKING_HEADROOM_TOKENS }
+      : { temperature, maxOutputTokens },
     // Explicitly disable all safety filters — Gemini's defaults aggressively
     // block harmless Thai-language business conversations (pricing, payments,
     // bookings) once the conversation context grows past ~2 turns. Every
@@ -210,7 +228,7 @@ async function generate(
   // Use the cached copy of the system instruction when one exists (it's
   // cheaper per input token); otherwise send it inline as usual.
   const systemText = systemMessages.join("\n\n---\n\n");
-  const cacheName = await ensureSystemCache(systemText);
+  const cacheName = await ensureSystemCache(systemText, modelName);
   if (cacheName) {
     body.cachedContent = cacheName;
   } else if (systemMessages.length > 0) {
@@ -229,13 +247,20 @@ async function generate(
     ];
   }
 
-  const response = await fetchWithRetry(`${BASE_URL}/${model()}:generateContent?key=${apiKey()}`, {
+  const response = await fetchWithRetry(`${BASE_URL}/${modelName}:generateContent?key=${apiKey()}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 
   if (!response.ok) {
+    // A model named in the list that Google does not serve (renamed, retired)
+    // gets the same "switch model" message an unknown OpenRouter slug gets,
+    // instead of a raw API sentence. The AI_MODEL default path is unchanged.
+    if (modelOverride && response.status === 404) {
+      await response.body?.cancel().catch(() => {});
+      throw new ModelUnavailableError(modelName);
+    }
     throw new Error(await friendlyErrorMessage(response, "AI ตอบกลับ"));
   }
 
@@ -441,5 +466,18 @@ async function researchWithSearch(query: string): Promise<WebResearchResult> {
   return { text, sources };
 }
 
+// generate() on a Gemini model chosen by name (ai-provider.ts GEMINI_DIRECT_MODELS)
+// rather than the AI_MODEL secret. Same key, same request shape, same
+// thoughtSignature round trip; only the model code differs.
+function generateOnModel(
+  modelName: string,
+  messages: ChatMessage[],
+  tools?: ToolDefinition[],
+  temperature?: number,
+  maxOutputTokens?: number
+): Promise<GenerateResult> {
+  return generate(messages, tools, temperature, maxOutputTokens, modelName);
+}
+
 export const geminiProvider: AIProvider = { generate, embed, generateImage };
-export { understandImage, researchWithSearch, transcribeAudio };
+export { understandImage, researchWithSearch, transcribeAudio, generateOnModel };
