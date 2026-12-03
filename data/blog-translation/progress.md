@@ -263,3 +263,4 @@ fr round 2 (2026-12-03) auto-closed; fr files: 92
 de round 2 (2026-12-03) auto-closed; de files: 90
 ja round 2 (2026-12-03) auto-closed; ja files: 98
 es round 14 (2026-12-03) auto-closed; es files: 660
+ru round 2 (2026-12-03) auto-closed; ru files: 98
