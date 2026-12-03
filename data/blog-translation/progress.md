@@ -269,3 +269,4 @@ ko round 2 (2026-12-03) auto-closed; ko files: 98
 ko round 2 fix: Han characters removed from two files; ko files: 98
 hi round 2 (2026-12-03) auto-closed; hi files: 92
 fr round 3 (2026-12-03) auto-closed; fr files: 138
+ar round 2 (2026-12-03) auto-closed; ar files: 91
