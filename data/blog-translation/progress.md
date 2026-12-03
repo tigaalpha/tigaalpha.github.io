@@ -232,3 +232,4 @@ en round 83 (2026-12-03) 25 articles; owner review: tiga-alpha-grand-staff-trebl
 en round 84 (2026-12-03) 25 articles; owner review: tchaikovsky-winter-morning-childrens-album (source says G minor has 2 sharps, translated as written; G minor has 2 flats), mozart-sonata-c-major-k545-first-movement (ordinals written as digits to match source numbers); en files: 2090
 en round 85 (2026-12-03) 25 articles, all checks pass first time after the digit-ordinal rule; en files: 2115
 en round 86 (2026-12-03) 25 articles; owner review: triads article building-major-and-minor-triads-piano (source distance sentence muddled, kept as written), tremolo-two-notes-light-rotation-practice (source FAQ answer 'yes' odd); en files: 2140
+en round 87 (2026-12-03) 25 articles; en files: 2165
