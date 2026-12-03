@@ -304,3 +304,4 @@ ar round 5 (2026-12-03) auto-closed; ar files: 233
 ko round 5 (2026-12-03) auto-closed; ko files: 242
 hi round 5 (2026-12-03) auto-closed; hi files: 233
 fr round 7 (2026-12-03) auto-closed; fr files: 330
+ja round 6 (2026-12-03) auto-closed; ja files: 291
