@@ -42,6 +42,17 @@ const edgeSlugs = new Map(
   ])
 );
 
+const strategy = readFileSync(new URL("../supabase/functions/_shared/strategy-models.ts", import.meta.url), "utf8");
+const strategySlugs = new Map(
+  [
+    ...strategy
+      .slice(strategy.indexOf("const OPENROUTER_MODEL_SLUGS:"), strategy.indexOf("\n};", strategy.indexOf("const OPENROUTER_MODEL_SLUGS:")))
+      .replace(/\/\*[\s\S]*?\*\//g, "")
+      .replace(/\/\/.*$/gm, "")
+      .matchAll(/(?:"([^"]+)"|\b([A-Za-z0-9_]+)\b):\s*\{\s*envVar:\s*"([^"]+)",\s*slug:\s*"([^"]+)"\s*\}/g),
+  ].map((m) => [(m[1] ?? m[2]) as string, { envVar: m[3] as string, slug: m[4] as string }])
+);
+
 const edgeGemini = new Map(
   [...block("const GEMINI_DIRECT_MODELS = {", "} as const;").matchAll(/"([^"]+)":\s*\{\s*envVar:\s*"([^"]+)",\s*model:\s*"([^"]+)"/g)].map(
     (m) => [m[1] as string, { envVar: m[2] as string, model: m[3] as string }]
@@ -145,9 +156,58 @@ describe("free models", () => {
     expect(CHAT_MODELS.filter((m) => isFreeChatModel(m.id)).length).toBeGreaterThanOrEqual(3);
   });
 
+  it("the free group covers more than one vendor (Google, NVIDIA, Baidu) and the router", () => {
+    const free = CHAT_MODELS.filter((m) => isFreeChatModel(m.id)).map((m) => edgeSlugs.get(m.id)?.slug ?? "");
+    for (const prefix of ["google/", "nvidia/", "baidu/", "openrouter/"]) {
+      expect(free.some((slug) => slug.startsWith(prefix)), prefix).toBe(true);
+    }
+  });
+
   it("the cost table prices every free route at zero", () => {
     for (const [id, { slug }] of edgeSlugs) {
       if (freeSlug(slug)) expect(MODEL_COSTS[slug], `${id} (${slug})`).toMatchObject({ inputPer1M: 0, outputPer1M: 0 });
+    }
+  });
+});
+
+// Slugs that OpenRouter's live catalogue (bos/scripts/check-model-slugs.mjs, run on
+// GitHub's runners on 2026-12-03) no longer listed: calling one answers 404. The
+// ids that used to point at them were repointed to a successor, so none of these
+// may come back as a default, in the chat list or in the Strategy Room. The one
+// exception is the retired free DeepSeek route, whose id is kept on purpose and
+// labelled as retired.
+const RETIRED_SLUGS = [
+  "qwen/qwen3-max",
+  "moonshotai/kimi-k2",
+  "x-ai/grok-4",
+  "xiaomi/mimo-7b-rl",
+  "minimax/minimax-m3:free",
+  "nvidia/nemotron-3-super-120b-a12b:free",
+  "nex-agi/nex-n2.5-pro:free",
+];
+
+describe("retired routes", () => {
+  it("no live default points at a slug OpenRouter has withdrawn", () => {
+    for (const [id, { slug }] of [...edgeSlugs, ...strategySlugs]) {
+      expect(RETIRED_SLUGS, `${id} -> ${slug}`).not.toContain(slug);
+    }
+  });
+
+  it("the retired free DeepSeek id is kept, but says it is retired", () => {
+    expect(edgeSlugs.get("deepseek-v3-free")?.slug).toBe("deepseek/deepseek-chat-v3-0324:free");
+    expect(chatModelLabel("deepseek-v3-free")).toContain("เลิกให้บริการแล้ว");
+    expect(edgeModels.find((m) => m.id === "deepseek-v3-free")?.label).toContain("เลิกให้บริการแล้ว");
+  });
+
+  it("the old ids that were repointed still exist and now say what they are", () => {
+    for (const [id, label] of [
+      ["qwen", "Qwen4 Max"],
+      ["kimi", "Kimi K2.6"],
+      ["grok", "Grok 4.7"],
+      ["mimo", "MiMo v2.6 Flash (Xiaomi)"],
+    ] as const) {
+      expect(chatModelLabel(id), id).toBe(label);
+      expect(edgeSlugs.has(id), id).toBe(true);
     }
   });
 });
@@ -169,7 +229,10 @@ describe("the grouped picker", () => {
 
   it("covers the vendors the owner asked for", () => {
     const ids = CHAT_MODELS.map((m) => m.id);
-    for (const wanted of ["claude-opus", "claude-fable", "gemini-flash", "gemini-pro", "muse", "deepseek-pro", "glm53", "minimax-m3"]) {
+    for (const wanted of [
+      "claude-opus", "claude-fable", "gemini-flash", "gemini-pro", "gemini4-carbon", "gemini4-hydrogen", "muse", "deepseek-pro",
+      "glm54", "minimax-m3", "gpt6", "kimi-k31-pro", "qwen", "grok",
+    ]) {
       expect(ids, wanted).toContain(wanted);
     }
   });
