@@ -275,3 +275,4 @@ fr round 3 excerpt keyword fix; fr files: 138
 de round 3 (2026-12-03) auto-closed; de files: 137
 de round 3 excerpt keyword fixes; de files: 137
 es round 15 (2026-12-03) auto-closed; es files: 707
+ja round 3 (2026-12-03) auto-closed; ja files: 147
