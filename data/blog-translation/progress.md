@@ -247,3 +247,4 @@ es round 5 (2026-12-03) 44 articles; 6 more held (inline-promo English sources: 
 es round 6 (2026-12-03) 43 articles; 7 more held (inline-promo English sources); es files: 275; held es total 25
 es round 7 (2026-12-03) 48 articles; 2 more held; es files: 323; held es total 27
 es round 8 (2026-12-03) 49 articles; 1 more held; es files: 372; held es total 28
+es round 9 (2026-12-03) 49 articles; 1 more held; es files: 421; held es total 29
