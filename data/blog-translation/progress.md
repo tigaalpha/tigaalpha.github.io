@@ -259,3 +259,4 @@ hi round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restar
 ru round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restart-paths, ai-piano-app-vs-private-teacher); 7 files got one sentence adjusted so a core glossary phrase appears; ru files: 48
 ar round 1 (2026-12-03) 48 articles (English source); 2 held (adult-piano-restart-paths, ai-piano-app-vs-private-teacher); 6 files got one clause added so a core glossary phrase appears; ar files: 48
 es round 13 (2026-12-03) 48 articles; 2 more held; es files: 616
+fr round 2 (2026-12-03) auto-closed; fr files: 92
