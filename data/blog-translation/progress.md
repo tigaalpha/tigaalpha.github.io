@@ -298,3 +298,4 @@ de round 5 (2026-12-03) auto-closed; de files: 232
 fr round 6 (2026-12-03) auto-closed; fr files: 281
 ja round 5 (2026-12-03) auto-closed; ja files: 243
 ru round 5 (2026-12-03) auto-closed; ru files: 243
+ru keyword fix; ru files: 243
