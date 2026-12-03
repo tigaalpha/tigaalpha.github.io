@@ -267,3 +267,4 @@ ru round 2 (2026-12-03) auto-closed; ru files: 98
 ru keyword fixes 2026-12-03: one clause added to the intro of 18 round-2 files so a core glossary phrase appears; ru files: 98
 ko round 2 (2026-12-03) auto-closed; ko files: 98
 ko round 2 fix: Han characters removed from two files; ko files: 98
+hi round 2 (2026-12-03) auto-closed; hi files: 92
