@@ -285,3 +285,4 @@ ar round 3 fix: decade words in clavioline article given the source years; ar fi
 de round 4 (2026-12-03) auto-closed; de files: 187
 es round 16 (2026-12-03) auto-closed; es files: 755
 es keyword fix; es files: 755
+es complete vs English source (2026-12-03): last article added; es files: 756 (held es: 40); the 40 held English-source articles have an inline promo instead of the stored 3-bullet block and need an owner waiver or a changed source
