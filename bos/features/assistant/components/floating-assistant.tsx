@@ -11,7 +11,8 @@ import { Textarea } from "@/components/ui/input";
 import { cn, describeFunctionError } from "@/lib/utils";
 import { useT } from "@/lib/language-context";
 import type { DictKey } from "@/lib/i18n";
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID } from "@/lib/chat-models";
+import { DEFAULT_CHAT_MODEL_ID } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 
 interface AssistantMessage {
   role: "user" | "ai";
@@ -195,11 +196,7 @@ export function FloatingAssistant() {
               title={t("fab.modelTitle")}
               className="min-w-0 flex-1 truncate rounded-lg border border-line/10 bg-line/5 px-2 py-1 text-xs text-secondary/70 focus:outline-none focus:ring-2 focus:ring-primary/40"
             >
-              {CHAT_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
+              <ChatModelOptions />
             </select>
             <button
               onClick={startNewConversation}

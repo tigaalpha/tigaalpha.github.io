@@ -27,7 +27,8 @@ import {
 } from "lucide-react";
 import { createClient } from "@/services/supabase/client";
 import { createRepositories } from "@/services/repositories";
-import { CHAT_MODELS, DEFAULT_CHAT_MODEL_ID, chatModelLabel } from "@/lib/chat-models";
+import { DEFAULT_CHAT_MODEL_ID, chatModelLabel } from "@/lib/chat-models";
+import { ChatModelOptions } from "@/components/chat-model-options";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -130,11 +131,7 @@ export function AiControlPanel({ onReplied }: { onReplied?: () => void }) {
               title="กำลังคุยกับโมเดล AI นี้อยู่ — เปลี่ยนได้ทันที"
               className="max-w-[118px] truncate rounded-lg border border-line/10 bg-line/5 px-2 py-1.5 text-xs font-medium text-secondary/80 focus:outline-none focus:ring-2 focus:ring-primary/40 sm:max-w-[150px]"
             >
-              {CHAT_MODELS.map((m) => (
-                <option key={m.id} value={m.id}>
-                  {m.label}
-                </option>
-              ))}
+              <ChatModelOptions />
             </select>
             {savingModel ? <Loader2 className="h-3.5 w-3.5 animate-spin text-primary/50" /> : null}
           </div>
