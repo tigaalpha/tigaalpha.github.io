@@ -354,3 +354,4 @@ ru round 11 (2026-12-03) auto-closed; ru files: 535
 fr round 13 (2026-12-03) auto-closed; fr files: 621
 ar round 10 (2026-12-03) auto-closed; ar files: 473
 hi round 10 (2026-12-03) auto-closed; hi files: 471
+de round 12 (2026-12-03) auto-closed; de files: 568
