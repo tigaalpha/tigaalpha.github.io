@@ -226,6 +226,24 @@ export const PA_CSS = `
 .pl-tip{font-family:var(--f-app);font-size:13.5px;color:#e8e2ff;line-height:1.5}
 .pl-tip-badge{font-size:10px;letter-spacing:.8px;padding:2px 6px;border-radius:6px;background:rgba(140,70,255,.32);color:#e0d4ff;margin-right:2px}
 .pl-drillbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,216,107,.5);background:rgba(255,216,107,.08);color:#ffd86b;font-family:var(--f-app);font-size:14px;font-weight:600;cursor:pointer}
+/* the result's ONE advice card: "do this next" (title, one line of why with the run's numbers, one big button), the bar strip and its small lines */
+.pl-do{display:flex;flex-direction:column;gap:6px;text-align:left}
+.pl-do-hd{font-family:var(--f-app);font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--pl-cyan)}
+.pl-do-title{font-family:var(--f-app);font-size:20px;font-weight:800;color:#fff;line-height:1.25}
+.pl-do-why{font-family:var(--f-app);font-size:14.5px;color:#e8e2ff;line-height:1.45;font-variant-numeric:tabular-nums}
+.songov.playal .pl-do-btn,.tg .songov.playal .pl-do-btn{width:100%;min-height:52px;font-size:16.5px !important;padding:13px 10px !important;margin-top:4px}
+.pl-do.k-stretch .pl-do-hd{color:#ffd86b}
+.pl-bars-wrap{display:flex;flex-direction:column;gap:5px;direction:ltr}
+.pl-bars{display:flex;flex-wrap:wrap;gap:3px}
+.pl-bar{flex:1 0 18px;max-width:44px;height:26px;border-radius:6px;border:0;padding:0;background:#2b2257;color:#070318;font-family:var(--f-app);font-size:11px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.pl-bars.dense .pl-bar{flex-basis:10px;height:18px;border-radius:4px}
+.pl-bar.ok{background:#3fdc8b}.pl-bar.mid{background:#ffd86b}.pl-bar.bad{background:#ff6b8a}
+.pl-bar.none{background:#2b2257;cursor:default;opacity:.6}
+.pl-bar:focus-visible{outline:2px solid var(--pl-cyan);outline-offset:2px}
+.pl-bars-cap{font-family:var(--f-app);font-size:11.5px;color:var(--pl-faint);text-align:left}
+[dir="rtl"] .pl-bars-cap{text-align:right;direction:rtl}
+.pl-rep-line{font-family:var(--f-app);font-size:13.5px;color:#e8e2ff;line-height:1.45;font-variant-numeric:tabular-nums}
+.pl-coach .pl-coach-goal{font-size:12.5px;font-weight:600;opacity:.9}
 .pl-more-btn{align-self:center}
 .pl-more{display:flex;flex-direction:column;gap:10px}
 .songov.playal .songresult-grid{max-width:none;grid-template-columns:repeat(3,1fr)}

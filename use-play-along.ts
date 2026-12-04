@@ -29,6 +29,8 @@ import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIs
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
+import { buildRunReport, compactReport } from "./play-along-report";
+import { planFxRecord } from "./plan-store";
 import { track as trackEvent } from "./analytics";
 /* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
    One row into the unified journal (k="share") from the same shared-
@@ -440,6 +442,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const [drillActive, setDrillActive] = useState(false); // true while a section is looping
   const [drillCleared, setDrillCleared] = useState([]);  // section idx cleared at full tempo, this result screen
   const drillRef = useRef(null);                         // { seg, start, end, rung, savedTempo, passes }
+  const wrongLogRef = useRef([]);                        // this run's wrong presses: { t, note, nearNote, nearHand, kind } (play-along-report reads them at the end)
   // Boss — every hit chips HP (more for Perfect, more on each 10× combo),
   // a dropped note makes it strike back. The bar reads the store directly.
   const [bossOn, setBossOn] = useState(false);
@@ -837,6 +840,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     pressTimesRef.current = [];
     calibSamplesRef.current = { tap: [], mic: [], midi: [] };
     songTimingRef.current = { ok: 0, miss: 0 }; songVelsRef.current = [];
+    wrongLogRef.current = [];
     staffBaseRef.current = null; staffSigRef.current = "";
   }
   async function ensureListeners() {
@@ -1864,11 +1868,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     recent.push(nowS);
     pressTimesRef.current = recent;
     const now = performance.now();
-    if (pressIsMash(before, due)) { wrongPress("mash", inPC, now); return; }
+    if (pressIsMash(before, due)) { wrongPress("mash", inPC, now, tq); return; }
     const { best, bestd } = dueNoteFor(d, tq, win);
     const grade = best ? judgeOffset(bestd, kind, src) : null;
     if (best && grade) hitNote(best, grade, tq - (best.t + SONG_LEAD), songTime - (best.t + SONG_LEAD), src, d, now);
-    else if (openDue > 0) wrongPress("wrong", inPC, now);
+    else if (openDue > 0) wrongPress("wrong", inPC, now, tq);
     else {
       // a stray key with nothing due: no cost, just the lane's red flicker
       const lane = songLanesRef.current.findIndex(x => pcOf(x) === inPC);
@@ -1880,6 +1884,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      learned from. */
   function hitNote(best, grade, off, rawOff, src, d, now) {
     best.hit = true;
+    best.grade = grade; best.off = off; best.rawOff = rawOff; best.src = src;   // the run's evidence, read once at the end (play-along-report)
     const g = songGradesRef.current;
     g[grade]++;
     const perfect = grade === "perfect";
@@ -1961,9 +1966,20 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   /* A key that is not the note (or one key too many in a burst): the combo
      breaks, and the press counts against accuracy — a single wrong key is
      forgiven in kind mode, mashing never is (see accuracyOf). */
-  function wrongPress(kind, inPC, now) {
+  function wrongPress(kind, inPC, now, tq = null) {
     const g = songGradesRef.current;
     g[kind]++;
+    // evidence for the result screen: the key pressed and the open note it was nearest to in time (never per frame, one pass per wrong press)
+    if (tq != null && !practiceRef.current && wrongLogRef.current.length < 400) {
+      let near = null, nd = 1e9;
+      for (const n of songNotesRef.current || []) {
+        if (n.hit || n.missed || n.skip) continue;
+        const dt = Math.abs(tq - (n.t + SONG_LEAD));
+        if (dt < nd) { nd = dt; near = n; }
+      }
+      const inWin = near && nd <= receiveWindow(songKindRef.current, lastSrcRef.current);
+      wrongLogRef.current.push({ t: tq - SONG_LEAD, note: inPC, nearNote: inWin ? near.note : null, nearHand: inWin ? near.hand : null, kind });
+    }
     if (practiceRef.current) {
       // practice: no cost — the right note sounds, softly, as the guide
       const lane = songLanesRef.current.findIndex(x => pcOf(x) === inPC);
@@ -2057,7 +2073,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!seg || !songDataRef.current) return;
     const saved = songTempoStateRef.current || 1;
     const rung = firstDrillTempo(saved);
-    drillRef.current = { seg, start: Math.max(0, seg.start - 0.5), end: seg.end + 0.5, rung, savedTempo: saved, passes: 0, waiting: false, firstHit: 0 };
+    drillRef.current = { seg, start: Math.max(0, seg.start - 0.5), end: seg.end + 0.5, rung, savedTempo: saved, passes: 0, waiting: false, firstHit: 0, before: typeof seg.before === "number" ? seg.before : null, after: null, logged: false };
     setDrillActive(true);
     clearSongPreview();
     clearTimeout(resumeTRef.current); pausedRef.current = null; setSongPause(null);
@@ -2105,7 +2121,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     pickupRef.current = meta ? pickupBeatsOf(meta.seq || [], beatsPerBarOf(meta)) : 0;
     songCountdownRef.current = 0; setSongCountdown(null);
     setSongHud({ score: 0, combo: 0, acc: 100, progress: 0 });
-    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90 });
+    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90, bars: dr.seg.bars || null });
   }
   function endDrillPass() {
     const dr = drillRef.current;
@@ -2114,6 +2130,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const g = songGradesRef.current, total = songTotalRef.current || 1;
     const acc = accuracyOf({ ...g, total, kind: songKindRef.current });
     dr.passes++;
+    dr.after = Math.round(songHitsRef.current * 100 / total);   // the share of this part's notes hit in this pass: the same measure as `before` (the run's share for the same bars)
     const id = songIdOf(songMetaRef.current);
     const T = (th, en, zh) => pickT(lang, th, en, zh);
     if (acc >= 90) {
@@ -2122,6 +2139,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (dr.rung >= 1 - 1e-9) {
         announce(T("✅ ผ่านท่อนนี้แล้ว!", "✅ Section cleared!", "✅ 这一段过关了！"));
         setDrillCleared(c => c.includes(dr.seg.idx) ? c : [...c, dr.seg.idx]);
+        logDrillOutcome(dr);
         setTimeout(() => { if (drillRef.current === dr) endDrill(); }, 1100);
         return;
       }
@@ -2132,8 +2150,18 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     setTimeout(() => { if (drillRef.current === dr && songRunRef.current && !pausedRef.current) beginDrillPass(); }, 1100);
   }
+  /* The bar drill's before / after, once per drill, into the same list as the daily plan's methods (learn-plan fxRecord):
+     before = the share of those bars' notes hit in the run, after = the share hit in the drill's last finished pass.
+     Honest limit: the pass may have been at a slower rung than the run. A drill with no `before` (the older
+     time-window sections) or stopped before one pass ended records nothing. */
+  function logDrillOutcome(dr) {
+    if (!dr || dr.logged || dr.before == null || dr.after == null || !dr.passes) return;
+    dr.logged = true;
+    try { planFxRecord({ label: songIdOf(songMetaRef.current) + ":b" + (dr.seg.bars ? dr.seg.bars.join("-") : dr.seg.idx), method: "bar-drill", before: dr.before, after: dr.after }); } catch (e) {}
+  }
   function endDrill() {
     const dr = drillRef.current;
+    logDrillOutcome(dr);
     drillRef.current = null;
     setDrillActive(false); setDrillHud(null);
     songRunRef.current = false;
@@ -2343,8 +2371,23 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (songSetlistRef.current) songSetlistLogRef.current.push({ song: meta, acc, stars });
     const setlistDone = songSetlistRef.current && songSetlistIdxRef.current >= songSetlistRef.current.length - 1;
     const bestAcc = Math.max(acc, rec.prevAcc);
+    /* What this run says about the player (play-along-report: bars, hands, the key pressed instead, early / late), read once
+       from the evidence hitNote / wrongPress left on the notes, and the compact copy of the last run of this song for
+       "compared with last time". Inside its own try: a failure here costs the advice card, never the result screen. */
+    let report = null, prevReport = null;
+    try {
+      const bpbR = beatsPerBarOf(meta);
+      report = buildRunReport(songNotesRef.current, wrongLogRef.current,
+        { bpm: meta && meta.bpm, beatsPerBar: bpbR, pickup: pickupBeatsOf((meta && meta.seq) || [], bpbR) },
+        { src: lastSrcRef.current, kind, hand: (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, tempo: songTempoRef.current || 1, acc });
+      if (report && !songSetlistRef.current) {
+        const lastKey = "tg_pa_last_" + songId;
+        try { prevReport = JSON.parse(localStorage.getItem(lastKey) || "null"); } catch (e) { prevReport = null; }
+        if (played) { try { localStorage.setItem(lastKey, JSON.stringify(compactReport(report, Date.now()))); } catch (e) {} }
+      }
+    } catch (e) { report = null; prevReport = null; try { logPa(`report-error:${String((e && (e as any).message) || e).slice(0, 60)}`); } catch (e2) {} }
     setSongResult({
-      acc, score, maxCombo, stars, exp: reward, coins: coinReward, total, hits, best: Math.max(score, prevBest), newBest, fullCombo, allPerfect, missedNotes,
+      acc, score, maxCombo, stars, exp: reward, coins: coinReward, total, hits, best: Math.max(score, prevBest), newBest, fullCombo, allPerfect, missedNotes, report, prevReport,
       // plan 25 · D1: how many times this song has been played, and the extra
       // EXP that came from coming back to it. Shown so the reward is legible
       // rather than an invisible number in a counter.

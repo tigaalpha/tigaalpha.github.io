@@ -151,8 +151,9 @@ const LOCAL_WHY: Record<string, string> = {
   tg_visit_counted: "analytics of this device", tg_skip_onboard: "per-device", tg_pa_metro: "dead key",
   tg_pa_cal_mic: "this device's microphone calibration", tg_pa_cal_midi: "this device's MIDI latency", tg_pa_cal_tap: "this device's tap latency",
   tg_piano_tune_v1: "this piano and room", tg_charGender: "legacy key", tg_pa_cal_: "this device's input latency (prefix)",
+  tg_pa_last_: "prefix: the compact report of the last Play Along run of one song on THIS device (bars, hand, speed), read once for 'compared with last time'; a run on another instrument or screen is not comparable, and it is not progress (stars, medals and bests travel in their own packs)",
 };
-const LOCAL_PREFIX = ["tg_pa_cal_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
+const LOCAL_PREFIX = ["tg_pa_cal_", "tg_pa_last_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
 // has its own home on the server (chat_threads RLS per user, learning_* tables)
 const SERVER_HOMED = ["tg_chat_idx", "tg_chat_history", "tg_learning_queue", "tg_learning_session"];
 const SERVER_PREFIX = ["tg_chat_t_"];
