@@ -348,3 +348,4 @@ de partial round closed after usage limit (2026-12-04)
 fr round 12 (2026-12-03) auto-closed; fr files: 572
 hi round 9 (2026-12-03) auto-closed; hi files: 421
 de round 11 (2026-12-03) auto-closed; de files: 519
+ko round 9 (2026-12-03) auto-closed; ko files: 487
