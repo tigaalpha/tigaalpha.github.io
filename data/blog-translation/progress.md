@@ -353,3 +353,4 @@ ja round 11 (2026-12-03) auto-closed; ja files: 535
 ru round 11 (2026-12-03) auto-closed; ru files: 535
 fr round 13 (2026-12-03) auto-closed; fr files: 621
 ar round 10 (2026-12-03) auto-closed; ar files: 473
+hi round 10 (2026-12-03) auto-closed; hi files: 471
