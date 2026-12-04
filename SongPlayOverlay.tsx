@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, memo } from "react";
 import { L, tr } from "./i18n";
-import { PlayAlongStaff, GamePiano, laneHue, gpKeyBox } from "./music-engine";
+import { PlayAlongStaff, GamePiano, laneHue, gpKeyBox, defaultKeyRange, handColor } from "./music-engine";
 import { FingerHand } from "./PracticeOverlay";
 import { CountUp } from "./app-shell";
 import { useGameField } from "./play-along-store";
@@ -250,7 +250,7 @@ const PaHands = memo(function PaHands({ store, handMode, lang }) {
   return (
     <div className={"pl-hands" + (hands.length > 1 ? " two" : hands[0] === "right" ? " rt" : " lf")} aria-hidden="true">
       {hands.map(h => (
-        <div key={h} className="pl-hand">
+        <div key={h} className="pl-hand" style={{ "--hc": handColor(h) } as any}>
           <FingerHand finger={hf[h]} hand={h} />
           <span className="pl-hand-n">{hf[h] != null ? hf[h] + " · " + names[hf[h]] : "–"}</span>
         </div>
@@ -262,16 +262,21 @@ const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
   const lit1 = useGameField(store, "songNextLit");
   const lit2 = useGameField(store, "songNextLit2");
   const fm = useGameField(store, "songFingerMap");
-  const baseOct = handMode === "left" ? 2 : handMode === "both" ? 3 : 4;
-  const octs = handMode === "both" ? 4 : 2;
+  const hand1 = useGameField(store, "songNextHand");
+  const waitKeys = useGameField(store, "songWaitKeys");
+  const missKey = useGameField(store, "songMissKey");
+  // the keyboard range: the SAME value the frame places the falling bars with (the store's, fitted to the song at Start)
+  const { baseOct, octs } = useGameField(store, "songRange") || defaultKeyRange(handMode);
   const litSet = useMemo(() => [lit1, lit2].filter(Boolean), [lit1, lit2]);
-  // each lit key glows in its lane's colour, the colour of the gem falling to it; the sheet view has no gems, so its lit keys
-  // wear one neon blue instead (owner, 2026-10-01 — the colour is in the styles, `.pl-sheet .gpw.lit`)
+  // each lit key glows in its hand's colour, the colour of the bar falling to it (right cyan-blue, left orange); the sheet view
+  // has no bars, so its lit keys wear one neon blue instead (owner, 2026-10-01 — the colour is in the styles, `.pl-sheet .gpw.lit`)
   const litColors = useMemo(() => {
     if (sheet) return null;
-    const m = {}; for (const n of litSet) m[n] = `hsl(${Math.round(laneHue(n))},100%,62%)`;
+    const m = {};
+    if (lit1) m[lit1] = handColor(hand1);
+    if (lit2) m[lit2] = handColor("left");
     return m;
-  }, [litSet, sheet]);
+  }, [lit1, lit2, hand1, sheet]);
   // the running light (owner, 2026-10-01: it must be on the keys in every mode — falling or sheet, backing track or metronome,
   // practice, drills, every hand): along the top of the keys, to the key that is due next. It remembers where it was so
   // that the edge facing the way it goes leads and the other follows — it stretches across, then settles. The memory is
@@ -290,7 +295,7 @@ const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
   useEffect(() => { prevRun.current = runners || []; }, [runners]);
   return (
     <GamePiano fullWidth litSet={litSet} fingerMap={fm} litColors={litColors} runners={runners}
-      baseOct={baseOct} octs={octs}
+      baseOct={baseOct} octs={octs} waitSet={waitKeys} missNote={missKey ? missKey.note : null}
       onNote={onNote} />
   );
 });

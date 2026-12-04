@@ -162,8 +162,10 @@ console.log("\n=== E. the Play-Along scale drills, all 3 hand modes ===");
   const HANDS = { right: [4, 2], left: [2, 2], both: [3, 4] };
   const bad = [];
   for (const s of drills) {
-    for (const [hand, [bo, oc]] of Object.entries(HANDS)) {
+    for (const [hand, dflt] of Object.entries(HANDS)) {
       const d = expandSong(s, hand);
+      // the keyboard is fitted to the song now (music-engine songKeyRange); the old fixed ranges are the fallback
+      const [bo, oc] = d.range ? [d.range.baseOct, d.range.octs] : dflt;
       const keys = new Set(keysFor(bo, oc).map((k) => k.n));
       for (const note of d.notes) {
         if (!keys.has(note.note)) bad.push(`${s.id} [${hand}] "${note.note}" is on no key`);
