@@ -130,7 +130,7 @@ const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensembl
 const PLUCK_K = { acoustic_guitar_nylon: 2.2, orchestral_harp: 2.2, pizzicato_strings: 2.2, electric_piano_1: 2.0 };
 /* the drum kit: General MIDI key -> gain of the one-shot against the synthesised drum it replaces (scripts/verify-band-sampled.mjs) */
 const DK = "drum_kit";
-const DRUM_K = { 36: 1.0, 37: 0.5, 38: 0.5, 39: 0.4, 41: 0.6, 45: 0.6, 48: 0.6, 42: 0.3, 46: 0.3, 49: 0.3, 51: 0.3, 54: 0.3 };
+const DRUM_K = { 36: 1.0, 37: 0.5, 38: 0.5, 39: 0.4, 41: 0.6, 45: 0.6, 48: 0.6, 42: 0.25, 46: 0.24, 49: 0.22, 51: 0.115, 54: 0.3 };
 /* a number in 0..1 from two integers, the same every time: what humanises the band without a random number */
 const hsh = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const bassSampleFor = (kit) => (kit && (kit.bass === "walk" || kit.bass === "pedal" || kit.bass === "bossa") ? "acoustic_bass" : "electric_bass_finger");
@@ -1099,11 +1099,11 @@ export function createBand(opts) {
     }
     if (on("drums")) {
       if (kitdrums === "ride") {
-        if (!onBeat && !waltz && !march && (p === 1 || p === 3 || bpb !== 4)) { ride(when + hT(1, 4), 0.58 * dv * A * hV(1)); drum = "ride"; }      // the skip note
+        if (!onBeat && !waltz && !march && (bpb !== 4 || Math.abs(pos - 1.5) < 1e-6 || Math.abs(pos - 3.5) < 1e-6)) { ride(when + hT(1, 4), 0.58 * dv * A * hV(1)); drum = "ride"; }      // the skip note
       }
       else if (kitdrums === "bossa" && !waltz && !march) {
         hat(when + hT(1, 3), (onBeat ? 0.7 : 0.5) * dv * A * hV(2), false); if (!onBeat) drum = "hat";
-        if (!onBeat && bpb === 4 && !dropout && (bar % 2 === 0 ? p === 1 : p === 2)) rim(when + hT(3, 4), 0.7 * dv * A * hV(3));                 // the clave's off-beats: the "and" of 2, then the "and" of 3
+        if (!onBeat && bpb === 4 && !dropout && Math.abs(pos - (bar % 2 === 0 ? 1.5 : 2.5)) < 1e-6) rim(when + hT(3, 4), 0.7 * dv * A * hV(3));                 // the clave's off-beats: the "and" of 2, then the "and" of 3
       }
       else if (kitdrums !== "none" && !waltz && !march) { hat(when + (onBeat ? 0 : hT(1, 5)), (onBeat ? 1 : L2 ? 0.75 : 0.7) * dv * A * hV(2), !onBeat && L2 && (chorus || fever)); if (!onBeat) drum = "hat"; }   // open hats on the off-beats from combo 8, in the chorus and in Fever
       else if (kitdrums === "none" && !onBeat && fast && fever) { hat(when, 0.4 * dv * A, false); drum = "hat"; }

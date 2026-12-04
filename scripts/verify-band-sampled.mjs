@@ -157,7 +157,7 @@ if (process.env.DIAG) {
   const style = process.env.DIAG, cfg = STYLES_DIAG[style] || { style };
   const base = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: false });
   console.log("synth", base.whole, "bands dB (<250/250-800/800-2500/>2500)", base.bandDb.join(" "));
-  for (const only of [["acoustic_bass"], ["electric_bass_finger"], ["string_ensemble_1"], ["brass_section"], ["flute"]]) {
+  for (const only of [["acoustic_bass"], ["electric_bass_finger"], ["string_ensemble_1"], ["brass_section"], ["flute"], ["drum_kit"], ["electric_piano_1"], ["acoustic_guitar_nylon"], ["orchestral_harp"], ["pizzicato_strings"]]) {
     const r = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: true, only });
     console.log(only[0].padEnd(22), "played", String(r.played).padStart(3), "whole", String(r.whole).padStart(6), "d", (r.whole - base.whole).toFixed(1).padStart(5), "bands diff", r.bandDb.map((v, i) => (v - base.bandDb[i]).toFixed(1)).join(" "));
   }

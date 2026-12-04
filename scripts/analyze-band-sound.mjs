@@ -21,7 +21,7 @@ import { execSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
-import { loadBand, renderBand, renderMelodyRef, render, measure, spectrum, bandMix, barCurve, melodyMask, melodyOctaveShare, windowDb, writeWav, stereoStats, db, SR } from "./band-audio-lab.mjs";
+import { loadBand, renderBand, renderMelodyRef, renderMelodyRefOld, render, measure, spectrum, bandMix, barCurve, melodyMask, melodyOctaveShare, windowDb, writeWav, stereoStats, db, SR } from "./band-audio-lab.mjs";
 
 const JSON_OUT = process.argv.includes("--json");
 const WAV_OUT = process.argv.includes("--wav");
@@ -136,6 +136,10 @@ for (const want of STYLES) {
     arcDryDb: (() => { const d = barCurve(r.dry, SR, r.spb, r.bpb).slice(0, 6); return d.length ? +(Math.max(...d) - Math.min(...d)).toFixed(1) : 0; })(),
     busGainDb: +(measure(r.wet).rmsDb - measure(r.dry).rmsDb).toFixed(1),
     mask: melodyMask(r.wet, mel, ref),
+    /* the same band against the piano tone the app had before 2026-12-04 (five harmonic partials that died within the note): the new tone
+       sustains like a struck string, so it carries about 8 dB more energy over a note's length and the margin grew by that much without
+       the band getting any quieter. Printed so nobody reads the new margin as the band having been turned down. */
+    maskOld: melodyMask(r.wet, mel, renderMelodyRefOld(mel, 60 / song.bpm, { lead: 0 })),
     melOctavePct: +melodyOctaveShare(r.wet).toFixed(1),
     roomDb: windowDb(r.wet, SR, roomT, roomT + 0.4),
     bodyDb: windowDb(r.wet, SR, r.spb, r.songLen),
@@ -181,8 +185,8 @@ console.log(pad("style", 22) + ["sub", "low", "mid", "upper", "presence", "air",
 for (const r of rows) console.log(pad(r.label, 22) + ["sub", "low", "mid", "upper", "presence", "air"].map((k) => pad(r.balance[k].toFixed(1), 9)).join("") + pad(r.centroidHz, 9));
 
 console.log("\n── can the player hear their own note? (band vs the app's own piano note, ±1 semitone) ──");
-console.log(pad("style", 22) + pad("median dB", 12) + pad("p90 dB", 10) + pad("quietest", 10) + pad("band in C4-C6", 17) + pad("room tail", 12) + "body dB");
-for (const r of rows) console.log(pad(r.label, 22) + pad(r.mask.medianDb.toFixed(1), 12) + pad(r.mask.p90Db.toFixed(1), 10) + pad(r.mask.minDb.toFixed(1), 10) + pad(r.melOctavePct + " %", 17) + pad(r.roomDb.toFixed(1), 12) + r.bodyDb.toFixed(1));
+console.log(pad("style", 22) + pad("median dB", 12) + pad("p90 dB", 10) + pad("quietest", 10) + pad("band in C4-C6", 17) + pad("room tail", 12) + pad("body dB", 10) + "p90 vs the pre-2026-12-04 tone");
+for (const r of rows) console.log(pad(r.label, 22) + pad(r.mask.medianDb.toFixed(1), 12) + pad(r.mask.p90Db.toFixed(1), 10) + pad(r.mask.minDb.toFixed(1), 10) + pad(r.melOctavePct + " %", 17) + pad(r.roomDb.toFixed(1), 12) + pad(String(r.bodyDb.toFixed(1)), 10) + (r.maskOld ? r.maskOld.p90Db.toFixed(1) : ""));
 
 if (AB) {
   const f = (v, n = 1) => (v >= 0 ? " " : "") + v.toFixed(n);

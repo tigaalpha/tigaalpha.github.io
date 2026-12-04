@@ -58,6 +58,7 @@ window.__run = async function (cfg) {
     seed = 7, measure = false,  // measure: play the game alone and only report how loud the speaker is at the mic
     dropEvery = 0,              // the player does not play every Nth note (a miss: the miss thud and the band's dip sound at its late edge)
     off = [],                   // switch single new sounds off ("ding", "sting", "crowd", "miss", "tick") to find which one a problem comes from
+    style = "",                 // a key of BAND_STYLES: the band a song of that genre gets (2026-12-04: the styled bands had never been in front of this microphone)
     plain = false,              // the old sounds only (no graded ding, no stingers, crowd or miss dip): a reference to compare the new ones against
   } = cfg;
   const total = seconds;
@@ -94,7 +95,7 @@ window.__run = async function (cfg) {
   // the game
   const bars = []; { let at = 0; for (const name of prog) { const len = bpb === 4 ? 2 : bpb; bars.push({ at, len, root: ROOT[name], quality: "maj", pcs: CH[name] }); at += len; } }
   const endBeat = Math.max(...notes.map(n => n.beat)) + 2;
-  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level: accomp === "track" ? level : 0 });
+  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level: accomp === "track" ? level : 0, ...(style ? { bpm, style, mel: melody.map((n) => ({ beat: n.beat, dur: n.len / spb, midi: n.midi })) } : {}) });   // (the default band is created exactly as it always was here)
   const totalNotes = notes.filter(n => !n.skip).length;
   const dropped = notes.filter(n => n.drop).length;
   const st = { combo: 0, fever: false, lastSrc: "tap", tapped: false, hits: 0, wrong: 0, wrongList: [], strays: [], missed: 0, micHits: 0, dets: 0, micSafeFrames: 0, frames: 0 };

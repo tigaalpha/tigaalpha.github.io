@@ -97,6 +97,27 @@ for (const [accomp, label] of [["track", "the backing track"], ["metro", "the me
 const taps = await Promise.all(Object.keys(MELODIES).map(k => play(k, { input: "tap", accomp: "track", spGain: gainFor(k, 12) }).then(r => ({ k, ...r }))));
 ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.micSafeFrames / r.frames < 0.2), `a player tapping the screen, the full band, the phone 12 dB over the piano: ${taps.map(r => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + r.dets + " mic readings").join(" · ")}`);
 
+/* 2026-12-04 · the STYLED bands. Every run above is the default band (no style); the bands a real song gets (a genre in BAND_STYLES) have
+   their own drums and voices and, since this date, a produced kit, swing, a harmonic bed from bar 1, comping, an electric piano and
+   pizzicato. Two things must hold for them exactly as for the default band: a pianist on the microphone is still read correctly (the
+   band gives them unpitched drums only), and a player tapping the screen with the FULL styled band coming out of the phone, 12 dB over
+   the piano, never has a band note read as their key (every pitched band note is blacklisted while it sounds). Synthesised voices:
+   no sample is loaded in this page. */
+{
+  const STY = ["soul", "jazz", "kids", "classical", "bossa", "romantic"];
+  const pj = []; for (const style of STY) for (const k of Object.keys(MELODIES)) pj.push({ style, k });
+  const pr = await Promise.all(pj.map(j => play(j.k, { input: "mic", accomp: "track", spGain: gainFor(j.k, 12), style: j.style }).then(r => ({ ...j, ...r }))));
+  for (const style of STY) {
+    const g = pr.filter(r => r.style === style), notes = g.reduce((a, r) => a + r.notes, 0), hits = g.reduce((a, r) => a + r.hits, 0), wrong = g.reduce((a, r) => a + r.wrong, 0);
+    ok(hits >= notes - 1 && wrong <= 1, `a pianist with the ${style} band, the phone 12 dB over the piano: ${hits}/${notes} hit, ${wrong} wrong key${wrong === 1 ? "" : "s"}${wrong ? " (" + g.flatMap(r => r.wrongList).join(", ") + ")" : ""}`);
+  }
+  const tr = await Promise.all(pj.map(j => play(j.k, { input: "tap", accomp: "track", spGain: gainFor(j.k, 12), style: j.style }).then(r => ({ ...j, ...r }))));
+  for (const style of STY) {
+    const g = tr.filter(r => r.style === style);
+    ok(g.every(r => r.hits === r.notes && r.wrong === 0), `a player tapping the screen with the full ${style} band (bed, produced drums, comping), the phone 12 dB over the piano: ${g.map(r => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + r.dets + " mic readings").join(" · ")}`);
+  }
+}
+
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
    the piano for a pianist), a stinger on Fever / Mega / the combo marks / every ten, the crowd, the metronome's wood block and
    off-beat tick, and — with a note skipped every fifth one — the miss thud and the band's dip. Each run is compared with the
