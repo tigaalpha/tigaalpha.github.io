@@ -287,7 +287,7 @@ function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
     const hasF = finger != null, txt = String(letter || "").replace("#", "♯");
     if (txt || hasF) {
       const cx = pad + wq / 2, bottom = pad + hq - 5.5;
-      const bd = Math.max(10.5, Math.min(17, wq - 3));                 // the finger badge
+      const bd = Math.max(10.5, Math.min(17, wq - 3, hq - 7));         // the finger badge (smaller on a short bar, so the letter still fits beside it)
       const lf = Math.max(9, Math.min(14, Math.round(wq * 0.54)));     // the letter
       c.textAlign = "center"; c.textBaseline = "middle";
       c.font = `700 ${lf}px Prompt, sans-serif`;

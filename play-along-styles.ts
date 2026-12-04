@@ -92,6 +92,11 @@ export const PA_CSS = `
 .pl-hands.two .pl-hand .fhand{width:92px;height:80px}
 .pl-hand-n{font-size:10.5px;font-weight:800;color:var(--hc,#ffd166);letter-spacing:.2px;white-space:nowrap}
 @media (orientation:landscape) and (max-height:500px){.pl-hands{bottom:6px}.pl-hand .fhand{width:56px;height:48px}}
+/* falling view: the hand picture sits in the TOP corner, under the boss bar. At the bottom it covered the lanes beside it for the
+   last second before a bar lands, exactly where the eye needs them. The sheet view (no bars) keeps it at the bottom; a short
+   landscape stage has no spare corner, so there it stays put and lets the bars show through. */
+.songov.playal:not(.pl-sheet) .pl-hands{bottom:auto;top:46px}
+@media (orientation:landscape) and (max-height:500px){.songov.playal:not(.pl-sheet) .pl-hands{top:auto;bottom:6px;opacity:.5}.songov.playal:not(.pl-sheet) .pl-hand-n{display:none}}
 .songov.playal .songstage.fever{box-shadow:inset 0 0 70px -12px rgba(255,60,210,.7)}
 .songov.playal .feverbadge{text-shadow:0 0 14px var(--pl-mag);animation:none}
 /* boss bar: the hit lands on the boss, not in the middle of the notes */

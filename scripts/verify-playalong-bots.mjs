@@ -1120,6 +1120,68 @@ if (want("light")) {
     await done(s);
   }
 }
+// ── fall-align: every falling bar comes down over ITS key — right hand, left hand, both hands, portrait and landscape.
+//    (Two-hand mode used to draw the bars an octave away from the keys: the keyboard began at C3 and the stage at C4. Both
+//    now read one range, fitted to the song — __paTest.range() — and __paTest.laneX() says where the last frame drew each bar.)
+//    Also: no note of these songs is pinned to an edge key, the two hands' lit keys wear two different colours, and a
+//    practice run marks the keys it is waiting for. ──
+if (want("fall-align")) {
+  const cases = [
+    { tag: "right", hand: 0, song: "Mary Had a Little Lamb" },
+    { tag: "left", hand: 1, song: "Mary Had a Little Lamb" },
+    { tag: "both", hand: 2, song: "Mary Had a Little Lamb" },
+    { tag: "both-landscape", hand: 2, song: "Twinkle", w: 800, h: 412 },
+    { tag: "right-sharps", hand: 0, song: "Für Elise", exp: 50000 },
+    { tag: "both-practice", hand: 2, song: "Mary Had a Little Lamb", practice: true },
+  ];
+  const probe = (p) => p.evaluate(() => {
+    const T = window.__paTest, range = T.range();
+    const whites = [...document.querySelectorAll(".gprow .gpw")], blacks = [...document.querySelectorAll(".gprow .gpb")];
+    const keyOf = (note) => {
+      const m = note.match(/^([A-G])(#?)(\d)$/); if (!m || !range) return null;
+      const o = +m[3] - range.baseOct; if (o < 0 || o >= range.octs) return null;
+      const el = m[2] ? blacks[o * 5 + { C: 0, D: 1, F: 2, G: 3, A: 4 }[m[1]]] : whites[o * 7 + "CDEFGAB".indexOf(m[1])];
+      if (!el) return null;
+      const b = el.getBoundingClientRect(); return { cx: b.left + b.width / 2, w: b.width, top: b.top };
+    };
+    return {
+      range, nWhite: whites.length,
+      gems: T.laneX().map(g => ({ ...g, key: keyOf(g.note) })),
+      pinned: T.notes().filter(n => !keyOf(n.note)).length, total: T.notes().length,
+      lit: [...document.querySelectorAll(".gpw.lit, .gpb.lit")].map(k => getComputedStyle(k).getPropertyValue("--kc").trim()),
+      wait: T.waitKeys(), waitEls: document.querySelectorAll(".gpw.wait, .gpb.wait").length,
+    };
+  });
+  for (const c of cases) {
+    const s = await session({ w: c.w || 412, h: c.h || 915, exp: c.exp || 5000, extraLS: { tg_pa_view: "fall", tg_pa_accomp: "metro" } });
+    await openList(s.p);
+    const found = await openSong(s.p, c.song);
+    if (!found) { rec(`fall-align-${c.tag}`, false, c.song + " is not in the list"); await done(s); continue; }
+    if (c.hand) { await s.p.click(`.songready .songhandbtn >> nth=${c.hand}`); await s.p.waitForTimeout(300); }
+    if (c.practice) await s.p.click(".pl-practice-btn"); else await start(s.p);
+    await s.p.waitForTimeout(3300);                       // the first bars are on their way down
+    const seen = new Map(); let x = null, worst = 0, bad = [], hands = new Set(), lits = new Set(), waitOk = !c.practice;
+    for (let i = 0; i < 14; i++) {
+      x = await probe(s.p);
+      for (const g of x.gems) {
+        hands.add(g.hand);
+        const dx = g.key ? Math.abs(g.x - g.key.cx) : 999;
+        if (dx > worst) worst = dx;
+        // on its key: the centres agree to a pixel and the bar is no wider than the key
+        if (!g.key || dx > 1.2 || g.w > g.key.w + 0.6 || g.w < Math.min(8, g.key.w * 0.6)) bad.push(`${g.note}/${g.hand} bar x ${g.x.toFixed(1)} w ${g.w.toFixed(1)} · key ${g.key ? g.key.cx.toFixed(1) + " w " + g.key.w.toFixed(1) : "none"}`);
+        seen.set(g.note + g.hand, 1);
+      }
+      if (x.lit.length >= 2) x.lit.forEach(k => lits.add(k));
+      if (c.practice && x.wait && x.wait.length >= 1 && x.waitEls === x.wait.length) waitOk = true;
+      if (i === 5) await s.p.screenshot({ path: `${OUT}/fall-align-${c.tag}.png` });
+      await s.p.waitForTimeout(c.practice ? 250 : 420);
+    }
+    const two = c.hand === 2;
+    const ok = seen.size >= (c.practice ? 1 : 3) && bad.length === 0 && x.pinned === 0 && x.nWhite === x.range.octs * 7 && x.range.octs >= 2 && (!two || c.practice || (hands.size === 2 && lits.size >= 2)) && waitOk && s.errs.length === 0;
+    rec(`fall-align-${c.tag}`, ok, `keyboard C${x.range.baseOct} + ${x.range.octs} octaves (${x.nWhite} white keys) · ${seen.size} different bars checked, worst offset ${worst.toFixed(2)} px · ${bad.length} off their key${bad.length ? " (" + bad.slice(0, 2).join("; ") + ")" : ""} · ${x.pinned}/${x.total} notes pinned to an edge${two ? " · hands seen " + [...hands].join("+") + " · lit colours " + [...lits].join(" / ") : ""}${c.practice ? " · waiting keys marked: " + waitOk : ""} · errors ${s.errs.length}${s.errs.length ? " " + s.errs[0] : ""}`);
+    await done(s);
+  }
+}
 // ── 11. other pages still open ──
 if (want("pages")) {
   const s = await session({ page: null });
