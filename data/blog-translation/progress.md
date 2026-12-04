@@ -318,3 +318,4 @@ ja round 7 (2026-12-03) auto-closed; ja files: 338
 ru round 7 (2026-12-03) auto-closed; ru files: 338
 ru numbers fix (ordinals as digits); ru files: 338
 de round 8 (2026-12-03) auto-closed; de files: 372
+fr round 9 (2026-12-03) auto-closed; fr files: 425
