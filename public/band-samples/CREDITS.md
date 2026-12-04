@@ -6,3 +6,17 @@ That repository states: "Released under Creative Commons Attribution 3.0 license
 
 Only every 3rd note of a few instruments is kept (see manifest.json); the files were not otherwise processed.
 Attribution: FluidR3_GM soundfont, via gleitz/midi-js-soundfonts, CC BY 3.0.
+
+## The player's piano (acoustic_grand_piano)
+
+The same soundfont, the same repository and the same licence as above (every 3rd note from C2 to C8).
+
+## Drum kit (drum_kit)
+
+One-shots of the standard drum kit of the same **FluidR3_GM** soundfont (kick, side stick, snare, clap, three toms, closed and open
+hi-hat, crash, ride, tambourine; the file name is the General MIDI drum key). The repository above does not render the percussion
+bank, so these files come from [surikov/webaudiofontdata](https://github.com/surikov/webaudiofontdata)
+(`sound/128<key>_0_FluidR3_GM_sf2_file.js`, MP3 data taken out unchanged), which names the FluidR3 licence as its source.
+FluidR3 is by Frank Wen (copyright 2000-2002, 2008) and was released under the MIT licence; it is credited here under the same
+attribution as the instruments above.
+Attribution: FluidR3_GM soundfont by Frank Wen, via surikov/webaudiofontdata.

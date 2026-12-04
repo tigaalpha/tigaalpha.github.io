@@ -3,6 +3,8 @@ import { isPianoLike } from "./piano-guard";
 import { track as trackEvent } from "./analytics";
 import { SONGS, SONG_TIMESIG } from "./songs-data";
 import { buildBusImpulse, busRnd, BUS_SEED, LIMIT_CURVE, BUS_WET } from "./bus-master";
+import { pianoNote, PIANO_SAMPLE } from "./piano-voice";
+import { loadBandSamples } from "./band-samples";
 
 /* ── music-engine.tsx ──
    Music theory tables (scales/chords/intervals/fingerings), the Web Audio
@@ -1021,8 +1023,16 @@ export function audioBus() {
   else setTimeout(addTail, 0);
   return { ac, bus: _busGain };
 }
-// piano-like timbre: fundamental + harmonics; higher partials decay faster
-export const _PARTIALS = [[1, 1.0, 1.0], [2, 0.5, 0.72], [3, 0.26, 0.52], [4, 0.13, 0.4], [6, 0.07, 0.3]];
+/* The grand's samples are asked for ONCE, at the first piano note of the page (a key, a demo, a hint): about half a megabyte from the app's
+   own host, never before a note is wanted and never again. Until they arrive, offline, or where they cannot be decoded, piano-voice.ts plays
+   its modelled voice, so no note waits for them. Play Along asks earlier, on its ready screen (preloadPianoSamples). */
+let _pianoAsked = false;
+function _wantPianoSamples(ac) {
+  if (_pianoAsked) return;
+  _pianoAsked = true;
+  try { if (typeof fetch === "function" && typeof location !== "undefined") loadBandSamples(ac, [PIANO_SAMPLE]).catch(() => {}); } catch (e) {}
+}
+export function preloadPianoSamples() { try { _wantPianoSamples(getAC()); } catch (e) {} }
 // Every oscillator/gain pair playPianoNote has started that hasn't finished
 // ringing out yet — tracked so stopAllPianoNotes() can actually silence them
 // (self-pruned via each oscillator's own onended, so this never grows unbounded).
@@ -1038,26 +1048,12 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
     // audible, same mechanism the falling-notes game already uses for its own sfx.
     _accMarkSuppress(f, 50, Date.now() + dur * 1000 + 300);
     const { ac, bus } = audioBus();
-    const t0 = ac.currentTime;
-    const lp = ac.createBiquadFilter();   // mellow the top end a touch
-    lp.type = "lowpass";
-    lp.frequency.value = Math.min(9000, f * 6 + 1800);
-    lp.connect(bus);
-    const peak = 0.33 * Math.max(0.001, Math.min(1, velocity));
-    for (const [mul, amp, dscale] of _PARTIALS) {
-      if (f * mul > 12000) continue;
-      const osc = ac.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = f * mul;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t0);            // ADSR: fast attack, exp decay
-      g.gain.exponentialRampToValueAtTime(peak * amp, t0 + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * dscale + 0.06);
-      osc.connect(g); g.connect(lp);
-      osc.start(t0); osc.stop(t0 + dur * dscale + 0.14);
-      const entry = { osc, g };
+    _wantPianoSamples(ac);
+    /* the tone itself is piano-voice.ts (2026-12-04): a sampled grand once it is loaded, a modelled struck string until then. The
+       fundamental still peaks at 0.33 x velocity: that level is what the Play Along band is mixed against. */
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur, velocity, noise: _accNoise(ac) })) {
       _activeNotes.push(entry);
-      osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
+      entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
     }
   } catch (e) {}
 }
@@ -1091,26 +1087,11 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
 function _buildPianoVoices(handle, f, velocity) {
   try {
     const { ac, bus } = audioBus();
-    const t0 = ac.currentTime;
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = Math.min(9000, f * 6 + 1800 + velocity * 900);
-    lp.connect(bus);
-    const peak = 0.33 * Math.max(0.15, Math.min(1, velocity));
-    for (const [mul, amp, dscale] of _PARTIALS) {
-      if (f * mul > 12000) continue;
-      const osc = ac.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = f * mul;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak * amp, t0 + 0.006);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * amp * 0.4), t0 + 2.2);
-      osc.connect(g); g.connect(lp);
-      osc.start(t0);
-      const entry = { osc, g };
+    _wantPianoSamples(ac);
+    /* a held key (no `dur`): piano-voice.ts lets it ring its own aftersound out, as a real key does, and releasePianoNote() is the damper */
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur: null, velocity: Math.max(0.15, Math.min(1, velocity)), noise: _accNoise(ac) })) {
       _activeNotes.push(entry);
-      osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
+      entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
       handle.voices.push(entry);
     }
     /* A quick tap lets go before a waking clock is ready, so by the time we get
@@ -1158,7 +1139,7 @@ export function releasePianoNote(handle, releaseTime = 0.22) {
       g.gain.cancelScheduledValues(t0);
       g.gain.setValueAtTime(Math.max(cur, 0.0001), t0);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + releaseTime);
-      osc.stop(t0 + releaseTime + 0.05);
+      try { osc.stop(t0 + releaseTime + 0.05); } catch (e2) { /* this voice has already ended; the others still need their release */ }
     }
   } catch (e) {}
 }
@@ -2090,7 +2071,16 @@ export function detectSongKey(song) {
    opts.split scores each half of a 4-beat bar on its own and opts.primary
    leans toward I, IV and V: the band uses both, so "Twinkle" is harmonised
    C | F C | F C | G C instead of C for the whole song. The left-hand part
-   calls it without them and is unchanged. */
+   calls it without them and is unchanged.
+
+   opts.sevenths (2026-12-04, the band only; play-along-band.ts bandChordOpts): the triads are chosen exactly as before, then some
+   get a FOURTH pitch class and, in a minor key, the cadence gets its leading tone:
+     "cadence"  V going to I becomes V7; in a minor key that V is major (the harmonic minor's dominant)
+     "all"      also every other chord gets its diatonic seventh (jazz, soul, bossa)
+     "blues"    also I, IV and V are dominant sevenths
+   Never against the tune: the major V is left minor when the bar's melody sings the natural seventh degree, and a seventh is
+   left out when the melody has a note a semitone either side of it. The last chord of the song stays a triad. A chord with a
+   seventh has four entries in `pcs` (root, third, fifth, seventh); everything that reads the first three is unaffected. */
 export function songChordBars(song, pickup = 0, opts: any = {}) {
   const timeSig = SONG_TIMESIG[song.id] || "4/4";
   const beatsPerBar = parseInt(String(timeSig).split("/")[0], 10) || 4;
@@ -2109,6 +2099,7 @@ export function songChordBars(song, pickup = 0, opts: any = {}) {
   if (!melNotes.length || totalBeats < 1) return [];
 
   const bars = [];
+  const degOf = [], wOf = [];             // per chord: its scale degree and the melody's weight per pitch class (opts.sevenths reads them)
   let prevDeg = 0;
   // Bars are walked from the pickup onward so the accompaniment's own bars
   // line up with the ones the staff actually draws — an accompaniment on a
@@ -2136,6 +2127,24 @@ export function songChordBars(song, pickup = 0, opts: any = {}) {
     prevDeg = bestDeg;
     const quality = qualities[bestDeg], root = degreeRoots[bestDeg];
     bars.push({ at: barStart, len: barLen, root, quality, pcs: CHORD_DEF[quality].map(s => (root + s) % 12) });
+    degOf.push(bestDeg); wOf.push(weight);
+  }
+  if (opts.sevenths) {
+    const mode = opts.sevenths;
+    for (let i = 0; i < bars.length - 1; i++) {
+      const b = bars[i], deg = degOf[i], w = wOf[i];
+      const sung = (off) => w[(b.root + off + 12) % 12] > 1e-9;
+      const cadence = deg === 4 && degOf[i + 1] === 0;
+      if (key.minor && cadence && b.quality === "minor" && !sung(3)) { b.quality = "major"; b.pcs = CHORD_DEF.major.map(s => (b.root + s) % 12); }
+      let sev = null;
+      if (cadence && b.quality === "major") sev = 10;
+      else if (mode === "blues" && b.quality === "major" && (deg === 0 || deg === 3 || deg === 4)) sev = 10;
+      else if (mode === "all" || mode === "blues") sev = (degreeRoots[(deg + 6) % 7] - b.root + 12) % 12;
+      if (sev == null) continue;
+      if (sung(sev + 1) || sung(sev - 1)) continue;
+      b.pcs = [...b.pcs.slice(0, 3), (b.root + sev) % 12];
+      b.quality = b.quality === "major" ? (sev === 10 ? "7" : sev === 11 ? "maj7" : b.quality) : b.quality === "minor" && sev === 10 ? "min7" : b.quality;
+    }
   }
   return bars;
 }

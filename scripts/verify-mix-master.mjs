@@ -35,7 +35,7 @@ function prep(st, wantBpb) {
   const beats = (s) => s.seq.reduce((x, [, d]) => x + d, 0) / wantBpb;
   c.sort((a, b) => Math.abs(beats(a) - 24) - Math.abs(beats(b) - 24));
   const song = c[0];
-  const bars = me.songChordBars(song, 0, { split: true, primary: true }).slice(0, 8);
+  const bars = me.songChordBars(song, 0, { split: true, primary: true, ...band.bandChordOpts(style) }).slice(0, 8);
   const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
   const mel = []; let beat = 0;
   for (const [note, dur] of song.seq) { if (note !== "R") { const m = noteMidi(note); if (m != null && beat < endBeat) mel.push({ beat, dur, midi: m }); } beat += dur; }

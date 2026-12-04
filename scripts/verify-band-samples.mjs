@@ -40,8 +40,11 @@ const mf = JSON.parse(fs.readFileSync(path.join(PUB, "band-samples/manifest.json
 const names = Object.keys(mf);
 check("the credits file ships with the samples", fs.existsSync(path.join(PUB, "band-samples/CREDITS.md")) && /Creative Commons Attribution 3\.0/.test(fs.readFileSync(path.join(PUB, "band-samples/CREDITS.md"), "utf8")));
 
-const res = await page.evaluate(async (names) => {
-  const S = window.S, out = { load: null, notes: [], misc: {} };
+/* 2026-12-04: the manifest also holds a drum kit (`unpitched`: one-shots, asked for by their exact General MIDI key). A drum has no pitch to
+   check; what matters for it is that it plays, does not clip, and SPEAKS ON TIME (the sampler trims the silence an MP3 decodes with). */
+const drumKits = names.filter((n) => mf[n].unpitched).map((n) => ({ name: n, keys: mf[n].notes }));
+const res = await page.evaluate(async ({ names, drumKits }) => {
+  const S = window.S, out = { load: null, notes: [], drums: [], misc: {} };
   const ctx0 = new OfflineAudioContext(2, 44100, 44100);
   out.misc.nullBefore = S.playSample(ctx0, ctx0.destination, "acoustic_bass", 40, 0, 1) === null;
   out.load = await S.loadBandSamples(ctx0, names);
@@ -55,7 +58,17 @@ const res = await page.evaluate(async (names) => {
     for (let l = l0; l <= l1; l++) if (corr[l] >= 0.9 * best && corr[l] >= corr[l - 1] && corr[l] >= corr[l + 1]) return { hz: sr / l, c: corr[l] };
     return { hz: sr / bl, c: best };
   };
+  for (const kit of drumKits) for (const key of kit.keys) {
+    const ctx = new OfflineAudioContext(2, 44100 * 2, 44100);
+    const h = S.playSample(ctx, ctx.destination, kit.name, key, 0.2, 1.2, 0.8, { attack: 0.001, release: 0.05, trim: true });
+    if (!h) { out.drums.push({ key, none: true }); continue; }
+    const buf = await ctx.startRendering(); const d = buf.getChannelData(0);
+    let peak = 0, nan = 0; for (let i = 0; i < d.length; i++) { const a = Math.abs(d[i]); if (!(a <= 10)) nan++; if (a > peak) peak = a; }
+    let first = -1; for (let i = 0; i < d.length; i++) if (Math.abs(d[i]) > 0.05 * peak) { first = i; break; }
+    out.drums.push({ key, peak, nan, lateMs: (first / 44100 - 0.2) * 1000 });
+  }
   for (const name of names) {
+    if (drumKits.some((k) => k.name === name)) continue;
     const r = S.sampleRange(name);
     for (let m = Math.ceil(r[0]); m <= r[1]; m += 2) {
       const ctx = new OfflineAudioContext(2, 44100 * 2, 44100);
@@ -75,7 +88,7 @@ const res = await page.evaluate(async (names) => {
   out.misc.farNull = S.playSample(c2, c2.destination, "acoustic_bass", 100, 0, 1) === null;
   out.misc.unknownNull = S.playSample(c2, c2.destination, "no_such", 60, 0, 1) === null;
   return out;
-}, names);
+}, { names, drumKits });
 
 check("every instrument loads through the real loader", res.load === true && res.misc.loadedAll);
 check("an instrument that is not loaded plays nothing (the old band is untouched)", res.misc.nullBefore && res.misc.unknownNull);
@@ -85,7 +98,11 @@ check("every note in range plays (" + notes.length + " notes over " + names.leng
 check("all audible and finite", notes.every((n) => n.peak > 0.02 && n.nan === 0), JSON.stringify(notes.filter((n) => !(n.peak > 0.02 && n.nan === 0)).slice(0, 3)));
 check("none clips (peak < 1 at gain 0.8)", notes.every((n) => n.peak < 1), "max peak " + Math.max(...notes.map((n) => n.peak)).toFixed(3));
 check("silent before the note starts and after its release", notes.every((n) => n.before < 0.001 && n.after < 0.003), JSON.stringify(notes.filter((n) => !(n.before < 0.001 && n.after < 0.003)).slice(0, 3)));
-const bad = notes.filter((n) => Math.abs(n.cents) > 40);
+check("the drum kit: every one-shot plays, is audible, finite and does not clip (" + res.drums.length + " drums)", res.drums.length >= 10 && res.drums.every((d) => !d.none && d.peak > 0.02 && d.peak < 1 && d.nan === 0), JSON.stringify(res.drums.filter((d) => d.none || !(d.peak > 0.02 && d.peak < 1)).slice(0, 3)));
+check("the drum kit: every one-shot speaks within 4 ms of the time it was booked for", res.drums.every((d) => d.lateMs > -1.5 && d.lateMs < 4), "late by (ms) " + res.drums.map((d) => d.key + ":" + (d.lateMs == null ? "?" : d.lateMs.toFixed(1))).join(" "));
+/* above C7 (2093 Hz) a period is under 21 samples and the autocorrelation's whole-sample lag cannot tell 40 cents: those notes (the top of the
+   grand, added 2026-12-04) are checked for sound and level above, not for pitch */
+const bad = notes.filter((n) => Math.abs(n.cents) > 40 && n.m <= 96);
 const octave = bad.filter((n) => Math.abs(Math.abs(n.cents) - 1200) < 60 || Math.abs(Math.abs(n.cents) - 700) < 60);
 check("the pitch that comes out is the pitch that was asked for (within 40 cents)", bad.length - octave.length === 0, bad.length + " off by more than 40 cents, " + octave.length + " of them a detector octave/fifth slip: " + JSON.stringify(bad.filter((n) => !octave.includes(n)).slice(0, 4).map((n) => [n.name, n.m, Math.round(n.cents)])));
 console.log("   info: " + notes.length + " notes, median |cents| " + notes.map((n) => Math.abs(n.cents)).sort((a, b) => a - b)[Math.floor(notes.length / 2)].toFixed(1) + ", max peak " + Math.max(...notes.map((n) => n.peak)).toFixed(3));

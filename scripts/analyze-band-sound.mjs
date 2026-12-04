@@ -101,7 +101,7 @@ for (const want of STYLES) {
   if (!got) { console.log(`skip ${want.style}: no song`); continue; }
   const song = got.s;
   const pickup = 0;
-  let bars = me.songChordBars(song, pickup, { split: true, primary: true });
+  let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...band.bandChordOpts(want.style) });
   if (bars.length > MAX_BARS) bars = bars.slice(0, MAX_BARS);
   const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
   const mel = melodyOf(song).filter((n) => n.beat < endBeat);
@@ -233,7 +233,7 @@ console.log("");
     const g2 = pick(want.style, want.bpb);
     if (!g2) continue;
     const sg = g2.s;
-    let b3 = me.songChordBars(sg, 0, { split: true, primary: true }).filter((c) => c.at < 17 * g2.bpb);
+    let b3 = me.songChordBars(sg, 0, { split: true, primary: true, ...band.bandChordOpts(want.style) }).filter((c) => c.at < 17 * g2.bpb);
     const e3 = b3[b3.length - 1].at + b3[b3.length - 1].len;
     const mel3 = melodyOf(sg).filter((n) => n.beat < e3);
     const r3 = renderBand(band, { bars: b3, bpb: g2.bpb, pickup: 0, bpm: sg.bpm, style: want.style, hand: "right", level: 2, combo: 12, lead: 0, mel: mel3 });

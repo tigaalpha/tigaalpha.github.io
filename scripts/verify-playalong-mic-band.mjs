@@ -49,7 +49,10 @@ const plug = { name: "lab", setup(b) {
   b.onResolve({ filter: /^REAL_ME$/ }, () => ({ path: path.resolve("music-engine.tsx") }));
   b.onResolve({ filter: /^REAL_BAND$/ }, () => ({ path: path.resolve("play-along-band.ts") }));
 } };
-const bundle = await build({ entryPoints: [path.resolve("scripts/verify-playalong-mic-band.page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts", ".tsx": "tsx" }, jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error" });
+/* 2026-12-04: the bundle is an ES module, loaded with <script type="module">. It was an IIFE until songs-data.ts gained a top-level
+   `await import("./songs-classical")` for Node callers (inside `if (typeof window === "undefined")`, never run in a page): esbuild refuses a
+   top-level await in an IIFE at all, so this script could not even build. A module script runs a moment after it is added, hence the wait. */
+const bundle = await build({ entryPoints: [path.resolve("scripts/verify-playalong-mic-band.page.js")], bundle: true, format: "esm", write: false, plugins: [plug], loader: { ".ts": "ts", ".tsx": "tsx" }, jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error" });
 const code = bundle.outputFiles[0].text;
 
 const seq = (pitches, beats, len = 0.42) => pitches.map((m, i) => ({ midi: m, beat: beats[i], len }));
@@ -63,7 +66,7 @@ const browser = await pw.chromium.launch({ executablePath: EXE });
 async function inPage(fn, arg) {
   const page = await browser.newPage();
   page.on("pageerror", e => console.log("PAGE ERROR", String(e).slice(0, 300)));
-  try { await page.setContent("<html><body></body></html>"); await page.addScriptTag({ content: code }); return await page.evaluate(fn, arg); }
+  try { await page.setContent("<html><body></body></html>"); await page.addScriptTag({ content: code, type: "module" }); await page.waitForFunction(() => typeof window.__run === "function", null, { timeout: 30000 }); return await page.evaluate(fn, arg); }
   finally { await page.close(); }
 }
 const runCfg = (c) => inPage((cfg) => window.__run(cfg), c);
