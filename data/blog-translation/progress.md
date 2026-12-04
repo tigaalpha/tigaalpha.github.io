@@ -358,3 +358,4 @@ de round 12 (2026-12-03) auto-closed; de files: 568
 ru round 12 (2026-12-03) auto-closed; ru files: 584
 ja round 12 (2026-12-03) auto-closed; ja files: 584
 ko round 10 (2026-12-03) auto-closed; ko files: 535
+fr round 14 (2026-12-03) auto-closed; fr files: 670
