@@ -337,3 +337,4 @@ de round 10 (2026-12-03) auto-closed; de files: 470
 ko round 8 (2026-12-03) auto-closed; ko files: 437
 ja round 10 (2026-12-03) auto-closed; ja files: 488
 ru round 10 (2026-12-03) auto-closed; ru files: 488
+ar round 9 (2026-12-03) auto-closed; ar files: 425
