@@ -335,3 +335,4 @@ hi round 8 (2026-12-03) auto-closed; hi files: 373
 fr round 11 (2026-12-03) auto-closed; fr files: 523
 de round 10 (2026-12-03) auto-closed; de files: 470
 ko round 8 (2026-12-03) auto-closed; ko files: 437
+ja round 10 (2026-12-03) auto-closed; ja files: 488
