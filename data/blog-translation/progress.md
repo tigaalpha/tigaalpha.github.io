@@ -339,3 +339,4 @@ ja round 10 (2026-12-03) auto-closed; ja files: 488
 ru round 10 (2026-12-03) auto-closed; ru files: 488
 ar round 9 (2026-12-03) auto-closed; ar files: 425
 ko partial round closed after usage limit (2026-12-04)
+ar partial round closed after usage limit (2026-12-04)
