@@ -3968,7 +3968,7 @@ const cat: Record<string, string> = {
   "Tap \"allow install from this source\" when Android asks": "اضغط «السماح بالتثبيت من هذا المصدر» عندما يسألك Android",
   "Tap 'Start Talking' and just speak": "المس «ابدأ التحدث» وتكلّم فقط",
   "Tap Join, then Allow notifications — the reward lands instantly (once per account)": "المس انضمام ثم السماح بالإشعارات — تصلك المكافأة فورًا (مرة واحدة لكل حساب)",
-  "Tap a bar to practise it · green = good · red = many misses": "اضغط على مازورة لتتدرّب عليها · أخضر = جيد · أحمر = أخطاء كثيرة",
+  "Tap a bar to practise it · green = good · yellow = some misses · red = many misses": "اضغط على مازورة لتتدرّب عليها · أخضر = جيد · أصفر = بعض الأخطاء · أحمر = أخطاء كثيرة",
   "Tap a card to start — notes fall, play along up then down": "المس بطاقة لتبدأ — النوتات تسقط، اعزف معها صعودًا ثم نزولًا",
   "Tap again to close": "المس مرة أخرى للإغلاق",
   "Tap and speak your answer": "المس وانطق إجابتك",

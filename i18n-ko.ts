@@ -3968,7 +3968,7 @@ const cat: Record<string, string> = {
   "Tap \"allow install from this source\" when Android asks": "Android에서 물어보면 “이 출처 허용”을 탭하세요",
   "Tap 'Start Talking' and just speak": "'말하기 시작'을 탭하고 말하기만 하면 돼요",
   "Tap Join, then Allow notifications — the reward lands instantly (once per account)": "‘참여’를 누르고 알림을 허용하면 보상이 바로 도착해요 (계정당 한 번)",
-  "Tap a bar to practise it · green = good · red = many misses": "마디를 누르면 그 마디를 연습해요 · 초록 = 잘함 · 빨강 = 많이 놓침",
+  "Tap a bar to practise it · green = good · yellow = some misses · red = many misses": "마디를 누르면 그 마디를 연습해요 · 초록 = 잘함 · 노랑 = 조금 놓침 · 빨강 = 많이 놓침",
   "Tap a card to start — notes fall, play along up then down": "카드를 눌러 시작 — 음표가 떨어지면 올라갔다 내려오며 함께 연주해요",
   "Tap again to close": "한 번 더 탭하면 닫혀요",
   "Tap and speak your answer": "눌러서 말로 대답하세요",

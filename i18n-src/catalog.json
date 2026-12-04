@@ -54140,15 +54140,15 @@
     "ar": "خفّض السرعة إلى {0}",
     "de": "Werde langsamer: Tempo {0}"
   },
-  "Tap a bar to practise it · green = good · red = many misses": {
-    "ja": "小節をタップして練習 · 緑 = よくできた · 赤 = ミスが多い",
-    "ko": "마디를 누르면 그 마디를 연습해요 · 초록 = 잘함 · 빨강 = 많이 놓침",
-    "ru": "Нажми на такт, чтобы потренировать его · зелёный = хорошо · красный = много ошибок",
-    "hi": "किसी बार पर टैप करके उसका अभ्यास करें · हरा = अच्छा · लाल = कई नोट छूटे",
-    "es": "Toca un compás para practicarlo · verde = bien · rojo = muchos fallos",
-    "fr": "Touche une mesure pour la travailler · vert = bien · rouge = beaucoup d'erreurs",
-    "ar": "اضغط على مازورة لتتدرّب عليها · أخضر = جيد · أحمر = أخطاء كثيرة",
-    "de": "Tippe auf einen Takt, um ihn zu üben · grün = gut · rot = viele Fehler"
+  "Tap a bar to practise it · green = good · yellow = some misses · red = many misses": {
+    "ja": "小節をタップして練習 · 緑 = よくできた · 黄 = 少しミス · 赤 = ミスが多い",
+    "ko": "마디를 누르면 그 마디를 연습해요 · 초록 = 잘함 · 노랑 = 조금 놓침 · 빨강 = 많이 놓침",
+    "ru": "Нажми на такт, чтобы потренировать его · зелёный = хорошо · жёлтый = есть ошибки · красный = много ошибок",
+    "hi": "किसी बार पर टैप करके उसका अभ्यास करें · हरा = अच्छा · पीला = कुछ नोट छूटे · लाल = कई नोट छूटे",
+    "es": "Toca un compás para practicarlo · verde = bien · amarillo = algunos fallos · rojo = muchos fallos",
+    "fr": "Touche une mesure pour la travailler · vert = bien · jaune = quelques erreurs · rouge = beaucoup d'erreurs",
+    "ar": "اضغط على مازورة لتتدرّب عليها · أخضر = جيد · أصفر = بعض الأخطاء · أحمر = أخطاء كثيرة",
+    "de": "Tippe auf einen Takt, um ihn zu üben · grün = gut · gelb = einige Fehler · rot = viele Fehler"
   },
   "The bars of the song": {
     "ja": "曲の各小節",

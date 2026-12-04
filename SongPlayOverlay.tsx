@@ -718,7 +718,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
             </div>
           </div>
           <div className="pl-res-actions">
-            <button className="songbtn go pl-again" onClick={playAgain}>↻ {lc.songRetry}</button>
+            <button className={"songbtn pl-again " + (nextAct ? "ghost" : "go")} onClick={playAgain}>↻ {lc.songRetry}</button>
             {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
           </div>
           <div className="pl-coach" data-next={nextAct ? nextAct.kind : ""}>
@@ -740,11 +740,11 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                     </button>
                   ))}
                 </div>
-                <div className="pl-bars-cap">{T("แตะห้องไหนก็ซ้อมห้องนั้น · เขียว = ดี · แดง = พลาดเยอะ", "Tap a bar to practise it · green = good · red = many misses", "点哪一小节就练哪一小节 · 绿 = 好 · 红 = 错得多")}</div>
+                <div className="pl-bars-cap">{T("แตะห้องไหนก็ซ้อมห้องนั้น · เขียว = ดี · เหลือง = พลาดบ้าง · แดง = พลาดเยอะ", "Tap a bar to practise it · green = good · yellow = some misses · red = many misses", "点哪一小节就练哪一小节 · 绿 = 好 · 黄 = 错了一些 · 红 = 错得多")}</div>
               </div>
             )}
-            {repLines.hands && <div className="pl-rep-line" data-rep="hands">🙌 {String(repLines.hands)}</div>}
-            {repLines.timing && <div className="pl-rep-line" data-rep="timing">⏱ {String(repLines.timing)}</div>}
+            {repLines.hands && !(nextAct && nextAct.kind === "hand") && <div className="pl-rep-line" data-rep="hands">🙌 {String(repLines.hands)}</div>}
+            {repLines.timing && !(nextAct && nextAct.kind === "timing") && <div className="pl-rep-line" data-rep="timing">⏱ {String(repLines.timing)}</div>}
             {repLines.compare && <div className="pl-rep-line" data-rep="compare">📈 {String(repLines.compare)}{repLines.compareBars ? <><br />{String(repLines.compareBars)}</> : null}</div>}
             <div className="pl-coach-goal">
               {songResult.goal

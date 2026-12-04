@@ -148,6 +148,20 @@ export function buildRunReport(notes, wrongLog, meta, opts) {
     const p = binomTail(c.miss, c.n, clampRate(restMiss, restN));
     if (p < G.ALPHA / groups.length) hardAll.push({ ...c, rate: pctOf(c.miss, c.n), p });
   }
+  /* A slip rarely stops at a bar line: a neighbouring bar where at least half the notes were missed too belongs to the same
+     hard part (it is one drill, and "Bars 5-6: missed 6 of 7" is the truer sentence). Never wider than BAR_SPAN bars. */
+  const idxOf = new Map(played.map((c, k) => [c.bar, k]));
+  for (const c of hardAll) {
+    let lo = idxOf.get(c.from), hi = idxOf.get(c.to);
+    const bad = (k) => k >= 0 && k < played.length && played[k].miss >= 1 && played[k].miss * 2 >= played[k].n;
+    for (;;) {
+      if (hi - lo + 1 >= G.BAR_SPAN) break;
+      if (bad(hi + 1) && played[hi + 1].bar - played[hi].bar <= 2) { hi++; c.n += played[hi].n; c.miss += played[hi].miss; continue; }
+      if (bad(lo - 1) && played[lo].bar - played[lo - 1].bar <= 2) { lo--; c.n += played[lo].n; c.miss += played[lo].miss; continue; }
+      break;
+    }
+    c.from = played[lo].bar; c.to = played[hi].bar; c.rate = pctOf(c.miss, c.n);
+  }
   hardAll.sort((a, b) => a.p - b.p || b.miss - a.miss || a.from - b.from);
   const hardBars = [];
   for (const c of hardAll) if (!hardBars.some(x => c.from <= x.to && c.to >= x.from)) hardBars.push(c);   // overlapping windows: the strongest one speaks

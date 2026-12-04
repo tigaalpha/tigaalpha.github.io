@@ -235,6 +235,16 @@ const fixtures = {};
   rec("priority: then the weaker hand, then the note, then timing, then speed", act(noBar).kind === "hand" && act({ ...noBar, hands: null, pitch: [], confusions: [] }).kind === "timing" && act({ ...noBar, hands: null, pitch: [], confusions: [], timing: null, acc: 40 }).kind === "tempo");
 }
 
+{
+  // a slip that runs over the bar line: bar 5 (3 of 4 missed) and bar 6 (3 notes, all missed) are ONE hard part
+  const s = song({ bars: 12, per: 4, miss: (i, bar, k) => (bar === 5 && k > 0) || (bar === 6 && k < 3) });
+  s.notes = s.notes.filter(n => !(R.barOfBeat(n.beat, 4, 0) === 6 && n.hit));   // bar 6 has only its three missed notes
+  const r = report(s);
+  rec("a slip across the bar line is one part: bars 5-6, missed 6 of 7", r.hard && r.hard.from === 5 && r.hard.to === 6 && r.hard.miss === 6 && r.hard.n === 7 && act(r).why === "Bars 5-6: missed 6 of 7 notes", JSON.stringify(r.hard));
+  const wide = report(song({ bars: 30, per: 4, miss: (i, bar) => bar >= 3 && bar <= 7 }));
+  rec("the hard part is never wider than 4 bars", wide.hard && wide.hard.to - wide.hard.from + 1 <= 4, JSON.stringify(wide.hard));
+}
+
 /* ── cause: rhythm against notes (learn-plan causeOf) ── */
 {
   const rhythm = report(song({ bars: 10, per: 4, grade: (i) => (i % 2 ? "good" : "perfect") }));

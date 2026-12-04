@@ -3959,7 +3959,7 @@ const cat: Record<string, string> = {
   "Tap \"allow install from this source\" when Android asks": "Tippe auf „Installation aus dieser Quelle zulassen“, wenn Android danach fragt",
   "Tap 'Start Talking' and just speak": "Tippe auf „Sprechen starten“ und sprich einfach los",
   "Tap Join, then Allow notifications — the reward lands instantly (once per account)": "Tippe auf „Beitreten“ und dann auf „Benachrichtigungen zulassen“ – die Belohnung kommt sofort (einmal pro Konto)",
-  "Tap a bar to practise it · green = good · red = many misses": "Tippe auf einen Takt, um ihn zu üben · grün = gut · rot = viele Fehler",
+  "Tap a bar to practise it · green = good · yellow = some misses · red = many misses": "Tippe auf einen Takt, um ihn zu üben · grün = gut · gelb = einige Fehler · rot = viele Fehler",
   "Tap a card to start — notes fall, play along up then down": "Tippe auf eine Karte zum Starten – die Noten fallen, spiele erst aufwärts, dann abwärts",
   "Tap again to close": "Tippe erneut zum Schließen",
   "Tap and speak your answer": "Tippe und sprich deine Antwort",

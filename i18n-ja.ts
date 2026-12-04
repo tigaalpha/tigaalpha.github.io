@@ -3968,7 +3968,7 @@ const cat: Record<string, string> = {
   "Tap \"allow install from this source\" when Android asks": "Androidに確認されたら「この提供元を許可」をタップ",
   "Tap 'Start Talking' and just speak": "「話し始める」をタップして話すだけ",
   "Tap Join, then Allow notifications — the reward lands instantly (once per account)": "「参加」をタップして通知を許可すると、報酬がすぐに届きます（アカウントごとに一度だけ）",
-  "Tap a bar to practise it · green = good · red = many misses": "小節をタップして練習 · 緑 = よくできた · 赤 = ミスが多い",
+  "Tap a bar to practise it · green = good · yellow = some misses · red = many misses": "小節をタップして練習 · 緑 = よくできた · 黄 = 少しミス · 赤 = ミスが多い",
   "Tap a card to start — notes fall, play along up then down": "カードをタップして開始 — 音符が降ってくるので、上りと下りを一緒に弾きましょう",
   "Tap again to close": "もう一度タップして閉じる",
   "Tap and speak your answer": "タップして声で答えましょう",
