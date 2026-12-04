@@ -66,6 +66,52 @@ export function gpKeyBox(note, baseOct = 4, octs = 2) {
   return { left: ((wi + 1) / NW) * 100 - bw / 2, width: bw, black: true };
 }
 
+/* ── Play Along: ONE keyboard range for the keys and for the falling notes ──
+   The on-screen keyboard and the stage above it must agree on where a key is, or a bar comes down beside its key (it did in
+   two-hand mode: the keys started at C3 and the stage at C4). Both read a range `{ baseOct, octs }` and place a note with
+   keyFracIn — the same arithmetic GamePiano lays its keys out with. songKeyRange fits that range to the notes a song really
+   has for the chosen hand(s): whole octaves from a C, at least two (keys big enough to tap), at most three for one hand and
+   four for both; a song wider than that gets the window that holds the most notes, and only the rest are pinned to the edge. */
+export function defaultKeyRange(hand) {
+  return hand === "left" ? { baseOct: 2, octs: 2 } : hand === "both" ? { baseOct: 3, octs: 4 } : { baseOct: 4, octs: 2 };
+}
+export function songKeyRange(notes, hand) {
+  const def = defaultKeyRange(hand);
+  const MIN = 2, MAX = hand === "both" ? 4 : 3;
+  const cnt = {}; let lo = 99, hi = -1;
+  for (const n of notes || []) {
+    const m = String((n && n.note) || n || "").match(/^[A-G]#?(\d)$/);
+    if (!m) continue;
+    const o = parseInt(m[1], 10);
+    cnt[o] = (cnt[o] || 0) + 1; if (o < lo) lo = o; if (o > hi) hi = o;
+  }
+  if (hi < 0) return def;
+  const span = hi - lo + 1;
+  let baseOct = lo, octs = Math.max(MIN, Math.min(MAX, span));
+  if (span < MIN) {
+    // one octave of notes: the second octave goes on the side the hand's usual keyboard has it
+    baseOct = lo === def.baseOct + 1 ? lo - 1 : lo;
+  } else if (span > MAX) {
+    let best = -1;
+    for (let b = lo; b + MAX - 1 <= hi; b++) {
+      let c = 0; for (let o = b; o < b + MAX; o++) c += cnt[o] || 0;
+      if (c > best) { best = c; baseOct = b; }
+    }
+  }
+  baseOct = Math.max(1, Math.min(8 - octs, baseOct));
+  return { baseOct, octs };
+}
+/* where a note sits across a keyboard of this range, as fractions of its width ({ cx, w }); a note outside it is pinned to the edge key */
+export function keyFracIn(note, range) {
+  const r = range || defaultKeyRange("right");
+  return noteKeyFrac(note, r.baseOct, r.octs * 7);
+}
+/* The two hands' colours (owner's order 2026-12-04): right hand a cyan-blue, left hand a warm orange — the pair that stays
+   apart for every common kind of colour blindness. One number for the bars, the lane glow, the lit key and the hand picture. */
+export const HAND_HUE = { right: 198, left: 28 };
+export function handHue(hand) { return hand === "left" ? HAND_HUE.left : HAND_HUE.right; }
+export function handColor(hand) { return hand === "left" ? "hsl(28,100%,60%)" : "hsl(198,100%,60%)"; }
+
 export const _FLAT2 = { DB: "C#", EB: "D#", GB: "F#", AB: "G#", BB: "A#", CB: "B", FB: "E" };
 export function normSongNote(note) {
   let t = String(note == null ? "" : note).trim().replace("♯", "#").replace("♭", "b");
@@ -2247,7 +2293,9 @@ export function expandSong(song, opts) {
     right: engrave(rightNotes),
     left: engrave(leftNotes),
   };
-  return { notes, lanes, total: notes.length, dur: beat * spb, lastT, notation, hand: handMode };
+  // the keyboard this song is played on, fitted to its notes (see songKeyRange); the keys and the stage both read it
+  const range = songKeyRange(notes, handMode);
+  return { notes, lanes, total: notes.length, dur: beat * spb, lastT, notation, hand: handMode, range };
 }
 // Objective technique descriptors derived straight from a song's own note
 // sequence — no new authoring/tagging needed. songs-data.ts has no hand or
@@ -2997,7 +3045,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
 });
 
 export const SP_WKW = 30, SP_GAP = 2, SP_BKW = 19; // white width, gap, black width
-export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null }) {
+export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null, waitSet = null, missNote = null }) {
   // litColors (optional): { note: css colour } — a lit key takes the colour of
   // the note coming down its lane (Play Along); read as --kc by the styles
   // runners (optional): [{ left, width, black, dir }] from gpKeyBox — the light that runs along the top of the keys to the next
@@ -3006,6 +3054,8 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
   const { held, flash, onKeyPointerDown, onKeyPointerMove, onKeyPointerUp } = usePianoKeys(onNote);
   const scrollerRef = useRef(null);
   const isLit = (n) => (litSet && litSet.includes(n)) || litNote === n;
+  // Play Along only: waitSet = the keys a practice run is waiting for (a gentle pulse), missNote = the key of a note that just went by (a brief red)
+  const xc = (n) => (waitSet && waitSet.includes(n) ? " wait" : "") + (missNote === n ? " missk" : "");
   // start the slidable keyboard centered on middle C (C4 = white index 14 of C2..B6)
   useEffect(() => {
     if (!scroll) return;
@@ -3069,7 +3119,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
     <div className="gpwrap">
       <div className="gprow" style={fullWidth ? { maxWidth: "none", margin: 0, padding: 0, gap: 0 } : undefined}>
         {whites.map(k => (
-          <button key={k.n} className={`gpw${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}`}
+          <button key={k.n} className={`gpw${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={isLit(k.n) ? kc(k.n) : undefined}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
             aria-label={k.l}>
@@ -3078,7 +3128,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
           </button>
         ))}
         {blacks.map(k => (
-          <button key={k.n} className={`gpb${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}`}
+          <button key={k.n} className={`gpb${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={{ left: (((k.after + 1) / NW) * 100 - bw / 2) + "%", width: bw + "%", ...(isLit(k.n) ? kc(k.n) : null) }}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
             aria-label={k.l}>

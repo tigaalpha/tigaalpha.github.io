@@ -87,10 +87,10 @@ export const PA_CSS = `
 .pl-hands{position:absolute;left:8px;bottom:4%;z-index:4;display:flex;gap:6px;pointer-events:none}
 .pl-hands.two{right:8px;justify-content:space-between}
 .pl-hands.rt{left:auto;right:8px}   /* a right-hand-only song: the hand on the right of the screen; left-hand-only: on the left (the default) */
-.pl-hand{padding:4px 6px;border-radius:14px;background:rgba(10,6,28,.5);border:1px solid rgba(140,90,255,.35)}
+.pl-hand{padding:4px 6px;border-radius:14px;background:rgba(10,6,28,.5);border:1.5px solid var(--hc,rgba(140,90,255,.35));box-shadow:0 0 10px -3px var(--hc,transparent)}
 .pl-hand{display:flex;flex-direction:column;align-items:center}.pl-hand .fhand{width:112px;height:98px}
 .pl-hands.two .pl-hand .fhand{width:92px;height:80px}
-.pl-hand-n{font-size:10.5px;font-weight:800;color:#ffd166;letter-spacing:.2px;white-space:nowrap}
+.pl-hand-n{font-size:10.5px;font-weight:800;color:var(--hc,#ffd166);letter-spacing:.2px;white-space:nowrap}
 @media (orientation:landscape) and (max-height:500px){.pl-hands{bottom:6px}.pl-hand .fhand{width:56px;height:48px}}
 .songov.playal .songstage.fever{box-shadow:inset 0 0 70px -12px rgba(255,60,210,.7)}
 .songov.playal .feverbadge{text-shadow:0 0 14px var(--pl-mag);animation:none}
@@ -178,6 +178,11 @@ export const PA_CSS = `
 .songov.playal .gpw span{color:var(--pl-faint)}
 .songov.playal .gpw.lit{background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 65%),var(--kc,#27b6db);box-shadow:0 0 18px var(--kc,rgba(60,230,255,.65))}
 .songov.playal .gpw.lit span{color:#0a0418}
+/* practice: the keys of the chord the song is waiting for breathe (about once a second); a note that went by leaves a brief red on its key */
+.songov.playal .gpw.wait,.songov.playal .gpb.wait{animation:pl-keywait 1.15s ease-in-out infinite}
+@keyframes pl-keywait{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5) saturate(1.2)}}
+.songov.playal .gpw.missk,.songov.playal .gpb.missk{animation:pl-keymiss .33s ease-out}
+@keyframes pl-keymiss{0%{box-shadow:inset 0 0 0 100px rgba(255,60,90,.6),0 0 14px rgba(255,60,90,.8)}100%{box-shadow:inset 0 0 0 100px rgba(255,60,90,0),0 0 0 rgba(255,60,90,0)}}
 .songov.playal .gpw.pressed{filter:brightness(1.35)}
 /* a pressed key sends out a wave of light — a still glow whose opacity and scale animate */
 .songov.playal .gpw.pressed::after,.songov.playal .gpb.pressed::after{content:"";position:absolute;left:-30%;right:-30%;top:-18%;height:60%;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,var(--kc,rgba(140,240,255,.9)),transparent);animation:pl-keywave .38s ease-out forwards}
@@ -300,6 +305,7 @@ html[data-theme="dark"] .songov.pl-themed .pl-kindnote{color:#8fe3b8}
   .songov.playal .songstage.shake,.songov.playal .bosshud.fx-attack,.songov.playal .bosshud .bosshud-face,.pl-intro-hint,.pl-bigstars span.on{animation:none !important}
   .songov.playal .gpw.pressed::after,.songov.playal .gpb.pressed::after{display:none}
   .songov.playal .gprun,.songov.playal .gprun.fwd,.songov.playal .gprun.back{transition:none;animation:none}
+  .songov.playal .gpw.wait,.songov.playal .gpb.wait{animation:none;filter:brightness(1.3)}
   .pl-medalslot.new{animation:none}
 }
 `;

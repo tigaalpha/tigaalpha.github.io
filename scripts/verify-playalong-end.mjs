@@ -194,6 +194,8 @@ export const PlayAlongStaff = () => null;
 export const GamePiano = () => null;
 export const laneHue = () => "#fff";
 export const gpKeyBox = () => ({});
+export const defaultKeyRange = () => ({ baseOct: 4, octs: 2 });
+export const handColor = () => "#fff";
 `,
 };
 
