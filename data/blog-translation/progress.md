@@ -329,3 +329,4 @@ ru keyword fix; ru files: 388
 fr round 10 (2026-12-03) auto-closed; fr files: 473
 de round 9 (2026-12-03) auto-closed; de files: 422
 ja round 9 (2026-12-03) auto-closed; ja files: 438
+ar round 8 (2026-12-03) auto-closed; ar files: 377
