@@ -345,3 +345,4 @@ ja partial round closed after usage limit (2026-12-04)
 ru partial round closed after usage limit (2026-12-04)
 fr partial round closed after usage limit (2026-12-04)
 de partial round closed after usage limit (2026-12-04)
+fr round 12 (2026-12-03) auto-closed; fr files: 572
