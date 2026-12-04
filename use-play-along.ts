@@ -257,6 +257,7 @@ function reducedMotion() {
    colour / size / label and a frame pays one drawImage for it — no gradient is built per frame. The right hand is cyan-blue
    and the left warm orange (music-engine handHue); a black key's bar is the darker, narrower one; a missed bar is grey. */
 const BAR_CACHE = new Map();
+let barBuilt = 0;                      // how many bar bitmaps have been built (the frame's warm-up reads it)
 const BAR_PAD = 5, BAR_MIN_H = 16;
 function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
   const wq = Math.round(w * 2) / 2, hq = Math.max(BAR_MIN_H, Math.round(h));
@@ -312,6 +313,7 @@ function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
   }
   sp = { cv, w: sw, h: sh, pad, dpr };
   BAR_CACHE.set(key, sp);
+  barBuilt++;
   return sp;
 }
 /* The glow on the hit-line over a key: under a note being held, and (pulsing gently) on the keys a practice run waits for. */
@@ -1550,7 +1552,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const octLines = []; for (let o = 1; o < range.octs; o++) octLines.push(o / range.octs);
       // the sheet view has no lanes, hit-line or receptors to add: the world itself is the stage (it is only ever read)
       const stage = sheet ? world.cv : composeStage(world, { hitY, noteScale, octLines, lanes: lanes.map((ln, i) => ({ cx: laneFrac[i].cx, w: laneFrac[i].w, hue: laneHues[i], black: ln.indexOf("#") > 0 })) });
-      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0 };
+      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0 };
       // a bake is a long frame the player is not to blame for: keep the frame-rate
       // control from stepping the picture down over it
       frameStatRef.current.skip = 2;
@@ -1645,7 +1647,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
           ctx.moveTo(0, gy); ctx.lineTo(W, gy);
           if ((((k - pk) % bpb) + bpb) % bpb === 0) { ctx.moveTo(0, gy - 1); ctx.lineTo(W, gy - 1); ctx.moveTo(0, gy + 1); ctx.lineTo(W, gy + 1); }
         }
-        ctx.strokeStyle = "rgba(200,220,255,0.15)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = "rgba(200,220,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
       }
     }
     // A note is missed once the late edge of its window has passed (the
@@ -1682,6 +1684,19 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (nextSeenRef.current.r !== nbR || nextSeenRef.current.l !== nbL) {
       nextSeenRef.current = { r: nbR, l: nbL };
       publishNextKeys({ right: nbR, left: nbL });
+    }
+    /* Warm-up: a bar's bitmap is built the first time it is needed, and several new ones in one frame (a chord, the first
+       screenful) would make that frame long. So during the count-in and after it the frame walks the song ahead of the
+       music and builds at most ONE bitmap a frame, until every bar of this run exists. */
+    if (!sheet && neb.warm < notes.length) {
+      const built0 = barBuilt;
+      for (let seen = 0; neb.warm < notes.length && seen < 40 && barBuilt === built0; seen++) {
+        const n = notes[neb.warm++];
+        if (n.skip) continue;
+        const f = laneFrac[n.lane]; if (!f) continue;
+        const black = n.note.indexOf("#") > 0;
+        barSprite(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, pcOf(n.note), n.finger, false, sdpr);
+      }
     }
     // The bars, far ones first so the note that is due next is never covered: one cached bitmap each.
     const gemLog = gemLogRef.current;
