@@ -65,6 +65,33 @@ export function firstDrillTempo(songTempo) {
   return Math.min(0.75, t);
 }
 
+/* A drill over whole bars: "Bars 5-6", not a pair of clock times. `bars` is [from, to]
+   (or one number); `barOf(note)` gives a note's bar (play-along-report barOfBeat with the
+   run's one meter source) and defaults to note.bar. The segment runs from the first to
+   the last note inside those bars, so the loop starts and ends on the bars' own notes.
+   Returns null when no note falls in the bars. idx is 1000 + the first bar, so a bar
+   drill never collides with the idx 0-3 of buildDrillPlan's sections. */
+export function barsToSeg(bars, notes, barOf) {
+  const a = Array.isArray(bars) ? Number(bars[0]) : Number(bars);
+  const b = Array.isArray(bars) ? Number(bars[bars.length - 1]) : a;
+  if (!isFinite(a) || !isFinite(b)) return null;
+  const from = Math.min(a, b), to = Math.max(a, b);
+  const of = typeof barOf === "function" ? barOf : (n) => n.bar;
+  let start = Infinity, end = -Infinity, count = 0, misses = 0;
+  const names = [];
+  for (const n of notes || []) {
+    if (!n || !isFinite(n.t)) continue;
+    const bar = of(n);
+    if (!(bar >= from && bar <= to)) continue;
+    count++;
+    if (n.t < start) start = n.t;
+    if (n.t > end) end = n.t;
+    if (n.missed) { misses++; names.push(n.note); }
+  }
+  if (!count) return null;
+  return { idx: 1000 + from, start, end, misses, notes: [...new Set(names)].slice(0, 5), bars: [from, to], count };
+}
+
 /* ── #3 Boss Battle ───────────────────────────────────────────────────────
    HP scales with song length so the boss dies around 80% of the notes —
    a full clear defeats it, a sloppy clear leaves it alive on the result

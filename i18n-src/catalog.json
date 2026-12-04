@@ -53789,5 +53789,525 @@
     "fr": "Partager avec un ami",
     "ar": "شارك مع صديق",
     "de": "Mit einem Freund teilen"
+  },
+  "\"{0}\" is the note you missed most — {1} of {2} notes missed": {
+    "ja": "いちばん多くミスした音は「{0}」 — {2} 音のうち {1} 音ミス",
+    "ko": "가장 많이 놓친 음은 \"{0}\" — 음 {2}개 중 {1}개 놓침",
+    "ru": "Чаще всего пропущена нота «{0}» — пропущено {1} из {2} нот",
+    "hi": "सबसे ज़्यादा छूटा नोट \"{0}\" है — {2} में से {1} नोट छूटे",
+    "es": "«{0}» es la nota que más fallaste: {1} de {2} notas falladas",
+    "fr": "« {0} » est la note la plus souvent ratée : {1} notes ratées sur {2}",
+    "ar": "\"{0}\" هي النوتة التي فاتتك أكثر — فاتتك {1} من {2} نوتات",
+    "de": "„{0}“ ist die Note, die du am häufigsten verpasst hast – {1} von {2} Noten verpasst"
+  },
+  "Bar {0}": {
+    "ja": "{0} 小節目",
+    "ko": "{0}번째 마디",
+    "ru": "Такт {0}",
+    "hi": "बार {0}",
+    "es": "Compás {0}",
+    "fr": "Mesure {0}",
+    "ar": "المازورة {0}",
+    "de": "Takt {0}"
+  },
+  "Bar {0}: missed {1} last time · {2} this time": {
+    "ja": "{0} 小節目：前回 {1} 音ミス · 今回 {2} 音",
+    "ko": "{0}번째 마디: 지난번 {1}개 놓침 · 이번 {2}개",
+    "ru": "Такт {0}: в прошлый раз пропущено {1} · сейчас {2}",
+    "hi": "बार {0}: पिछली बार {1} छूटे · इस बार {2}",
+    "es": "Compás {0}: fallaste {1} la vez anterior · {2} esta vez",
+    "fr": "Mesure {0} : {1} ratées la dernière fois · {2} cette fois",
+    "ar": "المازورة {0}: فاتتك {1} في المرة السابقة · {2} هذه المرة",
+    "de": "Takt {0}: letztes Mal {1} verpasst · diesmal {2}"
+  },
+  "Bar {0}: missed {1} of {2} notes": {
+    "ja": "{0} 小節目：{2} 音のうち {1} 音ミス",
+    "ko": "{0}번째 마디: 음 {2}개 중 {1}개 놓침",
+    "ru": "Такт {0}: пропущено {1} из {2} нот",
+    "hi": "बार {0}: {2} में से {1} नोट छूटे",
+    "es": "Compás {0}: fallaste {1} de {2} notas",
+    "fr": "Mesure {0} : {1} notes ratées sur {2}",
+    "ar": "المازورة {0}: فاتتك {1} من {2} نوتات",
+    "de": "Takt {0}: {1} von {2} Noten verpasst"
+  },
+  "Bar {0}: you cleared it at the song's speed": {
+    "ja": "{0} 小節目：曲の速さでクリアしました",
+    "ko": "{0}번째 마디: 곡의 원래 속도로 통과했어요",
+    "ru": "Такт {0}: пройден на скорости песни",
+    "hi": "बार {0}: गाने की असली गति पर पार किया",
+    "es": "Compás {0}: lo superaste a la velocidad de la canción",
+    "fr": "Mesure {0} : réussie à la vitesse de la chanson",
+    "ar": "المازورة {0}: أتقنتها بسرعة الأغنية",
+    "de": "Takt {0}: im Tempo des Liedes geschafft"
+  },
+  "Bars {0}-{1}": {
+    "ja": "{0}-{1} 小節目",
+    "ko": "{0}-{1}번째 마디",
+    "ru": "Такты {0}-{1}",
+    "hi": "बार {0}-{1}",
+    "es": "Compases {0}-{1}",
+    "fr": "Mesures {0}-{1}",
+    "ar": "المازورات {0}-{1}",
+    "de": "Takte {0}-{1}"
+  },
+  "Bars {0}-{1}: missed {2} last time · {3} this time": {
+    "ja": "{0}-{1} 小節目：前回 {2} 音ミス · 今回 {3} 音",
+    "ko": "{0}-{1}번째 마디: 지난번 {2}개 놓침 · 이번 {3}개",
+    "ru": "Такты {0}-{1}: в прошлый раз пропущено {2} · сейчас {3}",
+    "hi": "बार {0}-{1}: पिछली बार {2} छूटे · इस बार {3}",
+    "es": "Compases {0}-{1}: fallaste {2} la vez anterior · {3} esta vez",
+    "fr": "Mesures {0}-{1} : {2} ratées la dernière fois · {3} cette fois",
+    "ar": "المازورات {0}-{1}: فاتتك {2} في المرة السابقة · {3} هذه المرة",
+    "de": "Takte {0}-{1}: letztes Mal {2} verpasst · diesmal {3}"
+  },
+  "Bars {0}-{1}: missed {2} of {3} notes": {
+    "ja": "{0}-{1} 小節目：{3} 音のうち {2} 音ミス",
+    "ko": "{0}-{1}번째 마디: 음 {3}개 중 {2}개 놓침",
+    "ru": "Такты {0}-{1}: пропущено {2} из {3} нот",
+    "hi": "बार {0}-{1}: {3} में से {2} नोट छूटे",
+    "es": "Compases {0}-{1}: fallaste {2} de {3} notas",
+    "fr": "Mesures {0}-{1} : {2} notes ratées sur {3}",
+    "ar": "المازورات {0}-{1}: فاتتك {2} من {3} نوتات",
+    "de": "Takte {0}-{1}: {2} von {3} Noten verpasst"
+  },
+  "Bars {0}-{1}: you cleared it at the song's speed": {
+    "ja": "{0}-{1} 小節目：曲の速さでクリアしました",
+    "ko": "{0}-{1}번째 마디: 곡의 원래 속도로 통과했어요",
+    "ru": "Такты {0}-{1}: пройдены на скорости песни",
+    "hi": "बार {0}-{1}: गाने की असली गति पर पार किया",
+    "es": "Compases {0}-{1}: los superaste a la velocidad de la canción",
+    "fr": "Mesures {0}-{1} : réussies à la vitesse de la chanson",
+    "ar": "المازورات {0}-{1}: أتقنتها بسرعة الأغنية",
+    "de": "Takte {0}-{1}: im Tempo des Liedes geschafft"
+  },
+  "Both hands": {
+    "ja": "両手",
+    "ko": "양손",
+    "ru": "Обе руки",
+    "hi": "दोनों हाथ",
+    "es": "Las dos manos",
+    "fr": "Deux mains",
+    "ar": "اليدان معًا",
+    "de": "Beide Hände"
+  },
+  "Cleared! Now play the whole song": {
+    "ja": "クリア！次は曲を通して弾こう",
+    "ko": "통과! 이제 곡 전체를 연주해요",
+    "ru": "Получилось! Теперь сыграй всю песню",
+    "hi": "पार हो गया! अब पूरा गाना बजाएँ",
+    "es": "¡Superado! Ahora toca la canción entera",
+    "fr": "Réussi ! Joue maintenant toute la chanson",
+    "ar": "أحسنت! اعزف الآن الأغنية كاملة",
+    "de": "Geschafft! Spiel jetzt das ganze Lied"
+  },
+  "Do this next": {
+    "ja": "次はこれをやろう",
+    "ko": "다음엔 이걸 해 봐요",
+    "ru": "Сделай это дальше",
+    "hi": "अब यह करें",
+    "es": "Haz esto ahora",
+    "fr": "À faire maintenant",
+    "ar": "افعل هذا الآن",
+    "de": "Mach das als Nächstes"
+  },
+  "Every run teaches your fingers the way": {
+    "ja": "弾くたびに指が道を覚えます",
+    "ko": "연주할 때마다 손가락이 길을 익혀요",
+    "ru": "С каждым разом пальцы запоминают путь",
+    "hi": "हर बार बजाने से उँगलियाँ रास्ता सीखती हैं",
+    "es": "Cada vez que tocas, tus dedos aprenden el camino",
+    "fr": "À chaque essai, tes doigts apprennent le chemin",
+    "ar": "في كل مرة تعزف، تتعلم أصابعك الطريق",
+    "de": "Mit jedem Durchgang lernen deine Finger den Weg"
+  },
+  "Find the note {0}": {
+    "ja": "{0} の音を見つけよう",
+    "ko": "{0} 음을 찾아봐요",
+    "ru": "Найди ноту {0}",
+    "hi": "नोट {0} को ढूँढ़ें",
+    "es": "Encuentra la nota {0}",
+    "fr": "Trouve la note {0}",
+    "ar": "اعثر على النوتة {0}",
+    "de": "Finde die Note {0}"
+  },
+  "Great! Now try both hands": {
+    "ja": "すごい！次は両手で弾こう",
+    "ko": "잘했어요! 이제 양손으로 해 봐요",
+    "ru": "Отлично! Теперь попробуй двумя руками",
+    "hi": "शाबाश! अब दोनों हाथों से बजाएँ",
+    "es": "¡Genial! Ahora prueba con las dos manos",
+    "fr": "Bravo ! Essaie maintenant avec les deux mains",
+    "ar": "رائع! جرّب الآن باليدين معًا",
+    "de": "Super! Probiere es jetzt mit beiden Händen"
+  },
+  "Great! Now try {0} speed": {
+    "ja": "すごい！次は速さ {0} に挑戦",
+    "ko": "잘했어요! 이제 속도 {0}에 도전해요",
+    "ru": "Отлично! Теперь попробуй скорость {0}",
+    "hi": "शाबाश! अब गति {0} आज़माएँ",
+    "es": "¡Genial! Ahora prueba a velocidad {0}",
+    "fr": "Bravo ! Essaie maintenant la vitesse {0}",
+    "ar": "رائع! جرّب الآن السرعة {0}",
+    "de": "Super! Probiere jetzt Tempo {0}"
+  },
+  "Great! Play it once more for fun": {
+    "ja": "すごい！もう一度楽しく弾こう",
+    "ko": "잘했어요! 재미로 한 번 더 연주해요",
+    "ru": "Отлично! Сыграй ещё раз для удовольствия",
+    "hi": "शाबाश! मज़े के लिए एक बार और बजाएँ",
+    "es": "¡Genial! Tócala otra vez para divertirte",
+    "fr": "Bravo ! Rejoue-la encore pour le plaisir",
+    "ar": "رائع! اعزفها مرة أخرى للمتعة",
+    "de": "Super! Spiel es noch einmal zum Spaß"
+  },
+  "Great! Try a new song": {
+    "ja": "すごい！新しい曲に挑戦しよう",
+    "ko": "잘했어요! 새 곡에 도전해요",
+    "ru": "Отлично! Попробуй новую песню",
+    "hi": "शाबाश! अब नया गाना आज़माएँ",
+    "es": "¡Genial! Prueba una canción nueva",
+    "fr": "Bravo ! Essaie une nouvelle chanson",
+    "ar": "رائع! جرّب أغنية جديدة",
+    "de": "Super! Probiere ein neues Lied"
+  },
+  "Last time {0}% · this time {1}%": {
+    "ja": "前回 {0}% · 今回 {1}%",
+    "ko": "지난번 {0}% · 이번 {1}%",
+    "ru": "В прошлый раз {0}% · сейчас {1}%",
+    "hi": "पिछली बार {0}% · इस बार {1}%",
+    "es": "La vez anterior {0}% · esta vez {1}%",
+    "fr": "La dernière fois {0} % · cette fois {1} %",
+    "ar": "المرة السابقة {0}% · هذه المرة {1}%",
+    "de": "Letztes Mal {0} % · diesmal {1} %"
+  },
+  "Left hand only": {
+    "ja": "左手だけ",
+    "ko": "왼손만",
+    "ru": "Только левая рука",
+    "hi": "सिर्फ़ बायाँ हाथ",
+    "es": "Solo mano izquierda",
+    "fr": "Main gauche seule",
+    "ar": "اليد اليسرى فقط",
+    "de": "Nur linke Hand"
+  },
+  "Loops just that part, slowly first — at 90% it speeds up by itself to the song's speed": {
+    "ja": "その部分だけをくり返します。最初はゆっくり — 90% になると自動で曲の速さまで上がります",
+    "ko": "그 부분만 반복해요. 처음엔 천천히 — 90%가 되면 곡의 속도까지 저절로 빨라져요",
+    "ru": "Повторяется только этот фрагмент, сначала медленно — при 90% скорость сама вырастет до скорости песни",
+    "hi": "सिर्फ़ वही हिस्सा दोहराया जाता है, पहले धीरे — 90% पर गति अपने आप गाने की गति तक बढ़ती है",
+    "es": "Repite solo esa parte, primero despacio: al 90% acelera sola hasta la velocidad de la canción",
+    "fr": "Seul ce passage tourne en boucle, lentement d'abord : à 90 %, il accélère tout seul jusqu'à la vitesse de la chanson",
+    "ar": "يتكرر هذا الجزء فقط، ببطء أولًا — عند 90% تزداد السرعة تلقائيًا حتى سرعة الأغنية",
+    "de": "Nur diese Stelle läuft in Schleife, erst langsam – bei 90 % wird sie von selbst schneller bis zum Tempo des Liedes"
+  },
+  "Note {0}: missed {1} of {2} times": {
+    "ja": "{0} の音：{2} 回のうち {1} 回ミス",
+    "ko": "{0} 음: {2}번 중 {1}번 놓침",
+    "ru": "Нота {0}: пропущена {1} из {2} раз",
+    "hi": "नोट {0}: {2} में से {1} बार छूटा",
+    "es": "Nota {0}: fallaste {1} de {2} veces",
+    "fr": "Note {0} : ratée {1} fois sur {2}",
+    "ar": "النوتة {0}: فاتتك {1} من {2} مرات",
+    "de": "Note {0}: {1} von {2} Mal verpasst"
+  },
+  "Play at {0}": {
+    "ja": "{0} で弾く",
+    "ko": "{0}로 연주",
+    "ru": "Играть на {0}",
+    "hi": "{0} पर बजाएँ",
+    "es": "Tocar a {0}",
+    "fr": "Jouer à {0}",
+    "ar": "اعزف بسرعة {0}",
+    "de": "Mit {0} spielen"
+  },
+  "Play it once more": {
+    "ja": "もう一度弾こう",
+    "ko": "한 번 더 연주해요",
+    "ru": "Сыграй ещё раз",
+    "hi": "एक बार और बजाएँ",
+    "es": "Tócala una vez más",
+    "fr": "Rejoue-la encore une fois",
+    "ar": "اعزفها مرة أخرى",
+    "de": "Spiel es noch einmal"
+  },
+  "Play it once more and aim for Perfect on every note": {
+    "ja": "もう一度弾いて、すべての音で Perfect を目指しましょう",
+    "ko": "한 번 더 연주하고 모든 음에서 Perfect를 노려 보세요",
+    "ru": "Сыграйте ещё раз и постарайтесь получить Perfect на каждой ноте",
+    "hi": "एक बार और बजाएँ और हर नोट पर Perfect का लक्ष्य रखें",
+    "es": "Tócala una vez más y busca Perfect en cada nota",
+    "fr": "Rejoue-la encore une fois et vise Perfect sur chaque note",
+    "ar": "اعزفها مرة أخرى واستهدف Perfect في كل نوتة",
+    "de": "Spiel es noch einmal und ziele bei jeder Note auf Perfect"
+  },
+  "Practise bar {0}": {
+    "ja": "{0} 小節目を練習しよう",
+    "ko": "{0}번째 마디를 연습해요",
+    "ru": "Потренируй такт {0}",
+    "hi": "बार {0} का अभ्यास करें",
+    "es": "Practica el compás {0}",
+    "fr": "Travaille la mesure {0}",
+    "ar": "تدرّب على المازورة {0}",
+    "de": "Übe Takt {0}"
+  },
+  "Practise bars {0}-{1}": {
+    "ja": "{0}-{1} 小節目を練習しよう",
+    "ko": "{0}-{1}번째 마디를 연습해요",
+    "ru": "Потренируй такты {0}-{1}",
+    "hi": "बार {0}-{1} का अभ्यास करें",
+    "es": "Practica los compases {0}-{1}",
+    "fr": "Travaille les mesures {0}-{1}",
+    "ar": "تدرّب على المازورات {0}-{1}",
+    "de": "Übe die Takte {0}-{1}"
+  },
+  "Practise slowly": {
+    "ja": "ゆっくり練習",
+    "ko": "천천히 연습",
+    "ru": "Потренироваться медленно",
+    "hi": "धीरे-धीरे अभ्यास करें",
+    "es": "Practicar despacio",
+    "fr": "S'entraîner lentement",
+    "ar": "تدرّب ببطء",
+    "de": "Langsam üben"
+  },
+  "Practise the left hand alone": {
+    "ja": "左手だけで練習しよう",
+    "ko": "왼손만 따로 연습해요",
+    "ru": "Потренируй отдельно левую руку",
+    "hi": "सिर्फ़ बाएँ हाथ का अभ्यास करें",
+    "es": "Practica solo la mano izquierda",
+    "fr": "Travaille la main gauche seule",
+    "ar": "تدرّب على اليد اليسرى وحدها",
+    "de": "Übe die linke Hand allein"
+  },
+  "Practise the right hand alone": {
+    "ja": "右手だけで練習しよう",
+    "ko": "오른손만 따로 연습해요",
+    "ru": "Потренируй отдельно правую руку",
+    "hi": "सिर्फ़ दाएँ हाथ का अभ्यास करें",
+    "es": "Practica solo la mano derecha",
+    "fr": "Travaille la main droite seule",
+    "ar": "تدرّب على اليد اليمنى وحدها",
+    "de": "Übe die rechte Hand allein"
+  },
+  "Practise this part": {
+    "ja": "ここを練習",
+    "ko": "이 부분 연습",
+    "ru": "Потренировать это место",
+    "hi": "यह हिस्सा दोहराएँ",
+    "es": "Practica esta parte",
+    "fr": "Travailler ce passage",
+    "ar": "تدرّب على هذا الجزء",
+    "de": "Diese Stelle üben"
+  },
+  "Press a little sooner": {
+    "ja": "ほんの少し早く押そう",
+    "ko": "조금만 더 일찍 눌러요",
+    "ru": "Нажимай чуть раньше",
+    "hi": "थोड़ा पहले दबाएँ",
+    "es": "Toca un poquito antes",
+    "fr": "Appuie un tout petit peu plus tôt",
+    "ar": "اضغط أبكر قليلًا",
+    "de": "Drück ein kleines bisschen früher"
+  },
+  "Right hand only": {
+    "ja": "右手だけ",
+    "ko": "오른손만",
+    "ru": "Только правая рука",
+    "hi": "सिर्फ़ दायाँ हाथ",
+    "es": "Solo mano derecha",
+    "fr": "Main droite seule",
+    "ar": "اليد اليمنى فقط",
+    "de": "Nur rechte Hand"
+  },
+  "Right hand {0}% · Left hand {1}%": {
+    "ja": "右手 {0}% · 左手 {1}%",
+    "ko": "오른손 {0}% · 왼손 {1}%",
+    "ru": "Правая рука {0}% · Левая рука {1}%",
+    "hi": "दायाँ हाथ {0}% · बायाँ हाथ {1}%",
+    "es": "Mano derecha {0}% · Mano izquierda {1}%",
+    "fr": "Main droite {0} % · Main gauche {1} %",
+    "ar": "اليد اليمنى {0}% · اليد اليسرى {1}%",
+    "de": "Rechte Hand {0} % · Linke Hand {1} %"
+  },
+  "Slow down to {0} speed": {
+    "ja": "速さを {0} に下げよう",
+    "ko": "속도를 {0}로 낮춰요",
+    "ru": "Снизь скорость до {0}",
+    "hi": "गति घटाकर {0} करें",
+    "es": "Baja la velocidad a {0}",
+    "fr": "Ralentis à la vitesse {0}",
+    "ar": "خفّض السرعة إلى {0}",
+    "de": "Werde langsamer: Tempo {0}"
+  },
+  "Tap a bar to practise it · green = good · red = many misses": {
+    "ja": "小節をタップして練習 · 緑 = よくできた · 赤 = ミスが多い",
+    "ko": "마디를 누르면 그 마디를 연습해요 · 초록 = 잘함 · 빨강 = 많이 놓침",
+    "ru": "Нажми на такт, чтобы потренировать его · зелёный = хорошо · красный = много ошибок",
+    "hi": "किसी बार पर टैप करके उसका अभ्यास करें · हरा = अच्छा · लाल = कई नोट छूटे",
+    "es": "Toca un compás para practicarlo · verde = bien · rojo = muchos fallos",
+    "fr": "Touche une mesure pour la travailler · vert = bien · rouge = beaucoup d'erreurs",
+    "ar": "اضغط على مازورة لتتدرّب عليها · أخضر = جيد · أحمر = أخطاء كثيرة",
+    "de": "Tippe auf einen Takt, um ihn zu üben · grün = gut · rot = viele Fehler"
+  },
+  "The bars of the song": {
+    "ja": "曲の各小節",
+    "ko": "곡의 각 마디",
+    "ru": "Такты песни",
+    "hi": "गाने के बार",
+    "es": "Los compases de la canción",
+    "fr": "Les mesures de la chanson",
+    "ar": "مازورات الأغنية",
+    "de": "Die Takte des Liedes"
+  },
+  "Then play the whole song at {0} speed": {
+    "ja": "そのあと曲全体を速さ {0} で弾きましょう",
+    "ko": "그다음 곡 전체를 속도 {0}로 연주하세요",
+    "ru": "Затем сыграйте всю песню на скорости {0}",
+    "hi": "फिर पूरा गाना गति {0} पर बजाएँ",
+    "es": "Después toca toda la canción a velocidad {0}",
+    "fr": "Puis joue toute la chanson à la vitesse {0}",
+    "ar": "ثم اعزف الأغنية كاملة بسرعة {0}",
+    "de": "Spiel danach das ganze Lied mit Tempo {0}"
+  },
+  "Then play the whole song once more at the same speed": {
+    "ja": "そのあと同じ速さで曲全体をもう一度弾きましょう",
+    "ko": "그다음 같은 속도로 곡 전체를 한 번 더 연주하세요",
+    "ru": "Затем сыграйте всю песню ещё раз на той же скорости",
+    "hi": "फिर उसी गति पर पूरा गाना एक बार और बजाएँ",
+    "es": "Después toca toda la canción una vez más a la misma velocidad",
+    "fr": "Puis rejoue toute la chanson à la même vitesse",
+    "ar": "ثم اعزف الأغنية كاملة مرة أخرى بالسرعة نفسها",
+    "de": "Spiel danach das ganze Lied noch einmal im selben Tempo"
+  },
+  "Then try the whole song at {0} speed": {
+    "ja": "そのあと曲全体を速さ {0} で試しましょう",
+    "ko": "그다음 곡 전체를 속도 {0}로 도전해 보세요",
+    "ru": "Затем попробуйте всю песню на скорости {0}",
+    "hi": "फिर पूरा गाना गति {0} पर आज़माएँ",
+    "es": "Después prueba toda la canción a velocidad {0}",
+    "fr": "Puis essaie toute la chanson à la vitesse {0}",
+    "ar": "ثم جرّب الأغنية كاملة بسرعة {0}",
+    "de": "Probiere danach das ganze Lied mit Tempo {0}"
+  },
+  "Try practice mode: the song waits for you": {
+    "ja": "練習モードを試そう：曲が待ってくれます",
+    "ko": "연습 모드를 해 봐요: 곡이 기다려 줘요",
+    "ru": "Попробуй режим практики: песня тебя подождёт",
+    "hi": "अभ्यास मोड आज़माएँ: गाना आपका इंतज़ार करता है",
+    "es": "Prueba el modo práctica: la canción te espera",
+    "fr": "Essaie le mode entraînement : la chanson t'attend",
+    "ar": "جرّب وضع التدريب: الأغنية تنتظرك",
+    "de": "Probiere den Übungsmodus: Das Lied wartet auf dich"
+  },
+  "Try the whole song at {0} speed": {
+    "ja": "曲全体を速さ {0} で弾いてみましょう",
+    "ko": "곡 전체를 속도 {0}로 연주해 보세요",
+    "ru": "Попробуйте всю песню на скорости {0}",
+    "hi": "पूरा गाना गति {0} पर आज़माएँ",
+    "es": "Prueba toda la canción a velocidad {0}",
+    "fr": "Essaie toute la chanson à la vitesse {0}",
+    "ar": "جرّب الأغنية كاملة بسرعة {0}",
+    "de": "Probiere das ganze Lied mit Tempo {0}"
+  },
+  "Wait a little longer": {
+    "ja": "ほんの少し待ってから押そう",
+    "ko": "조금만 더 기다렸다 눌러요",
+    "ru": "Подожди чуть дольше",
+    "hi": "थोड़ा रुककर दबाएँ",
+    "es": "Espera un poquito más",
+    "fr": "Attends un tout petit peu plus",
+    "ar": "انتظر قليلًا ثم اضغط",
+    "de": "Warte ein kleines bisschen länger"
+  },
+  "You hit {0} of {1} notes this time": {
+    "ja": "今回は {1} 音のうち {0} 音あたりました",
+    "ko": "이번에는 음 {1}개 중 {0}개를 맞혔어요",
+    "ru": "В этот раз сыграно {0} из {1} нот",
+    "hi": "इस बार {1} में से {0} नोट सही बजे",
+    "es": "Esta vez acertaste {0} de {1} notas",
+    "fr": "Cette fois, tu as réussi {0} notes sur {1}",
+    "ar": "هذه المرة أصبت {0} من {1} نوتات",
+    "de": "Diesmal hast du {0} von {1} Noten getroffen"
+  },
+  "You hit {0} of {1} notes · {2}% more for the next star": {
+    "ja": "{1} 音のうち {0} 音あたり · あと {2}% で星がもう 1 つ",
+    "ko": "음 {1}개 중 {0}개 맞힘 · {2}% 더 정확하면 별 하나 더",
+    "ru": "Сыграно {0} из {1} нот · ещё {2}% до следующей звезды",
+    "hi": "{1} में से {0} नोट सही · अगले स्टार के लिए {2}% और",
+    "es": "Acertaste {0} de {1} notas · {2}% más para la siguiente estrella",
+    "fr": "{0} notes réussies sur {1} · encore {2} % pour la prochaine étoile",
+    "ar": "أصبت {0} من {1} نوتات · {2}% أخرى للنجمة التالية",
+    "de": "{0} von {1} Noten getroffen · noch {2} % bis zum nächsten Stern"
+  },
+  "You missed {0} of {1} notes at {2} speed": {
+    "ja": "速さ {2} で {1} 音のうち {0} 音ミス",
+    "ko": "속도 {2}에서 음 {1}개 중 {0}개를 놓쳤어요",
+    "ru": "На скорости {2} пропущено {0} из {1} нот",
+    "hi": "गति {2} पर {1} में से {0} नोट छूटे",
+    "es": "Fallaste {0} de {1} notas a velocidad {2}",
+    "fr": "Tu as raté {0} notes sur {1} à la vitesse {2}",
+    "ar": "فاتتك {0} من {1} نوتات بسرعة {2}",
+    "de": "Bei Tempo {2} hast du {0} von {1} Noten verpasst"
+  },
+  "You pressed {0} {1} times when the note was {2}": {
+    "ja": "{2} の音のところで {0} を {1} 回押しました",
+    "ko": "{2} 음이 나올 때 {0}를 {1}번 눌렀어요",
+    "ru": "Ты нажал {0} {1} раз, когда нужна была нота {2}",
+    "hi": "नोट {2} की जगह {0} {1} बार दबा",
+    "es": "Tocaste {0} {1} veces cuando la nota era {2}",
+    "fr": "Tu as joué {0} {1} fois alors que la note était {2}",
+    "ar": "ضغطت {0} {1} مرات عندما كانت النوتة {2}",
+    "de": "Du hast {1}-mal {0} gedrückt, als die Note {2} dran war"
+  },
+  "You tend to play a little early: about {0} ms": {
+    "ja": "少し早く弾くくせがあります：約 {0} ms",
+    "ko": "조금 빨리 치는 편이에요: 약 {0} ms",
+    "ru": "Ты обычно играешь чуть раньше: примерно на {0} мс",
+    "hi": "आप अक्सर थोड़ा जल्दी बजाते हैं: लगभग {0} ms",
+    "es": "Sueles tocar un poco antes: unos {0} ms",
+    "fr": "Tu joues souvent un peu en avance : environ {0} ms",
+    "ar": "تميل إلى العزف مبكرًا قليلًا: نحو {0} ms",
+    "de": "Du spielst meist ein wenig zu früh: etwa {0} ms"
+  },
+  "You tend to play a little late: about {0} ms": {
+    "ja": "少し遅れて弾くくせがあります：約 {0} ms",
+    "ko": "조금 늦게 치는 편이에요: 약 {0} ms",
+    "ru": "Ты обычно играешь чуть позже: примерно на {0} мс",
+    "hi": "आप अक्सर थोड़ा देर से बजाते हैं: लगभग {0} ms",
+    "es": "Sueles tocar un poco tarde: unos {0} ms",
+    "fr": "Tu joues souvent un peu en retard : environ {0} ms",
+    "ar": "تميل إلى العزف متأخرًا قليلًا: نحو {0} ms",
+    "de": "Du spielst meist ein wenig zu spät: etwa {0} ms"
+  },
+  "You were early on most notes: about {0} ms": {
+    "ja": "ほとんどの音が早すぎました：約 {0} ms",
+    "ko": "대부분의 음이 빨랐어요: 약 {0} ms",
+    "ru": "Большинство нот прозвучало рано: примерно на {0} мс",
+    "hi": "ज़्यादातर नोट जल्दी दबे: लगभग {0} ms",
+    "es": "Te adelantaste en casi todas las notas: unos {0} ms",
+    "fr": "Tu étais en avance sur la plupart des notes : environ {0} ms",
+    "ar": "تسرّعت في معظم النوتات: نحو {0} ms",
+    "de": "Du warst bei den meisten Noten zu früh: etwa {0} ms"
+  },
+  "You were late on most notes: about {0} ms": {
+    "ja": "ほとんどの音が遅れました：約 {0} ms",
+    "ko": "대부분의 음이 늦었어요: 약 {0} ms",
+    "ru": "Большинство нот прозвучало поздно: примерно на {0} мс",
+    "hi": "ज़्यादातर नोट देर से दबे: लगभग {0} ms",
+    "es": "Llegaste tarde en casi todas las notas: unos {0} ms",
+    "fr": "Tu étais en retard sur la plupart des notes : environ {0} ms",
+    "ar": "تأخرت في معظم النوتات: نحو {0} ms",
+    "de": "Du warst bei den meisten Noten zu spät: etwa {0} ms"
+  },
+  "missed {0} of {1} notes": {
+    "ja": "{1} 音のうち {0} 音ミス",
+    "ko": "음 {1}개 중 {0}개 놓침",
+    "ru": "пропущено {0} из {1} нот",
+    "hi": "{1} में से {0} नोट छूटे",
+    "es": "fallaste {0} de {1} notas",
+    "fr": "{0} notes ratées sur {1}",
+    "ar": "فاتتك {0} من {1} نوتات",
+    "de": "{0} von {1} Noten verpasst"
   }
 }

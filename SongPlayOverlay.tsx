@@ -7,6 +7,8 @@ import { useGameField } from "./play-along-store";
 import { songStars, songBestAcc, songLengthSec, readDailyState, DAILY_SONG_REWARD, logSongMood } from "./play-along-progress";
 import { logActivity, logUsage, LINE_OA_URL } from "./shared-infra";
 import { nextStarGoal } from "./play-along-judge";
+import { pickNextAction, afterDrillAction, reportLines, stripCells, barOfBeat, barsLabel } from "./play-along-report";
+import { barsToSeg } from "./mistake-drill";
 import { useWeekly } from "./play-along-online";
 
 import { pickT, xl, by } from "./lang-extra";
@@ -135,7 +137,7 @@ const PaHud = memo(function PaHud({ store, lang, pvpOnline, onStopDrill, practic
   if (drill) return (
     <>
       <div className="songhud pl-drillhud">
-        <span>🎯 {T("ท่อน", "Part", "片段")} <b>{drill.idx + 1}</b></span>
+        <span>🎯 {Array.isArray(drill.bars) ? <b>{barsLabel(lang, drill.bars[0], drill.bars[1])}</b> : <>{T("ท่อน", "Part", "片段")} <b>{drill.idx + 1}</b></>}</span>
         <span>{T("เท็มโป", "Tempo", "速度")} <b className="pl-num">{Math.round(drill.rung * 100)}%</b></span>
         <span>{T("รอบ", "Pass", "第")} <b className="pl-num">{drill.pass}</b></span>
         <span>{lc.practiceAcc} <b className="pl-num">{hud.acc}%</b><small> / {drill.need}%</small></span>
@@ -429,6 +431,10 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   const T = T3(lang);
   const store = gameStore;
   const [moreOpen, setMoreOpen] = useState(false);
+  /* the newest run functions, for the "do this next" button: it changes a setting (speed, hand) and starts the run a moment
+     later, when the hook has seen the new setting, so it must call the functions of THAT render, not of the one that drew the button */
+  const actsRef = useRef<any>(null);
+  actsRef.current = { playAgain, startSongPlay, playNext };
   /* 12.2: one mood row per song per run — a fresh result object resets it. */
   const [moodDone, setMoodDone] = useState(false);
   useEffect(() => { if (songPhase === "done" && songResult) setMoodDone(false); }, [songPhase, songResult]);
@@ -474,8 +480,58 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
 
   // the sheet view (the first-song intro teaches the falling gems, so it is always shown falling)
   const sheetView = songView === "sheet" && !intro;
-  const worstSeg = Array.isArray(drillPlan) && drillPlan.length ? drillPlan.slice().sort((a, b) => b.misses - a.misses || a.start - b.start)[0] : null;
   const nextSong = songPhase === "done" && nextSongFor ? nextSongFor(songMeta) : null;
+
+  /* ── the result screen's advice: ONE "do this next" card, read from this run's own evidence (play-along-report) ──
+     Everything here is plain computation inside a try: a report that cannot be read costs the card its numbers
+     (the action falls back to "play it once more"), never the screen. */
+  const rawRep = songPhase === "done" && songResult && !songResult.practice ? songResult.report : null;
+  const runRep = rawRep && rawRep.v === 1 && Array.isArray(rawRep.bars) ? rawRep : null;   // only a report this build wrote
+  let nextAct = null, repLines = { hands: null, timing: null, compare: null, compareBars: null }, barCells = [];
+  if (songPhase === "done" && songResult && !songResult.practice) {
+    try { nextAct = pickNextAction(runRep, { lang, hasNext: !!nextSong, goal: songResult.goal }); } catch (e) { nextAct = null; }
+    try {
+      const dl = nextAct && nextAct.launch;
+      if (dl && dl.type === "drill" && drillCleared.includes(1000 + dl.from)) nextAct = afterDrillAction(dl.from, dl.to, { lang });
+    } catch (e) {}
+    if (!nextAct) { try { nextAct = pickNextAction(null, { lang }); } catch (e) { nextAct = null; } }
+    try { repLines = reportLines(runRep, songResult.prevReport || null, lang); } catch (e) {}
+    try { barCells = runRep && runRep.bars.length >= 2 ? stripCells(runRep) : []; } catch (e) { barCells = []; }
+  }
+  /* bars -> the drill segment over those bars (mistake-drill barsToSeg), with the run's own counts for them:
+     the notes' flags are rewritten by every drill pass, the report is the run's snapshot */
+  function segForBars(from, to) {
+    try {
+      const data = songDataRef && songDataRef.current;
+      if (!runRep || !data || !Array.isArray(data.notes) || (data.hand && data.hand !== runRep.hand)) return null;
+      const seg = barsToSeg([from, to], data.notes, (n) => barOfBeat(n.beat, runRep.beatsPerBar, runRep.pickup));
+      if (!seg) return null;
+      let n = 0, miss = 0;
+      for (const c of runRep.bars) if (c.bar >= seg.bars[0] && c.bar <= seg.bars[1]) { n += c.n; miss += c.miss; }
+      return { ...seg, misses: miss, before: n > 0 ? Math.round((n - miss) * 100 / n) : null };
+    } catch (e) { return null; }
+  }
+  function drillBars(from, to, via) {
+    const seg = segForBars(from, to);
+    try { logUsage("event", "pa-next:" + via); } catch (e) {}
+    if (seg) startDrill(seg); else playAgain();
+  }
+  function doNext(a) {
+    const l = (a && a.launch) || { type: "again" };
+    if (l.type === "drill") { drillBars(l.from, l.to, a.kind); return; }
+    try { logUsage("event", "pa-next:" + a.kind); } catch (e) {}
+    const later = (fn) => setTimeout(() => { try { fn(actsRef.current); } catch (e) {} }, 60);
+    if (l.type === "hand") { if (l.hand === playAlongHand) playAgain(); else { changePlayAlongHand(l.hand); later(x => x.playAgain()); } }
+    else if (l.type === "tempo") { if (l.tempo === songTempo) playAgain(); else { setSongTempo(l.tempo); later(x => x.playAgain()); } }
+    else if (l.type === "practice") startSongPlay(false, { practice: true });
+    else if (l.type === "next" && nextSong) playNext();
+    else playAgain();
+  }
+  const segBars = (seg) => {
+    if (!runRep || !(runRep.bpm > 0)) return null;
+    const spb = 60 / runRep.bpm;
+    return [barOfBeat(seg.start / spb, runRep.beatsPerBar, runRep.pickup), barOfBeat(seg.end / spb, runRep.beatsPerBar, runRep.pickup)];
+  };
 
   return (
     // The neon world (.playal) is the game itself. While a song waits to start
@@ -661,6 +717,47 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               {songResult.coinCapped && <span className="pl-res-cap">{T("เพลงนี้ได้เหรียญครบ 3 รอบของวันนี้แล้ว — EXP และเหรียญตรายังได้", "This song has paid coins 3 times today — EXP and medals still count", "这首歌今天已给过 3 次金币——经验和奖牌照常")}</span>}
             </div>
           </div>
+          <div className="pl-res-actions">
+            <button className="songbtn go pl-again" onClick={playAgain}>↻ {lc.songRetry}</button>
+            {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
+          </div>
+          <div className="pl-coach" data-next={nextAct ? nextAct.kind : ""}>
+            {nextAct && (
+              <div className={"pl-do k-" + nextAct.kind}>
+                <div className="pl-do-hd">👉 {T("ทำสิ่งนี้ต่อ", "Do this next", "下一步做这个")}</div>
+                <div className="pl-do-title">{String(nextAct.title)}</div>
+                <div className="pl-do-why">{String(nextAct.why)}</div>
+                <button className={"songbtn go pl-do-btn" + (nextAct.launch && nextAct.launch.type === "drill" ? " pl-drillbtn" : "")} onClick={() => doNext(nextAct)}>{String(nextAct.button)} ▶</button>
+              </div>
+            )}
+            {barCells.length > 0 && (
+              <div className="pl-bars-wrap">
+                <div className={"pl-bars" + (barCells.length > 32 ? " dense" : barCells.length <= 16 ? " num" : "")} role="group" aria-label={T("แต่ละห้องของเพลง", "The bars of the song", "歌曲的每一小节")}>
+                  {barCells.map(c => (
+                    <button key={c.bar} className={"pl-bar " + c.level} disabled={!c.n} onClick={() => drillBars(c.bar, c.bar, "strip")}
+                      aria-label={c.n ? barsLabel(lang, c.bar, c.bar) + ": " + T(`พลาด ${c.miss} จาก ${c.n} โน้ต`, `missed ${c.miss} of ${c.n} notes`, `${c.n} 个音错了 ${c.miss} 个`) : barsLabel(lang, c.bar, c.bar)}>
+                      {barCells.length <= 16 ? c.bar : ""}
+                    </button>
+                  ))}
+                </div>
+                <div className="pl-bars-cap">{T("แตะห้องไหนก็ซ้อมห้องนั้น · เขียว = ดี · แดง = พลาดเยอะ", "Tap a bar to practise it · green = good · red = many misses", "点哪一小节就练哪一小节 · 绿 = 好 · 红 = 错得多")}</div>
+              </div>
+            )}
+            {repLines.hands && <div className="pl-rep-line" data-rep="hands">🙌 {String(repLines.hands)}</div>}
+            {repLines.timing && <div className="pl-rep-line" data-rep="timing">⏱ {String(repLines.timing)}</div>}
+            {repLines.compare && <div className="pl-rep-line" data-rep="compare">📈 {String(repLines.compare)}{repLines.compareBars ? <><br />{String(repLines.compareBars)}</> : null}</div>}
+            <div className="pl-coach-goal">
+              {songResult.goal
+                ? T(`แม่นอีก ${songResult.goal.more}% ได้ ${songResult.goal.stars} ดาว`, `${songResult.goal.more}% more accuracy for ${songResult.goal.stars} star${songResult.goal.stars > 1 ? "s" : ""}`, `准确率再提高 ${songResult.goal.more}% 得 ${songResult.goal.stars} 星`)
+                /* Only claim the sweep when the run actually has the three
+                   stars under it: goal is null at bestAcc ≥ 90, which can be a
+                   past best while THIS run scored less — the line used to read
+                   "All 3 stars!" over a 0%/2-star result. */
+                : songResult.stars >= 3
+                  ? T("ได้ 3 ดาวเต็มแล้ว!", "All 3 stars!", "满 3 星！")
+                  : T("เป้าหมายถัดไป: แม่น 50% ได้ 1 ดาว", "Next goal: 50% accuracy for your first star", "下一个目标：准确率 50% 得第一颗星")}
+            </div>
+          </div>
           {/* PLAN v3.8 ระลอก 12 (12.2) — end-of-song mood: one optional tap.
               Opt-in by construction: no tap = no record, ever; a second tap
               replaces the song's row for this run. Never required to proceed. */}
@@ -672,10 +769,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               {moodDone && <span className="pl-mood-thanks">{T("ขอบคุณ", "Thanks", "谢谢")}</span>}
             </div>
           )}
-          <div className="pl-res-actions">
-            <button className="songbtn go pl-again" onClick={playAgain}>↻ {lc.songRetry}</button>
-            {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
-          </div>
           {/* A reason to come back, offered at the one moment it is easy to say yes
               to: the song just ended well. The app passes onRemind only to a signed-in
               player who has not turned notifications on and has not claimed the
@@ -692,36 +785,15 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               🔔 {T("พรุ่งนี้มีเพลงประจำวันใหม่ — ให้ TIGA เตือนไหม", "A new daily song tomorrow — want a reminder?", "明天有新的每日歌曲——要提醒你吗？")}
             </button>
           )}
-          <div className="pl-coach">
-            <div className="pl-coach-goal">
-              {songResult.goal
-                ? T(`แม่นอีก ${songResult.goal.more}% ได้ ${songResult.goal.stars} ดาว`, `${songResult.goal.more}% more accuracy for ${songResult.goal.stars} star${songResult.goal.stars > 1 ? "s" : ""}`, `准确率再提高 ${songResult.goal.more}% 得 ${songResult.goal.stars} 星`)
-                /* Only claim the sweep when the run actually has the three
-                   stars under it: goal is null at bestAcc ≥ 90, which can be a
-                   past best while THIS run scored less — the line used to read
-                   "All 3 stars!" over a 0%/2-star result. */
-                : songResult.stars >= 3
-                  ? T("ได้ 3 ดาวเต็มแล้ว!", "All 3 stars!", "满 3 星！")
-                  : T("เป้าหมายถัดไป: แม่น 50% ได้ 1 ดาว", "Next goal: 50% accuracy for your first star", "下一个目标：准确率 50% 得第一颗星")}
-            </div>
-            {songTigaTip && songTigaTip.tip && (
-              <div className="pl-tip"><span className="pl-tip-badge">TIGA</span> {by(songTigaTip.tip, lang) || songTigaTip.tip.en}</div>
-            )}
-            {/* plan v3.4 6.3 — KB-grounded next-song advice (one step up + a real weak-spot tip) */}
-            {songTigaTip && songTigaTip.nextSong && songTigaTip.nextSong.tip && (
-              <div className="pl-tip"><span className="pl-tip-badge">TIGA</span> {by(songTigaTip.nextSong.tip, lang) || songTigaTip.nextSong.tip.en}</div>
-            )}
-            {worstSeg && !drillCleared.includes(worstSeg.idx) && (
-              <button className="pl-drillbtn" onClick={() => startDrill(worstSeg)}>
-                🎯 {T("ซ้อมท่อนที่พลาด", "Practise the part you missed", "练习错的片段")} <span className="pl-num">{fmtTime(worstSeg.start)}–{fmtTime(worstSeg.end)}</span>
-              </button>
-            )}
-          </div>
           <button className="pl-link pl-more-btn" onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen}>
             {T("รายละเอียด แชร์ และท้าเพื่อน", "Details, share and challenge", "详情、分享与挑战")} {moreOpen ? "▴" : "▾"}
           </button>
           {moreOpen && (
             <div className="pl-more">
+              {/* plan v3.4 6.3 — KB-grounded next-song advice (which song to pick next; it names no speed) */}
+              {songTigaTip && songTigaTip.nextSong && songTigaTip.nextSong.tip && (
+                <div className="pl-tip"><span className="pl-tip-badge">TIGA</span> {by(songTigaTip.nextSong.tip, lang) || songTigaTip.nextSong.tip.en}</div>
+              )}
               <div className="songresult-grid">
                 <div><span>{lc.songBest}</span><b>{songResult.best}</b></div>
                 <div><span>{lc.songMaxCombo}</span><b>{songResult.maxCombo}×</b></div>
@@ -746,11 +818,11 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                       <button key={seg.idx} className="drillseg" onClick={() => startDrill(seg)}>
                         <span className="drillseg-num">{drillCleared.includes(seg.idx) ? "✓" : "#" + (i + 1)}</span>
                         <span className="drillseg-bar" style={{ opacity: 0.35 + Math.min(0.65, seg.misses * 0.18) }} />
-                        <span className="drillseg-info">{fmtTime(seg.start)}–{fmtTime(seg.end)} · ✗{seg.misses}{seg.notes.length ? " · " + seg.notes.slice(0, 3).join(" ") : ""}</span>
+                        <span className="drillseg-info">{(() => { const sb = segBars(seg); return sb ? barsLabel(lang, sb[0], sb[1]) : fmtTime(seg.start) + "–" + fmtTime(seg.end); })()} · ✗{seg.misses}{seg.notes.length ? " · " + seg.notes.slice(0, 3).join(" ") : ""}</span>
                       </button>
                     ))}
                   </div>
-                  <div className="drillcard-hint">{T("วนเฉพาะท่อนนั้น แม่น 90% แล้วเท็มโปขึ้นเอง 75% → 85% → 100%", "Loops just that part — 90% moves the tempo up, 75% → 85% → 100%", "只循环这一段 — 准确率 90% 自动提速 75% → 85% → 100%")}</div>
+                  <div className="drillcard-hint">{T("วนเฉพาะท่อนนั้น เริ่มช้าก่อน แม่น 90% แล้วเร็วขึ้นเองจนเท่าเพลงจริง", "Loops just that part, slowly first — at 90% it speeds up by itself to the song's speed", "只循环这一段，先慢 — 准确率到 90% 会自动加快到原速")}</div>
                 </div>
               )}
               <div className="songanalysis">

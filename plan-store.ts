@@ -1,6 +1,6 @@
 /* plan-store.ts - the small local memory behind learn-plan.ts: a tempo factor per topic and the
    before/after results per advice method. Local only (no network, no SQL). */
-import { stepTempo, fxSummary, bestMethod } from "./learn-plan";
+import { stepTempo, fxSummary, bestMethod, fxRecord } from "./learn-plan";
 
 const TEMPO = "tg_plan_tempo", FX = "tg_plan_fx", DAY = 86400000;
 const rd = (k, d) => { try { return JSON.parse(localStorage.getItem(k) || "") || d; } catch (e) { return d; } };
@@ -26,6 +26,8 @@ export function planRecordRound(label, accuracy, log, now = Date.now()) {
     }
   } catch (e) {}
 }
+/* a before/after result from outside the daily plan (Play Along's bar drill): same list, same summary */
+export function planFxRecord(rec, now = Date.now()) { try { wr(FX, fxRecord(rd(FX, []), { ...rec, t: now })); } catch (e) {} }
 export function planFxResults() { return rd(FX, []); }
 export function planFxSummary() { return fxSummary(rd(FX, [])); }
 export function planBestMethod() { return bestMethod(rd(FX, [])); }
