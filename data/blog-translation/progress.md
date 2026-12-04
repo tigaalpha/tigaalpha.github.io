@@ -331,3 +331,4 @@ de round 9 (2026-12-03) auto-closed; de files: 422
 ja round 9 (2026-12-03) auto-closed; ja files: 438
 ar round 8 (2026-12-03) auto-closed; ar files: 377
 ru round 9 (2026-12-03) auto-closed; ru files: 438
+hi round 8 (2026-12-03) auto-closed; hi files: 373
