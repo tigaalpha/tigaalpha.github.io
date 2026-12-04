@@ -50,6 +50,16 @@ const BUS = await (async () => {
   return await import(pathToFileURL(join(process.cwd(), dir, "bus-master.js")).href + "?" + Date.now());
 })();
 
+/* piano-voice.ts is the player's own piano tone (the modelled voice: no samples exist offline). Bundled the same way, so the melody
+   reference below is rendered by the code the app plays, not by a copy of it. */
+const PIANO = await (async () => {
+  const dir = "node_modules/.tmp-band/piano";
+  mkdirSync(dir, { recursive: true });
+  execSync(`npx esbuild piano-voice.ts --bundle --outfile=${dir}/piano-voice.js --format=esm --platform=node`, { stdio: "pipe" });
+  return await import(pathToFileURL(join(process.cwd(), dir, "piano-voice.js")).href + "?" + Date.now());
+})();
+export const PIANO_PARTS = PIANO;
+
 export const SR = 44100;
 const BLOCK = 256;
 
@@ -358,6 +368,13 @@ class Osc extends N {
     this.oscType = "sine"; this.frequency = new Param(440); this.detune = new Param(0);
     this.ph = 0; this.tri = 0; this.t0 = 0; this.t1 = Infinity; this.running = false;
   }
+  /* the band writes osc.type = "sawtooth" — the DOM property name. FOUND 2026-12-04: until then this class only read `oscType`, which
+     nothing but the old melody reference ever set, so EVERY oscillator of the band was rendered as a sine here: the saw pads and
+     brass, the square organ and the triangle plucks had no harmonics in any number this lab produced (a 220 Hz "sawtooth" measured
+     83 dB between its first and second harmonic). The numbers in tigamodel/docs/23-24 and in docs/agents-history.md before this
+     date were measured that way; LAB_SINE_ONLY=1 renders the old way, to compare. */
+  get type() { return this.oscType; }
+  set type(v) { if (!process.env.LAB_SINE_ONLY) this.oscType = v; }
   start(t) { this.t0 = t; this.running = true; this.from = t; }
   stop(t) { this.t1 = t; this.until = Math.max(this.until, t); }
   /* PolyBLEP as a CORRECTION added to the naive waveform (the canonical two-
@@ -591,13 +608,31 @@ export function renderBand(band, cfg) {
   return { dry, wet: appBus(dry), sr: SR, band: b, ctx, songLen, spb, bpb };
 }
 
-/* The player's own note, rendered the way music-engine.tsx plays it
-   (playPianoNote: five sine partials, peak 0.33·velocity, a lowpass at f·6+1800).
-   This is the reference the masking number is measured against — "the player's
-   note" has to be a level the app really produces, not one I invented. */
-export const PIANO_PARTIALS = [[1, 1.0, 1.0], [2, 0.5, 0.72], [3, 0.26, 0.52], [4, 0.13, 0.4], [6, 0.07, 0.3]];
-
+/* The player's own note, rendered BY THE APP'S OWN CODE: piano-voice.ts `pianoNote()` (bundled above), the modelled voice, at the
+   level music-engine.tsx plays it (the fundamental peaks at 0.33 x velocity) and for the length the game gives a note.
+   This is the reference the masking number is measured against: "the player's note" has to be a level the app really produces,
+   not one invented here. (Until 2026-12-04 this was a hand copy of five sine partials; the tone changed and the copy would have
+   kept measuring the old one.) The sampled grand the app plays once it is loaded is held to this model by
+   scripts/verify-piano-tone.mjs (the same energy around the fundamental, within its limits). */
 export function renderMelodyRef(mel, spb, { lead = 0, velocity = 1 } = {}) {
+  const ctx = makeContext(4242);
+  const dest = ctx.createGain();
+  ctx.outNode = dest;
+  globalThis.__LAB = { ac: ctx, bus: dest };
+  let end = 0;
+  for (const n of mel) {
+    const f = 440 * Math.pow(2, (n.midi - 69) / 12);
+    const at = lead + n.beat * spb;
+    const dur = Math.max(0.18, n.dur * spb * 0.92);
+    end = Math.max(end, at + dur + 1);
+    PIANO.pianoNote(ctx, dest, f, at, { dur, velocity, noise: ctx.noiseTable, sampled: false });
+  }
+  return appBus(render(ctx, Math.max(2, end + 1.5)));
+}
+/* The tone before 2026-12-04 (five harmonic sine partials, one exponential decay each), kept only so a script can print how far
+   the reference moved when the tone changed. Nothing in the app plays this any more. */
+export const OLD_PIANO_PARTIALS = [[1, 1.0, 1.0], [2, 0.5, 0.72], [3, 0.26, 0.52], [4, 0.13, 0.4], [6, 0.07, 0.3]];
+export function renderMelodyRefOld(mel, spb, { lead = 0, velocity = 1 } = {}) {
   const ctx = makeContext(4242);
   const dest = ctx.createGain();
   ctx.outNode = dest;
@@ -610,7 +645,7 @@ export function renderMelodyRef(mel, spb, { lead = 0, velocity = 1 } = {}) {
     const at = lead + n.beat * spb;
     const dur = Math.max(0.18, n.dur * spb * 0.92);
     end = Math.max(end, at + dur + 1);
-    for (const [mul, amp, dscale] of PIANO_PARTIALS) {
+    for (const [mul, amp, dscale] of OLD_PIANO_PARTIALS) {
       if (f * mul > 12000) continue;
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.oscType = "sine"; o.frequency.value = f * mul;

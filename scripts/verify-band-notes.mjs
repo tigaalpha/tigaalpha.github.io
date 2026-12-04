@@ -85,7 +85,7 @@ const perStyle = new Map();
 function drive(song, style, hand, plan) {
   const bpb = bpbOf(song.id);
   const pickup = typeof me.pickupBeatsOf === "function" ? (me.pickupBeatsOf(song.seq, bpb) || 0) : 0;
-  let bars = me.songChordBars(song, pickup, { split: true, primary: true });
+  let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...band.bandChordOpts(style) });   // what the game hands the band: a styled band's chords may carry a seventh (2026-12-04)
   if (!bars.length) return;
   bars = bars.filter((b) => b.at < pickup + 24 * bpb);        // 24 bars is long enough to reach every part of the arrangement
   const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
@@ -110,7 +110,7 @@ function drive(song, style, hand, plan) {
         const pc = pcm(m);
         const trip = (c) => [0, 1, 2].map((i) => pcm(c.pcs[i] == null ? c.root : c.pcs[i]));
         const ok = Number.isInteger(m) && m >= 24 && m <= 108 && (
-          role === "chord" ? trip(cur).includes(pc)
+          role === "chord" ? (trip(cur).includes(pc) || (cur.pcs[3] != null && pcm(cur.pcs[3]) === pc))   // the bar's seventh, when it has one, is a chord tone
           : role === "next" ? trip(nxt).includes(pc) || trip(cur).includes(pc)
           : role === "scale" ? songPcs.has(pc)
           : role === "ant" ? trip(lastC).includes(pc)

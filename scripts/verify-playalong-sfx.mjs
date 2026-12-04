@@ -25,13 +25,16 @@ const plug = { name: "lab", setup(b) {
   b.onResolve({ filter: /^REAL_ME$/ }, () => ({ path: path.resolve("music-engine.tsx") }));
   b.onResolve({ filter: /^REAL_BAND$/ }, () => ({ path: path.resolve("play-along-band.ts") }));
 } };
-const bundle = await build({ entryPoints: [path.resolve("scripts/verify-playalong-mic-band.page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts", ".tsx": "tsx" }, jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error" });
+/* 2026-12-04: the bundle is an ES module, loaded with <script type="module">. It was an IIFE until songs-data.ts gained a top-level
+   `await import("./songs-classical")` for Node callers (inside `if (typeof window === "undefined")`, never run in a page): esbuild refuses a
+   top-level await in an IIFE at all, so this script could not even build. A module script runs a moment after it is added, hence the wait. */
+const bundle = await build({ entryPoints: [path.resolve("scripts/verify-playalong-mic-band.page.js")], bundle: true, format: "esm", write: false, plugins: [plug], loader: { ".ts": "ts", ".tsx": "tsx" }, jsx: "automatic", define: { "process.env.NODE_ENV": '"production"' }, logLevel: "error" });
 const code = bundle.outputFiles[0].text;
 const browser = await pw.chromium.launch({ executablePath: EXE });
 async function sfx(cfg) {
   const page = await browser.newPage();
   page.on("pageerror", e => console.log("PAGE ERROR", String(e).slice(0, 300)));
-  try { await page.setContent("<html><body></body></html>"); await page.addScriptTag({ content: code }); return await page.evaluate((c) => window.__sfx(c), cfg); }
+  try { await page.setContent("<html><body></body></html>"); await page.addScriptTag({ content: code, type: "module" }); await page.waitForFunction(() => typeof window.__sfx === "function", null, { timeout: 30000 }); return await page.evaluate((c) => window.__sfx(c), cfg); }
   finally { await page.close(); }
 }
 let pass = 0, fail = 0;
