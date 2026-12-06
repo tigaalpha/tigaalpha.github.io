@@ -2,6 +2,7 @@ import { useState, useEffect, useRef } from "react";
 import { sb } from "./supabase-client";
 import { BlogBody, BlogPost, BLOG_CATS, catName, catLabel } from "./BlogPage";
 import { BlogStatsCard } from "./AdminBlogStats";
+import { blogImageStoragePath, isStorageObjectExistsError } from "./blog-cover-path";
 
 import { pickT, ALL_LANGS, LANG_META, dirOf } from "./lang-extra";
 /* Admin: write, edit, publish and delete blog articles in Thai / English / Mandarin / Japanese / Korean / Russian / Hindi / Spanish / French / Arabic / German (ja ko ru need supabase-blog-ja-ko-ru-migration.sql and hi es fr ar need
@@ -85,9 +86,11 @@ export function AdminBlog({ lang }: { lang: string }) {
   async function upload(file: File): Promise<string> {
     if (!/^image\/(jpeg|png|webp|gif)$/.test(file.type)) throw new Error(T("ใช้ได้เฉพาะรูป JPG, PNG, WebP, GIF", "Only JPG, PNG, WebP or GIF pictures", "仅支持 JPG、PNG、WebP、GIF 图片"));
     if (file.size > 5 * 1024 * 1024) throw new Error(T("รูปใหญ่เกิน 5 MB", "The picture is over 5 MB", "图片超过 5 MB"));
-    const ext = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1], path = `${new Date().toISOString().slice(0, 7)}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+    // Hash the final uploaded bytes (after any future client-side conversion/compression).
+    const bytes = await file.arrayBuffer();
+    const path = await blogImageStoragePath(bytes, file.type);
     const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type, cacheControl: "31536000", upsert: false });
-    if (error) throw new Error(error.message.includes("Bucket not found") ? T("ยังไม่มีที่เก็บรูป — รัน supabase-blog-migration.sql ก่อน", "The image storage does not exist yet — run supabase-blog-migration.sql first", "图片存储尚未创建 — 请先运行 supabase-blog-migration.sql") : error.message);
+    if (error && !isStorageObjectExistsError(error)) throw new Error(error.message.includes("Bucket not found") ? T("ยังไม่มีที่เก็บรูป — รัน supabase-blog-migration.sql ก่อน", "The image storage does not exist yet — run supabase-blog-migration.sql first", "图片存储尚未创建 — 请先运行 supabase-blog-migration.sql") : error.message);
     return sb.storage.from(BUCKET).getPublicUrl(path).data.publicUrl;
   }
   async function pick(e: React.ChangeEvent<HTMLInputElement>, kind: "cover" | "body") {
