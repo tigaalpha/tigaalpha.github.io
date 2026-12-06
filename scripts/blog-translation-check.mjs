@@ -8,6 +8,7 @@
    question lines, so "meta + FAQ present" is checked as title length, excerpt length and the same count of bold FAQ lines as the source.
    Exit 1 when any file has a problem. It checks form, not style: a human or the SQL checker (blog_check_staged) still sees the staged row later. */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
+import { toStaticCovers } from "./blog-cover-urls.mjs";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), D = path.join(ROOT, "data/blog-translation");
 const lang = process.argv[2], only = process.argv[3] && !process.argv[3].startsWith("--") ? process.argv[3] : "";
 const GL = JSON.parse(fs.readFileSync(path.join(D, "glossary.json"), "utf8"));
@@ -25,7 +26,7 @@ const BAND = { th: [0.7, 2.0], zh: [0.25, 0.8], ja: [0.38, 1.4], ko: [0.38, 1.4]
 const letters = (s) => s.replace(/[^\p{L}]/gu, "");
 const share = (s, l) => { const t = letters(s); if (!t.length) return 0; const x = SHARE[l]; return x ? t.replace(x[0], "").length / t.length : t.replace(/[^A-Za-zÀ-ÿĀ-ſ]/g, "").length / t.length; };
 const links = (s) => [...s.matchAll(/\]\((https?:\/\/[^)\s]+)\)|<(https?:\/\/[^>\s]+)>/g)].map((m) => m[1] || m[2]);
-const imgs = (s) => [...s.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => m[1]).sort();
+const imgs = (s) => [...s.matchAll(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g)].map((m) => toStaticCovers(m[1])).sort();  // compare after the site-cover rewrite, so a translation that already points at /blog-covers matches a source that still has the old Storage URL
 const nums = (s) => (s.replace(/\(https?:\/\/[^)]*\)/g, "").match(/\d[\d.,]*\d|\d/g) || []).map((n) => n.replace(/[.,]/g, "")).sort();
 const count = (s, re) => (s.match(re) || []).length;
 const fold = (s) => (lang === "ja" ? s.replace(/\s+/g, "") : s).toLowerCase().normalize("NFC");
@@ -46,10 +47,10 @@ for (const f of files) {
   if (!/TIGA ALPHA/.test(all) && /TIGA/.test(sb)) P.push("brand_missing");
   if (/TIGA AI/i.test(all)) P.push("brand_tiga_ai");
   if (GL.forbidden.some((w) => lowAll.includes(w))) P.push("forbidden_name_or_price");
-  const bl = links(t.body), sl = links(sb);
+  const bl = links(toStaticCovers(t.body)), sl = links(toStaticCovers(sb));  // after the site-cover rewrite, so a remapped image URL is not counted as an extra site link
   if (bl.some((u) => /github\.io/.test(u))) P.push("old_domain_link");
   // the source may still carry the old github.io host (the automation writes it); the translation must carry the same NUMBER of links to the site, all on www.tigaalpha.com
-  if (sl.length && bl.filter((u) => /tigaalpha\.com/.test(u)).length !== sl.filter((u) => /tigaalpha\.(com|github\.io)/.test(u)).length) P.push("site_link_count");
+  if (sl.length && bl.filter((u) => /tigaalpha\.com/.test(u) && !/\/blog-covers\//.test(u)).length !== sl.filter((u) => /tigaalpha\.(com|github\.io)/.test(u) && !/\/blog-covers\//.test(u)).length) P.push("site_link_count");
   if (bl.filter((u) => /tigaalpha\.com/.test(u)).some((u) => !u.startsWith("https://www.tigaalpha.com"))) P.push("site_link_host");
   if (JSON.stringify(imgs(t.body)) !== JSON.stringify(imgs(sb))) P.push("image_urls_differ");
   if (src) {

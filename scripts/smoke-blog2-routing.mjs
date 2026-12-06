@@ -24,6 +24,7 @@ function fakeFetch(log, opts = {}) {
     log.push({ base, method, path: u.pathname, key: (init.headers && (init.headers.apikey || init.headers.Authorization)) || "" });
     const res = (status, body, headers = {}) => ({ ok: status >= 200 && status < 300, status, headers: { get: (k) => headers[k.toLowerCase()] || null }, json: async () => body, text: async () => JSON.stringify(body) });
     if (base === NEW && opts.newDown) return res(503, { message: "down" });
+    if (base === OLD && opts.oldDown) return res(402, { message: "restricted" });
     if (u.pathname === "/auth/v1/user") return res(200, { id: "11111111-1111-4111-8111-111111111111" });
     if (u.pathname === "/rest/v1/rpc/is_top_admin") return res(200, opts.admin === false ? false : true);
     if (u.pathname !== "/rest/v1/blog_posts") return res(404, {});
@@ -93,6 +94,22 @@ console.log("reads, the new project fails");
   ok(r.list.length === 2 && r.slug.length >= 1 && r.slug[0].id.startsWith("old-"), "a failing new project is ignored: old answers stand");
   ok(r.rel.length > 0, "related still answers");
 }
+console.log("reads, the old project fails, new project configured");
+{
+  setEnv(CFG_ON);
+  const L = await imp("blog-live.mjs"), log = [], f = fakeFetch(log, { oldDown: true });
+  const slug = await L.fetchSlug("c", f, "th");
+  ok(slug.some((x) => x.slug === "c" && x.id.startsWith("new-")), "old project down: a new-project article is still served");
+  let listThrew = false; try { await L.fetchLangRows("th", f); } catch { listThrew = true; }
+  ok(listThrew, "language list still fails when the old project is down (index stays 503)");
+}
+console.log("reads, the old project fails, new project not configured");
+{
+  setEnv({});
+  const L = await imp("blog-live.mjs"), log = [], f = fakeFetch(log, { oldDown: true });
+  let threw = false; try { await L.fetchSlug("a", f, "th"); } catch { threw = true; }
+  ok(threw, "without the new project, a down old project still fails the article read");
+}
 
 // ── 3. admin route ──
 console.log("admin route (api/blog2-admin.js → scripts/blog2-admin.mjs)");
@@ -159,6 +176,10 @@ console.log("blog-translation-insert.mjs");
   ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(NEW + "/rest/v1/blog_posts") && r.calls[0].auth === "Bearer " + SVC, "switch on: the insert goes to the NEW project with the NEW service key");
   r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", BLOG_WRITE_TARGET: "new", BLOG2_SUPABASE_URL: NEW });
   ok(r.code === 2 && r.calls.length === 0, "switch on without the new service key: stops (exit 2), nothing sent, no fallback to the old project");
+  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...SW_ON, BLOG_TRANSLATION_SLUGS: "not-foo" });
+  ok(r.code === 0 && r.calls.length === 0, "slugs filter with no match: nothing sent");
+  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...SW_ON, BLOG_TRANSLATION_SLUGS: "foo" });
+  ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(NEW), "slugs filter foo: the matching file is sent to the new project");
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

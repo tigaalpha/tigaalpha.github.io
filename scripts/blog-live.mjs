@@ -11,7 +11,7 @@ const src = fs.readFileSync(new URL("../supabase-client.ts", import.meta.url), "
 export const BLOG_API_URL = process.env.BLOG_SUPABASE_URL || (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
 export const BLOG_API_KEY = process.env.BLOG_SUPABASE_ANON_KEY || (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
 /* The NEW project (tiga-blog), or null: configured only by BLOG2_SUPABASE_URL + BLOG2_SUPABASE_ANON_KEY (see blog-sources.mjs). With it null every function below behaves exactly as before.
-   With it set, each read asks the OLD project first-class (a failure there fails the read, as before) and the NEW project beside it (a failure there is ignored: the old answer stands), then merges by (lang, slug), the old row winning. */
+   With it set, each read asks both projects and merges by (lang, slug), the old row winning. A failing NEW project is ignored (the old answer stands). A failing OLD project still fails a list / sitemap / related read, so an index cannot quietly shrink to only the new project's rows. A single-article read (fetchSlug) is the exception: if the old project is down, the new project's row is served, so a newly published article can still open. */
 export const BLOG2 = blog2Config(process.env, BLOG_API_URL);
 const keyFor = (url) => (BLOG2 && url.startsWith(BLOG2.url + "/") ? BLOG2.key : BLOG_API_KEY);
 const noNew = () => [];
@@ -39,7 +39,7 @@ const SIBLING_COLS = "slug,lang,published";
 export async function fetchSlug(slug, fetchImpl, lang) {
   /* Request 1 is the article itself (select=*, slug=eq.<slug>: at most the th + en rows that share an unsuffixed slug). Request 2, in parallel, is the rest of the translation group
      (<base>, <base>-<lang> ...) with the three columns the hreflang set needs. Until 2026-12-06 one select=* read the whole group, i.e. up to eleven bodies for one page (Supabase egress quota).
-     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read. With the new project configured the same two requests also go to it (its failure is ignored) and the rows are merged, old first. */
+     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read when the new project is not configured. With the new project configured the same two requests also go to it (its failure is ignored) and the rows are merged, old first. If the OLD project itself fails, the new project's row is still returned so a new article can open while the old project is restricted. */
   const others = groupSlugs(slug, lang).filter(s => s !== slug);
   const readFrom = async (base, key) => {
     const headers = { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" };
@@ -56,7 +56,14 @@ export async function fetchSlug(slug, fetchImpl, lang) {
     ]);
     return own.map(siteCovers).concat(sib);
   };
-  const [oldRows, newRows] = await Promise.all([readFrom(BLOG_API_URL, BLOG_API_KEY), BLOG2 ? readFrom(BLOG2.url, BLOG2.key).catch(noNew) : noNew()]);
+  let oldRows;
+  try { oldRows = await readFrom(BLOG_API_URL, BLOG_API_KEY); }
+  catch (e) {
+    if (!BLOG2) throw e;
+    console.warn("blog article: old project read failed, serving the new project if it has this slug");
+    oldRows = [];
+  }
+  const newRows = BLOG2 ? await readFrom(BLOG2.url, BLOG2.key).catch(noNew) : [];
   return BLOG2 ? mergeBlogRows(oldRows, newRows) : oldRows;
 }
 

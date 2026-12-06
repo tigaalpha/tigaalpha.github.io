@@ -13,6 +13,10 @@ on:
         description: "rows this run (max 25)"
         required: true
         default: "25"
+      slugs:
+        description: "optional: comma-separated source slugs; only these are checked and sent (leave empty for the usual next batch)"
+        required: false
+        default: ""
 permissions:
   contents: write
 concurrency:
@@ -37,6 +41,7 @@ jobs:
           BLOG_WRITE_TARGET: ${{ vars.BLOG_WRITE_TARGET }}
           BLOG2_SUPABASE_URL: ${{ vars.BLOG2_SUPABASE_URL }}
           BLOG2_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BLOG2_SUPABASE_SERVICE_ROLE_KEY }}
+          BLOG_TRANSLATION_SLUGS: ${{ inputs.slugs }}
       - name: Commit the list of inserted slugs
         run: |
           git config user.name "blog-translation"
