@@ -47,6 +47,14 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      # Blog build cache (owner 2026-12-06, Supabase egress): build-blog-pages reuses the rows of the last read and downloads only new or changed ones (scripts/build-blog-pages.mjs, readCached).
+      - name: Restore the blog build cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/tiga-blog-build
+          key: blog-build-${{ github.run_id }}-${{ github.job }}
+          restore-keys: blog-build-
+
       - name: Build web app + sync Capacitor
         run: |
           npm run build

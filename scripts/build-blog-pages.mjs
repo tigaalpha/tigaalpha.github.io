@@ -344,12 +344,12 @@ function writeStaticIndex(lang, list) {
      of rows the last answer held, so a server that caps a page below `page` is followed, not skipped over. */
 export const BUILD_PAGE = 500, BUILD_MAX_PAGES = 200;
 export async function fetchBuildRows(o = {}) {
-  const { url, key, statics = [], fetchImpl = fetch, page = BUILD_PAGE, maxPages = BUILD_MAX_PAGES, timeoutMs = 20000, log = console.log } = o;
+  const { url, key, statics = [], fetchImpl = fetch, page = BUILD_PAGE, maxPages = BUILD_MAX_PAGES, timeoutMs = 20000, log = console.log, cacheDir = null, cacheMaxAgeH = 24, now = Date.now } = o;
   const get = (query, count) => fetchImpl(`${url}/rest/v1/blog_posts?${query}`, { headers: { apikey: key, Authorization: "Bearer " + key, ...(count ? { Prefer: "count=exact" } : {}) }, signal: AbortSignal.timeout(timeoutMs) });
-  const readAll = async (filter) => {
+  const readAll = async (filter, select = "*") => {
     const rows = []; let total = null;
     for (let n = 0; n < maxPages; n++) {
-      const r = await get(`select=*&published=eq.true${filter}&order=created_at.desc,id.asc&limit=${page}&offset=${rows.length}`, n === 0);
+      const r = await get(`select=${select}&published=eq.true${filter}&order=created_at.desc,id.asc&limit=${page}&offset=${rows.length}`, n === 0);
       if (!r.ok) return { status: r.status, why: `no posts (${r.status})` };
       const data = await r.json();
       if (!Array.isArray(data)) return { why: "no posts (the answer is not a list)" };
@@ -360,7 +360,41 @@ export async function fetchBuildRows(o = {}) {
     }
     return { why: `incomplete read: ${rows.length}${total != null ? " of " + total : ""} rows after ${maxPages} pages, more are left (the page guard; raise BUILD_MAX_PAGES if the table really is this big)` };
   };
-  let filtered = true, res = await readAll("&live_only=eq.false");
+  /* BUILD CACHE (owner 2026-12-06, Supabase egress over the free quota): with cacheDir set (writeBlog sets it; the tests do not) the full rows of the last read are kept in
+     <cacheDir>/rows-<hash of url>.json (node_modules/.cache survives between Vercel builds; the GitHub workflows that build restore it with actions/cache). A build then reads only
+     id,updated_at of the same rows (~80 bytes a row instead of ~8.7 KB) and downloads select=* just for the rows that are new or whose updated_at changed (the admin sets updated_at on
+     every save), 40 ids a request. Same rows, same order (the id list comes from the same ordered query), so the pages are the same. A row edited WITHOUT touching updated_at (a bulk
+     SQL fix) is caught by the full read that runs when the cache is older than cacheMaxAgeH hours (BLOG_CACHE_MAX_AGE_H, default 24), when it is missing, or with BLOG_NO_CACHE=1.
+     The file is per database URL, so a second Supabase project gets its own cache. Any error in the cached path falls back to the plain read below. */
+  async function readCached() {
+    let fsm, pathm, crypto; try { fsm = await import("node:fs"); pathm = await import("node:path"); crypto = await import("node:crypto"); } catch { return null; }
+    const file = pathm.join(cacheDir, "rows-" + crypto.createHash("sha1").update(String(url)).digest("hex").slice(0, 12) + ".json");
+    const save = (c) => { try { fsm.mkdirSync(cacheDir, { recursive: true }); fsm.writeFileSync(file + ".tmp", JSON.stringify(c)); fsm.renameSync(file + ".tmp", file); } catch (e) { log("build-blog-pages: cache not saved (" + (e && e.message) + ")"); } };
+    let c = null; try { c = JSON.parse(fsm.readFileSync(file, "utf8")); } catch {}
+    const fresh = c && c.v === 1 && c.url === url && Array.isArray(c.rows) && now() - Date.parse(c.full_at) < cacheMaxAgeH * 3600e3;
+    if (!fresh) {
+      const full = await readAll("&live_only=eq.false");
+      if (full.rows) { save({ v: 1, url, full_at: new Date(now()).toISOString(), rows: full.rows }); log(`build-blog-pages: full read, ${full.rows.length} rows cached${c ? " (cache older than " + cacheMaxAgeH + " h)" : ""}`); }
+      return full;
+    }
+    const meta = await readAll("&live_only=eq.false", "id,updated_at");
+    if (!meta.rows) return meta.status === 400 ? meta : null;
+    const old = new Map(c.rows.map((p) => [p.id, p])), fresh2 = new Map();
+    const need = meta.rows.filter((m) => { const p = old.get(m.id); return !p || p.updated_at !== m.updated_at; }).map((m) => m.id);
+    for (let i = 0; i < need.length; i += 40) {
+      const r = await get(`select=*&published=eq.true&live_only=eq.false&id=in.(${need.slice(i, i + 40).join(",")})`, false);
+      if (!r.ok) return { status: r.status === 400 ? 0 : r.status, why: `changed rows not read (${r.status})` };
+      const data = await r.json();
+      if (!Array.isArray(data)) return { why: "changed rows not read (the answer is not a list)" };
+      for (const p of data) fresh2.set(p.id, p);
+    }
+    const rows = meta.rows.map((m) => fresh2.get(m.id) || (old.has(m.id) && old.get(m.id).updated_at === m.updated_at ? old.get(m.id) : null)).filter(Boolean);
+    save({ v: 1, url, full_at: c.full_at, rows });
+    log(`build-blog-pages: cache: ${rows.length - fresh2.size} rows reused, ${fresh2.size} new or changed rows downloaded (full read every ${cacheMaxAgeH} h, last ${c.full_at})`);
+    return { rows, total: meta.total };
+  }
+  let filtered = true, res = cacheDir ? await readCached() : null;
+  if (!res) res = await readAll("&live_only=eq.false");
   if (res.status === 400) { log("build-blog-pages: this database has no live_only column (400): reading every published row"); filtered = false; res = await readAll(""); }
   if (!res.rows) return { complete: false, rows: [], why: res.why };
   const stubs = [];
@@ -388,7 +422,7 @@ if (process.env.BLOG_OFFLINE) console.log("build-blog-pages: offline (BLOG_OFFLI
 else if (process.env.BLOG_FIXTURE) { dbPosts = JSON.parse(fs.readFileSync(process.env.BLOG_FIXTURE, "utf8")); fetched = true; }
 else try {
   // page through the API (the old single request was capped at 500 rows, so past 500 published rows the oldest articles would have been deleted from the deploy); see fetchBuildRows for what is asked and when the read counts as complete
-  const r = await fetchBuildRows({ url: URL_, key: KEY, statics });
+  const r = await fetchBuildRows({ url: URL_, key: KEY, statics, cacheDir: process.env.BLOG_NO_CACHE ? null : path.resolve(process.env.BLOG_BUILD_CACHE || path.join(ROOT, "node_modules/.cache/tiga-blog-build")), cacheMaxAgeH: Number(process.env.BLOG_CACHE_MAX_AGE_H) || 24 });
   if (r.complete) { dbPosts = r.rows; fetched = true; dbRead = r; } else console.log("build-blog-pages: " + r.why);
 } catch (e) { console.log("build-blog-pages: skipped (" + (e && e.message) + ")"); }
 // The live_only rows are taken out ONCE, here, right after the merge (a database row still wins over a blog-src file of the same (lang, slug), flagged or not), so everything below that reads `posts` sees static rows only:
