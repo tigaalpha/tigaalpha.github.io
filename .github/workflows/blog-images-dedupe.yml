@@ -1,0 +1,34 @@
+# One-off (owner 2026-12-06): delete the duplicate objects of the Supabase bucket blog-images, keeping the 43 canonical files.
+# Run by hand: Actions -> blog-images-dedupe -> Run workflow (max = how many to delete this run; empty = all). See scripts/blog-images-dedupe.mjs.
+name: blog-images-dedupe
+on:
+  workflow_dispatch:
+    inputs:
+      max:
+        description: "max objects to delete this run (empty = all)"
+        required: false
+        default: ""
+permissions:
+  contents: read
+concurrency:
+  group: blog-images-dedupe
+  cancel-in-progress: false
+jobs:
+  dedupe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts/blog-images-dedupe.mjs
+            data/blog-cover-migration
+            supabase-client.ts
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Delete duplicates
+        run: node scripts/blog-images-dedupe.mjs "$MAX_IN"
+        env:
+          MAX_IN: ${{ inputs.max }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
