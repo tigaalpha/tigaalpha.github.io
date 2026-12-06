@@ -100,8 +100,28 @@ console.log("reads, the old project fails, new project configured");
   const L = await imp("blog-live.mjs"), log = [], f = fakeFetch(log, { oldDown: true });
   const slug = await L.fetchSlug("c", f, "th");
   ok(slug.some((x) => x.slug === "c" && x.id.startsWith("new-")), "old project down: a new-project article is still served");
+  let oldOnlyThrew = false; try { await L.fetchSlug("a", f, "th"); } catch { oldOnlyThrew = true; }
+  ok(oldOnlyThrew, "old project down: a slug only in the old project fails the read (503, not 404)");
+  let unknownThrew = false; try { await L.fetchSlug("no-such-article", f, "th"); } catch { unknownThrew = true; }
+  ok(unknownThrew, "old project down: an unknown slug fails the read (cannot tell it from an old article)");
   let listThrew = false; try { await L.fetchLangRows("th", f); } catch { listThrew = true; }
   ok(listThrew, "language list still fails when the old project is down (index stays 503)");
+}
+console.log("serveBlog: old project down vs both answering");
+{
+  setEnv(CFG_ON);
+  const L = await imp("blog-live.mjs");
+  const down = fakeFetch([], { oldDown: true }), up = fakeFetch([]);
+  const neu = await L.serveBlog({ lang: "th", rest: "c.html" }, down);
+  ok(neu.status === 200 && String(neu.body).includes("new c"), "old down: a new-project article is 200");
+  const oldOnly = await L.serveBlog({ lang: "th", rest: "a.html" }, down);
+  ok(oldOnly.status === 503 && oldOnly.headers["cache-control"] === "no-store" && oldOnly.headers["retry-after"] === L.RETRY_AFTER_SEC && oldOnly.headers["x-robots-tag"] === "noindex", "old down, slug only in the old project: 503 no-store Retry-After");
+  const unknownDown = await L.serveBlog({ lang: "th", rest: "no-such-article.html" }, down);
+  ok(unknownDown.status === 503 && unknownDown.headers["retry-after"] === L.RETRY_AFTER_SEC, "old down, unknown slug: 503 (cannot tell a genuine miss from an old article)");
+  const bothHit = await L.serveBlog({ lang: "th", rest: "c.html" }, up);
+  ok(bothHit.status === 200, "both up: new-only article is 200");
+  const bothMiss = await L.serveBlog({ lang: "th", rest: "no-such-article.html" }, up);
+  ok(bothMiss.status === 404 && !bothMiss.headers["retry-after"] && bothMiss.headers["cache-control"] === "no-store", "both up, unknown slug: 404 no-store, no Retry-After");
 }
 console.log("reads, the old project fails, new project not configured");
 {

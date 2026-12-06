@@ -11,7 +11,7 @@ const src = fs.readFileSync(new URL("../supabase-client.ts", import.meta.url), "
 export const BLOG_API_URL = process.env.BLOG_SUPABASE_URL || (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
 export const BLOG_API_KEY = process.env.BLOG_SUPABASE_ANON_KEY || (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
 /* The NEW project (tiga-blog), or null: configured only by BLOG2_SUPABASE_URL + BLOG2_SUPABASE_ANON_KEY (see blog-sources.mjs). With it null every function below behaves exactly as before.
-   With it set, each read asks both projects and merges by (lang, slug), the old row winning. A failing NEW project is ignored (the old answer stands). A failing OLD project still fails a list / sitemap / related read, so an index cannot quietly shrink to only the new project's rows. A single-article read (fetchSlug) is the exception: if the old project is down, the new project's row is served, so a newly published article can still open. */
+   With it set, each read asks both projects and merges by (lang, slug), the old row winning. A failing NEW project is ignored (the old answer stands). A failing OLD project still fails a list / sitemap / related read, so an index cannot quietly shrink to only the new project's rows. A single-article read (fetchSlug) is the exception: if the old project is down, the new project's row is served; if the new project does not have that slug either, the read fails (503), so an old article is not returned as a 404 (gone) to a crawler. */
 export const BLOG2 = blog2Config(process.env, BLOG_API_URL);
 const keyFor = (url) => (BLOG2 && url.startsWith(BLOG2.url + "/") ? BLOG2.key : BLOG_API_KEY);
 const noNew = () => [];
@@ -39,7 +39,7 @@ const SIBLING_COLS = "slug,lang,published";
 export async function fetchSlug(slug, fetchImpl, lang) {
   /* Request 1 is the article itself (select=*, slug=eq.<slug>: at most the th + en rows that share an unsuffixed slug). Request 2, in parallel, is the rest of the translation group
      (<base>, <base>-<lang> ...) with the three columns the hreflang set needs. Until 2026-12-06 one select=* read the whole group, i.e. up to eleven bodies for one page (Supabase egress quota).
-     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read when the new project is not configured. With the new project configured the same two requests also go to it (its failure is ignored) and the rows are merged, old first. If the OLD project itself fails, the new project's row is still returned so a new article can open while the old project is restricted. */
+     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read when the new project is not configured. With the new project configured the same two requests also go to it (its failure is ignored) and the rows are merged, old first. If the OLD project itself fails, the new project's row is still returned so a new article can open while the old project is restricted; if the new project does not have this slug either, the read fails, and serveBlog answers 503 (Retry-After, no-store) rather than 404. */
   const others = groupSlugs(slug, lang).filter(s => s !== slug);
   const readFrom = async (base, key) => {
     const headers = { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" };
@@ -56,15 +56,20 @@ export async function fetchSlug(slug, fetchImpl, lang) {
     ]);
     return own.map(siteCovers).concat(sib);
   };
-  let oldRows;
+  let oldRows, oldFailed = false, oldErr;
   try { oldRows = await readFrom(BLOG_API_URL, BLOG_API_KEY); }
   catch (e) {
     if (!BLOG2) throw e;
     console.warn("blog article: old project read failed, serving the new project if it has this slug");
+    oldFailed = true;
+    oldErr = e;
     oldRows = [];
   }
   const newRows = BLOG2 ? await readFrom(BLOG2.url, BLOG2.key).catch(noNew) : [];
-  return BLOG2 ? mergeBlogRows(oldRows, newRows) : oldRows;
+  const merged = BLOG2 ? mergeBlogRows(oldRows, newRows) : oldRows;
+  // Old project down and this slug is not in the new project: fail the read. serveBlog turns that into 503 (Retry-After, no-store), not 404, so a crawler does not treat an old article as deleted.
+  if (oldFailed && !merged.some((r) => r && r.slug === slug && r.published !== false)) throw oldErr;
+  return merged;
 }
 
 /* Reading a list of rows. With ~18,000 translated articles (rows flagged live_only: no static file, served from here) the table holds 20,000+ published rows, so a list is read in pages of 1,000 (Supabase's default
@@ -220,6 +225,11 @@ function miss(lang) {
   if (cl) h["content-language"] = cl;
   return h;
 }
+// 503 for a temporary read failure (the old project is down). Retry-After is one hour: long enough that a crawler does not hammer the function, short enough that it comes back after the outage. no-store comes from miss(), so this answer is never cached as a missing page.
+export const RETRY_AFTER_SEC = "3600";
+function unavailable(lang) {
+  return { ...miss(lang), "retry-after": RETRY_AFTER_SEC };
+}
 function catalogHit(catalog, parsed) {
   if (!parsed || !parsed.lang || !parsed.slug) return null;
   return (catalog || []).find(c => c.lang === parsed.lang && c.slug === parsed.slug) || null;
@@ -248,7 +258,7 @@ export async function serveBlog(query, fetchImpl, opts) {
     try { db = await fetchLangRows(parsed.lang, fetchImpl); }
     catch { failed = true; }
     const list = rowsForLang(parsed.lang, failed ? [] : db, catalog);
-    if (!list.length && failed) return result(503, notFoundHtml(parsed.lang), miss(parsed.lang));
+    if (!list.length && failed) return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang));
     if (!list.length && (STATIC_BLOG_LANGS.includes(parsed.lang) || parsed.lang === "de")) return result(404, notFoundHtml(parsed.lang), miss(parsed.lang));   // de has no committed article: until a row exists its index is a 404, like a source-file language
     if (parsed.kind === "feed") {
       return result(200, feedXml(parsed.lang, list), {
@@ -270,7 +280,7 @@ export async function serveBlog(query, fetchImpl, opts) {
   try { rows = await fetchSlug(parsed.slug, fetchImpl, parsed.lang); }
   catch {
     if (!parsed.html && catalogHit(catalog, parsed)) return redirectToFile(parsed.lang, parsed.slug);
-    return result(503, notFoundHtml(parsed.lang), miss(parsed.lang));
+    return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang));
   }
   const post = pickPost(rows.filter(r => r && r.slug === parsed.slug), parsed.lang, parsed.hint);   // exactly the rows the old single-slug query returned; the rest of the group only feeds the hreflang set
   if (!post) {
