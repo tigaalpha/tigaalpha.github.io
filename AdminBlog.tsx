@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { sb } from "./supabase-client";
+import { BLOG_WRITE_NEW, blog2Admin, fromNew } from "./supabase-blog2";
 import { BlogBody, BlogPost, BLOG_CATS, catName, catLabel } from "./BlogPage";
 import { BlogStatsCard } from "./AdminBlogStats";
 import { blogImageStoragePath, isStorageObjectExistsError } from "./blog-cover-path";
@@ -28,6 +29,7 @@ export function AdminBlog({ lang }: { lang: string }) {
   const [f, setF] = useState<any>(null);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null), [prev, setPrev] = useState(false), [up, setUp] = useState(false);
   const [filt, setFilt] = useState("all");
+  const [src, setSrc] = useState<"old" | "new">(BLOG_WRITE_NEW ? "new" : "old");   // which project the list shows: "new" only exists while VITE_BLOG_WRITE_TARGET=new (see supabase-blog2.ts)
   const [q, setQ] = useState("");
   const [deb, setDeb] = useState("");
   const [page, setPage] = useState(0);
@@ -39,12 +41,21 @@ export function AdminBlog({ lang }: { lang: string }) {
   const say = (t: string, ok = false) => setMsg({ t, ok });
   // 300 ms after the last keystroke. The page resets in render when `deb` changes, so the fetch below sees page 0 once.
   useEffect(() => { const t = setTimeout(() => setDeb(q.trim()), 300); return () => clearTimeout(t); }, [q]);
-  const scope = filt + "\0" + deb;
+  const scope = src + "\0" + filt + "\0" + deb;
   const [seen, setSeen] = useState(scope);
   if (scope !== seen) { setSeen(scope); setPage(0); setRows(null); setTotal(null); }
   useEffect(() => {
     const gen = ++reqRef.current;
     let alive = true;
+    if (src === "new") {   // the new project: through the server route (it checks the admin session on the old project)
+      const from = page * BLOG_ADMIN_PAGE;
+      blog2Admin("list", { lang: filt, q: deb, from, to: from + BLOG_ADMIN_PAGE - 1 }).then(({ data, error, count }: any) => {
+        if (!alive || gen !== reqRef.current) return;
+        if (error) { say(error.message); setRows([]); setTotal(0); return; }
+        setRows(fromNew(data)); setTotal(typeof count === "number" ? count : null);
+      });
+      return () => { alive = false; };
+    }
     let req: any = sb.from("blog_posts").select("*", { count: "exact" });
     if (filt !== "all") req = req.eq("lang", filt);
     const or = blogSearchOr(deb);
@@ -56,10 +67,11 @@ export function AdminBlog({ lang }: { lang: string }) {
       setRows(data || []); setTotal(typeof count === "number" ? count : null);
     }, (e: any) => { if (!alive || gen !== reqRef.current) return; say(String(e && e.message || e)); setRows([]); setTotal(0); });
     return () => { alive = false; };
-  }, [filt, deb, page, tick]);
+  }, [src, filt, deb, page, tick]);
   // One head count per language. Cheap (no rows) and the same RLS as the list. A missing table fails soft: the list query already says so.
   useEffect(() => {
     let alive = true;
+    if (src === "new") { blog2Admin("counts").then(({ counts }: any) => { if (alive && counts) setCounts(counts); }); return () => { alive = false; }; }
     Promise.all(ALL_LANGS.map((l) => sb.from("blog_posts").select("id", { count: "exact", head: true }).eq("lang", l).then(({ count, error }: any) => (error || typeof count !== "number" ? null : [l, count] as const), () => null))).then((pairs) => {
       if (!alive) return;
       const o: Record<string, number> = {}; let any = false;
@@ -67,7 +79,7 @@ export function AdminBlog({ lang }: { lang: string }) {
       if (any) setCounts(o);
     }, () => {});
     return () => { alive = false; };
-  }, [tick]);
+  }, [tick, src]);
   const set = (k: string, v: any) => setF((x: any) => ({ ...x, [k]: v }));
   const inp: React.CSSProperties = { width: "100%", boxSizing: "border-box", padding: "11px 12px", borderRadius: 10, border: "1.5px solid var(--bd, #e2d8cf)", background: "var(--card)", color: "var(--text)", fontSize: 15, fontFamily: "inherit" };
   const lab: React.CSSProperties = { fontSize: 13, fontWeight: 700, color: "var(--text2, #6b5d52)", margin: "4px 0 -4px" };
@@ -111,7 +123,15 @@ export function AdminBlog({ lang }: { lang: string }) {
       const alt = (f.cover_alt || "").trim();
       // The live table has cover_alt (nullable text). Always send it. If a future environment lacks the column, retry without it so Publish is not blocked.
       row.cover_alt = alt || null;
-      const write = (payload: any) => f.id ? sb.from("blog_posts").update(payload).eq("id", f.id) : sb.from("blog_posts").insert({ ...payload, author_id: u && u.user ? u.user.id : null });
+      // Where this save goes: an article that was opened keeps its project (f._src); a NEW article goes to the new project only while VITE_BLOG_WRITE_TARGET=new, otherwise to the old one, as always.
+      const toNew = f.id ? f._src === "new" : BLOG_WRITE_NEW;
+      if (toNew && !f.id) {   // the old project wins on the same language + slug when the site reads both, so a new article must not reuse an old one's address
+        const { data: clash } = await sb.from("blog_posts").select("id").eq("lang", row.lang).eq("slug", row.slug).limit(1);
+        if (clash && clash.length) { say(T("มีบทความภาษานี้ที่ใช้ลิงก์สั้นนี้อยู่แล้วในโปรเจกต์หลัก ลองเปลี่ยนลิงก์สั้น", "An article in this language already uses this short link in the main project — change the short link", "主项目中已有使用该链接名的同语言文章，请更换链接名")); return; }
+      }
+      const write = (payload: any) => toNew
+        ? (f.id ? blog2Admin("update", { id: f.id, row: payload }) : blog2Admin("insert", { row: payload }))
+        : f.id ? sb.from("blog_posts").update(payload).eq("id", f.id) : sb.from("blog_posts").insert({ ...payload, author_id: u && u.user ? u.user.id : null });
       let { error } = await write(row);
       let altSkipped = false;
       if (error && Object.prototype.hasOwnProperty.call(row, "cover_alt") && /cover_alt/i.test(error.message)) {
@@ -128,9 +148,9 @@ export function AdminBlog({ lang }: { lang: string }) {
       say(done + note, true); setF(null); setTick(t => t + 1);
     } catch (e: any) { say(String(e && e.message || e)); } finally { setBusy(false); }
   }
-  async function del(id: string) {
+  async function del(id: string, from?: string) {
     if (!window.confirm(T("ลบบทความนี้ถาวร?", "Delete this article for good?", "永久删除这篇文章？"))) return;
-    const { error } = await sb.from("blog_posts").delete().eq("id", id); if (error) say(error.message); else { setF(null); say(T("ลบแล้ว", "Deleted", "已删除"), true); setTick(t => t + 1); }
+    const { error } = from === "new" ? await blog2Admin("delete", { id }) : await sb.from("blog_posts").delete().eq("id", id); if (error) say(error.message); else { setF(null); say(T("ลบแล้ว", "Deleted", "已删除"), true); setTick(t => t + 1); }
   }
   const countOf = (l: string): number | null => {
     if (!counts) return null;
@@ -147,6 +167,9 @@ export function AdminBlog({ lang }: { lang: string }) {
       {!f ? (<>
         <BlogStatsCard lang={lang} range="30" own />
         <button className="songbtn" data-blog-new onClick={() => { setF({ ...EMPTY }); setPrev(false); setMsg(null); }} style={{ marginBottom: 12, width: "100%", padding: "14px 0", fontSize: 16 }}>＋ {T("เขียนบทความใหม่", "Write a new article", "写新文章")}</button>
+        {BLOG_WRITE_NEW && <div data-blog-src style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          {([["new", T("โปรเจกต์ใหม่ (บทความใหม่)", "New project (new articles)", "新项目（新文章）")], ["old", T("โปรเจกต์หลัก (บทความเก่า)", "Main project (old articles)", "主项目（旧文章）")]] as [string, string][]).map(([k, n]) => <button key={k} type="button" data-blog-src-pick={k} onClick={() => { setSrc(k as "old" | "new"); setCounts(null); }} className={src === k ? "songbtn" : "songbtn ghost"} style={{ flex: 1, padding: "8px 0", fontSize: 13 }}>{n}</button>)}
+        </div>}
         <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
           {([["all", T("ทั้งหมด", "All", "全部")], ...ALL_LANGS.map(l => [l, LANG_META[l].name])] as [string, string][]).map(([l, n]) => { const c = countOf(l); return <button key={l} type="button" data-blog-filter={l} data-blog-n={c == null ? "" : String(c)} onClick={() => setFilt(l)} className={filt === l ? "songbtn" : "songbtn ghost"} style={{ flex: "1 0 auto", padding: "8px 10px" }}>{n}{c == null ? "" : " · " + c}</button>; })}
         </div>
@@ -212,7 +235,7 @@ export function AdminBlog({ lang }: { lang: string }) {
             <button className="songbtn" disabled={busy || up} data-blog-publish onClick={() => save(true)} style={{ flex: 2 }}>{f.published ? T("อัปเดตและเผยแพร่", "Update & publish", "更新并发布") : T("เผยแพร่เลย", "Publish now", "立即发布")}</button>
             <button className="songbtn ghost" disabled={busy || up} data-blog-draft onClick={() => save(false)} style={{ flex: 1 }}>{T("เก็บเป็นฉบับร่าง", "Save draft", "存草稿")}</button>
             <button className="songbtn ghost" onClick={() => setF(null)}>{T("ยกเลิก", "Cancel", "取消")}</button>
-            {f.id && <button className="songbtn ghost" style={{ color: "#b3261e", borderColor: "#b3261e" }} onClick={() => del(f.id)}>{T("ลบ", "Delete", "删除")}</button>}
+            {f.id && <button className="songbtn ghost" style={{ color: "#b3261e", borderColor: "#b3261e" }} onClick={() => del(f.id, f._src)}>{T("ลบ", "Delete", "删除")}</button>}
           </div>
         </div>
       )}

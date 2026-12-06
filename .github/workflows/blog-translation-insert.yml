@@ -32,6 +32,11 @@ jobs:
           LANG_IN: ${{ inputs.lang }}
           LIMIT_IN: ${{ inputs.limit }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          # Second blog project (tiga-blog). OFF by default: with the repository VARIABLE BLOG_WRITE_TARGET unset (or anything but "new") this run writes to the old project exactly as before.
+          # Set BLOG_WRITE_TARGET=new and BLOG2_SUPABASE_URL as repository variables and BLOG2_SUPABASE_SERVICE_ROLE_KEY as a repository secret to send the batch to the new project instead.
+          BLOG_WRITE_TARGET: ${{ vars.BLOG_WRITE_TARGET }}
+          BLOG2_SUPABASE_URL: ${{ vars.BLOG2_SUPABASE_URL }}
+          BLOG2_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.BLOG2_SUPABASE_SERVICE_ROLE_KEY }}
       - name: Commit the list of inserted slugs
         run: |
           git config user.name "blog-translation"

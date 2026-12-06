@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from "react";
 import { sb } from "./supabase-client";
+import { blog2, fromNew, mergeBlog } from "./supabase-blog2";
 
 import { pickT, xl, ALL_LANGS, LANG_META, localeOf, dateLocale, isExtraLang, dirOf } from "./lang-extra";
 /* Blog (owner 2026-10-31): articles in Thai, English and Mandarin (since 2026-11-11 also Japanese, Korean and Russian, since 2026-11-13 also Hindi, Spanish, French and Arabic), written only by the top admin (AdminBlog.tsx) and stored in public.blog_posts.
@@ -147,12 +148,18 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
     if (asked.current[tab]) return; asked.current[tab] = true;
     const put = (rows: BlogPost[], err: boolean) => setGot(g => ({ ...g, [tab]: { rows, err } }));
     // the list asks for the card columns only, never the bodies (owner 2026-12-06, Supabase egress quota): 100 bodies were ~400 KB per tab; the body of ONE article is read when it is opened (see openBody below)
+    // The second blog project (supabase-blog2.ts) is read beside the old one only when it is configured (VITE_BLOG2_SUPABASE_URL + VITE_BLOG2_SUPABASE_ANON_KEY): its rows are merged by (lang, slug), the old project wins,
+    // and its failure never touches the old answer. Without it this is the single old-project query it always was.
+    let oldRows: BlogPost[] = [], oldErr = false, oldDone = false, newRows: BlogPost[] = [];
+    const flush = () => { if (oldDone) put(mergeBlog(oldRows, newRows).sort((a: any, b: any) => (new Date(b.created_at).getTime() - new Date(a.created_at).getTime()) || String(a.slug).localeCompare(String(b.slug))), oldErr && !newRows.length); };
     sb.from("blog_posts").select(LIST_SELECT).eq("published", true).eq("lang", tab).order("created_at", { ascending: false }).limit(100)
-      .then(({ data, error }: any) => { if (error) put([], true); else put(Array.isArray(data) ? data : [], false); }, () => put([], true));
+      .then(({ data, error }: any) => { if (error) { oldErr = true; } else oldRows = Array.isArray(data) ? data : []; oldDone = true; if (blog2) flush(); else put(oldRows, oldErr); }, () => { oldErr = true; oldDone = true; if (blog2) flush(); else put([], true); });
+    if (blog2) blog2.from("blog_posts").select(LIST_SELECT).eq("published", true).eq("lang", tab).order("created_at", { ascending: false }).limit(100)
+      .then(({ data, error }: any) => { if (!error && Array.isArray(data)) { newRows = fromNew(data) as any; flush(); } }, () => {});
   }, [tab]);
   useEffect(() => {   // a database article opened from the list has no body yet: read that one row's body (a committed article and a row that already carries its body need nothing)
     if (!open || isStaticId(open.id) || typeof open.body === "string") return; let off = false; const id = open.id;
-    sb.from("blog_posts").select("body").eq("id", id).maybeSingle()
+    ((open as any)._src === "new" && blog2 ? blog2 : sb).from("blog_posts").select("body").eq("id", id).maybeSingle()
       .then(({ data, error }: any) => { if (off) return; const body = !error && data && typeof data.body === "string" ? data.body : ""; setOpen(o => (o && o.id === id ? { ...o, body } : o)); }, () => { if (!off) setOpen(o => (o && o.id === id ? { ...o, body: "" } : o)); });
     return () => { off = true; };
   }, [open && open.id, open && typeof open.body]);

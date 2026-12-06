@@ -15,17 +15,26 @@ const URL_ = (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
 const ANON = (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
 
 const urls = [`${SITE}/`, `${SITE}/blog/th/`, `${SITE}/blog/en/`, `${SITE}/blog/zh/`];
-let off = 0;
-for (let guard = 0; guard < 40; guard++) {
-  const r = await fetch(`${URL_}/rest/v1/blog_posts?select=slug,lang&published=eq.true&order=created_at.desc&limit=500&offset=${off}`, {
-    headers: { apikey: ANON, Authorization: "Bearer " + ANON },
-  });
-  if (!r.ok) { console.error("indexnow: list " + r.status); process.exit(1); }
-  const rows = await r.json();
-  for (const p of rows) if (p.slug && p.lang) urls.push(`${SITE}/blog/${p.lang}/${encodeURIComponent(p.slug)}.html`);
-  if (rows.length < 500) break;
-  off += 500;
+import { blog2Config, mergeBlogRows } from "./blog-sources.mjs";
+const BLOG2 = blog2Config(process.env, URL_);   // the new blog project, when configured (scripts/blog-sources.mjs); its articles are announced too
+async function listPublished(base, key, soft) {
+  const rows = [];
+  let off = 0;
+  for (let guard = 0; guard < 40; guard++) {
+    const r = await fetch(`${base}/rest/v1/blog_posts?select=slug,lang&published=eq.true&order=created_at.desc&limit=500&offset=${off}`, {
+      headers: { apikey: key, Authorization: "Bearer " + key },
+    });
+    if (!r.ok) { if (soft) return rows; console.error("indexnow: list " + r.status); process.exit(1); }
+    const page = await r.json();
+    for (const p of page) rows.push(p);
+    if (page.length < 500) break;
+    off += 500;
+  }
+  return rows;
 }
+let all = await listPublished(URL_, ANON, false);
+if (BLOG2) all = mergeBlogRows(all, await listPublished(BLOG2.url, BLOG2.key, true));   // a failing new project only means its URLs are not announced this time
+for (const p of all) if (p.slug && p.lang) urls.push(`${SITE}/blog/${p.lang}/${encodeURIComponent(p.slug)}.html`);
 const body = { host: "www.tigaalpha.com", key: KEY, keyLocation: KEY_URL, urlList: urls.slice(0, 10000) };
 const res = await fetch("https://api.indexnow.org/indexnow", {
   method: "POST",

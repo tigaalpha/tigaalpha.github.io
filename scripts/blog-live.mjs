@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import { articleHtml, feedXml, indexHtml, relatedPosts } from "./build-blog-pages.mjs";
 import { toStaticCovers } from "./blog-cover-urls.mjs";
+import { blog2Config, mergeBlogRows, mergeBlogRowsByTime } from "./blog-sources.mjs";
 import { BLOG_LANGS, STATIC_BLOG_LANGS, baseSlug, groupSlugs, sameGroup, blogSitemapIndexXml, fromQuery, notFoundHtml, pickPost, sitemapLangBuild, totalFromContentRange } from "./blog-paths.mjs";
 export { totalFromContentRange };
 
@@ -9,6 +10,11 @@ const src = fs.readFileSync(new URL("../supabase-client.ts", import.meta.url), "
 // BLOG_SUPABASE_URL / BLOG_SUPABASE_ANON_KEY (Vercel env) point the blog at another project without a code change (plan 2026-12-06: new articles may live in a second project); the default is the app's own project
 export const BLOG_API_URL = process.env.BLOG_SUPABASE_URL || (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
 export const BLOG_API_KEY = process.env.BLOG_SUPABASE_ANON_KEY || (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
+/* The NEW project (tiga-blog), or null: configured only by BLOG2_SUPABASE_URL + BLOG2_SUPABASE_ANON_KEY (see blog-sources.mjs). With it null every function below behaves exactly as before.
+   With it set, each read asks the OLD project first-class (a failure there fails the read, as before) and the NEW project beside it (a failure there is ignored: the old answer stands), then merges by (lang, slug), the old row winning. */
+export const BLOG2 = blog2Config(process.env, BLOG_API_URL);
+const keyFor = (url) => (BLOG2 && url.startsWith(BLOG2.url + "/") ? BLOG2.key : BLOG_API_KEY);
+const noNew = () => [];
 export const BLOG_SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
 
 const HTML = "text/html; charset=utf-8";
@@ -33,21 +39,25 @@ const SIBLING_COLS = "slug,lang,published";
 export async function fetchSlug(slug, fetchImpl, lang) {
   /* Request 1 is the article itself (select=*, slug=eq.<slug>: at most the th + en rows that share an unsuffixed slug). Request 2, in parallel, is the rest of the translation group
      (<base>, <base>-<lang> ...) with the three columns the hreflang set needs. Until 2026-12-06 one select=* read the whole group, i.e. up to eleven bodies for one page (Supabase egress quota).
-     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read. */
-  const headers = { apikey: BLOG_API_KEY, Authorization: "Bearer " + BLOG_API_KEY, Accept: "application/json" };
-  const get = async (url) => {
-    const r = await fetchImpl(url, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-    if (!r.ok) throw new Error("blog read " + r.status);
-    const data = await r.json();
-    if (!Array.isArray(data)) throw new Error("blog read shape");
-    return data;
-  };
+     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read. With the new project configured the same two requests also go to it (its failure is ignored) and the rows are merged, old first. */
   const others = groupSlugs(slug, lang).filter(s => s !== slug);
-  const [own, sib] = await Promise.all([
-    get(`${BLOG_API_URL}/rest/v1/blog_posts?select=*&published=eq.true&slug=eq.${encodeURIComponent(slug)}`),
-    others.length ? get(`${BLOG_API_URL}/rest/v1/blog_posts?select=${SIBLING_COLS}&published=eq.true&slug=in.(${others.map(encodeURIComponent).join(",")})`).catch(() => []) : Promise.resolve([]),
-  ]);
-  return own.map(siteCovers).concat(sib);
+  const readFrom = async (base, key) => {
+    const headers = { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" };
+    const get = async (url) => {
+      const r = await fetchImpl(url, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+      if (!r.ok) throw new Error("blog read " + r.status);
+      const data = await r.json();
+      if (!Array.isArray(data)) throw new Error("blog read shape");
+      return data;
+    };
+    const [own, sib] = await Promise.all([
+      get(`${base}/rest/v1/blog_posts?select=*&published=eq.true&slug=eq.${encodeURIComponent(slug)}`),
+      others.length ? get(`${base}/rest/v1/blog_posts?select=${SIBLING_COLS}&published=eq.true&slug=in.(${others.map(encodeURIComponent).join(",")})`).catch(() => []) : Promise.resolve([]),
+    ]);
+    return own.map(siteCovers).concat(sib);
+  };
+  const [oldRows, newRows] = await Promise.all([readFrom(BLOG_API_URL, BLOG_API_KEY), BLOG2 ? readFrom(BLOG2.url, BLOG2.key).catch(noNew) : noNew()]);
+  return BLOG2 ? mergeBlogRows(oldRows, newRows) : oldRows;
 }
 
 /* Reading a list of rows. With ~18,000 translated articles (rows flagged live_only: no static file, served from here) the table holds 20,000+ published rows, so a list is read in pages of 1,000 (Supabase's default
@@ -64,7 +74,8 @@ const LIST_PAGE = 1000, LIST_MAX_PAGES = 200, LIST_PARALLEL = 8;
 export const LIST_TIMEOUT_MS = 8000, RELATED_TIMEOUT_MS = 3000;
 
 async function readListPage(url, fetchImpl, wantTotal, signal) {
-  const headers = { apikey: BLOG_API_KEY, Authorization: "Bearer " + BLOG_API_KEY, Accept: "application/json" };
+  const key = keyFor(url);
+  const headers = { apikey: key, Authorization: "Bearer " + key, Accept: "application/json" };
   if (wantTotal) headers.Prefer = "count=exact";
   const r = await fetchImpl(url, { headers, signal: signal || AbortSignal.timeout(LIST_TIMEOUT_MS) });
   if (!r.ok) throw new Error("blog list " + r.status);
@@ -112,14 +123,24 @@ export async function fetchAllPages(pageUrl, fetchImpl, opts = {}) {
   return all;
 }
 
+// The new project's rows beside the old ones: its failure (no table yet, quota, network) is swallowed, the old answer stands; its rows only fill (lang, slug) pairs the old project does not have.
+async function withNew(oldRead, newRead, fetchImpl, byTime = true) {
+  if (!BLOG2) return oldRead(BLOG_API_URL, fetchImpl);
+  const [oldRows, newRows] = await Promise.all([oldRead(BLOG_API_URL, fetchImpl), newRead(BLOG2.url, fetchImpl).catch(noNew)]);
+  return byTime ? mergeBlogRowsByTime(oldRows, newRows) : mergeBlogRows(oldRows, newRows);
+}
+const langRead = (cols, readOpts) => (lang) => (base, fetchImpl) => fetchAllPages((off, limit) => `${base}/rest/v1/blog_posts?select=${cols}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&order=created_at.desc,id.asc&limit=${limit}&offset=${off}`, fetchImpl, readOpts);
+
 export function fetchLangRows(lang, fetchImpl) {
-  return fetchAllPages((off, limit) => `${BLOG_API_URL}/rest/v1/blog_posts?select=${LIST_COLS}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&order=created_at.desc,id.asc&limit=${limit}&offset=${off}`, fetchImpl);
+  const read = langRead(LIST_COLS)(lang);
+  return withNew(read, read, fetchImpl);
 }
 
 // The rows of ONE language, the five columns a sitemap needs, newest first: what a sitemap-blog-<lang>.xml is made of. No live_only filter: the file lists the rows that are files in the deploy and the live_only ones alike,
 // and a database without that column (it answers 400 to a filter on it) needs no special case.
 export function fetchLangMeta(lang, fetchImpl, readOpts) {
-  return fetchAllPages((off, limit) => `${BLOG_API_URL}/rest/v1/blog_posts?select=${META_COLS}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&order=created_at.desc,id.asc&limit=${limit}&offset=${off}`, fetchImpl, readOpts);
+  const read = langRead(META_COLS, readOpts)(lang);
+  return withNew(read, read, fetchImpl);
 }
 
 /* The "related articles" box of ONE article page must not download the whole language (a language holds ~1,300 rows once the translations are in). At most two small queries of 8 rows:
@@ -129,15 +150,20 @@ export function fetchLangMeta(lang, fetchImpl, readOpts) {
    3 seconds at most, and the page is served without the box. */
 const RELATED_LIMIT = 8, RELATED_ENOUGH = 6;
 export async function fetchRelated(lang, category, slug, fetchImpl, opts = {}) {
-  const base = `${BLOG_API_URL}/rest/v1/blog_posts?select=${LIST_COLS}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&slug=neq.${encodeURIComponent(slug)}`;
-  const tail = `&order=created_at.desc,id.asc&limit=${RELATED_LIMIT}`;
-  const signal = AbortSignal.timeout(opts.timeoutMs || RELATED_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(opts.timeoutMs || RELATED_TIMEOUT_MS);   // ONE deadline for everything below, the new project's reads included
   const get = async (url) => (await readListPage(url, fetchImpl, false, signal)).data;
-  const same = category ? await get(`${base}&category=eq.${encodeURIComponent(category)}${tail}`) : [];
-  if (same.length >= RELATED_ENOUGH) return same;
-  let others = [];
-  try { others = await get(`${base}${category ? `&category=neq.${encodeURIComponent(category)}` : ""}${tail}`); } catch { /* the same-category rows are an answer already */ }
-  return same.concat(others);
+  const from = async (root) => {
+    const base = `${root}/rest/v1/blog_posts?select=${LIST_COLS}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&slug=neq.${encodeURIComponent(slug)}`;
+    const tail = `&order=created_at.desc,id.asc&limit=${RELATED_LIMIT}`;
+    const same = category ? await get(`${base}&category=eq.${encodeURIComponent(category)}${tail}`) : [];
+    if (same.length >= RELATED_ENOUGH) return same;
+    let others = [];
+    try { others = await get(`${base}${category ? `&category=neq.${encodeURIComponent(category)}` : ""}${tail}`); } catch { /* the same-category rows are an answer already */ }
+    return same.concat(others);
+  };
+  if (!BLOG2) return from(BLOG_API_URL);
+  const [oldRows, newRows] = await Promise.all([from(BLOG_API_URL), from(BLOG2.url).catch(noNew)]);
+  return mergeBlogRows(oldRows, newRows);   // relatedPosts() (the arranger) puts the same category first and the newest first, so the order here does not matter
 }
 
 /* ja / ko / ru / hi / es / fr / ar articles that shipped in blog-src/ (STATIC_BLOG_LANGS) are real HTML files, so Vercel serves /blog/<lang>/<slug>.html before this function.

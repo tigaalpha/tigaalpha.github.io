@@ -10,6 +10,7 @@ import { toStaticCovers } from "./blog-cover-urls.mjs";
 const siteCovers = (p) => (p && (typeof p.cover_url === "string" || typeof p.body === "string") ? { ...p, cover_url: toStaticCovers(p.cover_url), body: toStaticCovers(p.body) } : p);
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange } from "./blog-paths.mjs";
+import { blog2Config, mergeBlogRows } from "./blog-sources.mjs";
 import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
 import { ctaHref } from "./blog-cta-map.mjs";
 export { STATIC_LANGS };
@@ -18,6 +19,7 @@ const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$
 const OUT = path.resolve(process.env.BLOG_OUT || path.join(ROOT, "blog"));   // BLOG_OUT / BLOG_FIXTURE exist for scripts/smoke-blog-gate.mjs (no network, no repo files touched)
 const src = fs.readFileSync(path.join(ROOT, "supabase-client.ts"), "utf8");
 const URL_ = (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1], KEY = (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
+const BLOG2 = blog2Config(process.env, URL_);   // the second (new) blog project, or null: see scripts/blog-sources.mjs. Null = nothing below changes.
 // Importing this file (the on-demand page does) must not fetch or delete blog/. Only `node scripts/build-blog-pages.mjs` writes pages.
 const IS_MAIN = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -424,6 +426,14 @@ else try {
   // page through the API (the old single request was capped at 500 rows, so past 500 published rows the oldest articles would have been deleted from the deploy); see fetchBuildRows for what is asked and when the read counts as complete
   const r = await fetchBuildRows({ url: URL_, key: KEY, statics, cacheDir: process.env.BLOG_NO_CACHE ? null : path.resolve(process.env.BLOG_BUILD_CACHE || path.join(ROOT, "node_modules/.cache/tiga-blog-build")), cacheMaxAgeH: Number(process.env.BLOG_CACHE_MAX_AGE_H) || 24 });
   if (r.complete) { dbPosts = r.rows; fetched = true; dbRead = r; } else console.log("build-blog-pages: " + r.why);
+  // The new project (only when configured) is read the same complete-or-not-at-all way and merged after the old rows: the old project wins on the same (lang, slug). Its failure never costs an old page.
+  if (fetched && BLOG2) {
+    try {
+      const n = await fetchBuildRows({ url: BLOG2.url, key: BLOG2.key, cacheDir: process.env.BLOG_NO_CACHE ? null : path.resolve(process.env.BLOG_BUILD_CACHE || path.join(ROOT, "node_modules/.cache/tiga-blog-build")), cacheMaxAgeH: Number(process.env.BLOG_CACHE_MAX_AGE_H) || 24 });   // same cache folder, its own file per project URL
+      if (n.complete) { dbPosts = mergeBlogRows(dbPosts, n.rows); console.log(`build-blog-pages: second project read, ${n.rows.length} rows merged (old project wins on the same lang + slug)`); }
+      else console.log("build-blog-pages: second project not used: " + n.why);
+    } catch (e) { console.log("build-blog-pages: second project skipped (" + (e && e.message) + ")"); }
+  }
 } catch (e) { console.log("build-blog-pages: skipped (" + (e && e.message) + ")"); }
 // The live_only rows are taken out ONCE, here, right after the merge (a database row still wins over a blog-src file of the same (lang, slug), flagged or not), so everything below that reads `posts` sees static rows only:
 // the article pages, the index pages and feeds of the source-file languages, blog/sitemap-static.xml, the sitemap.xml appends, the hreflang sets (bySlug) and the related lists. With no flagged row `posts` is the merged list itself.
