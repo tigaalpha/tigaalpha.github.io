@@ -32,6 +32,8 @@ export const minsText = (n: number, lang: string, long = false) => {
   if (lang === "ar") return arMins(n) + (long ? " للقراءة" : "");
   const u = MIN_TXT[lang]; return u ? (lang === "ja" || lang === "ko" ? "" + n : n + " ") + u[long ? 1 : 0] : n + " " + (long ? xl(lang, "min read") : "min");
 };
+/* the card columns of the in-app list (no body: it is read per article when opened) */
+const LIST_SELECT = "id,lang,slug,category,title,excerpt,cover_url,cover_alt,published,created_at,updated_at";
 export type BlogPost = { id: string; lang: string; slug: string; category?: string; title: string; excerpt: string; body: string; cover_url: string | null; cover_alt?: string | null; published: boolean; created_at: string; updated_at: string };
 const safeUrl = (u: string) => /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
 function inline(s: string, k: string) {
@@ -144,9 +146,16 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
   useEffect(() => {   // the rows of the open language, once per language (an answer that arrives after the reader moved on is kept for when they come back); a failed call is not repeated, as before
     if (asked.current[tab]) return; asked.current[tab] = true;
     const put = (rows: BlogPost[], err: boolean) => setGot(g => ({ ...g, [tab]: { rows, err } }));
-    sb.from("blog_posts").select("*").eq("published", true).eq("lang", tab).order("created_at", { ascending: false }).limit(100)
+    // the list asks for the card columns only, never the bodies (owner 2026-12-06, Supabase egress quota): 100 bodies were ~400 KB per tab; the body of ONE article is read when it is opened (see openBody below)
+    sb.from("blog_posts").select(LIST_SELECT).eq("published", true).eq("lang", tab).order("created_at", { ascending: false }).limit(100)
       .then(({ data, error }: any) => { if (error) put([], true); else put(Array.isArray(data) ? data : [], false); }, () => put([], true));
   }, [tab]);
+  useEffect(() => {   // a database article opened from the list has no body yet: read that one row's body (a committed article and a row that already carries its body need nothing)
+    if (!open || isStaticId(open.id) || typeof open.body === "string") return; let off = false; const id = open.id;
+    sb.from("blog_posts").select("body").eq("id", id).maybeSingle()
+      .then(({ data, error }: any) => { if (off) return; const body = !error && data && typeof data.body === "string" ? data.body : ""; setOpen(o => (o && o.id === id ? { ...o, body } : o)); }, () => { if (!off) setOpen(o => (o && o.id === id ? { ...o, body: "" } : o)); });
+    return () => { off = true; };
+  }, [open && open.id, open && typeof open.body]);
   useEffect(() => {   // the committed articles of the open language: its own chunk, fetched when the tab opens. A chunk that cannot be fetched (offline, a file of an older release) leaves the database to fill the list, and the next visit to the tab tries again
     const load = STATIC_LOADERS[tab]; if (!load || fileAsked.current[tab]) return; fileAsked.current[tab] = true;
     load().then(m => { setFiles(f => ({ ...f, [tab]: m && Array.isArray(m.default) ? m.default : [] })); }, () => { fileAsked.current[tab] = false; setFiles(f => ({ ...f, [tab]: [] })); });
@@ -192,8 +201,8 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
           <article data-blog-post dir={dirOf(open.lang)} lang={htmlLang(open.lang)}>
             {open.cover_url && safeUrl(open.cover_url) && <img src={safeUrl(open.cover_url)} alt={open.cover_alt || ""} style={{ width: "100%", borderRadius: 14, marginBottom: 12 }} />}
             <h1 style={{ fontSize: 26, lineHeight: tall(open.lang) ? 1.55 : 1.3, margin: "4px 0 6px" }}>{open.title}</h1>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>{catName(open.category || "tips", open.lang)} · {fmtDate(open.created_at, open.lang)} · {minsText(readMins(open.body), open.lang, true)}{openViews ? <span data-blog-views> · {viewsText(openViews, open.lang)}</span> : null}</div>
-            <BlogBody text={open.body} />
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>{catName(open.category || "tips", open.lang)} · {fmtDate(open.created_at, open.lang)}{typeof open.body === "string" ? <> · {minsText(readMins(open.body), open.lang, true)}</> : null}{openViews ? <span data-blog-views> · {viewsText(openViews, open.lang)}</span> : null}</div>
+            {typeof open.body === "string" ? <BlogBody text={open.body} /> : <div data-blog-loading style={{ color: "var(--muted)", fontSize: 14 }}>…</div>}
           </article>
         </>) : (
           /* the list takes the direction (and the language, for the right glyph shapes) of the ARTICLES in it, not of the app */
@@ -215,7 +224,7 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
                 {p.cover_url && safeUrl(p.cover_url) && <img src={safeUrl(p.cover_url)} alt={p.cover_alt || ""} loading="lazy" style={{ width: "100%", borderRadius: 10, marginBottom: 10 }} />}
                 <div style={{ fontWeight: 800, fontSize: 17, lineHeight: tall(tab) ? 1.6 : 1.35 }}>{p.title}</div>
                 {p.excerpt && <div style={{ fontSize: 14, color: "var(--text2, #6b5d52)", margin: "6px 0 8px", lineHeight: 1.55 }}>{p.excerpt}</div>}
-                <div style={{ fontSize: 12, color: "var(--muted)" }}>{catName(p.category || "tips", tab)} · {fmtDate(p.created_at, tab)} · {minsText(readMins(p.body), tab)}{counts[tab + "|" + p.slug] ? <span data-blog-views> · {viewsText(counts[tab + "|" + p.slug], tab)}</span> : null}</div>
+                <div style={{ fontSize: 12, color: "var(--muted)" }}>{catName(p.category || "tips", tab)} · {fmtDate(p.created_at, tab)}{typeof p.body === "string" ? <> · {minsText(readMins(p.body), tab)}</> : null}{counts[tab + "|" + p.slug] ? <span data-blog-views> · {viewsText(counts[tab + "|" + p.slug], tab)}</span> : null}</div>
               </button>
             ))}
           </div>

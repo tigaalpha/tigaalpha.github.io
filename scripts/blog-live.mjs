@@ -1,12 +1,14 @@
 // On-demand blog HTML. Reads published rows only. Never writes a post, a slug, or a queue.
 import fs from "node:fs";
 import { articleHtml, feedXml, indexHtml, relatedPosts } from "./build-blog-pages.mjs";
+import { toStaticCovers } from "./blog-cover-urls.mjs";
 import { BLOG_LANGS, STATIC_BLOG_LANGS, baseSlug, groupSlugs, sameGroup, blogSitemapIndexXml, fromQuery, notFoundHtml, pickPost, sitemapLangBuild, totalFromContentRange } from "./blog-paths.mjs";
 export { totalFromContentRange };
 
 const src = fs.readFileSync(new URL("../supabase-client.ts", import.meta.url), "utf8");
-export const BLOG_API_URL = (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
-export const BLOG_API_KEY = (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
+// BLOG_SUPABASE_URL / BLOG_SUPABASE_ANON_KEY (Vercel env) point the blog at another project without a code change (plan 2026-12-06: new articles may live in a second project); the default is the app's own project
+export const BLOG_API_URL = process.env.BLOG_SUPABASE_URL || (/SUPABASE_URL = "([^"]+)"/.exec(src) || [])[1];
+export const BLOG_API_KEY = process.env.BLOG_SUPABASE_ANON_KEY || (/SUPABASE_ANON_KEY = "([^"]+)"/.exec(src) || [])[1];
 export const BLOG_SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
 
 const HTML = "text/html; charset=utf-8";
@@ -21,14 +23,31 @@ function result(status, body, headers) {
   return { status, body, headers };
 }
 
+// A row's pictures always come from the site (public/blog-covers), never from Supabase Storage: see scripts/blog-cover-urls.mjs
+export function siteCovers(row) {
+  if (!row || typeof row !== "object") return row;
+  const cover_url = toStaticCovers(row.cover_url), body = toStaticCovers(row.body);
+  return cover_url === row.cover_url && body === row.body ? row : { ...row, cover_url, body };
+}
+const SIBLING_COLS = "slug,lang,published";
 export async function fetchSlug(slug, fetchImpl, lang) {
-  // one query for the whole translation group (<slug>, <slug>-<lang> ...), so the hreflang set is complete without a second request
-  const url = `${BLOG_API_URL}/rest/v1/blog_posts?select=*&published=eq.true&slug=in.(${groupSlugs(slug, lang).map(encodeURIComponent).join(",")})`;
-  const r = await fetchImpl(url, { headers: { apikey: BLOG_API_KEY, Authorization: "Bearer " + BLOG_API_KEY, Accept: "application/json" }, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
-  if (!r.ok) throw new Error("blog read " + r.status);
-  const data = await r.json();
-  if (!Array.isArray(data)) throw new Error("blog read shape");
-  return data;
+  /* Request 1 is the article itself (select=*, slug=eq.<slug>: at most the th + en rows that share an unsuffixed slug). Request 2, in parallel, is the rest of the translation group
+     (<base>, <base>-<lang> ...) with the three columns the hreflang set needs. Until 2026-12-06 one select=* read the whole group, i.e. up to eleven bodies for one page (Supabase egress quota).
+     A failed request 2 only shortens the hreflang set; a failed request 1 is a failed read. */
+  const headers = { apikey: BLOG_API_KEY, Authorization: "Bearer " + BLOG_API_KEY, Accept: "application/json" };
+  const get = async (url) => {
+    const r = await fetchImpl(url, { headers, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
+    if (!r.ok) throw new Error("blog read " + r.status);
+    const data = await r.json();
+    if (!Array.isArray(data)) throw new Error("blog read shape");
+    return data;
+  };
+  const others = groupSlugs(slug, lang).filter(s => s !== slug);
+  const [own, sib] = await Promise.all([
+    get(`${BLOG_API_URL}/rest/v1/blog_posts?select=*&published=eq.true&slug=eq.${encodeURIComponent(slug)}`),
+    others.length ? get(`${BLOG_API_URL}/rest/v1/blog_posts?select=${SIBLING_COLS}&published=eq.true&slug=in.(${others.map(encodeURIComponent).join(",")})`).catch(() => []) : Promise.resolve([]),
+  ]);
+  return own.map(siteCovers).concat(sib);
 }
 
 /* Reading a list of rows. With ~18,000 translated articles (rows flagged live_only: no static file, served from here) the table holds 20,000+ published rows, so a list is read in pages of 1,000 (Supabase's default

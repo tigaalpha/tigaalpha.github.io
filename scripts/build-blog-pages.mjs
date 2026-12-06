@@ -6,6 +6,8 @@
 // A row flagged live_only = true (the translation queue, owner 2026-11-17) is NOT written here at all: it is served from the database by scripts/blog-live.mjs (see isLiveOnly and the filter right after mergeStatic in writeBlog),
 // and it is not even downloaded: the build asks the database for the rows that are not flagged (fetchBuildRows).
 // Run by `npm run build` after build-song-pages.mjs (it appends to that script's sitemap.xml). SITE_URL overrides the domain.
+import { toStaticCovers } from "./blog-cover-urls.mjs";
+const siteCovers = (p) => (p && (typeof p.cover_url === "string" || typeof p.body === "string") ? { ...p, cover_url: toStaticCovers(p.cover_url), body: toStaticCovers(p.body) } : p);
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
 import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange } from "./blog-paths.mjs";
 import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
@@ -391,7 +393,7 @@ else try {
 } catch (e) { console.log("build-blog-pages: skipped (" + (e && e.message) + ")"); }
 // The live_only rows are taken out ONCE, here, right after the merge (a database row still wins over a blog-src file of the same (lang, slug), flagged or not), so everything below that reads `posts` sees static rows only:
 // the article pages, the index pages and feeds of the source-file languages, blog/sitemap-static.xml, the sitemap.xml appends, the hreflang sets (bySlug) and the related lists. With no flagged row `posts` is the merged list itself.
-const merged = mergeStatic(dbPosts, statics);
+const merged = mergeStatic(dbPosts, statics).map(siteCovers);   // pictures from the site, never from Supabase Storage (scripts/blog-cover-urls.mjs)
 const liveOnly = merged.filter(isLiveOnly);
 const posts = liveOnly.length ? merged.filter(p => !isLiveOnly(p)) : merged;
 if (dbRead && dbRead.filtered && dbRead.ignored) console.log(`build-blog-pages: ${dbRead.read} rows read, ${dbRead.ignored} of them live-only (the database did not apply live_only=eq.false: they are downloaded and dropped here)`);

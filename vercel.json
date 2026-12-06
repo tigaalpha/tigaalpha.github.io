@@ -77,7 +77,7 @@
     { "source": "/((?!sw\\.js|manifest\\.webmanifest|icon\\.svg|updates/|api/|llms\\.txt$|llms-full\\.txt$|sitemap-blog\\.xml$|sitemap-blog-[a-z]+\\.xml$).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json}", "maxDuration": 30 },
+    "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,data/blog-cover-migration/manifest.json}", "maxDuration": 30 },
     "api/blog-sitemap.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json}", "maxDuration": 30 }
   }
 }
