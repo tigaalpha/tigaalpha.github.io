@@ -1,5 +1,5 @@
 {
- "_note": "Owner-approved (Tiga, voice call 2026-12-02 06:21 Bangkok): these articles are released although the listed checks fail. Only the named checks of that single file are skipped. th/sample-rate + en/sample-rate: numbers_differ is a false positive (Russian source writes 44,1 and 65 536; the translation has 44.1 and 65,536). th/adult-piano-restart-paths and th/kids-piano-practice-parent-guide: the Thai text translates an earlier English version of the article (3 profiles, picture, longer promo); the English source in data/blog-snapshot was rewritten later, so structure/link/number parity with the current English fails; the promo was trimmed to one short paragraph with a landing link instead of the stored 3-bullet block.",
+ "_note": "Owner-approved (Tiga, voice call 2026-12-02 06:21 Bangkok): these articles are released although the listed checks fail. Only the named checks of that single file are skipped. th/sample-rate + en/sample-rate: numbers_differ is a false positive (Russian source writes 44,1 and 65 536; the translation has 44.1 and 65,536). th/adult-piano-restart-paths and th/kids-piano-practice-parent-guide: the Thai text translates an earlier English version of the article (3 profiles, picture, longer promo); the English source in data/blog-snapshot was rewritten later, so structure/link/number parity with the current English fails; the promo was trimmed to one short paragraph with a landing link instead of the stored 3-bullet block. zh/note-naming-systems-doremi-cde: body_script_share waived (Tiga approved in chat 2026-12-08 17:51 Bangkok); the article compares solfege and letter note names, so Latin letters (Do Re Mi, C D E) are part of the content.",
  "th/sample-rate-and-bit-depth-recording": [
   "numbers_differ"
  ],
@@ -22,5 +22,8 @@
   "faq_count",
   "numbers_differ",
   "stored_promo_block_missing"
+ ],
+ "zh/note-naming-systems-doremi-cde": [
+  "body_script_share"
  ]
 }
