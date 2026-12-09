@@ -4375,4 +4375,133 @@ html[dir="rtl"] .studioback .uxi{transform:scaleX(-1)}
 html[dir="rtl"] .pcardarrow{display:inline-flex;align-items:center;transform:scaleX(-1)}
 html[dir="rtl"] .pcard:hover .pcardarrow{transform:scaleX(-1) translateX(4px)}
 
+
+/* PW2-BEGIN */
+/* ══════════ Learning Pathway: one calm card system (owner 2026-12-10, "easier for ages 8-20, same theme, luxurious / minimal / premium") ══════════
+   Everything is scoped to .tg .pathpage (and the Pathway's header controls), the palette is the one the theme already has (--clay*, --card, --bd*, --sh*), nothing is removed from the page.
+   Spacing scale 4 / 8 / 12 / 16 / 24. One border (1px hairline), one radius (16px), one shadow scale (--sh1 at rest, --sh2 raised). One cue per state: done = a small tick (or the medal
+   already earned), current = a clay outline and the tab "you are here", open = a clay outline. The filled gradient is kept for ONE thing on the screen (see --pw-go below). */
+.tg .pathpage{--pw-go:linear-gradient(180deg,#b85632,#a34a2a);padding:8px 0 40px}
+.tg .pathpage .pgroup.pisland{border:0;border-radius:0;padding:4px 16px 0;margin:0 auto 8px;max-width:920px;box-sizing:border-box}
+.tg .pathpage .pgroup.pisland::before,.tg .pathpage .pgbar,.tg .pathpage .pcardglow,.tg .pathpage .pnode-connector,.tg .pathpage .ptrail>*{display:none}
+.tg .pathpage .ptrail{height:16px}
+.tg .pathpage .pgrouphdr{gap:12px;row-gap:8px;margin-bottom:8px;align-items:center}
+.tg .pathpage .pginfo{min-width:6em}
+.tg .pathpage .pgicon{width:40px;height:40px;border-radius:12px;background:var(--clay-t2);display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;flex:none}
+.tg .pathpage .pglabel{font-size:17px;font-weight:700;letter-spacing:.04em;line-height:1.25;color:var(--text)}
+.tg .pathpage .pgdesc{font-size:12.5px;line-height:1.4;margin-top:1px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tg .pathpage .pgstep{font-family:var(--f-app);font-size:11.5px;font-weight:500;letter-spacing:.04em;color:var(--muted)}
+.tg .pathpage .pgmeter{display:flex;align-items:center;gap:8px;margin:0 0 12px}
+.tg .pathpage .pgmeter-bar{flex:1;height:3px;border-radius:2px;background:var(--bd2);overflow:hidden}
+.tg .pathpage .pgmeter-bar i{display:block;height:100%;border-radius:2px;background:var(--clay);transition:width .3s ease}
+.tg .pathpage .pgmeter-n{font-family:var(--f-num);font-size:11px;line-height:1;color:var(--muted);font-variant-numeric:tabular-nums;direction:ltr;unicode-bidi:isolate}
+.tg .pathpage .pgmentor{position:relative;min-height:36px;padding:0 14px;font-size:13px;font-weight:700;box-shadow:0 1px 2px rgba(76,29,149,.22),0 8px 16px -10px rgba(124,58,237,.7);transition:transform .15s ease}
+.tg .pathpage .pgmentor::after{content:"";position:absolute;inset:-4px 0}
+@media (max-width:380px){.tg .pathpage .pgmentor{padding:0 12px;font-size:12.5px}.tg .pathpage .pgrouphdr{gap:8px}}
+.tg .pathpage .pgrid{gap:12px!important}
+/* the card: a grid, so the icon, the tick and the number share one baseline row without touching the markup order */
+.tg .pathpage .pcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto 1fr auto auto;grid-template-areas:"icon badge level" "title title title" "sub sub sub" "keys keys keys" "go go go";
+  column-gap:8px;align-items:start;text-align:start;padding:14px 14px 12px;border:1px solid var(--bd2);border-radius:16px;background:var(--card);box-shadow:var(--sh1);overflow:visible;transform:none;
+  transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.tg .pathpage .pcard.pcard-play{background:var(--card)}
+.tg .pathpage .pcardicon{grid-area:icon;width:40px;height:40px;border-radius:12px;background:var(--clay-t1);color:var(--clay-ink);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;margin:0 0 12px;filter:none;transform:none}
+.tg .pathpage .pcardlevel{grid-area:level;font-family:var(--f-num);font-size:11px;font-weight:500;letter-spacing:.04em;line-height:20px;color:var(--muted);opacity:1;margin:0;font-variant-numeric:tabular-nums}
+.tg .pathpage .pcarddone{grid-area:badge;position:static;justify-self:end;width:20px;height:20px;font-size:11px;line-height:1;background:var(--clay-ink);color:var(--card);box-shadow:none}
+.tg .pathpage .pcard[class*="tier-"] .pcarddone{background:none;box-shadow:none;font-size:17px;width:auto}
+.tg .pathpage .pcardhere{top:-9px;right:auto;left:auto;inset-inline-start:12px;max-width:calc(100% - 24px);box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:10.5px;font-weight:700;letter-spacing:.02em;line-height:18px;padding:0 8px;border-radius:999px;background:#a8502f;color:#fff;animation:none}
+.tg .pathpage .pcardtitle{grid-area:title;font-size:14.5px;font-weight:700;letter-spacing:0;line-height:1.35;margin:0 0 4px;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tg .pathpage .pcardsub{grid-area:sub;font-size:12px;line-height:1.45;min-height:2.9em;margin:0 0 8px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:none}
+.tg .pathpage .pcardkeys{grid-area:keys;justify-self:start;font-size:11.5px;font-weight:600;line-height:1.3;color:var(--clay-ink);background:none;border:0;border-radius:0;padding:0;margin:0 0 8px}
+.tg .pathpage .pcardgo{grid-area:go;align-self:end;min-height:28px;gap:8px;padding:0;border-top:0;border-radius:10px;font-size:12.5px;font-weight:700;letter-spacing:.01em;line-height:1.2;color:var(--clay-ink);transition:background-color .18s ease}
+.tg .pathpage .pcardgo-tx{display:block;min-width:0;overflow-wrap:anywhere}
+.tg .pathpage .pcardarrow{font-size:14px;line-height:1;flex:none}
+/* states */
+.tg .pathpage .pcard.done,.tg .pathpage .pcard[class*="tier-"]{border-color:var(--bd2);box-shadow:var(--sh1)}
+.tg .pathpage .pcard.current{border-color:var(--clay);box-shadow:0 0 0 1px var(--clay),var(--sh2);animation:none}
+.tg .pathpage .pcard.active{border-color:var(--clay);box-shadow:0 0 0 1px var(--clay),var(--sh1);transform:none}
+/* the ONE primary action: the footer of the card the learner is on. While the guest's strip is above the table its "Try it now" is that action (it taps this very card), so the card's footer is only tinted. */
+.tg .pathpage .pcard.current .pcardgo{min-height:36px;padding:0 12px;background:var(--pw-go);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 12px -8px rgba(160,70,35,.8)}
+.tg .pathpage .ghero~.pgroup .pcard.current .pcardgo{background:var(--clay-t2);color:var(--clay-ink);box-shadow:none}
+.tg .pathpage .pcard:hover{transform:none;border-color:var(--bd2);box-shadow:var(--sh1)}
+.tg .pathpage .pcard.current:hover,.tg .pathpage .pcard.active:hover{border-color:var(--clay)}
+.tg .pathpage .pcard:hover .pcardarrow{transform:none}
+@media (hover:hover){
+.tg .pathpage .pcard:hover{transform:translateY(-1px);border-color:var(--clay-ln);box-shadow:var(--sh2)}
+.tg .pathpage .pcard.current:hover{box-shadow:0 0 0 1px var(--clay),var(--sh2)}
+.tg .pathpage .pcont:hover{box-shadow:var(--sh2);border-color:var(--clay-ln)}
+}
+.tg .pathpage .pcard:active{transform:scale(.985);transition-duration:.08s}
+.tg .pathpage .pcard:focus-visible,.tg .pathpage .pcont:focus-visible,.tg .pathpage .pgmentor:focus-visible,.tg .pathpage .pgupgrade:focus-visible,.tg .hdr :is(.hamb,.hdrgo,.guestloginpill,.flagbtn):focus-visible,.tg .hdr .gpbar-hdrp .gpbar:focus-visible{outline:2px solid var(--clay-ink);outline-offset:2px}
+.tg .pathpage .pathfoot{font-family:var(--f-app);font-size:11.5px;letter-spacing:.02em;line-height:1.5;margin:16px auto 0;padding:16px 16px 0;max-width:888px;border-top:1px solid var(--bd2)}
+/* "continue where you are": a member whose lesson is below the first group (PathwayPage). Inline, 56 px, scrolls away with the table. */
+.tg .pathpage .pcont{display:flex;align-items:center;gap:12px;width:calc(100% - 32px);max-width:888px;box-sizing:border-box;margin:8px auto;min-height:56px;padding:8px;padding-inline-start:12px;border:1px solid var(--bd2);border-radius:16px;
+  background:var(--card);box-shadow:var(--sh1);color:var(--text);font-family:var(--f-app);text-align:start;cursor:pointer;transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+.tg .pathpage .pcont:active{transform:scale(.985)}
+.tg .pathpage .pcont-ic{width:40px;height:40px;border-radius:12px;background:var(--clay-t1);color:var(--clay-ink);display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;flex:none}
+.tg .pathpage .pcont-tx{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.tg .pathpage .pcont-k{font-size:11.5px;font-weight:500;line-height:1.3;color:var(--muted)}
+.tg .pathpage .pcont-t{font-size:15px;font-weight:700;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg .pathpage .pcont-go{width:40px;height:40px;border-radius:50%;background:var(--pw-go);color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;line-height:1;flex:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 12px -8px rgba(160,70,35,.8)}
+html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
+/* the guest's strip keeps its place and size; its two buttons get a readable contrast (white on #d97757 was 3.1:1) and a 44 px touch height through a transparent margin */
+.tg .pathpage .ghero{margin:8px 16px 4px;max-width:888px;border-color:var(--bd2);border-radius:16px;background:var(--card);box-shadow:var(--sh1)}
+@media (min-width:920px){.tg .pathpage .ghero{margin-inline:auto}}
+.tg .pathpage :is(.ghero-try,.ghero-trial){position:relative;transition:transform .15s ease}
+.tg .pathpage :is(.ghero-try,.ghero-trial)::after{content:"";position:absolute;inset:-4px 0}
+.tg .pathpage :is(.ghero-try,.ghero-trial,.pgmentor):active{transform:scale(.97)}
+.tg .pathpage .ghero-try{background:var(--pw-go);border-color:transparent;box-shadow:inset 0 1px 0 rgba(255,255,255,.22)}
+.tg .pathpage .ghero-trial{color:var(--clay-ink);border:1px solid var(--clay-ln)}
+.tg .pathpage .ghero-x{width:44px;height:44px;top:-4px;inset-inline-end:-4px}
+/* Latin capitals in the English labels read as shouting to a young reader: sentence case, for the four languages whose catalog labels are capitals and where sentence case is correct (German keeps its capitals: nouns) */
+:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage :is(.pglabel,.pgstep,.pcardhere){text-transform:lowercase}
+:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage :is(.pglabel,.pgstep,.pcardhere)::first-letter{text-transform:uppercase}
+:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pcardgo-tx{text-transform:lowercase}
+:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pcardgo-tx::first-letter{text-transform:uppercase}
+:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pglabel{letter-spacing:.01em}
+/* Devanagari and Arabic need the taller line box (marks above and below are cut by a clamp) */
+:root:is(:lang(hi),:lang(ar)) .tg .pathpage :is(.pcardtitle,.pcardsub,.pgdesc,.pglabel,.pcont-t){line-height:1.65}
+:root:is(:lang(hi),:lang(ar)) .tg .pathpage .pcardsub{min-height:3.3em}
+:root:is(:lang(hi),:lang(ar)) .tg .pathpage .pcardhere{line-height:20px}
+/* kid mode keeps its own rules: fewer words, a bigger title */
+.tg.kid .pathpage .pcardtitle{font-size:18px;line-height:1.25}
+.tg.kid .pathpage .pcardicon{transform:none}
+.tg.kid .pathpage :is(.pcardsub,.pcardlevel){display:none}
+/* a wide screen: the table is a column, not a wall */
+@media (min-width:700px){
+.tg .pathpage{padding-top:16px}
+.tg .pathpage .pgrid{gap:16px!important}
+.tg .pathpage .pcard{padding:16px 16px 14px}
+.tg .pathpage .pcardtitle{font-size:15.5px}
+.tg .pathpage .pcardsub{font-size:13px}
+.tg .pathpage .pglabel{font-size:19px}
+.tg .pathpage .ptrail{height:24px}
+}
+/* the header on the Pathway. (1) The Game Energy pill was still cut off between 401 and 540 px (a 412 px phone showed "Game / 60 /1"): the compact pill of the 400 px rule now holds up to 540 px.
+   (2) Every control gets a 44 px touch area through a transparent margin; what is drawn keeps its size, so nothing is pushed out at 360 px. */
+@media (min-width:401px) and (max-width:540px){
+.gpbar-hdrp{flex:0 0 auto;width:auto;min-width:0}
+.gpbar-hdrp .gpbar{width:auto!important;padding:0 8px 0 5px!important;gap:4px}
+.gpbar-hdrp .gpbar-ic{width:22px;height:22px;font-size:12px}
+.gpbar-hdrp .gpbar-k,.gpbar-hdrp .gpbar-segs,.gpbar-hdrp .gpbar-v em{display:none!important}
+.gpbar-hdrp .gpbar-main{flex:none;width:auto}
+.gpbar-hdrp .gpbar-v b{font-size:14px}
+}
+/* (3) a long word for "Login" (French "Connexion", Japanese, German) pushed the Game Energy number under the flag at 360 px. The lowest-priority thing in the row gives way: the wordmark pill
+   shows the piano mark alone (it keeps its tap and its "TIGA ALPHA" label for a screen reader). Only those languages, only up to 480 px (at 412 px the number was still cut by 8-22 px). */
+@media (max-width:480px){
+:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lbox.lmark{padding:0 9px}
+:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lbox.lmark svg{display:block;width:20px;height:20px}
+:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lmark-tx{display:none}
+}
+.tg .hdr :is(.hamb,.hdrgo,.guestloginpill,.flagbtn){position:relative}
+.tg .hdr :is(.hamb,.hdrgo)::after{content:"";position:absolute;inset:-4px -5px}
+.tg .hdr :is(.guestloginpill,.flagbtn)::after{content:"";position:absolute;inset:-4px 0}
+.tg .hdr .gpbar-hdrp{position:relative}
+.tg .hdr .gpbar-hdrp .gpbar::after{content:"";position:absolute;inset:-3px 0}
+@media (prefers-reduced-motion:reduce){
+.tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial,.pcardgo),.tg .pathpage .pgmeter-bar i{transition:none}
+.tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial):is(:hover,:active){transform:none}
+}
+/* PW2-END */
 `;

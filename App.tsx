@@ -703,6 +703,13 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const keyDone = keyDoneMap();   // { stageId: ["c","g",...] } — keys already studied per topic
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
+  function continueHere() {
+    logUsage("pathway", "continue");
+    const card = currentId ? document.getElementById("pcard-" + currentId) : null;
+    if (!card) return;
+    try { card.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+    if (openStageId !== currentId) card.click();
+  }
   function chooseKey(stage, key) {
     const t = selectedType;
     setOpenStageId(null);
@@ -825,13 +832,13 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         <Fragment>
           <button id={"pcard-" + pc.id} className={`pcard pcard-play${progPickId === pc.id ? " active" : ""}`} style={{ "--ac": pc.color }}
             onClick={() => openProgPick(pc)}>
-            <span className="pcardglow" />
+            <span className="pcardglow" aria-hidden="true" />
             <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
             <span className="pcardicon" aria-hidden="true"><Ico e={pc.icon} size={26} /></span>
             <span className="pcardtitle">{tr(pc.title, lang)}</span>
             <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
             <span className="pcardgo">
-              {lc.playBtn}
+              <span className="pcardgo-tx">{lc.playBtn}</span>
               <span className="pcardarrow">{progPickId === pc.id ? "▾" : <Chev size={15} />}</span>
             </span>
           </button>
@@ -894,13 +901,13 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
       ) : (
         <button className="pcard pcard-play" style={{ "--ac": pc.color }}
           onClick={() => onPlayAlong && onPlayAlong(pc.cat, pc.id)}>
-          <span className="pcardglow" />
+          <span className="pcardglow" aria-hidden="true" />
           <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
           <span className="pcardicon" aria-hidden="true"><Ico e={pc.icon} size={26} /></span>
           <span className="pcardtitle">{tr(pc.title, lang)}</span>
           <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
           <span className="pcardgo">
-            {lc.playBtn}
+            <span className="pcardgo-tx">{lc.playBtn}</span>
             <span className="pcardarrow"><Chev size={15} /></span>
           </span>
         </button>
@@ -917,6 +924,18 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   return (
     <div className="pathpage">
       {top}
+      {/* "continue where you are" (2026-12-10): one slim inline row, only for a member (a guest has the strip above, and nothing else may sit above the table for a guest) and only when the
+          lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps it, exactly like a tap. */}
+      {!top && currentStage && currentStage.group !== groups[0].id && (
+        <button type="button" className="pcont" onClick={continueHere}>
+          <span className="pcont-ic" aria-hidden="true"><Ico e={currentStage.icon} size={22} /></span>
+          <span className="pcont-tx">
+            <span className="pcont-k">{pickT(lang, "เรียนต่อ", "Continue", "继续学习")}</span>
+            <span className="pcont-t">{tr(currentStage.title, lang)}</span>
+          </span>
+          <span className="pcont-go" aria-hidden="true"><Chev size={18} /></span>
+        </button>
+      )}
 
       {/* the "Play your first song" banner used to sit here — removed, see above */}
 
@@ -926,6 +945,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const gc = stages[0].color;
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
+        const nDone = stages.filter(s => pathDone.has(s.id)).length;
         return (
           <Fragment key={g.id}>
           <section className="pgroup pisland" style={{ "--gc": gc }}>
@@ -948,6 +968,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               )}
               {!(gi === 0 && onMentor) && <span className="pgstep">{lc.stepLabel.replace("{n}", String(gi + 1))}</span>}
             </header>
+            {/* how far this group is: lessons done of lessons in it (the practice doors carry no progress). One hairline and two numbers, never a wall. */}
+            <div className="pgmeter" role="progressbar" aria-label={g.label} aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={nDone}>
+              <span className="pgmeter-bar" aria-hidden="true"><i style={{ width: (stages.length ? Math.round(nDone / stages.length * 100) : 0) + "%" }} /></span>
+              <span className="pgmeter-n" aria-hidden="true">{nDone}/{stages.length}</span>
+            </div>
 
             <div className="pgrid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "10px" }}>
               {cells.map((cell, pos) => {
@@ -982,9 +1007,9 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                 return (
                   <Fragment key={st.id}>
                   <button id={"pcard-" + st.id} className={`pcard${isOpen ? " active" : ""}${pathDone.has(st.id) ? " done" : ""}${tier ? " tier-" + tier : ""}${st.id === currentId ? " current" : ""}`}
-                    style={{ "--ac": st.color }}
+                    style={{ "--ac": st.color }} aria-current={st.id === currentId ? "step" : undefined}
                     onClick={() => isRead ? (BENEFIT_CASES[st.id] ? openCard(st) : onRead(st)) : openCard(st)}>
-                    <span className="pcardglow" />
+                    <span className="pcardglow" aria-hidden="true" />
                     {pathDone.has(st.id) && <span className="pcarddone">{tierIcon[tier] || "✓"}</span>}
                     {st.id === currentId && <span className="pcardhere">{lc.pathHere}</span>}
                     <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
@@ -993,7 +1018,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
                     {nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
                     <span className="pcardgo">
-                      {cardLabel}
+                      <span className="pcardgo-tx">{cardLabel}</span>
                       <span className="pcardarrow">{isOpen && !isRead ? "▾" : "→"}</span>
                     </span>
                   </button>
@@ -11269,7 +11294,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      choice persists — profiles.lang for an account, the local guest profile
      otherwise — so this only decides what someone sees before they choose. */
   const [lang, setLangState] = useState(() => { const l0 = profile.lang || "th"; applyDigitRule(l0); return l0; });   // applyDigitRule: Arabic prints Western digits from the very first render (lang-extra.ts)
-  useCatalog(lang);   // ja / ko / ru / hi / es / fr / ar / de: loads the catalog of the chosen language and re-renders this tree when it arrives
+  const catTick = useCatalog(lang);   // ja / ko / ru / hi / es / fr / ar / de: loads the catalog of the chosen language and re-renders this tree when it arrives
   /* The document says which language it is in. Screen readers pick their
      voice from it, the browser picks Thai- or CJK-appropriate fallback fonts
      from it, and the game rooms use it (:lang) to keep letter-spacing off
@@ -11366,7 +11391,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   useEffect(() => { if (isGuest || PLAY_BUILD) { setD5Strip(null); return; } if (!convPopup) { const n = convDay5(profile, plan); if (n) setD5Strip(n); } }, [profile, plan, isGuest, convPopup]);
   const guestTop = useMemo(() => (isGuest && !PLAY_BUILD) ? <GuestHeroStrips lang={lang} onTrial={() => setLoginModalOpen(true)} />
     : (!isGuest && !PLAY_BUILD && d5Strip) ? <TrialReminderStrip lang={lang} daysLeft={Math.max(1, trialDaysLeft(profile))} onKeep={() => { markConvSeen("d5strip"); setD5Strip(null); startCheckout(convCheckoutTier(plan), billCycle); }} onClose={() => { markConvSeen("d5strip"); setD5Strip(null); }} /> : null,
-    [isGuest, PLAY_BUILD, lang, d5Strip]);
+    [isGuest, PLAY_BUILD, lang, d5Strip, catTick]);   // catTick: the strip is a memoised element, so without it an extra-language guest kept the English labels after the catalog arrived
   function dismissConvPopup() {
     if (convPopup) { markConvSeen(convPopup.id); logConvEvent(convPopup.id, "dismissed"); }
     setConvPopup(null);
