@@ -3,7 +3,7 @@ import { L, tr } from "./i18n";
 import { PlayAlongStaff, GamePiano, laneHue, gpKeyBox, defaultKeyRange, handColor } from "./music-engine";
 import { FingerHand } from "./PracticeOverlay";
 import { CountUp } from "./app-shell";
-import { useGameField } from "./play-along-store";
+import { useGameField, PA_LABELS, setPaLabels } from "./play-along-store";
 import { songStars, songBestAcc, songLengthSec, readDailyState, DAILY_SONG_REWARD, logSongMood } from "./play-along-progress";
 import { logActivity, logUsage, LINE_OA_URL } from "./shared-infra";
 import { nextStarGoal } from "./play-along-judge";
@@ -208,7 +208,6 @@ const PaBanners = memo(function PaBanners({ store, lang }) {
   const fever = useGameField(store, "songFever");
   const bonus = useGameField(store, "songBonus");
   const announce = useGameField(store, "songAnnounce");
-  const kDrop = useGameField(store, "kDrop");
   const recap = useGameField(store, "songLoopRecap");
   const lc = L[lang];
   return (
@@ -218,10 +217,8 @@ const PaBanners = memo(function PaBanners({ store, lang }) {
       {fever && <div className="feverbadge">FEVER ×2</div>}
       {bonus && <div className="songbonus" key={bonus.id}>{lc.dhBonus} {bonus.text}</div>}
       {announce && <div className="songannounce" key={announce.id}>{announce.text}</div>}
-      {kDrop && <div className="kdrop" key={kDrop.id}>
-        <span className="kdrop-badge">💡</span>
-        <span className="kdrop-text">{kDrop.text}</span>
-      </div>}
+      {/* the knowledge tip is no longer drawn here: nothing may cover the lanes or the hit-line during a run. It shows
+          in the line under the keyboard (PaSrc) and is kept on the shelf as before. */}
       {/* Between-run recap — auto-loop and Setlist mode both skip the full
           result screen and restart within ~2s. */}
       {recap && (
@@ -265,6 +262,7 @@ const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
   const hand1 = useGameField(store, "songNextHand");
   const waitKeys = useGameField(store, "songWaitKeys");
   const missKey = useGameField(store, "songMissKey");
+  const wrongKey = useGameField(store, "songWrongKey");
   // the keyboard range: the SAME value the frame places the falling bars with (the store's, fitted to the song at Start)
   const { baseOct, octs } = useGameField(store, "songRange") || defaultKeyRange(handMode);
   const litSet = useMemo(() => [lit1, lit2].filter(Boolean), [lit1, lit2]);
@@ -295,18 +293,23 @@ const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
   useEffect(() => { prevRun.current = runners || []; }, [runners]);
   return (
     <GamePiano fullWidth litSet={litSet} fingerMap={fm} litColors={litColors} runners={runners}
-      baseOct={baseOct} octs={octs} waitSet={waitKeys} missNote={missKey ? missKey.note : null}
+      baseOct={baseOct} octs={octs} waitSet={waitKeys} missNote={missKey ? missKey.note : null} wrongNote={wrongKey ? wrongKey.note : null}
       onNote={onNote} />
   );
 });
 const PaSrc = memo(function PaSrc({ store, lang, intro }) {
   const src = useGameField(store, "songSrc");
   const heard = useGameField(store, "songHeardMic");
+  const kDrop = useGameField(store, "kDrop");
   const lc = L[lang];
   const T = T3(lang);
+  // A knowledge tip earned on a Perfect shows HERE, under the keys, for its 2.6 s (it used to float over the lanes). It lies over
+  // the source line, which keeps its place and its height underneath: a bar that changed height would resize the stage mid-song.
+  const tip = kDrop && kDrop.text ? String(kDrop.text) : "";
   return (
-    <div className="songsrcbar">
-      {!src ? "…" : src.type === "midi" ? lc.practiceMidi : src.type === "mic" ? (intro && heard ? T("🎤 ได้ยินเสียงเปียโนแล้ว ✓", "🎤 Heard your piano ✓", "🎤 听到你的琴声了 ✓") : lc.practiceMic) : lc.practiceMicErr}
+    <div className={"songsrcbar" + (tip ? " has-tip" : "")}>
+      <span className="pl-srctxt">{!src ? "…" : src.type === "midi" ? lc.practiceMidi : src.type === "mic" ? (intro && heard ? T("🎤 ได้ยินเสียงเปียโนแล้ว ✓", "🎤 Heard your piano ✓", "🎤 听到你的琴声了 ✓") : lc.practiceMic) : lc.practiceMicErr}</span>
+      {tip && <span className="pl-tipline" key={kDrop.id} data-tip="1">💡 {tip}</span>}
     </div>
   );
 });
@@ -340,15 +343,32 @@ const ViewMode = memo(function ViewMode({ lang, mode, setMode, variant = "hdr" }
   const T = T3(lang);
   if (!setMode) return null;
   const opts = [
-    { id: "fall", icon: "🌠", short: T("โน้ตตก", "Falling", "下落"), full: T("โน้ตตก (มีโน้ตตกลงมา)", "Falling notes", "下落音符") },
-    { id: "sheet", icon: "📖", short: T("โน้ตเพลง", "Sheet", "乐谱"), full: T("โน้ตเพลง (ไม่มีโน้ตตก)", "Sheet music, no falling notes", "乐谱模式（没有下落音符）") },
+    { id: "fall", icon: "🌠", short: T("โน้ตตก", "Falling", "下落"), full: T("โน้ตตก (มีโน้ตตกลงมา)", "Falling notes", "下落音符"), mid: T("โน้ตตก", "Falling notes", "下落音符") },
+    { id: "sheet", icon: "📖", short: T("โน้ตเพลง", "Sheet", "乐谱"), full: T("โน้ตเพลง (ไม่มีโน้ตตก)", "Sheet music, no falling notes", "乐谱模式（没有下落音符）"), mid: T("โน้ตเพลง", "Sheet music", "乐谱") },
   ];
   return (
     <div className={`pl-view pl-view--${variant}`} role="group" aria-label={T("รูปแบบการเล่น", "How the song is shown", "显示方式")}>
       {opts.map(o => (
         <button key={o.id} className={mode === o.id ? "on" : ""} aria-pressed={mode === o.id} aria-label={o.full} title={o.full} onClick={() => setMode(o.id)}>
           <span className="pl-mode-i">{o.icon}</span>
-          <span className="pl-mode-t">{variant === "hdr" ? o.short : o.full}</span>
+          <span className="pl-mode-t">{variant === "hdr" ? o.short : o.mid}</span>
+        </button>
+      ))}
+    </div>
+  );
+});
+/* What a falling bar carries (2026-12-10): the note's letter and the finger number, one of them, or nothing — for a player
+   who is past needing them. One choice for the device (tg_pa_labels); the stage reads it from the store on the next frame. */
+const LabelMode = memo(function LabelMode({ store, lang }) {
+  const mode = useGameField(store, "songLabels") || "both";
+  const T = T3(lang);
+  const name = (v) => v === "both" ? T("ชื่อโน้ต + นิ้ว", "Name + finger", "音名 + 指法") : v === "names" ? T("ชื่อโน้ต", "Note names", "音名") : v === "fingers" ? T("เลขนิ้ว", "Finger numbers", "指法") : T("ไม่แสดง", "None", "不显示");
+  return (
+    <div className="pl-seg pl-labels" role="group" aria-label={T("ตัวหนังสือบนแท่งโน้ต", "Labels on the bars", "音符条上的标记")}>
+      <span className="pl-seg-lbl">🔤 {T("บนแท่งโน้ต", "On the bars", "音符条")}</span>
+      {PA_LABELS.map(v => (
+        <button key={v} className={mode === v ? "on" : ""} aria-pressed={mode === v} aria-label={name(v)} title={name(v)} data-lab={v} onClick={() => setPaLabels(store, v)}>
+          {v === "both" ? "C 1" : v === "names" ? "C" : v === "fingers" ? "1" : "—"}
         </button>
       ))}
     </div>
@@ -380,6 +400,7 @@ const PaPause = memo(function PaPause({ store, lang, onResume, onRestart, onExit
             ))}
           </div>
         )}
+        {view !== "sheet" && <LabelMode store={store} lang={lang} />}
         {setGfx && (
           <div className="pl-seg" role="group" aria-label={T("ความสวยของภาพ", "Graphics", "画面")}>
             <span className="pl-seg-lbl">✦ {T("ภาพ", "Graphics", "画面")}</span>
@@ -436,6 +457,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   const T = T3(lang);
   const store = gameStore;
   const [moreOpen, setMoreOpen] = useState(false);
+  const [readyMore, setReadyMore] = useState(false);   // the ready screen's rarely used settings (loop, bar labels, online duel), folded until asked for
   /* the newest run functions, for the "do this next" button: it changes a setting (speed, hand) and starts the run a moment
      later, when the hook has seen the new setting, so it must call the functions of THAT render, not of the one that drew the button */
   const actsRef = useRef<any>(null);
@@ -492,6 +514,8 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
      (the action falls back to "play it once more"), never the screen. */
   const rawRep = songPhase === "done" && songResult && !songResult.practice ? songResult.report : null;
   const runRep = rawRep && rawRep.v === 1 && Array.isArray(rawRep.bars) ? rawRep : null;   // only a report this build wrote
+  // "on the beat": of the notes that were hit, the share that landed Perfect or Great (the report's rhythm score; null for a microphone or too few notes)
+  const beatPct = runRep && runRep.rhythmScore != null ? Math.round(runRep.rhythmScore) : null;
   let nextAct = null, repLines = { hands: null, timing: null, compare: null, compareBars: null }, barCells = [];
   if (songPhase === "done" && songResult && !songResult.practice) {
     try { nextAct = pickNextAction(runRep, { lang, hasNext: !!nextSong, goal: songResult.goal }); } catch (e) { nextAct = null; }
@@ -641,12 +665,20 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                       <button className={`pl-toggle${songKind ? " on" : ""}`} onClick={() => setSongKind && setSongKind(!songKind)} aria-pressed={!!songKind}>
                         🌱 {T("โหมดใจดี", "Kind mode", "宽松模式")} · {songKind ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
                       </button>
+                      <button className="pl-toggle pl-more-set" onClick={() => setReadyMore(v => !v)} aria-expanded={readyMore || !!pvpOnline}>
+                        ⚙ {T("ตัวเลือกเพิ่มเติม", "More options", "更多选项")} {readyMore || pvpOnline ? "▴" : "▾"}
+                      </button>
+                    </div>
+                    {(readyMore || !!pvpOnline) && (<>
+                    <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
+                    <div className="pl-set-row">
                       <button className={`pl-toggle${songAutoLoop ? " on" : ""}`} onClick={() => setSongAutoLoop(v => !v)} aria-pressed={!!songAutoLoop}>
                         🔁 {T("เล่นวน", "Loop", "循环")} · {songAutoLoop ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
                       </button>
                     </div>
-                    <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
+                    {!sheetView && <LabelMode store={store} lang={lang} />}
                     <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
+                    </>)}
                   </div>
                 </>
               )}
@@ -701,6 +733,14 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               <span className="pl-res-acc"><CountUp value={songResult.acc} dur={700} />%</span>
               <span className="pl-res-score">{lc.songScore} <b><CountUp value={songResult.score} /></b></span>
             </div>
+            {/* the one accuracy number, split into its two halves: did the right keys go down, and did they land on the beat.
+                The timing half is only shown when it was measured (tap / MIDI, enough notes): the microphone cannot time a note. */}
+            {songResult.total > 0 && (
+              <div className="pl-res-split" role="group" aria-label={T("ความแม่นแยกเป็นสองส่วน", "Accuracy in two parts", "准确率分两部分")}>
+                <span data-split="notes">🎯 {T("กดถูกโน้ต", "Right notes", "按对的音")} <b className="pl-num">{songResult.hits}/{songResult.total}</b></span>
+                {beatPct != null && <span data-split="timing">⏱ {T("ตรงจังหวะ", "On the beat", "踩准节拍")} <b className="pl-num">{beatPct}%</b></span>}
+              </div>
+            )}
             <div className="pl-res-tags">
               {songResult.allPerfect ? <span className="pl-tag gold">{lc.songAllPerfect}</span> : songResult.fullCombo ? <span className="pl-tag">{lc.songFullCombo}</span> : null}
               {songResult.newStars && <span className="pl-tag gold">{T("ดาวใหม่!", "New star!", "新星！")}</span>}

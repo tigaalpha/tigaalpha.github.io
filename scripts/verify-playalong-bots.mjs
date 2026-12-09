@@ -1182,6 +1182,122 @@ if (want("fall-align")) {
     await done(s);
   }
 }
+// ── 25. the 2026-12-10 parity round: the band holds a soft chord while practice mode waits, a tip never covers the lanes,
+//        a phone on its side gives the lanes the height, the count on the screen is the count in the ear, the bars' labels
+//        can be switched, a wrong key is shown on the key that was pressed, the result splits accuracy in two, a drill
+//        slows down by itself after two failed passes, and the song list has a first pick and a search behind Filter ──
+if (want("parity")) {
+  const box = (p, q) => p.evaluate((q) => { const e = document.querySelector(q); if (!e) return null; const b = e.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, h: b.height, w: b.width, vis: getComputedStyle(e).display !== "none" && b.height > 0 }; }, q);
+  { // (a) practice: nobody plays for 7 s — the band keeps a soft chord sounding (no drums, nothing else), and the song still waits
+    const s = await session();
+    await openList(s.p); await openSong(s.p, "Twinkle");
+    await s.p.click(".pl-practice-btn"); await s.p.waitForTimeout(7300);
+    const r = await s.p.evaluate(() => { const T = window.__paTest, b = T.band(); const f = T.notes()[0]; return { pr: T.practice(), parts: b ? b.log.map(e => e.parts).join("") : null, drums: b ? b.log.filter(e => e.drum).length : -1, notes: b ? b.log.reduce((n, e) => n + e.notes.length, 0) : 0, gaps: b ? b.log.map((e, i, a) => i ? +(e.when - a[i - 1].when).toFixed(2) : 0).slice(1) : [], now: T.now(), due: f.t + T.lead, hit: T.notes().filter(n => n.hit).length }; });
+    rec("parity-practice-band-holds", !!r.pr && r.pr.waiting && r.pr.vamps >= 2 && r.pr.holds >= 1 && /^v+$/.test(r.parts || "") && r.drums === 0 && r.notes >= 6 && r.gaps.every(g => g >= 1.5) && Math.abs(r.now - r.due) < 0.08 && r.hit === 0,
+      `7 s untouched: ${r.pr && r.pr.vamps} soft chords (${r.pr && r.pr.holds} struck again while waiting, ${r.gaps.join(" / ")} s apart) · parts "${r.parts}" · drum steps ${r.drums} · ${r.notes} pitched notes · the song still waits at ${r.now && r.now.toFixed(2)} s`);
+    // the player moves on: the next chord arrives with the next bar, and the run ends as before
+    await bot(s.p); await waitResult(s.p, 120000); await stopBot(s.p);
+    const card = await s.p.$eval(".pl-practice-result", e => e.innerText.replace(/\s+/g, " ")).catch(() => "");
+    rec("parity-practice-ends", /\+20 EXP/.test(card) && s.errs.length === 0, `practice card "${card.slice(0, 60)}" · page errors ${s.errs.length}`);
+    await done(s);
+  }
+  { // (b) a pianist on the microphone gets no pitched note in practice either
+    const s = await session();
+    await openList(s.p); await openSong(s.p, "Twinkle");
+    await s.p.click(".pl-practice-btn"); await s.p.waitForTimeout(600);
+    await s.p.evaluate(() => window.__paTest.setSrc("mic")); await s.p.waitForTimeout(6500);
+    const r = await s.p.evaluate(() => { const T = window.__paTest, b = T.band(); return { n: b ? b.log.length : -1, pitched: b ? b.state.pitched : null, safe: T.micSafe() }; });
+    rec("parity-practice-mic-silent", r.n === 0 && r.pitched === false && r.safe === true, `mic open, nothing tapped: ${r.n} chords booked · pitched ${r.pitched} · mic-safe ${r.safe}`);
+    await done(s);
+  }
+  { // (c) the count-in, the tip line, a wrong key, the label switch, the result's two numbers (portrait)
+    const s = await session();
+    await openList(s.p); await openSong(s.p, "Twinkle"); await start(s.p);
+    const cnt = await s.p.evaluate(() => new Promise(res => { const T = window.__paTest; const seen = []; const id = setInterval(() => { const c = T.count(); if (c != null && seen[seen.length - 1] !== c) seen.push(c); const now = T.now(); if (now != null && now > T.lead + 0.3) { clearInterval(id); res({ seen, clicks: T.clicks().filter(c => c.countIn).length }); } }, 15); setTimeout(() => { clearInterval(id); res({ seen, clicks: -1 }); }, 8000); }));
+    rec("parity-count-in-matches-clicks", cnt.seen.length === cnt.clicks && cnt.seen.length >= 3 && cnt.seen.every((c, i) => c === cnt.seen.length - i), `numbers on screen ${cnt.seen.join("-")} · count-in clicks ${cnt.clicks} (Twinkle, 4/4: one bar)`);
+    await bot(s.p, { skipFrom: 9, skipTo: 12 });
+    await s.p.waitForTimeout(1500);
+    // a knowledge tip: under the keyboard, never on the stage
+    const st0 = await box(s.p, ".songstage");
+    await s.p.evaluate(() => window.__paTest.tip("G follows F — the second half of the scale starts here")); await s.p.waitForTimeout(250);
+    const tip = await box(s.p, ".songsrcbar .pl-tipline"), stage = await box(s.p, ".songstage"), old = await s.p.$(".kdrop");
+    await s.p.screenshot({ path: `${OUT}/parity-tip.png` });
+    rec("parity-tip-off-the-lanes", !!tip && tip.vis && !old && tip.top >= stage.bottom - 1 && Math.abs(stage.h - st0.h) < 0.5, `stage height ${Math.round(st0.h)} -> ${Math.round(stage.h)} px with the tip · tip line at y ${tip && Math.round(tip.top)} · the stage ends at ${Math.round(stage.bottom)} · the old floating box ${old ? "is still there" : "is gone"}`);
+    // a wrong key: red on the key that was pressed, and only there
+    const wk = await s.p.evaluate(() => new Promise(res => { const T = window.__paTest; T.press("B5"); setTimeout(() => { const w = T.wrongKey(); const el = document.querySelector(".gpw.wrongk, .gpb.wrongk"); res({ note: w && w.note, key: el && el.dataset.n, lit: [...document.querySelectorAll(".gpw.lit, .gpb.lit")].map(e => e.dataset.n), n: document.querySelectorAll(".wrongk").length }); }, 90); }));
+    rec("parity-wrong-key-shown", wk.note === "B5" && wk.key === "B5" && wk.n === 1 && !wk.lit.includes("B5"), `pressed B5 (not in the tune): the red key is ${wk.key} · the key to play stays lit: ${wk.lit.join(",")}`);
+    // the label switch (pause card): names + fingers -> none; the stage keeps drawing
+    await s.p.click(".pl-pausebtn"); await s.p.waitForTimeout(400);
+    const hasSw = !!(await s.p.$(".pl-pause .pl-labels"));
+    await s.p.click('.pl-pause .pl-labels button[data-lab="off"]'); await s.p.waitForTimeout(150);
+    const lab = await s.p.evaluate(() => ({ store: window.__paTest.labels(), ls: localStorage.getItem("tg_pa_labels"), on: [...document.querySelectorAll(".pl-labels button.on")].map(b => b.dataset.lab).join() }));
+    await s.p.click(".pl-pause .songbtn.go"); await s.p.waitForTimeout(4200);
+    await s.p.screenshot({ path: `${OUT}/parity-labels-off.png` });
+    const gems = await s.p.evaluate(() => window.__paTest.gems());
+    rec("parity-labels-switch", hasSw && lab.store === "off" && lab.ls === "off" && lab.on === "off" && gems > 0, `pause card has the switch ${hasSw} · store ${lab.store} · saved ${lab.ls} · bars still drawn ${gems}`);
+    await waitResult(s.p); await stopBot(s.p);
+    const sp = await s.p.evaluate(() => { const q = (k) => { const e = document.querySelector(`.pl-res-split [data-split="${k}"]`); return e ? e.innerText.replace(/\s+/g, " ") : null; }; return { notes: q("notes"), timing: q("timing"), acc: (document.querySelector(".pl-res-acc") || {}).innerText }; });
+    rec("parity-result-two-numbers", /\d+\/\d+/.test(sp.notes || "") && /\d+%/.test(sp.timing || ""), `accuracy ${sp.acc} = "${sp.notes}" + "${sp.timing}"`);
+    rec("parity-no-page-errors", s.errs.length === 0, s.errs.join(" / ") || "none");
+    await done(s);
+  }
+  { // (d) a phone on its side: the lanes get the height (both hands, the worst case: the grand staff used to take 151 px of 412)
+    for (const hand of ["right", "both"]) {
+      const s = await session({ w: 915, h: 412 });
+      await openList(s.p); await openSong(s.p, "Twinkle");
+      const hb = await s.p.$$(".songhandbtn"); await hb[hand === "both" ? 2 : 0].click(); await s.p.waitForTimeout(250);
+      await start(s.p); await bot(s.p); await s.p.waitForTimeout(5200);
+      const st = await box(s.p, ".songstage"), staff = await box(s.p, ".songstaffwrap"), hands = await box(s.p, ".pl-hands");
+      const lx = await s.p.evaluate(() => { const l = window.__paTest.laneX(); return l.length ? Math.round(l[0].hitY) : null; });
+      await s.p.screenshot({ path: `${OUT}/parity-landscape-${hand}.png` });
+      rec(`parity-landscape-lanes-${hand}`, st.h >= 0.45 * 412 && !(staff && staff.vis) && (!hands || hands.bottom < st.top + st.h * 0.5), `stage ${Math.round(st.h)} px of 412 (${Math.round(st.h / 4.12)}%) · reading strip shown ${!!(staff && staff.vis)} · hand picture ends at ${hands ? Math.round(hands.bottom - st.top) : "-"} px of the stage · hit-line y ${lx}`);
+      await stopBot(s.p); await done(s);
+    }
+    // the sheet view keeps its staff in landscape
+    const s = await session({ w: 915, h: 412, extraLS: { tg_pa_view: "sheet" } });
+    await openList(s.p); await openSong(s.p, "Twinkle"); await start(s.p); await s.p.waitForTimeout(3000);
+    const staff = await box(s.p, ".songstaffwrap");
+    rec("parity-landscape-sheet-keeps-staff", !!staff && staff.vis && staff.h > 60, `sheet view staff ${staff && Math.round(staff.h)} px`);
+    await done(s);
+  }
+  { // (e) a drill slows down by itself after two failed passes at one speed, never under half speed, and climbs back on a pass
+    const s = await session();
+    await openList(s.p); await openSong(s.p, "Twinkle"); await start(s.p); await bot(s.p, { skipFrom: 10, skipTo: 14 });
+    await waitResult(s.p); await stopBot(s.p);
+    await s.p.evaluate(() => { const l = document.querySelector(".lvup"); if (l) l.click(); const b = document.querySelector(".pl-drillbtn"); if (b) b.click(); });
+    // nobody plays: watch the rung
+    const seen = await s.p.evaluate(() => new Promise(res => { const T = window.__paTest; const seen = []; const id = setInterval(() => { const d = T.drill(); if (d && seen[seen.length - 1] !== d.rung) seen.push(d.rung); if (seen.length >= 4) { clearInterval(id); res(seen); } }, 100); setTimeout(() => { clearInterval(id); res(seen); }, 75000); }));
+    // now play it right: it climbs back
+    await bot(s.p);
+    const up = await s.p.evaluate(() => new Promise(res => { const T = window.__paTest; const d0 = T.drill(); const r0 = d0 ? d0.rung : null; const id = setInterval(() => { const d = T.drill(); if (!d || d.rung > r0 + 1e-9) { clearInterval(id); res({ from: r0, to: d ? d.rung : null }); } }, 100); setTimeout(() => { clearInterval(id); res({ from: r0, to: r0 }); }, 40000); }));
+    await stopBot(s.p);
+    rec("parity-drill-slows-down", JSON.stringify(seen) === "[0.75,0.6,0.5]" || JSON.stringify(seen.slice(0, 3)) === "[0.75,0.6,0.5]", `nobody plays: tempo ${seen.join(" -> ")} (two failed passes a step, floor 0.5)`);
+    rec("parity-drill-climbs-back", up.from != null && up.to != null && up.to > up.from, `played right at ${up.from}: tempo goes to ${up.to}`);
+    await done(s);
+  }
+  { // (f) the song list: one pick for a first-time player, and a search behind the Filter button (nothing new on the first screen for a returning one)
+    const s = await session({ exp: 0 });
+    await openList(s.p);
+    const st = await s.p.evaluate(() => { const e = document.querySelector(".songstarthere"); return e ? { id: e.dataset.start, txt: e.innerText.replace(/\s+/g, " ").slice(0, 90), find: !!document.querySelector(".songfindrow:not([hidden])") } : null; });
+    const firstTop = await s.p.$eval(".songgrid .songcard", e => Math.round(e.getBoundingClientRect().top));
+    await s.p.screenshot({ path: `${OUT}/parity-list.png` });
+    rec("parity-list-start-here", !!st && st.id === "hot_cross_buns" && !st.find && firstTop < 450, `${st ? st.txt : "(no pick)"} · search hidden on arrival ${st && !st.find} · first list card at ${firstTop}px`);
+    await s.p.click(".songfiltbtn"); await s.p.waitForTimeout(250);
+    await s.p.fill(".songfind", "twinkle"); await s.p.waitForTimeout(500);
+    const found = await s.p.$$eval(".songgrid .songcard .songcard-nm", ns => ns.map(n => n.textContent.trim()));
+    await s.p.screenshot({ path: `${OUT}/parity-list-search.png` });
+    await s.p.fill(".songfind", "zzzzqq"); await s.p.waitForTimeout(400);
+    const none = await s.p.$eval(".songempty", e => e.innerText).catch(() => "");
+    rec("parity-list-search", found.length >= 1 && found.length < 20 && found.every(n => /twinkle/i.test(n)) && /zzzzqq/.test(none), `"twinkle" -> ${found.join(", ")} · no match says "${none}"`);
+    // two taps from the pick to a playing song (the first-time card offers 8 notes: one tap; or Skip)
+    await s.p.fill(".songfind", ""); await s.p.waitForTimeout(300);
+    await s.p.click(".songstarthere .songcard"); await s.p.waitForTimeout(900);
+    await start(s.p); await s.p.waitForTimeout(600);
+    const playing = await s.p.evaluate(() => ({ now: window.__paTest.now(), id: window.__paTest.meta() }));
+    rec("parity-two-taps-to-play", playing.now != null && playing.id === "hot_cross_buns", `list -> the pick -> Start: playing ${playing.id}`);
+    await done(s);
+  }
+}
 // ── 11. other pages still open ──
 if (want("pages")) {
   const s = await session({ page: null });

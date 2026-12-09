@@ -171,7 +171,7 @@ const STUBS = {
 import * as React from "react";
 export const CountUp = ({ value }) => React.createElement("span", null, String(value));
 `,
-  "./play-along-store": `export function useGameField(store, key) { return store.get(key); }`,
+  "./play-along-store": `export function useGameField(store, key) { return store.get(key); }\nexport const PA_LABELS = ["both", "names", "fingers", "off"];\nexport function setPaLabels() {}`,
   "./play-along-progress": `
 export const songStars = () => 0;
 export const songBestAcc = () => 0;

@@ -54309,5 +54309,175 @@
     "fr": "{0} notes ratées sur {1}",
     "ar": "فاتتك {0} من {1} نوتات",
     "de": "{0} von {1} Noten verpasst"
+  },
+  "Name + finger": {
+    "ja": "音名＋指番号",
+    "ko": "음이름 + 손가락",
+    "ru": "Нота + палец",
+    "hi": "नाम + उँगली",
+    "es": "Nota + dedo",
+    "fr": "Note + doigt",
+    "ar": "الاسم + الإصبع",
+    "de": "Name + Finger"
+  },
+  "Note names": {
+    "ja": "音名",
+    "ko": "음이름",
+    "ru": "Названия нот",
+    "hi": "स्वरों के नाम",
+    "es": "Nombres de notas",
+    "fr": "Noms des notes",
+    "ar": "أسماء النوتات",
+    "de": "Notennamen"
+  },
+  "Finger numbers": {
+    "ja": "指番号",
+    "ko": "손가락 번호",
+    "ru": "Номера пальцев",
+    "hi": "उँगली के नंबर",
+    "es": "Números de dedo",
+    "fr": "Numéros de doigt",
+    "ar": "أرقام الأصابع",
+    "de": "Fingerzahlen"
+  },
+  "None": {
+    "ja": "なし",
+    "ko": "없음",
+    "ru": "Ничего",
+    "hi": "कुछ नहीं",
+    "es": "Nada",
+    "fr": "Rien",
+    "ar": "بدون",
+    "de": "Nichts"
+  },
+  "Labels on the bars": {
+    "ja": "バーの表示",
+    "ko": "막대 위 표시",
+    "ru": "Подписи на полосках",
+    "hi": "पट्टियों पर लेबल",
+    "es": "Etiquetas en las barras",
+    "fr": "Étiquettes sur les barres",
+    "ar": "التسميات على الأشرطة",
+    "de": "Beschriftung der Balken"
+  },
+  "On the bars": {
+    "ja": "バーに表示",
+    "ko": "막대 표시",
+    "ru": "На полосках",
+    "hi": "पट्टियों पर",
+    "es": "En las barras",
+    "fr": "Sur les barres",
+    "ar": "على الأشرطة",
+    "de": "Auf den Balken"
+  },
+  "More options": {
+    "ja": "その他の設定",
+    "ko": "옵션 더 보기",
+    "ru": "Ещё настройки",
+    "hi": "और विकल्प",
+    "es": "Más opciones",
+    "fr": "Plus d'options",
+    "ar": "خيارات أخرى",
+    "de": "Mehr Optionen"
+  },
+  "Accuracy in two parts": {
+    "ja": "正確さの内訳",
+    "ko": "정확도 두 부분",
+    "ru": "Точность по двум частям",
+    "hi": "सटीकता दो हिस्सों में",
+    "es": "Precisión en dos partes",
+    "fr": "Précision en deux parties",
+    "ar": "الدقة في جزأين",
+    "de": "Genauigkeit in zwei Teilen"
+  },
+  "Right notes": {
+    "ja": "正しい音",
+    "ko": "맞는 음",
+    "ru": "Верные ноты",
+    "hi": "सही स्वर",
+    "es": "Notas correctas",
+    "fr": "Bonnes notes",
+    "ar": "النوتات الصحيحة",
+    "de": "Richtige Töne"
+  },
+  "On the beat": {
+    "ja": "リズムぴったり",
+    "ko": "박자에 맞음",
+    "ru": "В такт",
+    "hi": "ताल पर",
+    "es": "A tiempo",
+    "fr": "En rythme",
+    "ar": "على الإيقاع",
+    "de": "Im Takt"
+  },
+  "🐢 A little slower: tempo {0}%": {
+    "ja": "🐢 少しゆっくり：テンポ {0}%",
+    "ko": "🐢 조금 천천히: 템포 {0}%",
+    "ru": "🐢 Чуть медленнее: темп {0}%",
+    "hi": "🐢 थोड़ा धीमे: गति {0}%",
+    "es": "🐢 Un poco más lento: tempo {0}%",
+    "fr": "🐢 Un peu plus lent : tempo {0} %",
+    "ar": "🐢 أبطأ قليلاً: السرعة {0}%",
+    "de": "🐢 Etwas langsamer: Tempo {0} %"
+  },
+  "Sheet music": {
+    "ja": "楽譜",
+    "ko": "악보",
+    "ru": "Ноты",
+    "hi": "शीट म्यूज़िक",
+    "es": "Partitura",
+    "fr": "Partition",
+    "ar": "النوتة الموسيقية",
+    "de": "Noten"
+  },
+  "Search songs": {
+    "ja": "曲を検索",
+    "ko": "곡 검색",
+    "ru": "Поиск песен",
+    "hi": "गाने खोजें",
+    "es": "Buscar canciones",
+    "fr": "Rechercher des morceaux",
+    "ar": "ابحث عن أغنية",
+    "de": "Songs suchen"
+  },
+  "🌟 Start here": {
+    "ja": "🌟 ここから始めよう",
+    "ko": "🌟 여기서 시작",
+    "ru": "🌟 Начни отсюда",
+    "hi": "🌟 यहाँ से शुरू करें",
+    "es": "🌟 Empieza aquí",
+    "fr": "🌟 Commence ici",
+    "ar": "🌟 ابدأ من هنا",
+    "de": "🌟 Hier starten"
+  },
+  "Your first song: short, three keys, one hand": {
+    "ja": "はじめての1曲：短い、鍵盤3つ、片手で",
+    "ko": "첫 곡: 짧고, 건반 세 개, 한 손",
+    "ru": "Первая песня: короткая, три клавиши, одна рука",
+    "hi": "आपका पहला गाना: छोटा, तीन कुंजियाँ, एक हाथ",
+    "es": "Tu primera canción: corta, tres teclas, una mano",
+    "fr": "Ton premier morceau : court, trois touches, une main",
+    "ar": "أغنيتك الأولى: قصيرة، ثلاثة مفاتيح، يد واحدة",
+    "de": "Dein erstes Lied: kurz, drei Tasten, eine Hand"
+  },
+  "No song matches “{0}”": {
+    "ja": "「{0}」に合う曲がありません",
+    "ko": "“{0}”에 맞는 곡이 없어요",
+    "ru": "Нет песен по запросу «{0}»",
+    "hi": "“{0}” से मेल खाता कोई गाना नहीं",
+    "es": "Ninguna canción coincide con “{0}”",
+    "fr": "Aucun morceau ne correspond à « {0} »",
+    "ar": "لا توجد أغنية تطابق “{0}”",
+    "de": "Kein Song passt zu „{0}“"
+  },
+  "Clear search": {
+    "ja": "検索をクリア",
+    "ko": "검색 지우기",
+    "ru": "Очистить поиск",
+    "hi": "खोज साफ़ करें",
+    "es": "Borrar búsqueda",
+    "fr": "Effacer la recherche",
+    "ar": "مسح البحث",
+    "de": "Suche löschen"
   }
 }

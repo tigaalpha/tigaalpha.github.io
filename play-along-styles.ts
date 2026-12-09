@@ -271,6 +271,12 @@ export const PA_CSS = `
 .songov.playal .kshelf-card{background:#120a2e;color:var(--pl-ink)}
 /* the song list (app theme): earned stars in gold, level chip, search, lock notice */
 .songcard-got{color:var(--muted);letter-spacing:1px}
+/* 2026-12-10: find a song by name (behind the Filter button), and the first-time player's one pick */
+.songfindrow{display:flex;gap:7px;padding:0 14px 10px}
+.songfindrow[hidden]{display:none}
+.songfind{flex:1;min-width:0;min-height:38px;padding:0 14px;border-radius:20px;border:1px solid var(--bd2);background:var(--card);color:var(--text);font-family:var(--f-app);font-size:14px;outline:none}
+.songfind:focus{border-color:#d97757}
+.songstarthere .songcontinue-lbl small{display:block;margin-top:2px;font-size:11.5px;font-weight:500;letter-spacing:0;color:var(--muted)}
 .songcard-got.on{color:#e0a800}
 html[data-theme="dark"] .songcard-got.on{color:#ffd86b}
 .songcard-lv{padding:1px 7px;border-radius:999px;border:1px solid var(--bd2);font-size:11px}
@@ -282,6 +288,45 @@ html[data-theme="dark"] .songcard-got.on{color:#ffd86b}
 @keyframes pl-keywave{0%{opacity:.9;transform:scale(.6)}100%{opacity:0;transform:scale(1.35)}}
 @keyframes pl-bossatk2{0%,100%{transform:translateX(-50%)}25%{transform:translateX(calc(-50% - 5px))}75%{transform:translateX(calc(-50% + 5px))}}
 @keyframes pl-spark{0%{transform:scale(.4);opacity:1}100%{transform:scale(1.6);opacity:0}}
+/* ── 2026-12-10 · parity round ──
+   (1) one meaning per colour on the keys: RED is only ever "the key you pressed was not the note" (.wrongk, with a small cross);
+       a note that went by unplayed leaves a pale ring on ITS key ("this was the key"), no longer the same red. */
+.songov.playal .gpw.missk,.songov.playal .gpb.missk{animation:pl-keymiss2 .33s ease-out}
+@keyframes pl-keymiss2{0%{box-shadow:inset 0 0 0 3px rgba(226,232,255,.95),0 0 12px rgba(226,232,255,.6)}100%{box-shadow:inset 0 0 0 3px rgba(226,232,255,0),0 0 0 rgba(226,232,255,0)}}
+.songov.playal .gpw.wrongk,.songov.playal .gpb.wrongk{animation:pl-keywrong .42s ease-out}
+.songov.playal .gpw.wrongk::before,.songov.playal .gpb.wrongk::before{content:"✕";position:absolute;left:0;right:0;top:34%;text-align:center;font:800 13px/1 var(--f-app);color:#fff;text-shadow:0 0 6px #ff2d55;pointer-events:none;z-index:8}
+@keyframes pl-keywrong{0%,55%{box-shadow:inset 0 0 0 100px rgba(255,45,85,.78),0 0 14px rgba(255,45,85,.9)}100%{box-shadow:inset 0 0 0 100px rgba(255,45,85,0),0 0 0 rgba(255,45,85,0)}}
+/* (2) a knowledge tip never floats over the lanes: it is one line under the keyboard for its 2.6 s */
+.songov.playal .songsrcbar{position:relative}
+.songov.playal .songsrcbar.has-tip .pl-srctxt{visibility:hidden}
+.songov.playal .songsrcbar .pl-tipline{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;padding:0 10px;color:#dff6ff;background:#0b1730;font-family:var(--f-app);font-size:12px;font-weight:600;line-height:1.25;text-align:center;overflow:hidden;animation:fadein .25s}
+/* (3) the result's one accuracy number, split in two */
+.pl-res-split{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-family:var(--f-app);font-size:13px;color:var(--pl-dim)}
+.pl-res-split span{padding:4px 11px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12);white-space:nowrap}
+.pl-res-split b{color:#fff;font-weight:700}
+/* (4) what the bars carry: four small buttons */
+.pl-labels button{font-weight:700;font-variant-numeric:tabular-nums;min-width:38px}
+.songov.pl-themed .pl-seg{border:1px solid var(--bd4);background:var(--card2)}
+.songov.pl-themed .pl-seg-lbl{color:var(--text2)}
+.songov.pl-themed .pl-seg button{color:var(--text2)}
+.songov.pl-themed .pl-seg button.on{background:var(--clay-t1);color:var(--clay-ink);box-shadow:inset 0 0 0 1px var(--clay)}
+.pl-more-set{margin-left:auto}
+[dir="rtl"] .pl-more-set{margin-left:0;margin-right:auto}
+/* (5) the count-in number: big, but it is a count, not a wall — it sits in the upper half, clear of the hit-line */
+.songov.playal .songcount{align-items:flex-start;padding-top:22%;box-sizing:border-box}
+/* (6) a phone on its side, falling view: the lanes get the height. The reading strip is hidden there (the bars carry the letter
+   and the finger; the sheet view keeps its staff and is the place to read), the header, the HUD and the source line are
+   slimmer, and the hand picture moves to the top corner, small, so nothing sits on the hit-line. */
+@media (orientation:landscape) and (max-height:520px){
+  .songov.playal:not(.pl-sheet) .songstaffwrap{display:none}
+  .songov.playal .songhdr{padding-top:4px;padding-bottom:4px}
+  .songov.playal .songhud{padding-top:3px;padding-bottom:3px}
+  .songov.playal .songsrcbar{padding-top:1px;padding-bottom:calc(1px + env(safe-area-inset-bottom,0px));font-size:10px}
+  .songov.playal:not(.pl-sheet) .pl-hands{top:6px;bottom:auto;opacity:.9}
+  .songov.playal:not(.pl-sheet) .pl-hand{padding:2px 4px;border-radius:10px}
+  .songov.playal:not(.pl-sheet) .pl-hand .fhand{width:46px;height:40px}
+  .songov.playal .songcount{padding-top:8%;font-size:64px}
+}
 /* ── the ready screen wears the app's own theme (owner, 2026-09-30) ──
    White in light mode, dark in dark mode; the neon starts with the song. The
    overlay drops .playal here, so none of the neon rules above match and the

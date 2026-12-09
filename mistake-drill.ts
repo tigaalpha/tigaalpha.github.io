@@ -58,6 +58,22 @@ export function nextDrillTempo(t) {
   return 1;
 }
 
+/* The other way (2026-12-10): a part that is failed twice in a row at one speed is too fast for now, so the loop steps
+   DOWN one notch by itself (1 -> 0.85 -> 0.75 -> 0.6 -> 0.5, never under half speed) and climbs back with nextDrillTempo
+   as the passes succeed. Only ever called after failed passes; a correct pass never slows anything. */
+export const DRILL_FLOOR = 0.5;
+export function slowerDrillTempo(t) {
+  const cur = Number(t) || 1;
+  const steps = [0.85, 0.75, 0.6, DRILL_FLOOR];
+  for (const s of steps) if (cur > s + 1e-9) return s;
+  return Math.max(DRILL_FLOOR, Math.min(cur, DRILL_FLOOR));
+}
+/* climbing back from under the usual first rung: 0.5 -> 0.6 -> 0.75, then the usual ladder */
+export function climbDrillTempo(t) {
+  const cur = Number(t) || 1;
+  return cur < 0.6 - 1e-9 ? 0.6 : nextDrillTempo(cur);
+}
+
 /* First rung for a FRESH drill: start at 75% but never slower than the
    song's own tempo — a 0.5× song drills at its own 0.5×. */
 export function firstDrillTempo(songTempo) {
