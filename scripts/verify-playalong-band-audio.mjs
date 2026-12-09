@@ -193,6 +193,19 @@ for (const name of ["baroque", "jazz", "romance"]) {
 }
 const bq = await run("baroque");
 ok(!bq.log.some(e => e.drum === "snare") && !bq.log.some(e => e.drum === "kick"), `a baroque piece gets no drum kit at all`);
+/* 2026-12-04 · the harmonic bed. A STYLED band plays a soft chord and a bass root from the first bar (the default band above still starts
+   with drums only), and the layers the combo earns must still arrive clearly on top of it: each step of the build is louder than the one
+   before, over the whole spectrum and in the middle of it. Synthesised voices here (no samples are loaded in this script). */
+for (const style of ["kids", "soul", "jazz", "romantic"]) {
+  const sb = await run("build", { style }), sm = await run("build", { style, phone: "mid" });
+  const first = sb.log.filter(e => e.beat < 8), l0 = first.map(e => e.parts).join("");
+  const [s0, s1, s2, s3] = sb.phase, [n0, n1, n2, n3] = sm.phase;
+  ok(/q/.test(l0) && !/[bcxa]/.test(l0), `${style}: a bed from bar 1 and none of the earned layers before a combo of 3 (parts in the first two bars: ${[...new Set(l0)].sort().join("") || "none"})`);
+  ok(sb.clip === 0 && s1 - s0 >= 3 && s2 >= s1 && s3 - s2 >= 1 && s3 - s0 >= 6, `${style}: the build still grows on top of the bed (whole spectrum, where the bass decides: +3 dB with it, then no step down): bed ${s0} → +bass ${s1} → +pad ${s2} → Fever ${s3} dB RMS`);
+  ok(n1 - n0 >= 2.5 && n2 - n1 >= 2.5 && n3 - n2 >= 2.5, `${style}: ...and in the middle of the spectrum each layer is 2.5 dB or more above the last: ${n0} → ${n1} → ${n2} → ${n3} dB RMS`);
+}
+const softK = await run("soft", { style: "soul" });
+ok(softK.log.every(e => !e.parts && !(e.notes && e.notes.length)), `a piano on the mic gets no bed either (a styled song, drums only)`);
 await browser.close();
 console.log(`\n${pass} PASS, ${fail} FAIL · spectrograms in ${OUT}`);
 process.exit(fail ? 1 : 0);

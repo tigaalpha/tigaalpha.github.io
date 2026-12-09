@@ -15,7 +15,11 @@
    - Nothing allocates per frame: buffers are decoded once per instrument and shared. */
 
 export const BAND_SAMPLES_CREDIT = "Instrument samples: FluidR3_GM soundfont via gleitz/midi-js-soundfonts, CC BY 3.0";
-export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "string_ensemble_1" | "electric_piano_1" | "acoustic_guitar_nylon" | "brass_section" | "flute" | "orchestral_harp" | "pizzicato_strings";
+export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "string_ensemble_1" | "electric_piano_1" | "acoustic_guitar_nylon" | "brass_section" | "flute" | "orchestral_harp" | "pizzicato_strings" | "acoustic_grand_piano" | "drum_kit";
+/* 2026-12-04: two more sets live here. `acoustic_grand_piano` is the PLAYER's own piano (piano-voice.ts plays it; the modelled voice there is what
+   sounds until it is loaded). `drum_kit` is the soundfont's standard kit as one-shots, one file per General MIDI drum key (36 kick, 37 side stick,
+   38 snare, 39 clap, 41 / 45 / 48 toms, 42 / 46 hats, 49 crash, 51 ride, 54 tambourine): a drum is asked for by its exact key and never bent
+   unless the caller passes `rate`. */
 
 type Inst = { notes: number[]; bufs: Map<number, AudioBuffer> };
 const BASE = "band-samples/";
@@ -42,14 +46,18 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
       const spec = mf && mf[name];
       if (!spec || !spec.notes || !spec.notes.length) return false;
       const bufs = new Map<number, AudioBuffer>();
-      for (const n of spec.notes) {
+      /* every note of the instrument at once (2026-12-04): fetched one after another, an instrument of thirteen notes took thirteen round trips and
+         the first bars of a song on a slow connection played the synthesiser. The browser's own per-host connection limit paces the requests. */
+      const got = await Promise.all(spec.notes.map(async (n) => {
         const res = await fetch(BASE + name + "/" + n + ".mp3");
         if (!res.ok) return false;
         const data = await res.arrayBuffer();
         // callback form too: old Safari has no promise-returning decodeAudioData
         const buf: AudioBuffer = await new Promise((ok, no) => { const r = (ctx as any).decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
         bufs.set(n, buf);
-      }
+        return true;
+      }));
+      if (!got.every(Boolean)) return false;
       _insts.set(name, { notes: [...spec.notes].sort((a, b) => a - b), bufs });
       return true;
     })().catch(() => false).finally(() => { _loading.delete(name); });
@@ -61,6 +69,32 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
 export function sampleReady(name: string): boolean { return _insts.has(name); }
 /* The lowest and highest note an instrument can play without bending a sample by more than 1.5 semitones: callers keep their notes inside. */
 export function sampleRange(name: string): [number, number] | null { const i = _insts.get(name); return i ? [i.notes[0] - 1, i.notes[i.notes.length - 1] + 1] : null; }
+/* The buffer for a pitch and the playback rate that bends it there (null when the instrument is not loaded or the pitch is more than `maxBend`
+   semitones from every kept note): for a caller that needs its own envelope (the player's piano). */
+export function sampleBuffer(name: string, midi: number, maxBend = 1.5): { buf: AudioBuffer; rate: number; note: number } | null {
+  const inst = _insts.get(name);
+  if (!inst) return null;
+  let best = inst.notes[0], d = 1e9;
+  for (const n of inst.notes) { const dd = Math.abs(n - midi); if (dd < d) { d = dd; best = n; } }
+  const buf = d <= maxBend ? inst.bufs.get(best) : null;
+  return buf ? { buf, rate: Math.pow(2, (midi - best) / 12), note: best } : null;
+}
+/* Where the sound of a decoded file really begins, in seconds: an MP3 decodes with a few milliseconds of silence in front of the first sample
+   (the encoder's priming), and a drum or the player's own key that speaks 20 ms late is heard as late. Found once per buffer (the first sample
+   above 2 % of the peak of the first 120 ms, less 1 ms) and remembered. */
+const _onset = typeof WeakMap === "function" ? new WeakMap<object, number>() : null;
+export function sampleOnset(buf: AudioBuffer): number {
+  const hit = _onset && _onset.get(buf);
+  if (hit != null) return hit;
+  let at = 0;
+  try {
+    const d = buf.getChannelData(0), n = Math.min(d.length, Math.floor(buf.sampleRate * 0.12));
+    let peak = 0; for (let i = 0; i < n; i++) { const a = Math.abs(d[i]); if (a > peak) peak = a; }
+    if (peak > 0) for (let i = 0; i < n; i++) if (Math.abs(d[i]) > 0.02 * peak) { at = Math.max(0, i / buf.sampleRate - 0.001); break; }
+  } catch (_e) { at = 0; }
+  if (_onset) _onset.set(buf, at);
+  return at;
+}
 /* For tests: put already decoded buffers in (name -> midi -> buffer) without any fetch. */
 export function _setBandSamples(name: string, bufs: Map<number, AudioBuffer>) { _insts.set(name, { notes: [...bufs.keys()].sort((a, b) => a - b), bufs }); }
 export function _clearBandSamples() { _insts.clear(); _loading.clear(); _manifest = null; }
@@ -72,7 +106,9 @@ export const _stats: { played: number; by: Record<string, number> } = { played: 
 export type SampleNote = { stop: (when?: number) => void; nodes: AudioNode[] };
 /* One note: `midi` pitch, starting at `when` on the audio clock, held for `dur` seconds, `vel` 0..1 loudness (linear gain), sent to `dest`.
    attack / release in seconds. Returns null when the instrument is not loaded or the pitch is out of reach. */
-export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number } = {}): SampleNote | null {
+/* o.rate: play the nearest kept note at this rate instead of bending it to `midi` (a drum tuned up or down a little);
+   o.trim: start at the sound's own onset (sampleOnset) instead of the first decoded sample. */
+export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean } = {}): SampleNote | null {
   const inst = _insts.get(name);
   if (!inst) return null;
   let best = inst.notes[0], d = 1e9;
@@ -83,18 +119,19 @@ export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string,
   _stats.played++; _stats.by[name] = (_stats.by[name] || 0) + 1;
   const src = ctx.createBufferSource();
   src.buffer = buf;
-  src.playbackRate.value = Math.pow(2, (midi - best) / 12);
+  src.playbackRate.value = o.rate && o.rate > 0 ? o.rate : Math.pow(2, (midi - best) / 12);
+  const skip = o.trim ? sampleOnset(buf) : 0;
   const g = ctx.createGain();
   const atk = Math.max(0.002, o.attack == null ? 0.006 : o.attack), rel = Math.max(0.02, o.release == null ? 0.12 : o.release);
   const t0 = Math.max(when, ctx.currentTime), hold = Math.max(atk + 0.01, dur);
-  const playable = buf.duration / src.playbackRate.value;                       // a sample ends by itself; it is faded out before it runs dry
+  const playable = (buf.duration - skip) / src.playbackRate.value;                       // a sample ends by itself; it is faded out before it runs dry
   const tEnd = Math.min(t0 + hold, t0 + Math.max(atk + 0.05, playable - rel - 0.02));
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.linearRampToValueAtTime(Math.max(0.0001, vel), t0 + atk);
   g.gain.setValueAtTime(Math.max(0.0001, vel), tEnd);
   g.gain.linearRampToValueAtTime(0.0001, tEnd + rel);
   src.connect(g); g.connect(dest);
-  src.start(t0);
+  if (skip > 0) src.start(t0, skip); else src.start(t0);
   try { src.stop(tEnd + rel + 0.05); } catch (_e) { /* already scheduled */ }
   const stop = (at?: number) => {
     const t = Math.max(at == null ? ctx.currentTime : at, ctx.currentTime);

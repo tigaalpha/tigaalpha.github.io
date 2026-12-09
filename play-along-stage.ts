@@ -157,7 +157,7 @@ export function composeStage(world, L) {
   const { W, H, dpr } = world, cv = canvas(W * dpr, H * dpr), nx = cv.getContext("2d");
   nx.globalCompositeOperation = "copy"; nx.drawImage(world.cv, 0, 0); nx.globalCompositeOperation = "source-over";
   nx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const { hitY, noteScale, lanes } = L, n = lanes.length;
+  const { hitY, noteScale, lanes, octLines } = L, n = lanes.length;
   // the energy the crystals are falling into, pooled along the hit-line
   const earth = nx.createLinearGradient(0, hitY - 34, 0, hitY + 20);
   earth.addColorStop(0, "rgba(255,50,210,0)"); earth.addColorStop(1, "rgba(255,50,210,0.3)");
@@ -169,12 +169,18 @@ export function composeStage(world, L) {
   nx.beginPath();
   for (let i = 0; i < n; i++) {
     const f = lanes[i], cw = f.w * W, cx = f.cx * W - cw / 2;
-    nx.fillStyle = `hsla(${f.hue},90%,55%,0.07)`;
+    nx.fillStyle = `hsla(${f.hue},90%,55%,${f.black ? 0.1 : 0.07})`;
     nx.fillRect(cx, 0, cw, H);
     nx.moveTo(cx + 0.5, 0); nx.lineTo(cx + 0.5, hitY);
     nx.moveTo(cx + cw - 0.5, 0); nx.lineTo(cx + cw - 0.5, hitY);
   }
   nx.strokeStyle = rail; nx.lineWidth = 1; nx.stroke();
+  // where each octave of the keyboard begins (its C): a faint line up the stage, so the eye finds the key under a bar
+  if (octLines && octLines.length) {
+    nx.beginPath();
+    for (const fr of octLines) { const ox = Math.round(fr * W) + 0.5; nx.moveTo(ox, 0); nx.lineTo(ox, hitY); }
+    nx.strokeStyle = "rgba(200,220,255,0.13)"; nx.lineWidth = 1; nx.stroke();
+  }
   // the hit-line: a charged bar, magenta through cyan, with a glow round it
   nx.globalCompositeOperation = "lighter";
   const hb = nx.createLinearGradient(0, 0, W, 0);
@@ -182,11 +188,11 @@ export function composeStage(world, L) {
   nx.fillStyle = "rgba(255,60,210,0.14)"; nx.fillRect(0, hitY - 7, W, 14);
   nx.fillStyle = hb; nx.fillRect(0, hitY - 1.4, W, 2.8);
   nx.fillStyle = "rgba(255,255,255,0.7)"; nx.fillRect(0, hitY - 0.4, W, 0.8);
-  // a receptor sigil where each lane meets it
+  // a landing pad where each lane meets it: the key's own width, in the hand's colour — a bar's bottom edge settles into it
   for (let i = 0; i < n; i++) {
-    const f = lanes[i], rx0 = f.cx * W, rs = Math.min(9, f.w * W * 0.28) * noteScale + 3;
-    nx.strokeStyle = `hsla(${f.hue},100%,70%,0.8)`; nx.lineWidth = 1.2;
-    nx.beginPath(); nx.moveTo(rx0, hitY - rs); nx.lineTo(rx0 + rs, hitY); nx.lineTo(rx0, hitY + rs); nx.lineTo(rx0 - rs, hitY); nx.closePath(); nx.stroke();
+    const f = lanes[i], cw = f.w * W, px = f.cx * W - cw / 2 + 1.5;
+    nx.fillStyle = `hsla(${f.hue},100%,62%,0.5)`;
+    nx.fillRect(px, hitY - 2.6, cw - 3, 5.2);
   }
   nx.globalCompositeOperation = "source-over"; nx.lineWidth = 1;
   return cv;

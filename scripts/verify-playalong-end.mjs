@@ -30,6 +30,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
+import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import { JSDOM } from "jsdom";
 
@@ -186,21 +187,30 @@ export const LINE_OA_URL = "";
 `,
   "./i18n": `
 export const L = { th: { songBackList: "กลับ", close: "ปิด", songScore: "คะแนน", songCombo: "คอมโบ", shareBtn: "แชร์", songRetry: "เล่นอีกครั้ง", songNextUp: "ถัดไป", concertComplete: "จบคอนเสิร์ต", songBest: "ดีที่สุด", songMaxCombo: "คอมโบสูงสุด", songAllPerfect: "สมบูรณ์แบบ", songFullCombo: "ฟูลคอมโบ", songNewBest: "สถิติใหม่", songInputHint: "เล่นตามโน้ต", songStart: "เริ่ม", songPreview: "ฟังก่อน", setlistSong: "เพลงที่" } };
+L.en = L.th; L.zh = L.th;
 export const tr = (m) => (m && (m.title || m.name)) || "x";
 `,
-  "./play-along-judge": `export const nextStarGoal = (acc) => (acc >= 100 ? null : { more: 100 - acc, stars: 3 });`,
+  // nextStarGoal is a stand-in for the screen; accuracyOf is the REAL one (play-along-report computes each hand's accuracy with it)
+  "./play-along-judge": `export const nextStarGoal = (acc) => (acc >= 100 ? null : { more: 100 - acc, stars: 3 });
+export { accuracyOf } from ${JSON.stringify(path.resolve("play-along-judge.ts"))};`,
+  // the overlay takes one small picture from the practice screen; the real file pulls in speech, the chat memory and the learning
+  // tables, whose imports these stubs do not carry (that is what had turned this whole check red before 2026-12-04)
+  "./PracticeOverlay": `export const FingerHand = () => null;`,
   "./music-engine": `
 export const PlayAlongStaff = () => null;
 export const GamePiano = () => null;
 export const laneHue = () => "#fff";
 export const gpKeyBox = () => ({});
+export const defaultKeyRange = () => ({ baseOct: 4, octs: 2 });
+export const handColor = () => "#fff";
 `,
 };
 
 const entry = `
 import * as React from "react";
 import { SongPlayOverlay } from "REAL_OVERLAY";
-export { React, SongPlayOverlay };
+import * as RR from "./play-along-report";
+export { React, SongPlayOverlay, RR };
 `;
 const plug = {
   name: "pa-end",
@@ -208,7 +218,7 @@ const plug = {
     b.onResolve({ filter: /^REAL_OVERLAY$/ }, () => ({ path: path.resolve("SongPlayOverlay.tsx") }));
     b.onResolve({ filter: /^ENTRY$/ }, () => ({ path: "entry-pa-end.js", namespace: "entry" }));
     b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: entry, loader: "js", resolveDir: path.resolve(".") }));
-    b.onResolve({ filter: /^\.\/(app-shell|play-along-store|play-along-progress|shared-infra|i18n|play-along-judge|music-engine)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+    b.onResolve({ filter: /^\.\/(app-shell|play-along-store|play-along-progress|shared-infra|i18n|play-along-judge|music-engine|PracticeOverlay)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
     b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: STUBS[a.path] || "export {};", loader: "js", resolveDir: path.resolve(".") }));
   },
 };
@@ -233,7 +243,7 @@ w.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListen
 const nodeRequire = createRequire(import.meta.url);
 const mod = { exports: {} };
 new Function("require", "module", "exports", built.outputFiles[0].text)(nodeRequire, mod, mod.exports);
-const { React, SongPlayOverlay } = mod.exports;
+const { React, SongPlayOverlay, RR } = mod.exports;
 const ReactDOMServer = nodeRequire("react-dom/server");
 
 const noop = () => {};
@@ -304,12 +314,41 @@ try {
   rec("a run that really has three stars still says \"All 3 stars!\"",
     crown.includes("All 3 stars") || crown.includes("ได้ 3 ดาวเต็มแล้ว"));
 } catch (e) { rec("a run that really has three stars still says \"All 3 stars!\"", false, "threw: " + (e && e.message)); }
+/* ── the ONE advice card (2026-12-04): "do this next", read from the run's own evidence ──
+   The slot the 2026-10-05 report circled is now always filled by this card; the model's own tip
+   (which named a speed the game has no button for) is no longer a second voice above the fold. */
+const repNotes = [];
+for (let b = 0; b < 10; b++) for (let k = 0; k < 4; k++) {
+  const miss = b === 5 && k > 0;
+  repNotes.push({ t: (b * 4 + k) * 0.5, beat: b * 4 + k, note: ["C4", "D4", "E4", "F4"][k], hand: "right", hit: !miss, missed: miss, grade: miss ? undefined : "perfect", off: miss ? undefined : 0.01, src: "tap" });
+}
+const REP = RR.buildRunReport(repNotes, [], { bpm: 120, beatsPerBar: 4, pickup: 0 }, { src: "tap", kind: false, hand: "right", tempo: 1, acc: 87 });
 try {
-  const tipped = render({ ...base, songPhase: "done", songResult: finished,
+  const hero = render({ ...base, songPhase: "done", songResult: { ...finished, report: REP, prevReport: null } });
+  rec("the advice card renders for a finished run: one title, one why with the run's numbers, one button",
+    (hero.match(/class="pl-do k-bars"/g) || []).length === 1 && hero.includes("ซ้อมห้องที่ 6") && hero.includes("ห้องที่ 6: พลาด 3 จาก 4 โน้ต") && (hero.match(/pl-do-btn/g) || []).length === 1);
+  rec("its button starts the drill on those bars (the drill button the bots press)", /class="songbtn go pl-do-btn pl-drillbtn"/.test(hero));
+  rec("the bar strip has one cell a bar, and only bar 6 is red", (hero.match(/class="pl-bar /g) || []).length === 10 && (hero.match(/class="pl-bar bad"/g) || []).length === 1 && (hero.match(/class="pl-bar ok"/g) || []).length === 9);
+  rec("no object is rendered raw into the screen", !hero.includes("[object Object]") && !/\{\d\}/.test(hero.replace(/<[^>]+>/g, "")));
+  const heroEn = render({ ...base, lang: "en", songPhase: "done", songResult: { ...finished, report: REP, prevReport: RR.compactReport(REP, 1) } });
+  rec("in English: \"Do this next\", \"Practise bar 6\", and the comparison with the last run",
+    heroEn.includes("Do this next") && heroEn.includes("Practise bar 6") && heroEn.includes("Bar 6: missed 3 of 4 notes") && heroEn.includes("Last time 87% · this time 87%"));
+  const cleared = render({ ...base, lang: "en", songPhase: "done", drillCleared: [1006], songResult: { ...finished, report: REP } });
+  rec("bars the player has just cleared are not offered again", !/pl-drillbtn/.test(cleared) && cleared.includes("Cleared! Now play the whole song") && (cleared.match(/pl-do-btn/g) || []).length === 1);
+} catch (e) { rec("the advice card renders for a finished run", false, "threw: " + (e && e.message)); }
+try {
+  const bare = render({ ...base, songPhase: "done", songResult: finished });
+  rec("a result without a report (the bareResult fallback) still gets one action and the whole screen",
+    /class="[^"]*songresult/.test(bare) && /pl-again/.test(bare) && (bare.match(/pl-do-btn/g) || []).length === 1 && !/class="pl-bar /.test(bare));
+  const broken = render({ ...base, songPhase: "done", songResult: { ...finished, report: { bars: null, hard: { from: {} } }, prevReport: "x" } });
+  rec("a report that cannot be read costs the card its numbers, never the screen", /class="[^"]*songresult/.test(broken) && /pl-again/.test(broken) && !broken.includes("[object Object]"));
+} catch (e) { rec("a result without a report still lands on the result screen", false, "threw: " + (e && e.message)); }
+try {
+  const tipped = render({ ...base, songPhase: "done", songResult: { ...finished, report: REP },
     songTigaTip: { tip: { th: "คำแนะนำจาก TIGA MODEL", en: "from the model", zh: "模型建议" } } });
-  rec("the TIGA coach card fills the slot the report circled (it is reachable on the happy path)",
-    /pl-tip/.test(tipped) && tipped.includes("คำแนะนำจาก TIGA MODEL"));
-} catch (e) { rec("the TIGA coach card fills the slot the report circled", false, "threw: " + (e && e.message)); }
+  rec("one voice above the fold: the slot is filled by the advice card, the model's speed tip is not a second one",
+    /class="pl-do k-bars"/.test(tipped) && !tipped.includes("คำแนะนำจาก TIGA MODEL") && (tipped.match(/pl-do-btn/g) || []).length === 1);
+} catch (e) { rec("one voice above the fold", false, "threw: " + (e && e.message)); }
 
 /* ── mutation: the exact regression, put back by hand ────────────────────
    Each mutant must be caught by the checks above; the sources are strings
@@ -342,7 +381,7 @@ async function renderSource(src) {
       b.onLoad({ filter: /.*/, namespace: "mut" }, () => ({ contents: src, loader: "tsx", resolveDir: process.cwd() }));
       b.onResolve({ filter: /^ENTRY$/ }, () => ({ path: "entry-mut.js", namespace: "entry" }));
       b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: entry, loader: "js", resolveDir: path.resolve(".") }));
-      b.onResolve({ filter: /^\.\/(app-shell|play-along-store|play-along-progress|shared-infra|i18n|play-along-judge|music-engine)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
+      b.onResolve({ filter: /^\.\/(app-shell|play-along-store|play-along-progress|shared-infra|i18n|play-along-judge|music-engine|PracticeOverlay)$/ }, (a) => ({ path: a.path, namespace: "stub" }));
       b.onLoad({ filter: /.*/, namespace: "stub" }, (a) => ({ contents: STUBS[a.path] || "export {};", loader: "js", resolveDir: path.resolve(".") }));
     },
   };
@@ -367,10 +406,25 @@ try {
     ungated !== null && (ungated.includes("All 3 stars") || ungated.includes("ได้ 3 ดาวเต็มแล้ว")));
 } catch (e) { rec("mutation is caught: without the 3-star gate the screen claims the sweep", false, "threw: " + (e && e.message)); }
 
+try {
+  const SO2 = fs.readFileSync("SongPlayOverlay.tsx", "utf8");
+  const needle = "try { nextAct = pickNextAction(runRep, ";
+  const boom = SO2.includes(needle) ? await renderSource(SO2.replace(needle, "try { nextAct = (null as any).boom(runRep, ")) : null;
+  rec("mutation: an advice function that throws still leaves the result screen and one fallback action",
+    boom !== null && /class="[^"]*songresult/.test(boom) && /pl-again/.test(boom) && (boom.match(/pl-do-btn/g) || []).length === 1);
+} catch (e) { rec("mutation: an advice function that throws still leaves the result screen", false, "threw: " + (e && e.message)); }
+{
+  const SR = PA.slice(PA.indexOf("function settleRun("), PA.indexOf("async function fetchSongAnalysis("));
+  rec("the report is built inside its own try/catch, before the result is set, and a failure leaves report null",
+    /let report = null, prevReport = null;\s*try \{[\s\S]{0,1400}buildRunReport\([\s\S]{0,1400}\} catch \(e\) \{ report = null; prevReport = null;/.test(SR)
+    && SR.indexOf("buildRunReport(") < SR.indexOf("setSongResult({") && SR.indexOf("buildRunReport(") > 0);
+  rec("bareResult needs no report (the fallback screen cannot depend on it)", !/report/.test(BARE));
+}
+
 /* every song the app ships ends at a finite time */
 const songEntry = `
 export { expandSong } from "./music-engine";
-export { SONGS } from "./songs-data";
+export { SONGS, loadClassicalSongs } from "./songs-data";
 `;
 const songPlug = {
   name: "pa-end-songs",
@@ -379,16 +433,21 @@ const songPlug = {
     b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: songEntry, loader: "js", resolveDir: path.resolve(".") }));
   },
 };
+/* ESM, through a file: songs-data.ts loads the classical catalogue with a top-level await, which the "cjs" format this check
+   used here cannot carry (the build had been failing on it). The file sits in the working folder so `react` resolves. */
 const songsBuilt = await build({
-  entryPoints: ["ENTRY"], bundle: true, format: "cjs", write: false, platform: "node",
+  entryPoints: ["ENTRY"], bundle: true, format: "esm", write: false, platform: "node",
   external: ["react", "react-dom", "react/jsx-runtime", "three"], jsx: "automatic",
   loader: { ".ts": "ts", ".tsx": "tsx" },
   define: { "process.env.NODE_ENV": '"production"' },
   plugins: [songPlug], logLevel: "error",
 });
-const songMod = { exports: {} };
-new Function("require", "module", "exports", songsBuilt.outputFiles[0].text)(nodeRequire, songMod, songMod.exports);
-const { expandSong, SONGS } = songMod.exports;
+const songFile = path.resolve(".tmp-pa-end-songs-" + process.pid + ".mjs");
+fs.writeFileSync(songFile, songsBuilt.outputFiles[0].text);
+let songMod;
+try { songMod = await import(pathToFileURL(songFile).href); } finally { try { fs.unlinkSync(songFile); } catch (e) {} }
+const { expandSong, SONGS, loadClassicalSongs } = songMod;
+try { if (typeof loadClassicalSongs === "function") await loadClassicalSongs(); } catch (e) {}
 const list = Array.isArray(SONGS) ? SONGS : Object.values(SONGS || {});
 let notFinite = 0, threw = 0, ended = 0;
 for (const s of list) {
@@ -432,4 +491,4 @@ rec("lastT ignores a non-finite note time instead of reducing to NaN",
 }
 
 console.log("\n" + pass + " PASS, " + fail + " FAIL");
-if (fail) process.exit(1);
+process.exit(fail ? 1 : 0);   // explicit: the bundled app modules can leave timers running

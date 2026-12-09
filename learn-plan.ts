@@ -109,6 +109,13 @@ export function fxSummary(list) {
   for (const m of Object.keys(out)) out[m].avg = Math.round(out[m].gain / out[m].n);
   return out;
 }
+/* one more before/after result on the list (newest last, the last `keep` kept). Returns a NEW list; a record without
+   both numbers is not a result and leaves the list as it was. */
+export function fxRecord(list, rec, keep = 60) {
+  const cur = Array.isArray(list) ? list : [];
+  if (!rec || !rec.method || typeof rec.before !== "number" || typeof rec.after !== "number" || !isFinite(rec.before) || !isFinite(rec.after)) return cur;
+  return [...cur, { t: rec.t || 0, label: rec.label || "", method: String(rec.method), before: Math.round(rec.before), after: Math.round(rec.after) }].slice(-Math.max(1, keep));
+}
 /* the method that has worked best for this learner, only when it has >= 3 results and beats the rest */
 export function bestMethod(list, fallback = "slow") {
   const s = fxSummary(list);

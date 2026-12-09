@@ -231,7 +231,7 @@ const uniq = (a) => [...new Set(a)];
       // kit of "none" — a Baroque piece in 2/4 is still Baroque
       const kitdrums = band.BAND_STYLES[style] ? band.BAND_STYLES[style].drums : "rock";
       const wantsSnare = kitdrums !== "none" && bpb !== 3
-        && (bpb === 2 || !["clap", "ride", "timpani", "soft"].includes(kitdrums));
+        && (bpb === 2 || !["clap", "ride", "timpani", "soft", "bossa"].includes(kitdrums));   // "bossa" (2026-12-04): its own kit, a side-stick clave and no snare
       const gotSnare = hot.log.some((e) => e.drum === "snare");
       check(`${nm} Fever snares exactly where the metre asks for one`, gotSnare === wantsSnare, `got snare ${gotSnare}, want ${wantsSnare}`);
       const left = run({ style, bpb, hand: "left", fever: true, bars_: 3 });

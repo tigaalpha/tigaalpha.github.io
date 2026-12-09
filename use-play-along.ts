@@ -1,9 +1,9 @@
 import { useState, useRef, useEffect } from "react";
 import {
-  getAC, playPianoNote, playMiss, playUi, playWhoosh, playBoom, playClickAt, playCrowd,
+  getAC, playPianoNote, preloadPianoSamples, playMiss, playUi, playWhoosh, playBoom, playClickAt, playCrowd,
   pcOf, stopPracticeListeners, startMidiListener, startMicListener, laneHue, roundRect,
   SONG_LEAD, SONG_DEBOUNCE_MS, SONG_ECHO_MS, setMicSafe, _micSafe,
-  expandSong, normalizeSeq, noteKeyFrac, _PC, _PCI, playBackingChord, songTonic, pickupBeatsOf, songChordBars,
+  expandSong, normalizeSeq, noteKeyFrac, keyFracIn, defaultKeyRange, handHue, gpKeyBox, noteToMidi, _PC, _PCI, playBackingChord, songTonic, pickupBeatsOf, songChordBars,
   songTechniqueProfile, estimateSongDifficulty,
   THEORY_REF,
 } from "./music-engine";
@@ -22,13 +22,15 @@ import { queuedUntilTiga, tigaNow } from "./tiga-gateway";   // tigamodel loads 
 import { logPractice, scoreDynamics, logGame, canUse, bumpUsage } from "./App";
 import { createGameStore } from "./play-along-store";
 import { refreshWeekly, submitWeekly, submitGhost, prefetchGhost, ghostFor } from "./play-along-online";
-import { createBand, playChordDing, playResultJingle, preloadBandSamples } from "./play-along-band";
+import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts } from "./play-along-band";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme } from "./play-along-stage";
 import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
+import { buildRunReport, compactReport } from "./play-along-report";
+import { planFxRecord } from "./plan-store";
 import { track as trackEvent } from "./analytics";
 /* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
    One row into the unified journal (k="share") from the same shared-
@@ -58,6 +60,10 @@ const GAME_INIT = {
   songPause: null,      // null | { n } — n = resume countdown (0 = paused, waiting)
   drillHud: null,       // null | { idx, rung, pass, need } while a section is looping
   songHeardMic: false,  // the first note the mic heard (the intro's sound check)
+  songRange: null,      // { baseOct, octs }: the keyboard this run is played on, fitted to the song (music-engine songKeyRange) — the keys AND the falling bars read it
+  songNextHand: "right",// which hand the first lit key belongs to (its colour); the second lit key is always the left hand's
+  songWaitKeys: null,   // practice: the keys of the chord the song is waiting for (a gentle pulse on each)
+  songMissKey: null,    // { note, id }: the key of a note that just went by unplayed (a brief red)
 };
 const HOT_KEYS = Object.keys(GAME_INIT);
 
@@ -85,13 +91,13 @@ const GFX_TIERS = [2, 1.5, 1.25, 1];
    paints in idle time (play-along-stage.ts) is painted for this remembered size; the first run on a new screen just paints
    it at Start, and remembers. */
 const STAGE_SIZE_LS = "tg_pa_stage";
-const stageSizeKey = (hand, sheet) => `${window.innerWidth}x${window.innerHeight}|${hand}|${sheet ? "s" : "f"}`;
-function readStageSize(hand, sheet) {
-  try { const v = JSON.parse(lsGet(STAGE_SIZE_LS, "{}"))[stageSizeKey(hand, sheet)]; return v && v[0] > 0 && v[1] > 0 ? v : null; } catch (e) { return null; }
+const stageSizeKey = (hand, sheet, octs = 0) => `${window.innerWidth}x${window.innerHeight}|${hand}|${octs || (hand === "both" ? 4 : 2)}|${sheet ? "s" : "f"}`;
+function readStageSize(hand, sheet, octs = 0) {
+  try { const v = JSON.parse(lsGet(STAGE_SIZE_LS, "{}"))[stageSizeKey(hand, sheet, octs)]; return v && v[0] > 0 && v[1] > 0 ? v : null; } catch (e) { return null; }
 }
-function rememberStageSize(hand, sheet, W, H) {
+function rememberStageSize(hand, sheet, W, H, octs = 0) {
   try {
-    const o = JSON.parse(lsGet(STAGE_SIZE_LS, "{}")), k = stageSizeKey(hand, sheet);
+    const o = JSON.parse(lsGet(STAGE_SIZE_LS, "{}")), k = stageSizeKey(hand, sheet, octs);
     if (o[k] && o[k][0] === W && o[k][1] === H) return;
     delete o[k]; o[k] = [W, H];
     for (const old of Object.keys(o).slice(0, -6)) delete o[old];       // a handful of screens is plenty
@@ -155,7 +161,6 @@ const GFX_SMOOTH_MS = 18;       // a run whose every window beats this (55+ fps)
    a flat hexagon. Each facet is shaded by how squarely it faces a key light up
    and to the left. Rendered once per (hue, letter, size, turn step) and then
    blitted; the cache is bounded because a song only has a dozen lanes. */
-const CRYSTAL_CACHE = new Map();
 /* ── hit effects, drawn in the scene ──
    The judge word, the score and the sparks used to be DOM boxes created on
    every hit (a layout and a paint each, plus a big "PERFECT!" over the
@@ -247,34 +252,126 @@ function reducedMotion() {
   try { if (!_rmq) _rmq = window.matchMedia("(prefers-reduced-motion: reduce)"); return !!_rmq.matches; } catch (e) { return false; }
 }
 
-/* A note's light ribbon, for one lane colour: a tapered streak, bright
-   where it meets the crystal and fading up the tail. Drawn once, stretched
-   to each note's length. */
-const RIBBON_CACHE = new Map();
-function ribbonSprite(hue) {
-  const key = Math.round(hue);
-  let cv = RIBBON_CACHE.get(key);
-  if (cv) return cv;
-  const w = 48, h = 256;
-  cv = document.createElement("canvas"); cv.width = w; cv.height = h;
+/* ── the falling note: a solid bar ──
+   Its length IS the note's duration and its width the key's, its bottom edge is the moment to play (it meets the hit-line
+   exactly on the beat), and its head carries the note's letter and the finger to use. A note's bar never changes size during
+   a run, so the whole bar (body, edge, soft glow, leading strip, letter, finger badge) is ONE cached bitmap per
+   colour / size / label and a frame pays one drawImage for it — no gradient is built per frame. The right hand is cyan-blue
+   and the left warm orange (music-engine handHue); a black key's bar is the darker, narrower one; a missed bar is grey. */
+const BAR_CACHE = new Map();
+let barBuilt = 0;                      // how many bar bitmaps have been built (the frame's warm-up reads it)
+const BAR_PAD = 5, BAR_MIN_H = 16;
+function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
+  const wq = Math.round(w * 2) / 2, hq = Math.max(BAR_MIN_H, Math.round(h));
+  const key = `${hue}|${wq}|${hq}|${black ? 1 : 0}|${letter}|${finger == null ? "" : finger}|${missed ? 1 : 0}|${dpr}`;
+  let sp = BAR_CACHE.get(key);
+  if (sp) return sp;
+  if (BAR_CACHE.size > 500) BAR_CACHE.clear();
+  const pad = BAR_PAD, sw = wq + pad * 2, sh = hq + pad * 2;
+  const cv = document.createElement("canvas");
+  cv.width = Math.ceil(sw * dpr); cv.height = Math.ceil(sh * dpr);
   const c = cv.getContext("2d");
-  const g = c.createLinearGradient(0, h, 0, 0);
-  g.addColorStop(0, `hsla(${key},100%,64%,0.5)`);
-  g.addColorStop(0.35, `hsla(${(key + 40) % 360},100%,60%,0.22)`);
-  g.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = g;
-  c.beginPath();
-  c.moveTo(0, h);
-  c.quadraticCurveTo(w * 0.34, h / 2, w / 2, 0);
-  c.quadraticCurveTo(w * 0.66, h / 2, w, h);
-  c.closePath(); c.fill();
-  // a bright core down the middle
-  const core = c.createLinearGradient(0, h, 0, 0);
-  core.addColorStop(0, "rgba(255,255,255,0.35)"); core.addColorStop(0.5, "rgba(255,255,255,0.06)"); core.addColorStop(1, "rgba(255,255,255,0)");
-  c.fillStyle = core; c.fillRect(w / 2 - 1.5, 0, 3, h);
-  RIBBON_CACHE.set(key, cv);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = Math.min(7, wq * 0.3, hq / 2);
+  const L = black ? 38 : 54;
+  const g = c.createLinearGradient(pad, 0, pad + wq, 0);
+  if (missed) { g.addColorStop(0, "rgba(128,134,150,0.6)"); g.addColorStop(1, "rgba(84,88,104,0.6)"); }
+  else {
+    g.addColorStop(0, `hsl(${hue},100%,${L + 12}%)`); g.addColorStop(0.5, `hsl(${hue},96%,${L}%)`); g.addColorStop(1, `hsl(${hue},92%,${L - 13}%)`);
+    c.shadowColor = `hsla(${hue},100%,60%,0.8)`; c.shadowBlur = pad * 0.85 * dpr;
+  }
+  c.fillStyle = g; roundRect(c, pad, pad, wq, hq, r); c.fill();
+  c.shadowBlur = 0; c.shadowColor = "transparent";
+  c.strokeStyle = missed ? "rgba(196,202,216,0.5)" : `hsl(${hue},100%,${black ? 70 : 86}%)`; c.lineWidth = 1.3;
+  roundRect(c, pad + 0.65, pad + 0.65, wq - 1.3, hq - 1.3, Math.max(0, r - 0.65)); c.stroke();
+  if (!missed) {
+    // the leading edge: a bright strip along the bottom, the exact moment to press
+    c.fillStyle = "rgba(255,255,255,0.92)"; roundRect(c, pad + 2.2, pad + hq - 3.8, wq - 4.4, 2.2, 1.1); c.fill();
+    const hasF = finger != null, txt = String(letter || "").replace("#", "♯");
+    if (txt || hasF) {
+      const cx = pad + wq / 2, bottom = pad + hq - 5.5;
+      const bd = Math.max(10.5, Math.min(17, wq - 3, hq - 7));         // the finger badge (smaller on a short bar, so the letter still fits beside it)
+      const lf = Math.max(9, Math.min(14, Math.round(wq * 0.54)));     // the letter
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = `700 ${lf}px Prompt, sans-serif`;
+      const lw = txt ? c.measureText(txt).width : 0;
+      let lx = cx, ly = null, fx = cx, fy = null;
+      if (hasF && txt && wq >= lw + bd + 8 && hq >= bd + 7) { const tot = lw + 4 + bd; lx = cx - tot / 2 + lw / 2; fx = cx + tot / 2 - bd / 2; ly = fy = bottom - bd / 2; }   // side by side on a wide key
+      else if (hasF) { fy = bottom - bd / 2; if (txt && hq >= bd + lf + 11) ly = fy - bd / 2 - 2 - lf / 2; }                                              // stacked: finger at the head, letter over it
+      else if (txt) ly = bottom - lf / 2 - 1;
+      if (fy != null) {
+        c.fillStyle = "#ffffff"; c.beginPath(); c.arc(fx, fy, bd / 2, 0, Math.PI * 2); c.fill();
+        c.fillStyle = `hsl(${hue},95%,${hue < 100 ? 20 : 17}%)`;
+        c.font = `800 ${Math.round(bd * 0.8)}px Prompt, sans-serif`;
+        c.fillText(String(finger), fx, fy + 0.6);
+      }
+      if (ly != null) {
+        c.font = `700 ${lf}px Prompt, sans-serif`;
+        c.lineWidth = 2.6; c.lineJoin = "round"; c.strokeStyle = `hsla(${hue},95%,11%,0.92)`;
+        c.strokeText(txt, lx, ly + 0.5);
+        c.fillStyle = "#ffffff"; c.fillText(txt, lx, ly + 0.5);
+      }
+    }
+  }
+  sp = { cv, w: sw, h: sh, pad, dpr };
+  BAR_CACHE.set(key, sp);
+  barBuilt++;
+  return sp;
+}
+/* The glow on the hit-line over a key: under a note being held, and (pulsing gently) on the keys a practice run waits for. */
+const KEY_GLOW_CACHE = new Map();
+function keyGlowSprite(hue) {
+  const key = Math.round(hue);
+  let cv = KEY_GLOW_CACHE.get(key);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = 96; cv.height = 48;
+  const c = cv.getContext("2d");
+  c.setTransform(1, 0, 0, 0.5, 0, 24);            // a wide, flat ellipse sitting on the line
+  const g = c.createRadialGradient(48, 24, 2, 48, 24, 48);
+  g.addColorStop(0, "rgba(255,255,255,0.95)"); g.addColorStop(0.3, `hsla(${key},100%,68%,0.7)`); g.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = g; c.fillRect(0, -24, 96, 96);
+  KEY_GLOW_CACHE.set(key, cv);
   return cv;
 }
+/* A hit's dart (it leaves the hit-line and bursts just above it) and its burst, one bitmap per hand colour each — they used
+   to build two gradients per dart and one per burst on every frame. Drawn additively, scaled by the grade. */
+const DART_CACHE = new Map();
+function dartSprite(hue) {
+  const key = Math.round(hue);
+  let cv = DART_CACHE.get(key);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = 64; cv.height = 128;   // 32 x 64 at 2x; the dart's centre is at (16, 16)
+  const c = cv.getContext("2d");
+  c.setTransform(2, 0, 0, 2, 0, 0);
+  const trail = c.createLinearGradient(16, 16, 16, 62);
+  trail.addColorStop(0, `hsla(${key},100%,70%,0.75)`); trail.addColorStop(1, `hsla(${key},100%,60%,0)`);
+  c.fillStyle = trail; c.beginPath(); c.moveTo(12, 16); c.lineTo(20, 16); c.lineTo(16, 62); c.closePath(); c.fill();
+  const dg = c.createRadialGradient(16, 16, 0, 16, 16, 16);
+  dg.addColorStop(0, `hsla(${key},100%,75%,0.8)`); dg.addColorStop(1, `hsla(${key},100%,60%,0)`);
+  c.fillStyle = dg; c.beginPath(); c.arc(16, 16, 16, 0, Math.PI * 2); c.fill();
+  c.fillStyle = `hsl(${key},100%,62%)`;
+  c.beginPath(); c.moveTo(16, 3); c.lineTo(20.6, 16); c.lineTo(16, 24); c.lineTo(11.4, 16); c.closePath(); c.fill();
+  c.fillStyle = "#ffffff";
+  c.beginPath(); c.moveTo(16, 7); c.lineTo(17.8, 16); c.lineTo(16, 21); c.lineTo(14.2, 16); c.closePath(); c.fill();
+  DART_CACHE.set(key, cv);
+  return cv;
+}
+const BLAST_CACHE = new Map();
+function blastSprite(hue) {
+  const key = Math.round(hue);
+  let cv = BLAST_CACHE.get(key);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = 96; cv.height = 96;
+  const c = cv.getContext("2d");
+  const g = c.createRadialGradient(48, 48, 0, 48, 48, 48);
+  g.addColorStop(0, "rgba(255,255,255,0.9)"); g.addColorStop(0.4, `hsla(${key},100%,70%,0.6)`); g.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = g; c.fillRect(0, 0, 96, 96);
+  BLAST_CACHE.set(key, cv);
+  return cv;
+}
+const GRADE_SIZE = { perfect: 1, great: 0.82, good: 0.64 };   // a Perfect's burst is the big one
+const VIS = [];                                               // scratch: the notes one frame draws
+
 /* A lane lighting up from the hit-line as its note comes in. */
 const LANE_GLOW_CACHE = new Map();
 function laneGlowSprite(hue) {
@@ -288,74 +385,6 @@ function laneGlowSprite(hue) {
   c.fillStyle = g; c.fillRect(0, 0, 16, 128);
   LANE_GLOW_CACHE.set(key, cv);
   return cv;
-}
-
-const HALO_CACHE = new Map();
-// the glow round a crystal, one small bitmap per lane colour and size
-function haloSprite(hue, rr) {
-  const key = `${Math.round(hue)}|${Math.round(rr)}`;
-  let cv = HALO_CACHE.get(key);
-  if (cv) return cv;
-  if (HALO_CACHE.size > 200) HALO_CACHE.clear();
-  const R = Math.max(4, Math.round(rr * 2.2)), S = R * 2;
-  cv = document.createElement("canvas"); cv.width = S; cv.height = S;
-  const c = cv.getContext("2d");
-  const g = c.createRadialGradient(R, R, R * 0.18, R, R, R);
-  g.addColorStop(0, `hsla(${hue},100%,64%,0.55)`); g.addColorStop(1, "rgba(0,0,0,0)");
-  c.fillStyle = g; c.fillRect(0, 0, S, S);
-  HALO_CACHE.set(key, cv);
-  return cv;
-}
-const CRYSTAL_STEPS = 24;
-function crystalSprite(hue, letter, rr, spin, missed, noteScale, dpr) {
-  const step = ((Math.round(spin / (Math.PI * 2) * CRYSTAL_STEPS) % CRYSTAL_STEPS) + CRYSTAL_STEPS) % CRYSTAL_STEPS;
-  const r = Math.round(rr * 2) / 2;
-  const key = `${Math.round(hue)}|${letter}|${r}|${step}|${missed ? 1 : 0}|${dpr}`;
-  let sp = CRYSTAL_CACHE.get(key);
-  if (sp) return sp;
-  if (CRYSTAL_CACHE.size > 1500) CRYSTAL_CACHE.clear();
-  const a = step / CRYSTAL_STEPS * Math.PI * 2;
-  const pad = 3, w = Math.ceil(r * 2 + pad * 2), h = Math.ceil(r * 2.2 + pad * 2);
-  const cv = document.createElement("canvas");
-  cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr);
-  const c = cv.getContext("2d");
-  c.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const cx = w / 2, cy = h / 2;
-  const sw = 0.72 + 0.28 * Math.abs(Math.cos(a));
-  const ox = Math.sin(a) * r * 0.28;
-  const V = [[0, -1.1], [0.92, -0.38], [0.92, 0.42], [0, 1.1], [-0.92, 0.42], [-0.92, -0.38]];
-  const vx = (k) => cx + V[k][0] * r * sw, vy = (k) => cy + V[k][1] * r;
-  const ccx = cx + ox, ccy = cy - r * 0.08;
-  for (let k = 0; k < 6; k++) {
-    const k2 = (k + 1) % 6;
-    const nxm = (V[k][0] + V[k2][0]) / 2 + ox / r * 0.6, nym = (V[k][1] + V[k2][1]) / 2;
-    const lit = Math.max(0, (-nxm * 0.62 - nym * 0.78) / Math.hypot(nxm || 0.001, nym || 0.001));
-    c.fillStyle = missed
-      ? `rgba(${Math.round(70 + lit * 60)},${Math.round(74 + lit * 60)},${Math.round(88 + lit * 60)},0.5)`
-      : `hsl(${hue},${Math.round(80 + lit * 15)}%,${Math.round(24 + lit * 50)}%)`;
-    c.beginPath(); c.moveTo(ccx, ccy); c.lineTo(vx(k), vy(k)); c.lineTo(vx(k2), vy(k2)); c.closePath(); c.fill();
-  }
-  c.strokeStyle = missed ? "rgba(170,176,190,0.4)" : `hsla(${hue},100%,86%,0.9)`; c.lineWidth = 1;
-  c.beginPath();
-  for (let k = 0; k < 6; k++) { c.moveTo(ccx, ccy); c.lineTo(vx(k), vy(k)); }
-  c.stroke();
-  c.strokeStyle = missed ? "rgba(170,176,190,0.5)" : "rgba(255,255,255,0.92)"; c.lineWidth = 1.3;
-  c.beginPath(); c.moveTo(vx(0), vy(0)); for (let k = 1; k < 6; k++) c.lineTo(vx(k), vy(k)); c.closePath(); c.stroke();
-  if (!missed) {
-    c.fillStyle = "rgba(255,255,255,0.9)";
-    c.beginPath(); c.arc(cx - r * 0.34 * sw, cy - r * 0.46, Math.max(1.2, r * 0.11), 0, Math.PI * 2); c.fill();
-    // the letter shrinks with the crystal, or it would overflow a half-size
-    // one in landscape; a dark halo keeps it legible on any facet
-    const fs = Math.max(8, Math.round(13 * noteScale));
-    c.font = `500 ${fs}px Prompt, sans-serif`; c.textAlign = "center";
-    c.lineWidth = 3; c.lineJoin = "round"; c.strokeStyle = `hsla(${hue},80%,14%,0.85)`;
-    c.strokeText(letter, cx, cy + fs * 0.34);
-    c.fillStyle = "rgba(255,255,255,0.98)";
-    c.fillText(letter, cx, cy + fs * 0.34);
-  }
-  sp = { cv, w, h, ox: cx, oy: cy };
-  CRYSTAL_CACHE.set(key, sp);
-  return sp;
 }
 
 export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell, profile = null, level = 1, plan = "" }) {
@@ -402,6 +431,10 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const setSongNextLit = gameStore.setter("songNextLit");
   const setSongNextLit2 = gameStore.setter("songNextLit2");
   const setSongFingerMap = gameStore.setter("songFingerMap");
+  const setSongRange = gameStore.setter("songRange");
+  const setSongNextHand = gameStore.setter("songNextHand");
+  const setSongWaitKeys = gameStore.setter("songWaitKeys");
+  const setSongMissKey = gameStore.setter("songMissKey");
   const setSongHandFingers = gameStore.setter("songHandFingers");
   const setSongStaffNotes = gameStore.setter("songStaffNotes");
   const setSongShake = gameStore.setter("songShake");
@@ -440,6 +473,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const [drillActive, setDrillActive] = useState(false); // true while a section is looping
   const [drillCleared, setDrillCleared] = useState([]);  // section idx cleared at full tempo, this result screen
   const drillRef = useRef(null);                         // { seg, start, end, rung, savedTempo, passes }
+  const wrongLogRef = useRef([]);                        // this run's wrong presses: { t, note, nearNote, nearHand, kind } (play-along-report reads them at the end)
   // Boss — every hit chips HP (more for Perfect, more on each 10× combo),
   // a dropped note makes it strike back. The bar reads the store directly.
   const [bossOn, setBossOn] = useState(false);
@@ -615,6 +649,10 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const songLaneFlashRef = useRef({});
   const songStarsRef = useRef([]);     // parallax starfield, generated once per song
   const gemsDrawnRef = useRef(0);      // how many falling notes the last frame drew (the bots read it)
+  const gemLogRef = useRef(null);      // test hook only: where the last frame drew each bar (fall-align compares it with the keys)
+  const songKeyFlashRef = useRef(null);// { note, until }: a stray key that has no lane of its own flashes over the key itself
+  const nextSeenRef = useRef({ r: null, l: null });   // the next note per hand the frame last published to the keys
+  const missKeyRef = useRef({ at: 0, t: null });
   const songRocketsRef = useRef([]);   // in-flight "rocket launch" anims (a hit → rocket climbs to the meteor)
   const songBlastsRef = useRef([]);    // impact explosions (particle bursts, purely time-derived — no per-frame physics state)
   const songNebulaRef = useRef(null);  // pre-rendered deep-space nebula backdrop (rebuilt only on resize — cheap to draw each frame)
@@ -732,7 +770,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songDataRef.current = expandSong(meta, playAlongHand);
     songMetaRef.current = meta;
     setSongMeta(meta); try { prefetchGhost(songIdOf(meta), 1); refreshWeekly(); } catch (e) {}
-    try { if (meta && songAccompRef.current === "track") preloadBandSamples(getAC(), SONG_GENRES[meta.id] || meta.sty || ""); } catch (e) {}   // the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
+    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") preloadBandSamples(getAC(), SONG_GENRES[meta.id] || meta.sty || ""); } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
     setSongResult(null); setSongTigaTip(null);
     setSongAnalysis(null);
     setDrillPlan(null); drillPlanRef.current = null; setDrillCleared([]);
@@ -837,6 +875,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     pressTimesRef.current = [];
     calibSamplesRef.current = { tap: [], mic: [], midi: [] };
     songTimingRef.current = { ok: 0, miss: 0 }; songVelsRef.current = [];
+    wrongLogRef.current = [];
     staffBaseRef.current = null; staffSigRef.current = "";
   }
   async function ensureListeners() {
@@ -879,11 +918,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     bandRef.current = null;
     if (!meta || !meta.bpm || !data) return;
     const spb = 60 / meta.bpm;
+    const style = SONG_GENRES[meta.id] || meta.sty || "";
     bandRef.current = createBand({
-      bars: songChordBars(meta, pickupRef.current, { split: true, primary: true }),
+      bars: songChordBars(meta, pickupRef.current, { split: true, primary: true, ...bandChordOpts(style) }),   // (a styled band's chords may carry a seventh; the left-hand part never asks for one)
       beatsPerBar: beatsPerBarOf(meta), pickup: pickupRef.current, spb, lead: SONG_LEAD,
       endBeat: (data.dur || 0) / spb, hand: playAlongHandRef.current, level: songAccompRef.current === "track" ? songBandRef.current : 0,
-      bpm: meta.bpm, style: SONG_GENRES[meta.id] || meta.sty || "", mel: melodyForBand(meta),
+      bpm: meta.bpm, style, mel: melodyForBand(meta),
     });
   }
   // ring: the song ended by itself, so its last chord fades out instead of being cut
@@ -920,6 +960,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (guestStart && !continueSetlist && !(meta && meta.intro) && songGuestCountedRef.current !== songIdOf(meta)) { if (!guestStart("song")) return; songGuestCountedRef.current = songIdOf(meta); }
     const practice = !!(opts && opts.practice) && !continueSetlist && !(meta && meta.intro);
     practiceRef.current = practice ? { waitSince: 0, hinted: false } : null;
+    // the keyboard for this run, fitted to the song's own notes: the keys (PaPiano) and the frame read this one value
+    setSongRange(data.range || defaultKeyRange(playAlongHandRef.current));
+    setSongWaitKeys(null); setSongMissKey(null); songKeyFlashRef.current = null; nextSeenRef.current = { r: null, l: null };
     setSongPractice(practice);
     if (!(meta && meta.intro)) {
       try { trackEvent("lesson_start", { kind: practice ? "song_practice" : "song", guest: !!isGuest }); } catch (e) {}
@@ -1015,6 +1058,53 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!isFinite(songSec) || songSec <= 0) return false;
     return (performance.now() - rm.startedAt) / 1000 > songSec + songSec * 0.5 + 10;
   }
+  /* The next key per hand, to the keyboard: the lit key(s), their finger numbers, whose hand the first one is (its colour) and
+     the hand picture. hudTick calls it every 120 ms; the frame calls it the moment the next note changes, so the lit key is
+     never a tick late (it used to trail a fast passage by up to 120 ms). The store ignores a value that did not change. */
+  function publishNextKeys(nextByHand) {
+    const primaryNext = nextByHand.right || nextByHand.left || null;
+    const secondaryNext = (nextByHand.right && nextByHand.left) ? nextByHand.left : null;
+    // the next key is lit in both views — the sheet view draws it neon blue and runs a light to it (PaPiano; owner, 2026-10-01).
+    // Finger numbers show in both views now, under the keys and on the staff (owner, 2026-10-12).
+    setSongNextLit(primaryNext ? primaryNext.note : null);
+    setSongNextLit2(secondaryNext ? secondaryNext.note : null);
+    setSongNextHand(primaryNext && primaryNext.hand === "left" ? "left" : "right");
+    const prevFm = gameStore.get().songFingerMap;
+    const fm = {};
+    if (primaryNext) fm[primaryNext.note] = primaryNext.finger;
+    if (secondaryNext) fm[secondaryNext.note] = secondaryNext.finger;
+    const fmSame = Object.keys(fm).length === Object.keys(prevFm).length && Object.keys(fm).every(k => prevFm[k] === fm[k]);
+    if (!fmSame) setSongFingerMap(fm);
+    // which finger each hand is on now, for the hand drawing in the corner of the stage (right, left, or both together)
+    const hf = { right: nextByHand.right && nextByHand.right.finger != null ? nextByHand.right.finger : null, left: nextByHand.left && nextByHand.left.finger != null ? nextByHand.left.finger : null };
+    const ph = gameStore.get().songHandFingers || {};
+    if (ph.right !== hf.right || ph.left !== hf.left) setSongHandFingers(hf);
+  }
+  /* A note went by unplayed: its key shows a brief red (never more than about three a second). */
+  function missKey(note, now) {
+    const m = missKeyRef.current;
+    if (now - m.at < 340) return;
+    m.at = now;
+    setSongMissKey({ note, id: now });
+    clearTimeout(m.t); m.t = setTimeout(() => setSongMissKey(null), 330);
+  }
+  /* The red flicker for a key that was not the note, on the lane of the EXACT key pressed (it used to pick the first lane of
+     the same pitch class, which in a two-hand song can be another octave); a key with no lane of its own flashes over the
+     key itself. Returns the lane the "wrong" word rises from: its own, else the nearest one of its pitch class. */
+  function strayFlash(note, now) {
+    const lanes = songLanesRef.current;
+    let lane = lanes.indexOf(note);
+    if (lane >= 0) { songLaneFlashRef.current[lane] = { ok: false, until: now + 150 }; return lane; }
+    songKeyFlashRef.current = { note, until: now + 150 };
+    const pc = pcOf(note), m = noteToMidi(note);
+    let bd = 1e9;
+    for (let i = 0; i < lanes.length; i++) {
+      if (pcOf(lanes[i]) !== pc) continue;
+      const dd = Math.abs(noteToMidi(lanes[i]) - m);
+      if (dd < bd) { bd = dd; lane = i; }
+    }
+    return lane;
+  }
   function hudTick() {
     if (pausedRef.current) return;
     // The watchdog for the result screen. The frame loop above owns the
@@ -1052,24 +1142,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (nextByHand.right && nextByHand.left) break;
     }
     const sheet = sheetOn();
-    const primaryNext = nextByHand.right || nextByHand.left || null;
-    const secondaryNext = (nextByHand.right && nextByHand.left) ? nextByHand.left : null;
-    // the next key is lit in both views — the sheet view draws it neon blue and runs a light to it (PaPiano; owner, 2026-10-01).
-    // Finger numbers show in both views now, under the keys and on the staff (owner, 2026-10-12).
-    setSongNextLit(primaryNext ? primaryNext.note : null);
-    setSongNextLit2(secondaryNext ? secondaryNext.note : null);
-    const prevFm = gameStore.get().songFingerMap;
-    const fm = {};
-    if (primaryNext) fm[primaryNext.note] = primaryNext.finger;
-    if (secondaryNext) fm[secondaryNext.note] = secondaryNext.finger;
-    const fmSame = Object.keys(fm).length === Object.keys(prevFm).length && Object.keys(fm).every(k => prevFm[k] === fm[k]);
-    if (!fmSame) setSongFingerMap(fm);
-    // which finger each hand is on now, for the hand drawing in the corner of the stage (right, left, or both together)
-    {
-      const hf = { right: nextByHand.right && nextByHand.right.finger != null ? nextByHand.right.finger : null, left: nextByHand.left && nextByHand.left.finger != null ? nextByHand.left.finger : null };
-      const ph = gameStore.get().songHandFingers || {};
-      if (ph.right !== hf.right || ph.left !== hf.left) setSongHandFingers(hf);
-    }
+    publishNextKeys(nextByHand);
     // Sight-reading window, measured in BEATS rather than in note count:
     // one bar already played + four bars ahead. A fixed beat span is what
     // lets the staff space notes by their real rhythmic position (and keeps
@@ -1229,7 +1302,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   useEffect(() => {
     let on = false; try { on = localStorage.getItem("tg_pa_testhook") === "1"; } catch (e) {}
     if (!on) return;
+    gemLogRef.current = [];
     (window as any).__paTest = {
+      // the keyboard range of this run, and where the last frame drew each bar, in page pixels (fall-align compares it with the keys)
+      range: () => { const r = gameStore.get().songRange; return r ? { ...r } : null; },
+      laneX: () => { const cv = songCanvasRef.current; if (!cv) return []; const b = cv.getBoundingClientRect(); return (gemLogRef.current || []).map(g => ({ note: g.note, hand: g.hand, held: g.held, x: b.left + g.x, w: g.w, bottom: b.top + g.y, h: g.h, hitY: b.top + g.hitY, t: g.t })); },
+      waitKeys: () => gameStore.get().songWaitKeys,
       lead: SONG_LEAD,
       now: () => songRunRef.current && !pausedRef.current ? (getAC().currentTime - songStartClockRef.current) * songTempoRef.current : null,
       notes: () => (songNotesRef.current || []).map(n => ({ t: n.t, note: n.note, hit: !!n.hit, missed: !!n.missed, skip: !!n.skip, hand: n.hand })),
@@ -1395,6 +1473,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       let wait = null;
       for (const n of songNotesRef.current) { if (!n.hit && !n.skip) { wait = n; break; } }
       const at = wait ? wait.t + SONG_LEAD : null;
+      // every key of the chord it waits for gets a gentle pulse (the keys through the store, the hit-line in the canvas below)
+      if (at != null && songTime > at) {
+        if (pr.waitNote !== wait) {
+          pr.waitNote = wait;
+          pr.waitList = songNotesRef.current.filter(n => !n.hit && !n.skip && Math.abs(n.t - wait.t) < 0.02);
+          setSongWaitKeys(pr.waitList.map(n => n.note));
+        }
+      } else if (pr.waitNote) { pr.waitNote = null; pr.waitList = null; setSongWaitKeys(null); }
       if (at != null && songTime > at) {
         songStartClockRef.current += (songTime - at) / (songTempoRef.current || 1);
         songTime = at;
@@ -1450,11 +1536,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // The GamePiano component adjusts its octave range (baseOct) to match
     // the hand mode, so noteKeyFrac positions always align with visible keys.
     const hand = playAlongHandRef.current;
-    const handBaseOct = hand === "left" ? 2 : 4;
-    const handNW = hand === "both" ? 28 : 14;
-    const laneFrac = lanes.map(ln => noteKeyFrac(ln, handBaseOct, handNW) || { cx: 0.5, w: 1 / 14 });
+    // ONE keyboard range for the keys and the stage: the store's, set at Start from the song's own notes (PaPiano reads the same)
+    const range = gameStore.get().songRange || (songDataRef.current && songDataRef.current.range) || defaultKeyRange(hand);
+    const laneFrac = lanes.map(ln => keyFracIn(ln, range) || { cx: 0.5, w: 1 / 14 });
     const sheet = sheetOn();
-    const bakeKey = `${W}|${H}|${dpr}|${hand}|${noteScale}|${lanes.join(",")}|${fxLevel >= 2 ? 1 : 0}|${sheet ? "s" : "f"}`;
+    const bakeKey = `${W}|${H}|${dpr}|${hand}|${range.baseOct}+${range.octs}|${noteScale}|${lanes.join(",")}|${fxLevel >= 2 ? 1 : 0}|${sheet ? "s" : "f"}`;
     const wheelX = W * 0.5, wheelY = H * 0.3, wheelR = Math.min(W * 0.42, H * 0.24);
     /* The world (sky, city, floor) is painted once per size and kept (play-along-stage.ts); a song only adds its lanes
        and hit-line to a copy of it. The ready screen has usually painted the world already, in the browser's idle
@@ -1464,10 +1550,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const bakeT0 = performance.now();
       const prebaked = !!getWorld(W, H, dpr, fxLevel >= 2);
       const world = paintWorld(W, H, dpr, fxLevel >= 2);
-      rememberStageSize(hand, sheet, W, H);
+      rememberStageSize(hand, sheet, W, H, range.octs);
+      // a lane wears its hand's colour (right cyan-blue, left orange); the octave lines help the eye find the key
+      const laneHand = {}; for (const n of notes) if (laneHand[n.lane] == null) laneHand[n.lane] = n.hand;
+      const laneHues = lanes.map((ln, i) => handHue(laneHand[i]));
+      const octLines = []; for (let o = 1; o < range.octs; o++) octLines.push(o / range.octs);
       // the sheet view has no lanes, hit-line or receptors to add: the world itself is the stage (it is only ever read)
-      const stage = sheet ? world.cv : composeStage(world, { hitY, noteScale, lanes: lanes.map((ln, i) => ({ cx: laneFrac[i].cx, w: laneFrac[i].w, hue: laneHue(ln) })) });
-      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0 };
+      const stage = sheet ? world.cv : composeStage(world, { hitY, noteScale, octLines, lanes: lanes.map((ln, i) => ({ cx: laneFrac[i].cx, w: laneFrac[i].w, hue: laneHues[i], black: ln.indexOf("#") > 0 })) });
+      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0 };
       // a bake is a long frame the player is not to blame for: keep the frame-rate
       // control from stepping the picture down over it
       frameStatRef.current.skip = 2;
@@ -1540,7 +1630,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (near[i] < 0.02) continue;
         const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
         ctx.globalAlpha = near[i] * 0.5;
-        ctx.drawImage(laneGlowSprite(laneHue(lanes[i])), cx, hitY - H * 0.34, cw, H * 0.34);
+        ctx.drawImage(laneGlowSprite(neb.laneHues[i]), cx, hitY - H * 0.34, cw, H * 0.34);
       }
       if (beatF >= 0 && pulse > 0.02) {
         ctx.globalAlpha = pulse * (downbeat ? 0.55 : 0.3);
@@ -1550,18 +1640,37 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
+    // ── the beat grid, scrolling with the notes: a line on every beat and a thicker one (three lines) on the bar, all in
+    //    ONE stroked path. Behind the bars, and not in the sheet view. ──
+    if (!sheet) {
+      const bpb = beatsPerBarOf(metaNow), pk = pickupRef.current;
+      const k0 = Math.max(0, Math.ceil((songTime - SONG_LEAD) / spbNow)), k1 = Math.floor(songTime / spbNow);
+      if (k1 >= k0 && k1 - k0 < 64) {
+        ctx.beginPath();
+        for (let k = k0; k <= k1; k++) {
+          const gy = Math.round((songTime - k * spbNow) / SONG_LEAD * hitY) + 0.5;
+          ctx.moveTo(0, gy); ctx.lineTo(W, gy);
+          if ((((k - pk) % bpb) + bpb) % bpb === 0) { ctx.moveTo(0, gy - 1); ctx.lineTo(W, gy - 1); ctx.moveTo(0, gy + 1); ctx.lineTo(W, gy + 1); }
+        }
+        ctx.strokeStyle = "rgba(200,220,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
+      }
+    }
     // A note is missed once the late edge of its window has passed (the
     // window of the input the player is using, with its learned delay).
     let gemsDrawn = 0;
     const lateSrc = lastSrcRef.current;
     const lateEdge = receiveWindow(songKindRef.current, lateSrc) + (calibRef.current[lateSrc] || 0);
-    for (const n of notes) {
+    const vis = VIS; vis.length = 0;
+    let nbR = null, nbL = null;                          // the next open note of each hand (the lit keys)
+    for (let ni = 0; ni < notes.length; ni++) {
+      const n = notes[ni];
       if (n.skip) continue; // outside the section being practised: not drawn, not graded
       const hitAt = n.t + SONG_LEAD;
       if (!pr && !n.hit && !n.missed && songTime > hitAt + lateEdge) {
         n.missed = true; songComboRef.current = 0; songMissRef.current++; songRecentRef.current *= 0.75;
         if (songFeverRef.current) { songFeverRef.current = false; setSongFever(false); }
         songLaneFlashRef.current[n.lane] = { ok: false, until: now + 220 };
+        missKey(n.note, now);                          // the key itself shows a brief red
         fx(() => playMiss(songKindRef.current)); if (bandRef.current) bandRef.current.miss(); flashJudge("miss", null, n.lane);
         // the melody guide: in kind mode the right note sounds, softly, so a
         // beginner hears what it should have been (playPianoNote keeps it out
@@ -1569,107 +1678,128 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (songKindRef.current) playPianoNote(n.note, 0.45, 0.3);
         if (bossOnRef.current && bossHpRef.current > 0) bossFlash("attack"); // the boss strikes back on every dropped note
       }
-      if (n.hit) continue;
+      if (!n.hit && !n.missed) { if (n.hand === "left") { if (!nbL) nbL = n; } else if (!nbR) nbR = n; }
       if (sheet) continue;                             // the sheet view draws no falling notes: the staff is the score
-      const yFrac = (songTime - n.t) / SONG_LEAD;
-      if (yFrac < -0.05 || yFrac > 1.4) continue;
-      const y = yFrac * hitY;
-      const h = Math.max(14, n.durSec * pxPerSec);
-      const f = laneFrac[n.lane] || noteKeyFrac(n.note, handBaseOct, handNW) || { cx: 0.5, w: 1 / 14 };
-      const w = Math.max(10, f.w * W - 4), top = y - h, hue = laneHue(n.note);
-      const mcx = f.cx * W;
-      const rr = Math.max(7 * noteScale, Math.min(w / 2 - 1, 21) * noteScale); // crystal half-width (+15% cap), halved in landscape
-      const hy = y - rr * 1.1;                         // the crystal's tip rides the leading (falling) edge
-      const spin = tSec * 1.6 + n.t * 2.3;             // slow turn, phase unique per note
-      if (!n.missed) {
-        // the energy ribbon — its length IS the note's duration, drawn
-        // additively so it glows; one bitmap per colour, stretched to fit
-        ctx.globalCompositeOperation = "lighter";
-        const flick = 0.85 + 0.15 * Math.sin(now / 55 + n.t * 9);
-        const tailTop = top - 6;
-        const rb = ribbonSprite(hue);
-        ctx.globalAlpha = flick;
-        ctx.drawImage(rb, mcx - rr * 0.7, tailTop, rr * 1.4, Math.max(1, hy - tailTop));
-        // the glow round the crystal
-        const hs = haloSprite(hue, rr);
-        ctx.drawImage(hs, mcx - rr * 2.2, hy - rr * 2.2, rr * 4.4, rr * 4.4);
-        ctx.globalAlpha = 1;
-        ctx.globalCompositeOperation = "source-over";
+      if (n.hit) { if (songTime < hitAt + n.durSec) vis.push(ni); continue; }   // held: the rest of its bar is still shown
+      const y = (songTime - n.t) / SONG_LEAD * hitY;   // the bar's bottom (leading) edge: on the hit-line exactly on the beat
+      if (y < -4 || y - Math.max(BAR_MIN_H, n.durSec * pxPerSec) > H) continue;
+      vis.push(ni);
+    }
+    // the lit key follows the music from the frame itself, the moment the next note changes (hudTick is the fallback)
+    if (nextSeenRef.current.r !== nbR || nextSeenRef.current.l !== nbL) {
+      nextSeenRef.current = { r: nbR, l: nbL };
+      publishNextKeys({ right: nbR, left: nbL });
+    }
+    /* Warm-up: a bar's bitmap is built the first time it is needed, and several new ones in one frame (a chord, the first
+       screenful) would make that frame long. So during the count-in and after it the frame walks the song ahead of the
+       music and builds at most ONE bitmap a frame, until every bar of this run exists. */
+    if (!sheet && neb.warm < notes.length) {
+      const built0 = barBuilt;
+      for (let seen = 0; neb.warm < notes.length && seen < 40 && barBuilt === built0; seen++) {
+        const n = notes[neb.warm++];
+        if (n.skip) continue;
+        const f = laneFrac[n.lane]; if (!f) continue;
+        const black = n.note.indexOf("#") > 0;
+        barSprite(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, pcOf(n.note), n.finger, false, sdpr);
       }
-      /* The crystal itself comes from a sprite cache: six shaded facets, the
-         edges and the letter are a dozen path fills and a stroked glyph, and
-         paying that for every note on every frame measured at a third of the
-         frame rate on a throttled phone. The turn is quantised to 24 steps,
-         which at this size is indistinguishable from continuous. */
-      const spr = crystalSprite(hue, n.missed ? "" : pcOf(n.note), rr, spin, n.missed, noteScale, sdpr);
-      ctx.drawImage(spr.cv, mcx - spr.ox, hy - spr.oy, spr.w, spr.h);
+    }
+    // The bars, far ones first so the note that is due next is never covered: one cached bitmap each.
+    const gemLog = gemLogRef.current;
+    if (gemLog) gemLog.length = 0;
+    for (let vi = vis.length - 1; vi >= 0; vi--) {
+      const n = notes[vis[vi]];
+      const f = laneFrac[n.lane] || keyFracIn(n.note, range) || { cx: 0.5, w: 1 / 14 };
+      const black = n.note.indexOf("#") > 0, kw = f.w * W;
+      const w = Math.max(8, kw - (black ? 1 : 3));
+      const y = (songTime - n.t) / SONG_LEAD * hitY;
+      const h = Math.max(BAR_MIN_H, n.durSec * pxPerSec);
+      const x0 = f.cx * W - w / 2, top = y - h, hue = handHue(n.hand);
+      const sp = barSprite(hue, w, h, black, n.missed ? "" : pcOf(n.note), n.missed ? null : n.finger, !!n.missed, sdpr);
+      if (gemLog) gemLog.push({ note: n.note, hand: n.hand, held: !!n.hit, x: f.cx * W, w, y, h, hitY, t: n.t });
+      if (n.hit) {
+        // Held: what is left of the bar drains into the hit-line until the note's own end, with a glow on the line over
+        // its key. Only a picture — the note was scored when it was pressed.
+        const vh = Math.min(h, hitY - top);
+        if (vh > 0.5) {
+          const srcH = Math.max(1, Math.min(sp.cv.height, Math.round((sp.pad + vh) * sp.dpr)));
+          ctx.drawImage(sp.cv, 0, 0, sp.cv.width, srcH, x0 - sp.pad, top - sp.pad, sp.w, sp.pad + vh);
+          ctx.globalCompositeOperation = "lighter";
+          ctx.globalAlpha = 0.4;
+          ctx.drawImage(sp.cv, 0, 0, sp.cv.width, srcH, x0 - sp.pad, top - sp.pad, sp.w, sp.pad + vh);
+          ctx.globalAlpha = 0.85;
+          ctx.drawImage(keyGlowSprite(hue), f.cx * W - kw * 1.25, hitY - 17, kw * 2.5, 26);
+          ctx.globalAlpha = 1;
+          ctx.globalCompositeOperation = "source-over";
+        }
+        continue;
+      }
+      ctx.drawImage(sp.cv, x0 - sp.pad, top - sp.pad, sp.w, sp.h);
       gemsDrawn++;
     }
     gemsDrawnRef.current = gemsDrawn;
-    // ── rockets: a hit launches one from the hit-line, climbing to blow the meteor up ──
+    // practice: the song is waiting — a gentle pulse on the hit-line over every key of the chord it waits for (about once a second)
+    if (!sheet && pr && pr.waitSince && pr.waitList) {
+      ctx.globalCompositeOperation = "lighter";
+      ctx.globalAlpha = 0.4 + 0.35 * (0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 0.9));
+      for (const wn of pr.waitList) {
+        if (wn.hit) continue;
+        const f = laneFrac[wn.lane]; if (!f) continue;
+        const kw = f.w * W;
+        ctx.drawImage(keyGlowSprite(handHue(wn.hand)), f.cx * W - kw * 1.4, hitY - 22, kw * 2.8, 34);
+      }
+      ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = "source-over";
+    }
+    // ── a hit: a dart leaves the hit-line and bursts just above it. Short and small on purpose (it must never hide the next
+    //    note), bigger for a Perfect than for a Good, and drawn from cached bitmaps. ──
     const liveRockets = [];
     for (const r of songRocketsRef.current) {
-      const t = (now - r.t0) / r.dur;
-      const rx = (laneFrac[r.lane] || { cx: 0.5 }).cx * W, rTop = hitY - 95;
+      const t = (now - r.t0) / r.dur, gs = r.g || 1;
+      const rx = (laneFrac[r.lane] || { cx: 0.5 }).cx * W, rTop = hitY - 52 * gs;
       if (t >= 1) {
         songBlastsRef.current.push({
-          x: rx, y: rTop, t0: now, dur: 520, hue: r.hue, big: r.big,
-          parts: Array.from({ length: 16 }, (_, k) => ({ a: (k / 16) * Math.PI * 2 + (Math.random() - 0.5) * 0.5, sp: 55 + Math.random() * (r.big ? 120 : 85), sz: 2 + Math.random() * 3 })),
+          x: rx, y: rTop, t0: now, dur: 300, hue: r.hue, big: r.big, g: gs,
+          parts: Array.from({ length: 10 }, (_, k) => ({ a: (k / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.5, sp: 34 + Math.random() * (r.big ? 60 : 40), sz: 2 + Math.random() * 2.5 })),
         });
         fx(() => playBoom(r.big)); // 💥 the payoff
         continue;
       }
       liveRockets.push(r);
       const ry = hitY + (rTop - hitY) * t;
-      /* a plasma dart, not a cartoon rocket: a bright spindle of the lane's
-         colour with a white core and a trail of light behind it */
       ctx.globalCompositeOperation = "lighter";
-      const fl = 0.7 + 0.3 * Math.sin(now / 28 + r.t0);
-      const trail = ctx.createLinearGradient(rx, ry, rx, ry + 46);
-      trail.addColorStop(0, `hsla(${r.hue},100%,70%,${0.75 * fl})`); trail.addColorStop(1, `hsla(${r.hue},100%,60%,0)`);
-      ctx.fillStyle = trail;
-      ctx.beginPath(); ctx.moveTo(rx - 4, ry); ctx.lineTo(rx + 4, ry); ctx.lineTo(rx, ry + 46); ctx.closePath(); ctx.fill();
-      const dg = ctx.createRadialGradient(rx, ry, 0, rx, ry, 16);
-      dg.addColorStop(0, `hsla(${r.hue},100%,75%,0.8)`); dg.addColorStop(1, `hsla(${r.hue},100%,60%,0)`);
-      ctx.fillStyle = dg; ctx.beginPath(); ctx.arc(rx, ry, 16, 0, Math.PI * 2); ctx.fill();
+      ctx.drawImage(dartSprite(r.hue), rx - 16 * gs, ry - 16 * gs, 32 * gs, 64 * gs);
       ctx.globalCompositeOperation = "source-over";
-      ctx.fillStyle = `hsl(${r.hue},100%,62%)`;
-      ctx.beginPath(); ctx.moveTo(rx, ry - 13); ctx.lineTo(rx + 4.6, ry); ctx.lineTo(rx, ry + 8); ctx.lineTo(rx - 4.6, ry); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath(); ctx.moveTo(rx, ry - 9); ctx.lineTo(rx + 1.8, ry); ctx.lineTo(rx, ry + 5); ctx.lineTo(rx - 1.8, ry); ctx.closePath(); ctx.fill();
     }
     songRocketsRef.current = liveRockets;
-    // ── blasts: white-hot core + expanding shockwave + gravity-pulled embers ──
+    // ── bursts: a white-hot core (one bitmap, scaled), a six-sided ring and a few embers ──
     const liveBlasts = [];
     for (const b of songBlastsRef.current) {
       const t = (now - b.t0) / b.dur;
       if (t >= 1) continue;
       liveBlasts.push(b);
-      const fade = 1 - t;
+      const fade = 1 - t, gs = b.g || 1;
       ctx.globalCompositeOperation = "lighter";
-      const core = ctx.createRadialGradient(b.x, b.y, 0, b.x, b.y, 26 * (0.5 + t));
-      core.addColorStop(0, `rgba(255,255,255,${0.9 * fade})`);
-      core.addColorStop(0.4, `hsla(${b.hue},100%,70%,${0.6 * fade})`);
-      core.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = core;
-      ctx.beginPath(); ctx.arc(b.x, b.y, 26 * (0.5 + t), 0, Math.PI * 2); ctx.fill();
+      const cr = 24 * gs * (0.5 + t);
+      ctx.globalAlpha = fade;
+      ctx.drawImage(blastSprite(b.hue), b.x - cr, b.y - cr, cr * 2, cr * 2);
       ctx.globalAlpha = 0.75 * fade;
-      ctx.strokeStyle = `hsla(${b.hue},100%,80%,1)`;
-      ctx.lineWidth = 1 + 2.5 * fade;
-      { // a hexagonal shockwave — the crystal's own shape, blown outward
-        const rr2 = (b.big ? 95 : 66) * t + 6;
+      ctx.strokeStyle = `hsl(${b.hue},100%,80%)`;
+      ctx.lineWidth = 1 + 2 * fade;
+      { // a six-sided shockwave, blown outward
+        const rr2 = (b.big ? 46 : 36) * gs * t + 5;
         ctx.beginPath();
         for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6 + t * 0.6; const px = b.x + Math.cos(a) * rr2, py = b.y + Math.sin(a) * rr2; k ? ctx.lineTo(px, py) : ctx.moveTo(px, py); }
         ctx.closePath(); ctx.stroke();
       }
-      ctx.lineWidth = 1; ctx.globalAlpha = 1;
+      ctx.lineWidth = 1; ctx.globalAlpha = fade;
+      ctx.fillStyle = `hsl(${b.hue},95%,68%)`;
       for (let pi = 0; pi < b.parts.length; pi++) {
         const p = b.parts[pi];
-        const dist = p.sp * t;
-        const ex = b.x + Math.cos(p.a) * dist, ey = b.y + Math.sin(p.a) * dist + 55 * t * t; // embers arc downward
-        ctx.fillStyle = pi % 2 ? `hsla(${b.hue},95%,65%,${fade})` : `hsla(332,100%,62%,${fade})`;
-        ctx.beginPath(); ctx.arc(ex, ey, p.sz * fade, 0, Math.PI * 2); ctx.fill();
+        const dist = p.sp * t, sz = p.sz * fade;
+        const ex = b.x + Math.cos(p.a) * dist, ey = b.y + Math.sin(p.a) * dist + 30 * t * t; // embers arc downward
+        ctx.fillRect(ex - sz / 2, ey - sz / 2, sz, sz);
       }
+      ctx.globalAlpha = 1;
       ctx.globalCompositeOperation = "source-over";
     }
     songBlastsRef.current = liveBlasts;
@@ -1678,8 +1808,15 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (fl && fl.until > now) {
         const a = (fl.until - now) / 220;
         const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
-        ctx.fillStyle = fl.ok ? `rgba(70,235,255,${0.45 * a})` : `rgba(255,60,90,${0.42 * a})`;
+        ctx.fillStyle = fl.ok ? `rgba(215,245,255,${0.4 * a})` : `rgba(255,60,90,${0.46 * a})`;
         ctx.fillRect(cx, hitY - 42, cw, 50);
+      }
+    }
+    { // a stray key that has no lane: the red flicker over that very key
+      const kf = songKeyFlashRef.current;
+      if (kf && kf.until > now) {
+        const kb = gpKeyBox(kf.note, range.baseOct, range.octs);
+        if (kb) { ctx.fillStyle = `rgba(255,60,90,${0.46 * (kf.until - now) / 150})`; ctx.fillRect(kb.left / 100 * W, hitY - 42, kb.width / 100 * W, 50); }
       }
     }
     // ── hit effects: the judge word and the score at the lane, sparks and
@@ -1695,7 +1832,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         const t = age / dur;
         const f = (e.lane != null && laneFrac[e.lane]) || null;
         const lx = f ? f.cx * W : W / 2;
-        const hue = f ? laneHue(lanes[e.lane]) : 300;
+        const hue = f ? neb.laneHues[e.lane] : 300;
         if (e.k === "judge") {
           const spr = judgeSprite(e.kind, e.el, lang, sdpr);
           const ease = 1 - (1 - t) * (1 - t);
@@ -1864,15 +2001,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     recent.push(nowS);
     pressTimesRef.current = recent;
     const now = performance.now();
-    if (pressIsMash(before, due)) { wrongPress("mash", inPC, now); return; }
+    if (pressIsMash(before, due)) { wrongPress("mash", inPC, now, tq, d.note); return; }
     const { best, bestd } = dueNoteFor(d, tq, win);
     const grade = best ? judgeOffset(bestd, kind, src) : null;
     if (best && grade) hitNote(best, grade, tq - (best.t + SONG_LEAD), songTime - (best.t + SONG_LEAD), src, d, now);
-    else if (openDue > 0) wrongPress("wrong", inPC, now);
+    else if (openDue > 0) wrongPress("wrong", inPC, now, tq, d.note);
     else {
-      // a stray key with nothing due: no cost, just the lane's red flicker
-      const lane = songLanesRef.current.findIndex(x => pcOf(x) === inPC);
-      if (lane >= 0) songLaneFlashRef.current[lane] = { ok: false, until: now + 150 };
+      // a stray key with nothing due: no cost, just the red flicker on the key that was pressed
+      strayFlash(d.note, now);
     }
   }
   /* A graded hit. `off` is how early (−) or late (+) it was after the learned
@@ -1880,6 +2016,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      learned from. */
   function hitNote(best, grade, off, rawOff, src, d, now) {
     best.hit = true;
+    best.grade = grade; best.off = off; best.rawOff = rawOff; best.src = src;   // the run's evidence, read once at the end (play-along-report)
     const g = songGradesRef.current;
     g[grade]++;
     const perfect = grade === "perfect";
@@ -1896,7 +2033,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         lsSet("tg_pa_cal_" + src, c.toFixed(3));
       }
     }
-    if (!sheetOn()) songRocketsRef.current.push({ lane: best.lane, hue: laneHue(best.note), t0: now, dur: 170, big: perfect }); // launch a rocket to blow up the meteor (the sheet view has none)
+    if (!sheetOn()) songRocketsRef.current.push({ lane: best.lane, hue: handHue(best.hand), t0: now, dur: 150, big: perfect, g: GRADE_SIZE[grade] || 0.64 }); // a dart off the hit-line, sized by the grade (the sheet view has none)
     fx(playWhoosh); // 🚀 lift-off
     songHitsRef.current++;
     songComboRef.current++;
@@ -1961,13 +2098,23 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   /* A key that is not the note (or one key too many in a burst): the combo
      breaks, and the press counts against accuracy — a single wrong key is
      forgiven in kind mode, mashing never is (see accuracyOf). */
-  function wrongPress(kind, inPC, now) {
+  function wrongPress(kind, inPC, now, tq = null, note = null) {
     const g = songGradesRef.current;
     g[kind]++;
+    // evidence for the result screen: the key pressed and the open note it was nearest to in time (never per frame, one pass per wrong press)
+    if (tq != null && !practiceRef.current && wrongLogRef.current.length < 400) {
+      let near = null, nd = 1e9;
+      for (const n of songNotesRef.current || []) {
+        if (n.hit || n.missed || n.skip) continue;
+        const dt = Math.abs(tq - (n.t + SONG_LEAD));
+        if (dt < nd) { nd = dt; near = n; }
+      }
+      const inWin = near && nd <= receiveWindow(songKindRef.current, lastSrcRef.current);
+      wrongLogRef.current.push({ t: tq - SONG_LEAD, note: inPC, nearNote: inWin ? near.note : null, nearHand: inWin ? near.hand : null, kind });
+    }
     if (practiceRef.current) {
       // practice: no cost — the right note sounds, softly, as the guide
-      const lane = songLanesRef.current.findIndex(x => pcOf(x) === inPC);
-      if (lane >= 0) songLaneFlashRef.current[lane] = { ok: false, until: now + 150 };
+      const lane = strayFlash(note || inPC + "4", now);
       const wait = (songNotesRef.current || []).find(n => !n.hit && !n.skip);
       if (wait && now - (practiceRef.current.guideAt || 0) > 600) { practiceRef.current.guideAt = now; playPianoNote(wait.note, 0.45, 0.3); }
       flashJudge("wrong", null, lane >= 0 ? lane : null);
@@ -1975,8 +2122,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     songComboRef.current = 0; songRecentRef.current *= 0.75;
     if (songFeverRef.current) { songFeverRef.current = false; setSongFever(false); }
-    const lane = songLanesRef.current.findIndex(x => pcOf(x) === inPC);
-    if (lane >= 0) songLaneFlashRef.current[lane] = { ok: false, until: now + 150 };
+    const lane = strayFlash(note || inPC + "4", now);
     if (kind === "wrong" || g.mash % 4 === 1) flashJudge("wrong", null, lane >= 0 ? lane : null);
   }
   // ════ plan items 1/3/4/8 helpers ════
@@ -2057,7 +2203,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!seg || !songDataRef.current) return;
     const saved = songTempoStateRef.current || 1;
     const rung = firstDrillTempo(saved);
-    drillRef.current = { seg, start: Math.max(0, seg.start - 0.5), end: seg.end + 0.5, rung, savedTempo: saved, passes: 0, waiting: false, firstHit: 0 };
+    drillRef.current = { seg, start: Math.max(0, seg.start - 0.5), end: seg.end + 0.5, rung, savedTempo: saved, passes: 0, waiting: false, firstHit: 0, before: typeof seg.before === "number" ? seg.before : null, after: null, logged: false };
     setDrillActive(true);
     clearSongPreview();
     clearTimeout(resumeTRef.current); pausedRef.current = null; setSongPause(null);
@@ -2084,6 +2230,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!isFinite(first)) first = dr.start;
     songNotesRef.current = data.notes;
     songLanesRef.current = data.lanes;
+    setSongRange(data.range || defaultKeyRange(playAlongHandRef.current));
     songTotalRef.current = data.notes.filter(n => !n.skip).length;
     songLastTimeRef.current = dr.end;
     songScoreRef.current = 0; songComboRef.current = 0; songMaxComboRef.current = 0;
@@ -2105,7 +2252,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     pickupRef.current = meta ? pickupBeatsOf(meta.seq || [], beatsPerBarOf(meta)) : 0;
     songCountdownRef.current = 0; setSongCountdown(null);
     setSongHud({ score: 0, combo: 0, acc: 100, progress: 0 });
-    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90 });
+    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90, bars: dr.seg.bars || null });
   }
   function endDrillPass() {
     const dr = drillRef.current;
@@ -2114,6 +2261,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const g = songGradesRef.current, total = songTotalRef.current || 1;
     const acc = accuracyOf({ ...g, total, kind: songKindRef.current });
     dr.passes++;
+    dr.after = Math.round(songHitsRef.current * 100 / total);   // the share of this part's notes hit in this pass: the same measure as `before` (the run's share for the same bars)
     const id = songIdOf(songMetaRef.current);
     const T = (th, en, zh) => pickT(lang, th, en, zh);
     if (acc >= 90) {
@@ -2122,6 +2270,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (dr.rung >= 1 - 1e-9) {
         announce(T("✅ ผ่านท่อนนี้แล้ว!", "✅ Section cleared!", "✅ 这一段过关了！"));
         setDrillCleared(c => c.includes(dr.seg.idx) ? c : [...c, dr.seg.idx]);
+        logDrillOutcome(dr);
         setTimeout(() => { if (drillRef.current === dr) endDrill(); }, 1100);
         return;
       }
@@ -2132,8 +2281,18 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     setTimeout(() => { if (drillRef.current === dr && songRunRef.current && !pausedRef.current) beginDrillPass(); }, 1100);
   }
+  /* The bar drill's before / after, once per drill, into the same list as the daily plan's methods (learn-plan fxRecord):
+     before = the share of those bars' notes hit in the run, after = the share hit in the drill's last finished pass.
+     Honest limit: the pass may have been at a slower rung than the run. A drill with no `before` (the older
+     time-window sections) or stopped before one pass ended records nothing. */
+  function logDrillOutcome(dr) {
+    if (!dr || dr.logged || dr.before == null || dr.after == null || !dr.passes) return;
+    dr.logged = true;
+    try { planFxRecord({ label: songIdOf(songMetaRef.current) + ":b" + (dr.seg.bars ? dr.seg.bars.join("-") : dr.seg.idx), method: "bar-drill", before: dr.before, after: dr.after }); } catch (e) {}
+  }
   function endDrill() {
     const dr = drillRef.current;
+    logDrillOutcome(dr);
     drillRef.current = null;
     setDrillActive(false); setDrillHud(null);
     songRunRef.current = false;
@@ -2343,8 +2502,23 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (songSetlistRef.current) songSetlistLogRef.current.push({ song: meta, acc, stars });
     const setlistDone = songSetlistRef.current && songSetlistIdxRef.current >= songSetlistRef.current.length - 1;
     const bestAcc = Math.max(acc, rec.prevAcc);
+    /* What this run says about the player (play-along-report: bars, hands, the key pressed instead, early / late), read once
+       from the evidence hitNote / wrongPress left on the notes, and the compact copy of the last run of this song for
+       "compared with last time". Inside its own try: a failure here costs the advice card, never the result screen. */
+    let report = null, prevReport = null;
+    try {
+      const bpbR = beatsPerBarOf(meta);
+      report = buildRunReport(songNotesRef.current, wrongLogRef.current,
+        { bpm: meta && meta.bpm, beatsPerBar: bpbR, pickup: pickupBeatsOf((meta && meta.seq) || [], bpbR) },
+        { src: lastSrcRef.current, kind, hand: (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, tempo: songTempoRef.current || 1, acc });
+      if (report && !songSetlistRef.current) {
+        const lastKey = "tg_pa_last_" + songId;
+        try { prevReport = JSON.parse(localStorage.getItem(lastKey) || "null"); } catch (e) { prevReport = null; }
+        if (played) { try { localStorage.setItem(lastKey, JSON.stringify(compactReport(report, Date.now()))); } catch (e) {} }
+      }
+    } catch (e) { report = null; prevReport = null; try { logPa(`report-error:${String((e && (e as any).message) || e).slice(0, 60)}`); } catch (e2) {} }
     setSongResult({
-      acc, score, maxCombo, stars, exp: reward, coins: coinReward, total, hits, best: Math.max(score, prevBest), newBest, fullCombo, allPerfect, missedNotes,
+      acc, score, maxCombo, stars, exp: reward, coins: coinReward, total, hits, best: Math.max(score, prevBest), newBest, fullCombo, allPerfect, missedNotes, report, prevReport,
       // plan 25 · D1: how many times this song has been played, and the extra
       // EXP that came from coming back to it. Shown so the reward is legible
       // rather than an invisible number in a counter.
@@ -2550,7 +2724,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const idle = (fn) => { h = hasIdle ? requestIdleCallback(fn, { timeout: 700 }) : setTimeout(fn, 80); };
     const slice = () => {
       if (dead) return;
-      const size = readStageSize(playAlongHand, sheetOn());
+      const size = readStageSize(playAlongHand, sheetOn(), songDataRef.current && songDataRef.current.range ? songDataRef.current.range.octs : 0);
       if (!size) return;                                                   // a screen this app has not run a song on yet
       const dpr = Math.min(GFX_TIERS[gfxRef.current.tier], window.devicePixelRatio || 1);
       let world = null;

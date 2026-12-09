@@ -87,11 +87,16 @@ export const PA_CSS = `
 .pl-hands{position:absolute;left:8px;bottom:4%;z-index:4;display:flex;gap:6px;pointer-events:none}
 .pl-hands.two{right:8px;justify-content:space-between}
 .pl-hands.rt{left:auto;right:8px}   /* a right-hand-only song: the hand on the right of the screen; left-hand-only: on the left (the default) */
-.pl-hand{padding:4px 6px;border-radius:14px;background:rgba(10,6,28,.5);border:1px solid rgba(140,90,255,.35)}
+.pl-hand{padding:4px 6px;border-radius:14px;background:rgba(10,6,28,.5);border:1.5px solid var(--hc,rgba(140,90,255,.35));box-shadow:0 0 10px -3px var(--hc,transparent)}
 .pl-hand{display:flex;flex-direction:column;align-items:center}.pl-hand .fhand{width:112px;height:98px}
 .pl-hands.two .pl-hand .fhand{width:92px;height:80px}
-.pl-hand-n{font-size:10.5px;font-weight:800;color:#ffd166;letter-spacing:.2px;white-space:nowrap}
+.pl-hand-n{font-size:10.5px;font-weight:800;color:var(--hc,#ffd166);letter-spacing:.2px;white-space:nowrap}
 @media (orientation:landscape) and (max-height:500px){.pl-hands{bottom:6px}.pl-hand .fhand{width:56px;height:48px}}
+/* falling view: the hand picture sits in the TOP corner, under the boss bar. At the bottom it covered the lanes beside it for the
+   last second before a bar lands, exactly where the eye needs them. The sheet view (no bars) keeps it at the bottom; a short
+   landscape stage has no spare corner, so there it stays put and lets the bars show through. */
+.songov.playal:not(.pl-sheet) .pl-hands{bottom:auto;top:46px}
+@media (orientation:landscape) and (max-height:500px){.songov.playal:not(.pl-sheet) .pl-hands{top:auto;bottom:6px;opacity:.5}.songov.playal:not(.pl-sheet) .pl-hand-n{display:none}}
 .songov.playal .songstage.fever{box-shadow:inset 0 0 70px -12px rgba(255,60,210,.7)}
 .songov.playal .feverbadge{text-shadow:0 0 14px var(--pl-mag);animation:none}
 /* boss bar: the hit lands on the boss, not in the middle of the notes */
@@ -178,6 +183,11 @@ export const PA_CSS = `
 .songov.playal .gpw span{color:var(--pl-faint)}
 .songov.playal .gpw.lit{background:linear-gradient(180deg,rgba(255,255,255,.45),rgba(255,255,255,0) 65%),var(--kc,#27b6db);box-shadow:0 0 18px var(--kc,rgba(60,230,255,.65))}
 .songov.playal .gpw.lit span{color:#0a0418}
+/* practice: the keys of the chord the song is waiting for breathe (about once a second); a note that went by leaves a brief red on its key */
+.songov.playal .gpw.wait,.songov.playal .gpb.wait{animation:pl-keywait 1.15s ease-in-out infinite}
+@keyframes pl-keywait{0%,100%{filter:brightness(1)}50%{filter:brightness(1.5) saturate(1.2)}}
+.songov.playal .gpw.missk,.songov.playal .gpb.missk{animation:pl-keymiss .33s ease-out}
+@keyframes pl-keymiss{0%{box-shadow:inset 0 0 0 100px rgba(255,60,90,.6),0 0 14px rgba(255,60,90,.8)}100%{box-shadow:inset 0 0 0 100px rgba(255,60,90,0),0 0 0 rgba(255,60,90,0)}}
 .songov.playal .gpw.pressed{filter:brightness(1.35)}
 /* a pressed key sends out a wave of light — a still glow whose opacity and scale animate */
 .songov.playal .gpw.pressed::after,.songov.playal .gpb.pressed::after{content:"";position:absolute;left:-30%;right:-30%;top:-18%;height:60%;pointer-events:none;border-radius:50%;background:radial-gradient(closest-side,var(--kc,rgba(140,240,255,.9)),transparent);animation:pl-keywave .38s ease-out forwards}
@@ -226,6 +236,24 @@ export const PA_CSS = `
 .pl-tip{font-family:var(--f-app);font-size:13.5px;color:#e8e2ff;line-height:1.5}
 .pl-tip-badge{font-size:10px;letter-spacing:.8px;padding:2px 6px;border-radius:6px;background:rgba(140,70,255,.32);color:#e0d4ff;margin-right:2px}
 .pl-drillbtn{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;border-radius:12px;border:1px solid rgba(255,216,107,.5);background:rgba(255,216,107,.08);color:#ffd86b;font-family:var(--f-app);font-size:14px;font-weight:600;cursor:pointer}
+/* the result's ONE advice card: "do this next" (title, one line of why with the run's numbers, one big button), the bar strip and its small lines */
+.pl-do{display:flex;flex-direction:column;gap:6px;text-align:left}
+.pl-do-hd{font-family:var(--f-app);font-size:12px;font-weight:700;letter-spacing:.4px;color:var(--pl-cyan)}
+.pl-do-title{font-family:var(--f-app);font-size:20px;font-weight:800;color:#fff;line-height:1.25}
+.pl-do-why{font-family:var(--f-app);font-size:14.5px;color:#e8e2ff;line-height:1.45;font-variant-numeric:tabular-nums}
+.songov.playal .pl-do-btn,.tg .songov.playal .pl-do-btn{width:100%;min-height:52px;font-size:16.5px !important;padding:13px 10px !important;margin-top:4px}
+.pl-do.k-stretch .pl-do-hd{color:#ffd86b}
+.pl-bars-wrap{display:flex;flex-direction:column;gap:5px;direction:ltr}
+.pl-bars{display:flex;flex-wrap:wrap;gap:3px}
+.pl-bar{flex:1 0 18px;max-width:44px;height:26px;border-radius:6px;border:0;padding:0;background:#2b2257;color:#070318;font-family:var(--f-app);font-size:11px;font-weight:700;cursor:pointer;font-variant-numeric:tabular-nums}
+.pl-bars.dense .pl-bar{flex-basis:10px;height:18px;border-radius:4px}
+.pl-bar.ok{background:#3fdc8b}.pl-bar.mid{background:#ffd86b}.pl-bar.bad{background:#ff6b8a}
+.pl-bar.none{background:#2b2257;cursor:default;opacity:.6}
+.pl-bar:focus-visible{outline:2px solid var(--pl-cyan);outline-offset:2px}
+.pl-bars-cap{font-family:var(--f-app);font-size:11.5px;color:var(--pl-faint);text-align:left}
+[dir="rtl"] .pl-bars-cap{text-align:right;direction:rtl}
+.pl-rep-line{font-family:var(--f-app);font-size:13.5px;color:#e8e2ff;line-height:1.45;font-variant-numeric:tabular-nums}
+.pl-coach .pl-coach-goal{font-size:12.5px;font-weight:600;opacity:.9}
 .pl-more-btn{align-self:center}
 .pl-more{display:flex;flex-direction:column;gap:10px}
 .songov.playal .songresult-grid{max-width:none;grid-template-columns:repeat(3,1fr)}
@@ -300,6 +328,7 @@ html[data-theme="dark"] .songov.pl-themed .pl-kindnote{color:#8fe3b8}
   .songov.playal .songstage.shake,.songov.playal .bosshud.fx-attack,.songov.playal .bosshud .bosshud-face,.pl-intro-hint,.pl-bigstars span.on{animation:none !important}
   .songov.playal .gpw.pressed::after,.songov.playal .gpb.pressed::after{display:none}
   .songov.playal .gprun,.songov.playal .gprun.fwd,.songov.playal .gprun.back{transition:none;animation:none}
+  .songov.playal .gpw.wait,.songov.playal .gpb.wait{animation:none;filter:brightness(1.3)}
   .pl-medalslot.new{animation:none}
 }
 `;

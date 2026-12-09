@@ -3,6 +3,8 @@ import { isPianoLike } from "./piano-guard";
 import { track as trackEvent } from "./analytics";
 import { SONGS, SONG_TIMESIG } from "./songs-data";
 import { buildBusImpulse, busRnd, BUS_SEED, LIMIT_CURVE, BUS_WET } from "./bus-master";
+import { pianoNote, PIANO_SAMPLE } from "./piano-voice";
+import { loadBandSamples } from "./band-samples";
 
 /* ── music-engine.tsx ──
    Music theory tables (scales/chords/intervals/fingerings), the Web Audio
@@ -65,6 +67,52 @@ export function gpKeyBox(note, baseOct = 4, octs = 2) {
   const bw = (100 / NW) * 0.62;
   return { left: ((wi + 1) / NW) * 100 - bw / 2, width: bw, black: true };
 }
+
+/* ── Play Along: ONE keyboard range for the keys and for the falling notes ──
+   The on-screen keyboard and the stage above it must agree on where a key is, or a bar comes down beside its key (it did in
+   two-hand mode: the keys started at C3 and the stage at C4). Both read a range `{ baseOct, octs }` and place a note with
+   keyFracIn — the same arithmetic GamePiano lays its keys out with. songKeyRange fits that range to the notes a song really
+   has for the chosen hand(s): whole octaves from a C, at least two (keys big enough to tap), at most three for one hand and
+   four for both; a song wider than that gets the window that holds the most notes, and only the rest are pinned to the edge. */
+export function defaultKeyRange(hand) {
+  return hand === "left" ? { baseOct: 2, octs: 2 } : hand === "both" ? { baseOct: 3, octs: 4 } : { baseOct: 4, octs: 2 };
+}
+export function songKeyRange(notes, hand) {
+  const def = defaultKeyRange(hand);
+  const MIN = 2, MAX = hand === "both" ? 4 : 3;
+  const cnt = {}; let lo = 99, hi = -1;
+  for (const n of notes || []) {
+    const m = String((n && n.note) || n || "").match(/^[A-G]#?(\d)$/);
+    if (!m) continue;
+    const o = parseInt(m[1], 10);
+    cnt[o] = (cnt[o] || 0) + 1; if (o < lo) lo = o; if (o > hi) hi = o;
+  }
+  if (hi < 0) return def;
+  const span = hi - lo + 1;
+  let baseOct = lo, octs = Math.max(MIN, Math.min(MAX, span));
+  if (span < MIN) {
+    // one octave of notes: the second octave goes on the side the hand's usual keyboard has it
+    baseOct = lo === def.baseOct + 1 ? lo - 1 : lo;
+  } else if (span > MAX) {
+    let best = -1;
+    for (let b = lo; b + MAX - 1 <= hi; b++) {
+      let c = 0; for (let o = b; o < b + MAX; o++) c += cnt[o] || 0;
+      if (c > best) { best = c; baseOct = b; }
+    }
+  }
+  baseOct = Math.max(1, Math.min(8 - octs, baseOct));
+  return { baseOct, octs };
+}
+/* where a note sits across a keyboard of this range, as fractions of its width ({ cx, w }); a note outside it is pinned to the edge key */
+export function keyFracIn(note, range) {
+  const r = range || defaultKeyRange("right");
+  return noteKeyFrac(note, r.baseOct, r.octs * 7);
+}
+/* The two hands' colours (owner's order 2026-12-04): right hand a cyan-blue, left hand a warm orange — the pair that stays
+   apart for every common kind of colour blindness. One number for the bars, the lane glow, the lit key and the hand picture. */
+export const HAND_HUE = { right: 198, left: 28 };
+export function handHue(hand) { return hand === "left" ? HAND_HUE.left : HAND_HUE.right; }
+export function handColor(hand) { return hand === "left" ? "hsl(28,100%,60%)" : "hsl(198,100%,60%)"; }
 
 export const _FLAT2 = { DB: "C#", EB: "D#", GB: "F#", AB: "G#", BB: "A#", CB: "B", FB: "E" };
 export function normSongNote(note) {
@@ -1021,8 +1069,16 @@ export function audioBus() {
   else setTimeout(addTail, 0);
   return { ac, bus: _busGain };
 }
-// piano-like timbre: fundamental + harmonics; higher partials decay faster
-export const _PARTIALS = [[1, 1.0, 1.0], [2, 0.5, 0.72], [3, 0.26, 0.52], [4, 0.13, 0.4], [6, 0.07, 0.3]];
+/* The grand's samples are asked for ONCE, at the first piano note of the page (a key, a demo, a hint): about half a megabyte from the app's
+   own host, never before a note is wanted and never again. Until they arrive, offline, or where they cannot be decoded, piano-voice.ts plays
+   its modelled voice, so no note waits for them. Play Along asks earlier, on its ready screen (preloadPianoSamples). */
+let _pianoAsked = false;
+function _wantPianoSamples(ac) {
+  if (_pianoAsked) return;
+  _pianoAsked = true;
+  try { if (typeof fetch === "function" && typeof location !== "undefined") loadBandSamples(ac, [PIANO_SAMPLE]).catch(() => {}); } catch (e) {}
+}
+export function preloadPianoSamples() { try { _wantPianoSamples(getAC()); } catch (e) {} }
 // Every oscillator/gain pair playPianoNote has started that hasn't finished
 // ringing out yet — tracked so stopAllPianoNotes() can actually silence them
 // (self-pruned via each oscillator's own onended, so this never grows unbounded).
@@ -1038,26 +1094,12 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
     // audible, same mechanism the falling-notes game already uses for its own sfx.
     _accMarkSuppress(f, 50, Date.now() + dur * 1000 + 300);
     const { ac, bus } = audioBus();
-    const t0 = ac.currentTime;
-    const lp = ac.createBiquadFilter();   // mellow the top end a touch
-    lp.type = "lowpass";
-    lp.frequency.value = Math.min(9000, f * 6 + 1800);
-    lp.connect(bus);
-    const peak = 0.33 * Math.max(0.001, Math.min(1, velocity));
-    for (const [mul, amp, dscale] of _PARTIALS) {
-      if (f * mul > 12000) continue;
-      const osc = ac.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = f * mul;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t0);            // ADSR: fast attack, exp decay
-      g.gain.exponentialRampToValueAtTime(peak * amp, t0 + 0.006);
-      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur * dscale + 0.06);
-      osc.connect(g); g.connect(lp);
-      osc.start(t0); osc.stop(t0 + dur * dscale + 0.14);
-      const entry = { osc, g };
+    _wantPianoSamples(ac);
+    /* the tone itself is piano-voice.ts (2026-12-04): a sampled grand once it is loaded, a modelled struck string until then. The
+       fundamental still peaks at 0.33 x velocity: that level is what the Play Along band is mixed against. */
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur, velocity, noise: _accNoise(ac) })) {
       _activeNotes.push(entry);
-      osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
+      entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
     }
   } catch (e) {}
 }
@@ -1091,26 +1133,11 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
 function _buildPianoVoices(handle, f, velocity) {
   try {
     const { ac, bus } = audioBus();
-    const t0 = ac.currentTime;
-    const lp = ac.createBiquadFilter();
-    lp.type = "lowpass";
-    lp.frequency.value = Math.min(9000, f * 6 + 1800 + velocity * 900);
-    lp.connect(bus);
-    const peak = 0.33 * Math.max(0.15, Math.min(1, velocity));
-    for (const [mul, amp, dscale] of _PARTIALS) {
-      if (f * mul > 12000) continue;
-      const osc = ac.createOscillator();
-      osc.type = "sine";
-      osc.frequency.value = f * mul;
-      const g = ac.createGain();
-      g.gain.setValueAtTime(0.0001, t0);
-      g.gain.exponentialRampToValueAtTime(peak * amp, t0 + 0.006);
-      g.gain.exponentialRampToValueAtTime(Math.max(0.0002, peak * amp * 0.4), t0 + 2.2);
-      osc.connect(g); g.connect(lp);
-      osc.start(t0);
-      const entry = { osc, g };
+    _wantPianoSamples(ac);
+    /* a held key (no `dur`): piano-voice.ts lets it ring its own aftersound out, as a real key does, and releasePianoNote() is the damper */
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur: null, velocity: Math.max(0.15, Math.min(1, velocity)), noise: _accNoise(ac) })) {
       _activeNotes.push(entry);
-      osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
+      entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
       handle.voices.push(entry);
     }
     /* A quick tap lets go before a waking clock is ready, so by the time we get
@@ -1158,7 +1185,7 @@ export function releasePianoNote(handle, releaseTime = 0.22) {
       g.gain.cancelScheduledValues(t0);
       g.gain.setValueAtTime(Math.max(cur, 0.0001), t0);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + releaseTime);
-      osc.stop(t0 + releaseTime + 0.05);
+      try { osc.stop(t0 + releaseTime + 0.05); } catch (e2) { /* this voice has already ended; the others still need their release */ }
     }
   } catch (e) {}
 }
@@ -2090,7 +2117,16 @@ export function detectSongKey(song) {
    opts.split scores each half of a 4-beat bar on its own and opts.primary
    leans toward I, IV and V: the band uses both, so "Twinkle" is harmonised
    C | F C | F C | G C instead of C for the whole song. The left-hand part
-   calls it without them and is unchanged. */
+   calls it without them and is unchanged.
+
+   opts.sevenths (2026-12-04, the band only; play-along-band.ts bandChordOpts): the triads are chosen exactly as before, then some
+   get a FOURTH pitch class and, in a minor key, the cadence gets its leading tone:
+     "cadence"  V going to I becomes V7; in a minor key that V is major (the harmonic minor's dominant)
+     "all"      also every other chord gets its diatonic seventh (jazz, soul, bossa)
+     "blues"    also I, IV and V are dominant sevenths
+   Never against the tune: the major V is left minor when the bar's melody sings the natural seventh degree, and a seventh is
+   left out when the melody has a note a semitone either side of it. The last chord of the song stays a triad. A chord with a
+   seventh has four entries in `pcs` (root, third, fifth, seventh); everything that reads the first three is unaffected. */
 export function songChordBars(song, pickup = 0, opts: any = {}) {
   const timeSig = SONG_TIMESIG[song.id] || "4/4";
   const beatsPerBar = parseInt(String(timeSig).split("/")[0], 10) || 4;
@@ -2109,6 +2145,7 @@ export function songChordBars(song, pickup = 0, opts: any = {}) {
   if (!melNotes.length || totalBeats < 1) return [];
 
   const bars = [];
+  const degOf = [], wOf = [];             // per chord: its scale degree and the melody's weight per pitch class (opts.sevenths reads them)
   let prevDeg = 0;
   // Bars are walked from the pickup onward so the accompaniment's own bars
   // line up with the ones the staff actually draws — an accompaniment on a
@@ -2136,6 +2173,24 @@ export function songChordBars(song, pickup = 0, opts: any = {}) {
     prevDeg = bestDeg;
     const quality = qualities[bestDeg], root = degreeRoots[bestDeg];
     bars.push({ at: barStart, len: barLen, root, quality, pcs: CHORD_DEF[quality].map(s => (root + s) % 12) });
+    degOf.push(bestDeg); wOf.push(weight);
+  }
+  if (opts.sevenths) {
+    const mode = opts.sevenths;
+    for (let i = 0; i < bars.length - 1; i++) {
+      const b = bars[i], deg = degOf[i], w = wOf[i];
+      const sung = (off) => w[(b.root + off + 12) % 12] > 1e-9;
+      const cadence = deg === 4 && degOf[i + 1] === 0;
+      if (key.minor && cadence && b.quality === "minor" && !sung(3)) { b.quality = "major"; b.pcs = CHORD_DEF.major.map(s => (b.root + s) % 12); }
+      let sev = null;
+      if (cadence && b.quality === "major") sev = 10;
+      else if (mode === "blues" && b.quality === "major" && (deg === 0 || deg === 3 || deg === 4)) sev = 10;
+      else if (mode === "all" || mode === "blues") sev = (degreeRoots[(deg + 6) % 7] - b.root + 12) % 12;
+      if (sev == null) continue;
+      if (sung(sev + 1) || sung(sev - 1)) continue;
+      b.pcs = [...b.pcs.slice(0, 3), (b.root + sev) % 12];
+      b.quality = b.quality === "major" ? (sev === 10 ? "7" : sev === 11 ? "maj7" : b.quality) : b.quality === "minor" && sev === 10 ? "min7" : b.quality;
+    }
   }
   return bars;
 }
@@ -2247,7 +2302,9 @@ export function expandSong(song, opts) {
     right: engrave(rightNotes),
     left: engrave(leftNotes),
   };
-  return { notes, lanes, total: notes.length, dur: beat * spb, lastT, notation, hand: handMode };
+  // the keyboard this song is played on, fitted to its notes (see songKeyRange); the keys and the stage both read it
+  const range = songKeyRange(notes, handMode);
+  return { notes, lanes, total: notes.length, dur: beat * spb, lastT, notation, hand: handMode, range };
 }
 // Objective technique descriptors derived straight from a song's own note
 // sequence — no new authoring/tagging needed. songs-data.ts has no hand or
@@ -2997,7 +3054,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
 });
 
 export const SP_WKW = 30, SP_GAP = 2, SP_BKW = 19; // white width, gap, black width
-export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null }) {
+export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null, waitSet = null, missNote = null }) {
   // litColors (optional): { note: css colour } — a lit key takes the colour of
   // the note coming down its lane (Play Along); read as --kc by the styles
   // runners (optional): [{ left, width, black, dir }] from gpKeyBox — the light that runs along the top of the keys to the next
@@ -3006,6 +3063,8 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
   const { held, flash, onKeyPointerDown, onKeyPointerMove, onKeyPointerUp } = usePianoKeys(onNote);
   const scrollerRef = useRef(null);
   const isLit = (n) => (litSet && litSet.includes(n)) || litNote === n;
+  // Play Along only: waitSet = the keys a practice run is waiting for (a gentle pulse), missNote = the key of a note that just went by (a brief red)
+  const xc = (n) => (waitSet && waitSet.includes(n) ? " wait" : "") + (missNote === n ? " missk" : "");
   // start the slidable keyboard centered on middle C (C4 = white index 14 of C2..B6)
   useEffect(() => {
     if (!scroll) return;
@@ -3069,7 +3128,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
     <div className="gpwrap">
       <div className="gprow" style={fullWidth ? { maxWidth: "none", margin: 0, padding: 0, gap: 0 } : undefined}>
         {whites.map(k => (
-          <button key={k.n} className={`gpw${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}`}
+          <button key={k.n} className={`gpw${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={isLit(k.n) ? kc(k.n) : undefined}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
             aria-label={k.l}>
@@ -3078,7 +3137,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
           </button>
         ))}
         {blacks.map(k => (
-          <button key={k.n} className={`gpb${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}`}
+          <button key={k.n} className={`gpb${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={{ left: (((k.after + 1) / NW) * 100 - bw / 2) + "%", width: bw + "%", ...(isLit(k.n) ? kc(k.n) : null) }}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
             aria-label={k.l}>

@@ -1,7 +1,8 @@
 import { readMemory } from "./ai-chat-context";
 import { tigaNow } from "./tiga-gateway"; // one shared learner memory across ALL model surfaces (lazy gateway, plan v3 1.5)
 import { validateTip } from "./use-autoteach";
-import { xl, by } from "./lang-extra";
+import { xl, by, pickT } from "./lang-extra";
+import { pickNextAction, tempoAdvice, speedLabel } from "./play-along-report";
 import { withAiCache } from "./ai-cache";   // plan 3.2: an identical song-run analysis (same song + acc bucket + top misses + lang) is a repeat request — cache it
 
 /* ── song-analysis.ts — วิเคราะห์จบเพลงด้วย TIGA Piano Model (Play Along plan #7)
@@ -29,38 +30,79 @@ function strategyLine(strategyId, modelText, lang) {
   return modelText ? `${line || ""} — ${modelText}` : line;
 }
 
-/* Fallback from REAL data — mirrors buildFallbackTip's intent for songs.
-   Uses the song's own numbers (missed notes / accuracy) — never generic. */
+/* The pitch missed most often in this run (ties: the one missed first) and how many times.
+   missedNotes is in play order, so missedNotes[0] is only "the first miss", not the weak spot. */
+export function topMissed(missedNotes) {
+  const count = {}; let top = null, n = 0;
+  for (const x of missedNotes || []) { count[x] = (count[x] || 0) + 1; if (count[x] > n) { n = count[x]; top = x; } }
+  return { note: top, n };
+}
+/* The numbers the teaching loop reads, from the run itself. Nothing invented: what the run did not
+   measure stays null (pauses are not measured in Play Along; rhythm needs the report's own gate). */
+export function runSignals(result, label) {
+  const rp = (result && result.report) || null;
+  const top = topMissed(result && result.missedNotes);
+  const hard = rp && rp.hard ? (rp.hard.from === rp.hard.to ? `bar ${rp.hard.from}` : `bars ${rp.hard.from}-${rp.hard.to}`) : null;
+  return {
+    accuracy: result.acc,
+    repeatedErrors: rp ? rp.repeat : top.n,                   // the most times ONE pitch was missed in this run
+    repeatedErrorLabel: hard || (rp && rp.pitch && rp.pitch[0] ? rp.pitch[0].note : top.note) || label,
+    pauses: null,
+    rhythmScore: rp ? rp.rhythmScore : null,                  // share of hits within 0.14 s, null under 8 hits or on the microphone
+    speedRatio: rp ? rp.tempo : null,                         // the speed button the run was played at
+    weekAgoAccuracy: null,
+  };
+}
+
+/* Fallback from REAL data: the same evidence and the same speed step as the result screen's
+   "do this next" card (play-along-report pickNextAction / tempoAdvice), so two pieces of advice
+   on one screen can never name different bars or different speeds. Without a report it still
+   names the pitch missed most in this run, never just the first miss. */
 export function buildSongFallback(lang, label, result) {
+  const T = (th, en, zh) => pickT(lang, th, en, zh);
   const missed = result.missedNotes || [];
-  const top = missed[0] || null;
-  const th = {
-    weakness: missed.length
-      ? `ช่วงที่มี "${top}" ยังไม่มั่น — พลาด ${missed.length} จาก ${result.total} โน้ต`
-      : "เล่นครบทุกโน้ตแล้ว เหลือแค่เพิ่มความมั่นใจและเสถียรภาพจังหวะ",
-    steps: missed.length
-      ? [`ซ้อมโน้ต "${top}" ช้า ๆ 3 ครั้ง ก่อนรวมทั้งท่อน`, "เปิดเท็มโป 0.8x ซ้อมทั้งเพลงอีก 1 รอบ"]
-      : ["เปิดเท็มโป 1.2x ท้าตัวเองอีก 1 รอบ", "ลองโหมดมือซ้ายเพิ่มความท้าทาย"],
-  };
-  // each English line goes through the catalog on its own (xl on the whole object is inert: it only translates a string), so ja ko ru hi es fr ar de read their own language; en keeps the English
-  const en = {
-    weakness: missed.length
-      ? xl(lang, `The "${top}" section is shaky — ${missed.length} of ${result.total} notes missed`)
-      : xl(lang, "Every note hit — now build confidence and steadier timing"),
-    steps: missed.length
-      ? [xl(lang, `Slow-drill "${top}" 3 times, then join the whole phrase`), xl(lang, "Run the full song once at 0.8x tempo")]
-      : [xl(lang, "Challenge yourself once at 1.2x tempo"), xl(lang, "Try left-hand mode for a new challenge")],
-  };
-  const zh = {
-    weakness: missed.length
-      ? `“${top}” 段还不稳 — ${result.total} 个音错了 ${missed.length} 个`
-      : "全部弹对了 — 继续建立信心和稳定节奏",
-    steps: missed.length
-      ? [`慢速练 "${top}" 3 次，再连整段`, "用 0.8x 速度完整跑一遍"]
-      : ["用 1.2x 速度挑战一次", "试试左手模式"],
-  };
-  const c = lang === "th" ? th : lang === "zh" ? zh : en;
-  return { weakness: c.weakness, steps: c.steps, fallback: true };
+  const rp = result.report || null;
+  const top = topMissed(missed).note;
+  const ta = tempoAdvice(rp || { acc: result.acc, tempo: 1 });
+  const x = ta ? speedLabel(ta.tempo) : "";
+  const act = rp ? pickNextAction(rp, { lang }) : null;
+  const specific = act && (act.kind === "bars" || act.kind === "hand" || act.kind === "note" || act.kind === "timing");
+  if (!missed.length && !specific) {
+    return {
+      weakness: T("เล่นครบทุกโน้ตแล้ว เหลือแค่เพิ่มความมั่นใจและเสถียรภาพจังหวะ", "Every note hit — now build confidence and steadier timing", "全部弹对了 — 继续建立信心和稳定节奏"),
+      steps: [
+        ta && ta.dir === "up" ? T(`ลองทั้งเพลงที่ความเร็ว ${x}`, `Try the whole song at ${x} speed`, `用 ${x} 速度弹整首`) : T("เล่นอีกรอบ ตั้งเป้าให้ทุกโน้ตได้ Perfect", "Play it once more and aim for Perfect on every note", "再弹一遍，争取每个音都 Perfect"),
+        T("ลองโหมดมือซ้ายเพิ่มความท้าทาย", "Try left-hand mode for a new challenge", "试试左手模式"),
+      ],
+      fallback: true,
+    };
+  }
+  const weakness = specific ? act.why
+    : T(`โน้ต "${top}" พลาดบ่อยที่สุด — พลาด ${missed.length} จาก ${result.total} โน้ต`, `"${top}" is the note you missed most — ${missed.length} of ${result.total} notes missed`, `“${top}” 错得最多 — ${result.total} 个音错了 ${missed.length} 个`);
+  const first = specific ? act.title
+    : T(`ซ้อมโน้ต "${top}" ช้า ๆ 3 ครั้ง ก่อนรวมทั้งท่อน`, `Slow-drill "${top}" 3 times, then join the whole phrase`, `慢速练 "${top}" 3 次，再连整段`);
+  const then = ta && ta.dir === "down" ? T(`แล้วเล่นทั้งเพลงที่ความเร็ว ${x}`, `Then play the whole song at ${x} speed`, `然后用 ${x} 速度弹整首`)
+    : ta ? T(`แล้วลองทั้งเพลงที่ความเร็ว ${x}`, `Then try the whole song at ${x} speed`, `然后试试用 ${x} 速度弹整首`)
+    : T("แล้วเล่นทั้งเพลงอีกรอบที่ความเร็วเดิม", "Then play the whole song once more at the same speed", "然后用同样的速度再弹一遍整首");
+  return { weakness, steps: [first, then], fallback: true };
+}
+
+/* The run's evidence for the external AI, appended to its message (plain data, like the student block):
+   the hardest bars, the two hands, early / late, and the ONE speed it may name. */
+export function evidenceBlock(result) {
+  const rp = result && result.report;
+  if (!rp) return "";
+  const parts = [];
+  if (rp.hard) parts.push(`hardest part: ${rp.hard.from === rp.hard.to ? "bar " + rp.hard.from : "bars " + rp.hard.from + "-" + rp.hard.to} (missed ${rp.hard.miss} of ${rp.hard.n} notes)`);
+  if (rp.hands) parts.push(`right hand ${rp.hands.right.acc}%, left hand ${rp.hands.left.acc}%`);
+  if (rp.pitch && rp.pitch[0]) parts.push(`most-missed note: ${rp.pitch[0].note} (${rp.pitch[0].miss} of ${rp.pitch[0].n})`);
+  if (rp.confusions && rp.confusions[0]) parts.push(`pressed ${rp.confusions[0].pressed} instead of ${rp.confusions[0].due} ${rp.confusions[0].n} times`);
+  if (rp.timing && (rp.timing.dir === "late" || rp.timing.dir === "early")) parts.push(`tends to play ${rp.timing.dir} by about ${Math.abs(rp.timing.medianMs)} ms`);
+  if (rp.rhythmScore != null) parts.push(`${rp.rhythmScore}% of hits were on time`);
+  const ta = tempoAdvice(rp);
+  parts.push(`played at ${speedLabel(rp.tempo)} speed; the game's speed buttons are 0.5×, 0.75×, 1× and 1.25× only`);
+  parts.push(ta ? `if you mention a speed, it must be ${speedLabel(ta.tempo)}` : "do not suggest another speed: this one fits");
+  return `\n\n[Measured in this run: ${parts.join("; ")}. Use bar numbers, never clock times.]`;
 }
 
 /* Single entry point. All I/O injected:
@@ -101,20 +143,10 @@ export async function analyzeSongRun(lang, label, result, loopFn, askAi, profile
   try {
     let loop = null;
     if (typeof loopFn === "function") {
-      loop = await Promise.resolve(loopFn({
-        accuracy: result.acc,
-        repeatedErrors: Math.min((result.missedNotes || []).length, 4),
-        repeatedErrorLabel: (result.missedNotes || [])[0] || label,
-        pauses: 0, rhythmScore: null, speedRatio: null, weekAgoAccuracy: null,
-      }, { lang: L3 }));   // lang (owner plan 1.3): the strategy line must speak the app's language
+      loop = await Promise.resolve(loopFn(runSignals(result, label), { lang: L3 }));   // lang (owner plan 1.3): the strategy line must speak the app's language
     } else {
       const { runTeachingLoopForPractice } = await import("./tigamodel/web.js");
-      loop = await Promise.resolve(runTeachingLoopForPractice({
-        accuracy: result.acc,
-        repeatedErrors: Math.min((result.missedNotes || []).length, 4),
-        repeatedErrorLabel: (result.missedNotes || [])[0] || label,
-        pauses: 0, rhythmScore: null, speedRatio: null, weekAgoAccuracy: null,
-      }, { lang: L3 }));   // lang (owner plan 1.3): same — never fall back to Thai silently
+      loop = await Promise.resolve(runTeachingLoopForPractice(runSignals(result, label), { lang: L3 }));   // lang (owner plan 1.3): same — never fall back to Thai silently
     }
     if (loop && loop.response) {
       stratLine = strategyLine(loop.decision ? loop.decision.strategy_id : null, loop.response.text || "", L3);
@@ -131,14 +163,14 @@ export async function analyzeSongRun(lang, label, result, loopFn, askAi, profile
       // teaching loop and coach see now personalizes the external AI too —
       // appended to the message; empty for brand-new students (honest gap).
       const hub = tigaNow();
-      const msg = by(buildMsg(stratLine), lang) + (hub ? (hub.getStudentContextBlock() || "") : "");   // model lazy → empty block until loaded (same honest gap as a brand-new learner)
+      const msg = by(buildMsg(stratLine), lang) + evidenceBlock(result) + (hub ? (hub.getStudentContextBlock() || "") : "");   // model lazy → empty block until loaded (same honest gap as a brand-new learner)
       // plan 3.2: content-addressed cache — the prompt bakes in label/acc/missed
       // notes, but tiny acc jitter (87% vs 88%) would bust the hash, so the key
       // quantizes acc to 5% buckets and keeps only the top-3 missed notes.
       // Distinct from the "play-along composition" exclusion in ai-cache.ts's
       // header: analysis of the SAME performance is deterministic advice, not a
       // fresh creative artifact.
-      const txt = await withAiCache("songAnalysis", { label, accBucket: Math.round((result.acc || 0) / 5) * 5, missed: (result.missedNotes || []).slice(0, 3), lang: lang || L3 }, 24 * 60 * 60 * 1000, () => askAi({ system: sys, message: msg }));
+      const txt = await withAiCache("songAnalysis", { label, accBucket: Math.round((result.acc || 0) / 5) * 5, missed: (result.missedNotes || []).slice(0, 3), ev: evidenceBlock(result), lang: lang || L3 }, 24 * 60 * 60 * 1000, () => askAi({ system: sys, message: msg }));
       const jm = typeof txt === "string" && txt.match(/\{[\s\S]*\}/);
       if (jm) {
         const obj = JSON.parse(jm[0]);
