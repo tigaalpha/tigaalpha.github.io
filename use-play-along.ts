@@ -17,10 +17,11 @@ import { recordMemory, readMemory } from "./ai-chat-context";
 import { streamChatCompletion, fetchChatCompletion } from "./ai-backend";
 import { hostOnlineDuel, joinOnlineDuel, leaveOnlineRoom, sendAccept, sendStart, sendScore, sendResult, sendRematch } from "./pvp-online";
 import { analyzeSongRun, buildSongFallback } from "./song-analysis";
-import { buildDrillPlan, nextDrillTempo, firstDrillTempo, bossRewardCoins, knowledgeDropFor, smartBackingPlan } from "./mistake-drill";
+import { buildDrillPlan, nextDrillTempo, slowerDrillTempo, climbDrillTempo, firstDrillTempo, bossRewardCoins, knowledgeDropFor, smartBackingPlan } from "./mistake-drill";
 import { queuedUntilTiga, tigaNow } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5) — hub reads guard on tigaNow() and keep their existing fallbacks
 import { logPractice, scoreDynamics, logGame, canUse, bumpUsage } from "./App";
 import { createGameStore } from "./play-along-store";
+import { paLabelsPref } from "./play-along-store";
 import { refreshWeekly, submitWeekly, submitGhost, prefetchGhost, ghostFor } from "./play-along-online";
 import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts } from "./play-along-band";
 import { _stats as _bandSampleStats } from "./band-samples";
@@ -63,9 +64,11 @@ const GAME_INIT = {
   songRange: null,      // { baseOct, octs }: the keyboard this run is played on, fitted to the song (music-engine songKeyRange) — the keys AND the falling bars read it
   songNextHand: "right",// which hand the first lit key belongs to (its colour); the second lit key is always the left hand's
   songWaitKeys: null,   // practice: the keys of the chord the song is waiting for (a gentle pulse on each)
-  songMissKey: null,    // { note, id }: the key of a note that just went by unplayed (a brief red)
+  songMissKey: null,    // { note, id }: the key of a note that just went by unplayed (a brief pale ring: "this was the key")
+  songWrongKey: null,   // { note, id }: the key the player pressed that was NOT the note (red, the one colour that means "wrong")
+  songLabels: paLabelsPref(),   // what a falling bar carries: "both" letter + finger · "names" · "fingers" · "off" (the player's choice, tg_pa_labels)
 };
-const HOT_KEYS = Object.keys(GAME_INIT);
+const HOT_KEYS = Object.keys(GAME_INIT).filter(k => k !== "songLabels");   // the label choice is a setting, not run state: a reset must not undo it
 
 /* The eight-note first song: five neighbouring white keys, up and back. */
 export const INTRO_SONG = {
@@ -282,6 +285,23 @@ function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
   }
   c.fillStyle = g; roundRect(c, pad, pad, wq, hq, r); c.fill();
   c.shadowBlur = 0; c.shadowColor = "transparent";
+  if (!missed) {
+    /* the material (all inside this cached bitmap, so a frame still pays one drawImage): the tail of a long bar is a little
+       deeper than its head, so the leading edge is the brightest thing in the lane; a soft sheen runs down the left side like
+       light on a glass tube; a thin dark line inside the bottom edge seats the white leading strip. */
+    c.save(); roundRect(c, pad, pad, wq, hq, r); c.clip();
+    if (hq > 30) {
+      const tail = c.createLinearGradient(0, pad, 0, pad + hq);
+      tail.addColorStop(0, "rgba(4,6,30,0.34)"); tail.addColorStop(Math.min(0.6, 46 / hq + 0.2), "rgba(4,6,30,0.1)"); tail.addColorStop(1, "rgba(4,6,30,0)");
+      c.fillStyle = tail; c.fillRect(pad, pad, wq, hq);
+    }
+    const sw2 = Math.max(1.6, Math.min(5, wq * 0.16));
+    const sheen = c.createLinearGradient(pad + 2, 0, pad + 2 + sw2 * 2, 0);
+    sheen.addColorStop(0, "rgba(255,255,255,0)"); sheen.addColorStop(0.5, "rgba(255,255,255,0.3)"); sheen.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = sheen; c.fillRect(pad + 2, pad + 2, sw2 * 2, hq - 4);
+    c.fillStyle = "rgba(4,6,30,0.26)"; c.fillRect(pad, pad + hq - 6.4, wq, 2.2);
+    c.restore();
+  }
   c.strokeStyle = missed ? "rgba(196,202,216,0.5)" : `hsl(${hue},100%,${black ? 70 : 86}%)`; c.lineWidth = 1.3;
   roundRect(c, pad + 0.65, pad + 0.65, wq - 1.3, hq - 1.3, Math.max(0, r - 0.65)); c.stroke();
   if (!missed) {
@@ -435,6 +455,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const setSongNextHand = gameStore.setter("songNextHand");
   const setSongWaitKeys = gameStore.setter("songWaitKeys");
   const setSongMissKey = gameStore.setter("songMissKey");
+  const setSongWrongKey = gameStore.setter("songWrongKey");
   const setSongHandFingers = gameStore.setter("songHandFingers");
   const setSongStaffNotes = gameStore.setter("songStaffNotes");
   const setSongShake = gameStore.setter("songShake");
@@ -653,6 +674,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const songKeyFlashRef = useRef(null);// { note, until }: a stray key that has no lane of its own flashes over the key itself
   const nextSeenRef = useRef({ r: null, l: null });   // the next note per hand the frame last published to the keys
   const missKeyRef = useRef({ at: 0, t: null });
+  const wrongKeyRef = useRef({ at: 0, t: null });
   const songRocketsRef = useRef([]);   // in-flight "rocket launch" anims (a hit → rocket climbs to the meteor)
   const songBlastsRef = useRef([]);    // impact explosions (particle bursts, purely time-derived — no per-frame physics state)
   const songNebulaRef = useRef(null);  // pre-rendered deep-space nebula backdrop (rebuilt only on resize — cheap to draw each frame)
@@ -947,6 +969,28 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     setMicSafe(onPiano);
     b.setState({ combo: songComboRef.current, fever: !!songFeverRef.current, mega: !!songFeverRef.current && songComboRef.current >= megaAt(songTotalRef.current), pitched: !onPiano, soft: onPiano, micOpen, recent: songRecentRef.current });
     const tempo = songTempoRef.current || 1, clock = songStartClockRef.current;
+    const pr = practiceRef.current;
+    if (pr) {
+      /* practice: no groove (the song's clock stops at every note that is not played yet). The band holds the chord of the bar
+         the player is in: struck on each bar line the song reaches (booked a moment ahead, so it lands on the beat when the
+         player keeps moving) and again about once a bar while the song stands still. band.vamp() plays nothing for a
+         pianist on the microphone. */
+      const meta = songMetaRef.current;
+      if (!meta || !meta.bpm || songTime < SONG_LEAD - 0.02 || songTime > songLastTimeRef.current + SONG_LEAD) return;
+      const spb = 60 / meta.bpm, bpb = beatsPerBarOf(meta), pk = pickupRef.current;
+      const beat = Math.max(0, (songTime - SONG_LEAD) / spb), bar = Math.floor((beat - pk) / bpb + 1e-6);
+      const ac = getAC(), barSec = bpb * spb / tempo, waiting = !!pr.waitSince;
+      const nextLine = (bar + 1) * bpb + pk, toLine = (nextLine - beat) * spb / tempo;   // seconds to the next bar line at this speed
+      let strike = null;
+      if (pr.vBar == null || bar > pr.vBar) strike = { bar, beat: Math.max(0, beat), when: ac.currentTime + 0.02, hold: false };
+      else if (!waiting && toLine < 0.12 && pr.vBar < bar + 1) strike = { bar: bar + 1, beat: nextLine, when: ac.currentTime + Math.max(0.02, toLine), hold: false };
+      else if (waiting && ac.currentTime - (pr.vAt || 0) >= Math.max(1.6, barSec)) strike = { bar, beat: Math.max(0, beat), when: ac.currentTime + 0.02, hold: true };
+      if (strike) {
+        pr.vBar = strike.bar; pr.vAt = strike.when;
+        if (b.vamp(strike.beat, strike.when, Math.max(1.6, barSec) * 1.05)) { pr.vamps = (pr.vamps || 0) + 1; if (strike.hold) pr.holds = (pr.holds || 0) + 1; }
+      }
+      return;
+    }
     const dr = drillRef.current;
     b.pump(songTime, st => clock + st / tempo, tempo, dr ? (dr.firstHit || 0) : 0);
   }
@@ -962,7 +1006,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     practiceRef.current = practice ? { waitSince: 0, hinted: false } : null;
     // the keyboard for this run, fitted to the song's own notes: the keys (PaPiano) and the frame read this one value
     setSongRange(data.range || defaultKeyRange(playAlongHandRef.current));
-    setSongWaitKeys(null); setSongMissKey(null); songKeyFlashRef.current = null; nextSeenRef.current = { r: null, l: null };
+    setSongWaitKeys(null); setSongMissKey(null); setSongWrongKey(null); songKeyFlashRef.current = null; nextSeenRef.current = { r: null, l: null };
     setSongPractice(practice);
     if (!(meta && meta.intro)) {
       try { trackEvent("lesson_start", { kind: practice ? "song_practice" : "song", guest: !!isGuest }); } catch (e) {}
@@ -1015,8 +1059,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     againViaRef.current = null;
     // The band (play-along-band.ts) plays along on the audio clock; it
     // replaces the old chord loop that ran on setTimeout and drifted.
-    if (practice) { if (bandRef.current) bandRef.current.cut(); bandRef.current = null; } // a song that stops and waits has no groove to keep
-    else makeBand(meta, data);
+    // The band comes to a practice run too: it cannot keep a groove over a clock that stops, so it only holds a soft chord
+    // while the song waits (bandPump -> band.vamp), instead of the dead silence practice mode used to have.
+    makeBand(meta, data);
+    // the first count-in click belongs to the very first instant of the run: book it here, not on the first frame (which
+    // comes after the screen has been drawn, often more than the 30 ms a click may be late, so that click used to be dropped)
+    try { scheduleClicks(0); } catch (e) {}
     // The song starts now; the mic and MIDI join when they are ready. They
     // used to be awaited first, so a permission prompt the player had not
     // answered (Chrome asks before Web MIDI now) held the whole song back.
@@ -1092,6 +1140,10 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      the same pitch class, which in a two-hand song can be another octave); a key with no lane of its own flashes over the
      key itself. Returns the lane the "wrong" word rises from: its own, else the nearest one of its pitch class. */
   function strayFlash(note, now) {
+    { // the key itself turns red for a moment: "this is the key I heard, and it was not the note" (at most about 3 a second)
+      const wk = wrongKeyRef.current;
+      if (now - wk.at >= 340) { wk.at = now; setSongWrongKey({ note, id: now }); clearTimeout(wk.t); wk.t = setTimeout(() => setSongWrongKey(null), 420); }
+    }
     const lanes = songLanesRef.current;
     let lane = lanes.indexOf(note);
     if (lane >= 0) { songLaneFlashRef.current[lane] = { ok: false, until: now + 150 }; return lane; }
@@ -1308,6 +1360,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       range: () => { const r = gameStore.get().songRange; return r ? { ...r } : null; },
       laneX: () => { const cv = songCanvasRef.current; if (!cv) return []; const b = cv.getBoundingClientRect(); return (gemLogRef.current || []).map(g => ({ note: g.note, hand: g.hand, held: g.held, x: b.left + g.x, w: g.w, bottom: b.top + g.y, h: g.h, hitY: b.top + g.hitY, t: g.t })); },
       waitKeys: () => gameStore.get().songWaitKeys,
+      practice: () => { const pr = practiceRef.current; return pr ? { waiting: !!pr.waitSince, vamps: pr.vamps || 0, holds: pr.holds || 0 } : null; },
+      labels: () => gameStore.get().songLabels,
+      wrongKey: () => gameStore.get().songWrongKey,
+      count: () => gameStore.get().songCountdown,
+      tip: (text) => { setKDrop({ id: Date.now(), note: "C4", text: String(text || "") }); clearTimeout(kDropT.current); kDropT.current = setTimeout(() => setKDrop(null), 2600); },
       lead: SONG_LEAD,
       now: () => songRunRef.current && !pausedRef.current ? (getAC().currentTime - songStartClockRef.current) * songTempoRef.current : null,
       notes: () => (songNotesRef.current || []).map(n => ({ t: n.t, note: n.note, hit: !!n.hit, missed: !!n.missed, skip: !!n.skip, hand: n.hand, finger: n.finger })),
@@ -1315,7 +1372,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       press: (note, source = "tap") => songInputRef.current({ note, freq: null, source }),
       meta: () => songMetaRef.current && songMetaRef.current.id,
       paused: () => !!pausedRef.current,
-      drill: () => drillRef.current ? { rung: drillRef.current.rung, passes: drillRef.current.passes, start: drillRef.current.start, end: drillRef.current.end } : null,
+      drill: () => drillRef.current ? { slowed: drillRef.current.slowed || 0, rung: drillRef.current.rung, passes: drillRef.current.passes, start: drillRef.current.start, end: drillRef.current.end } : null,
       boss: () => ({ hp: bossHpRef.current, max: bossMaxRef.current, on: bossOnRef.current }),
       ghost: () => !!songGhostDataRef.current,
       calib: () => ({ ...calibRef.current }),
@@ -1347,6 +1404,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      makes a late click. Before the first note lands the click is the
      count-in and always plays; after it, only in metronome mode — and never
      in a practice pass, which stops and waits, so it has no beat to keep. */
+  /* how many beats a run counts in: one bar, or as many beats as fit in the lead when the song is slow */
+  function countInBeats(spb, bpb) { return Math.max(1, Math.min(bpb, Math.floor(SONG_LEAD / spb + 1e-6))); }
   function scheduleClicks(songTime) {
     const meta = songMetaRef.current;
     if (!meta || !meta.bpm) return;
@@ -1363,7 +1422,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (bt > songTime + 0.15 * tempo) break;
       if (bt >= songTime - 0.03 && bt <= endT + 0.01) {
         const countIn = bt < countInEnd - 1e-3;
-        if (countIn || (songAccompRef.current === "metro" && !practiceRef.current)) {
+        // a run counts in ONE bar (the beats that fit in the lead, at most a bar of them); a drill's pass keeps its own clicks
+        const inBar = !countIn || !!dr || Math.round((SONG_LEAD - bt) / spb) <= countInBeats(spb, bpb);
+        if ((countIn && inBar) || (!countIn && songAccompRef.current === "metro" && !practiceRef.current)) {
           const accent = (((k - pickupRef.current) % bpb) + bpb) % bpb === 0;
           const when = songStartClockRef.current + bt / tempo;
           // the count-in is the band's drum sticks; the click when there is no band
@@ -1540,6 +1601,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const range = gameStore.get().songRange || (songDataRef.current && songDataRef.current.range) || defaultKeyRange(hand);
     const laneFrac = lanes.map(ln => keyFracIn(ln, range) || { cx: 0.5, w: 1 / 14 });
     const sheet = sheetOn();
+    // what a bar carries (the player's choice): a change simply asks for other cached bitmaps, built one a frame by the warm-up below
+    const labMode = gameStore.get().songLabels || "both";
+    const labN = labMode === "both" || labMode === "names", labF = labMode === "both" || labMode === "fingers";
     const bakeKey = `${W}|${H}|${dpr}|${hand}|${range.baseOct}+${range.octs}|${noteScale}|${lanes.join(",")}|${fxLevel >= 2 ? 1 : 0}|${sheet ? "s" : "f"}`;
     const wheelX = W * 0.5, wheelY = H * 0.3, wheelR = Math.min(W * 0.42, H * 0.24);
     /* The world (sky, city, floor) is painted once per size and kept (play-along-stage.ts); a song only adds its lanes
@@ -1576,6 +1640,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (neb.wheel) { // the rune-wheel turns, slowly (faster in Fever)
       const sp = neb.wheel;
       ctx.save(); ctx.translate(wheelX, wheelY); ctx.rotate(tSec * (fever ? 0.22 : 0.05));
+      if (!sheet) ctx.globalAlpha = fever ? 0.8 : 0.5;   // behind the lanes the wheel is scenery: it steps back with the rest of the world (the sheet view has no bars to compete with)
       ctx.drawImage(sp.cv, -sp.size / 2, -sp.size / 2, sp.size, sp.size);
       ctx.restore();
     }
@@ -1693,6 +1758,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     /* Warm-up: a bar's bitmap is built the first time it is needed, and several new ones in one frame (a chord, the first
        screenful) would make that frame long. So during the count-in and after it the frame walks the song ahead of the
        music and builds at most ONE bitmap a frame, until every bar of this run exists. */
+    if (neb.warmLab !== labMode) { neb.warmLab = labMode; neb.warm = 0; }
     if (!sheet && neb.warm < notes.length) {
       const built0 = barBuilt;
       for (let seen = 0; neb.warm < notes.length && seen < 40 && barBuilt === built0; seen++) {
@@ -1700,7 +1766,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (n.skip) continue;
         const f = laneFrac[n.lane]; if (!f) continue;
         const black = n.note.indexOf("#") > 0;
-        barSprite(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, pcOf(n.note), n.finger, false, sdpr);
+        barSprite(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, labN ? pcOf(n.note) : "", labF ? n.finger : null, false, sdpr);
       }
     }
     // The bars, far ones first so the note that is due next is never covered: one cached bitmap each.
@@ -1714,7 +1780,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const y = (songTime - n.t) / SONG_LEAD * hitY;
       const h = Math.max(BAR_MIN_H, n.durSec * pxPerSec);
       const x0 = f.cx * W - w / 2, top = y - h, hue = handHue(n.hand);
-      const sp = barSprite(hue, w, h, black, n.missed ? "" : pcOf(n.note), n.missed ? null : n.finger, !!n.missed, sdpr);
+      const sp = barSprite(hue, w, h, black, n.missed || !labN ? "" : pcOf(n.note), n.missed || !labF ? null : n.finger, !!n.missed, sdpr);
       if (gemLog) gemLog.push({ note: n.note, hand: n.hand, held: !!n.hit, x: f.cx * W, w, y, h, hitY, t: n.t });
       if (n.hit) {
         // Held: what is left of the bar drains into the hit-line until the note's own end, with a glow on the line over
@@ -1825,10 +1891,17 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const fxl = fxListRef.current;
       const sparkN = fxLevel >= 2 ? 12 : fxLevel === 1 ? 8 : 5;
       let keep = 0;
+      /* The judge word and the points have ONE home, top centre under the boss bar, away from the bars the eye is reading
+         (they used to rise from the lane, over the very next bar). Only the newest of each is drawn, so words never pile up;
+         the sparks, the ring and the dart stay on the lane, where the hand is. */
+      let lastJudge = null, lastPop = null;
+      for (let i = 0; i < fxl.length; i++) { const e = fxl[i]; if (e.k === "judge") lastJudge = e; else if (e.k === "pop") lastPop = e; }
+      const jy = Math.min(96, Math.max(60, H * 0.2));
       for (let i = 0; i < fxl.length; i++) {
         const e = fxl[i], age = now - e.t0, dur = FX_DUR[e.k] || 500;
         if (age >= dur || age < 0) continue;
         fxl[keep++] = e;
+        if ((e.k === "judge" && e !== lastJudge) || (e.k === "pop" && e !== lastPop)) continue;
         const t = age / dur;
         const f = (e.lane != null && laneFrac[e.lane]) || null;
         const lx = f ? f.cx * W : W / 2;
@@ -1838,14 +1911,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
           const ease = 1 - (1 - t) * (1 - t);
           const sc = e.kind === "perfect" ? 1 + 0.22 * Math.max(0, 1 - t * 5) : 1;
           const w = spr.w * sc, h = spr.h * sc;
-          const x = Math.max(w / 2 + 2, Math.min(W - w / 2 - 2, lx));
           ctx.globalAlpha = Math.min(1, t / 0.12) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1);
-          ctx.drawImage(spr.cv, x - w / 2, hitY - 30 - 16 * ease - h / 2, w, h);
+          ctx.drawImage(spr.cv, W / 2 - w / 2, jy + 5 * (1 - ease) - h / 2, w, h);
         } else if (e.k === "pop") {
           const ease = 1 - (1 - t) * (1 - t);
-          const x = Math.max(34, Math.min(W - 34, lx));
-          ctx.globalAlpha = Math.min(1, t / 0.12) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1);
-          drawNumberPop(ctx, e.text, e.perfect, sdpr, x, hitY - 58 - 44 * ease);
+          ctx.globalAlpha = Math.min(1, t / 0.12) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1) * 0.9;
+          drawNumberPop(ctx, e.text, e.perfect, sdpr, W / 2, jy + 30 - 6 * ease);
         } else if (e.k === "spark") {
           ctx.globalCompositeOperation = "lighter";
           ctx.fillStyle = `hsl(${hue},100%,70%)`;
@@ -1913,7 +1984,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     if (drillRef.current) { /* a section loop counts itself in with clicks, no 3-2-1 */ }
     else if (songTime < SONG_LEAD) {
-      const c = Math.ceil(SONG_LEAD - songTime);
+      // the count on the screen is the count in the ear: one number per count-in click, in the song's own beat (the last
+      // bar before the first note: 4-3-2-1 in 4/4, 3-2-1 in 3/4), not a 3-2-1 in seconds over clicks in another tempo
+      const left = Math.ceil((SONG_LEAD - songTime) / spbNow - 1e-6);
+      // ... and only a beat whose click was really booked gets its number
+      const c = left <= countInBeats(spbNow, beatsPerBarOf(metaNow)) && clickLogRef.current.some(k => k.countIn && k.beat === -left) ? left : null;
       if (c !== songCountdownRef.current) { songCountdownRef.current = c; setSongCountdown(c); }
     } else if (songCountdownRef.current !== 0) { songCountdownRef.current = 0; setSongCountdown(null); flashGo(); }
     const dr = drillRef.current;
@@ -2274,10 +2349,19 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         setTimeout(() => { if (drillRef.current === dr) endDrill(); }, 1100);
         return;
       }
-      dr.rung = nextDrillTempo(dr.rung);
+      dr.fails = 0;
+      dr.rung = dr.slowed ? climbDrillTempo(dr.rung) : nextDrillTempo(dr.rung);
       announce(T(`⏫ ผ่าน! เท็มโป ${Math.round(dr.rung * 100)}%`, `⏫ Passed! Tempo ${Math.round(dr.rung * 100)}%`, `⏫ 通过！速度 ${Math.round(dr.rung * 100)}%`));
     } else {
-      announce(T(`อีกรอบ — แม่น ${acc}% ต้องได้ 90%`, `Again — ${acc}%, need 90%`, `再来 — ${acc}%，需要 90%`));
+      // two failed passes in a row at one speed: the loop slows down by itself, one notch, never under half speed —
+      // and climbs back as the passes succeed. A pass that succeeds never slows anything.
+      dr.fails = (dr.fails || 0) + 1;
+      const slower = dr.fails >= 2 ? slowerDrillTempo(dr.rung) : dr.rung;
+      if (slower < dr.rung - 1e-9) {
+        dr.rung = slower; dr.fails = 0; dr.slowed = (dr.slowed || 0) + 1;
+        logPa(`drill-slow:${id}:${dr.seg.idx}:${Math.round(dr.rung * 100)}`);
+        announce(T(`🐢 ช้าลงหน่อยนะ เท็มโป ${Math.round(dr.rung * 100)}%`, `🐢 A little slower: tempo ${Math.round(dr.rung * 100)}%`, `🐢 慢一点：速度 ${Math.round(dr.rung * 100)}%`));
+      } else announce(T(`อีกรอบ — แม่น ${acc}% ต้องได้ 90%`, `Again — ${acc}%, need 90%`, `再来 — ${acc}%，需要 90%`));
     }
     setTimeout(() => { if (drillRef.current === dr && songRunRef.current && !pausedRef.current) beginDrillPass(); }, 1100);
   }

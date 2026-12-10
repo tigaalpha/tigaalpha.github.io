@@ -3097,7 +3097,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
 });
 
 export const SP_WKW = 30, SP_GAP = 2, SP_BKW = 19; // white width, gap, black width
-export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null, waitSet = null, missNote = null }) {
+export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null, fingerMap = null, onNote = null, baseOct = 4, octs = 2, scroll = false, fullWidth = false, litColors = null, runners = null, waitSet = null, missNote = null, wrongNote = null }) {
   // litColors (optional): { note: css colour } — a lit key takes the colour of
   // the note coming down its lane (Play Along); read as --kc by the styles
   // runners (optional): [{ left, width, black, dir }] from gpKeyBox — the light that runs along the top of the keys to the next
@@ -3107,7 +3107,8 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
   const scrollerRef = useRef(null);
   const isLit = (n) => (litSet && litSet.includes(n)) || litNote === n;
   // Play Along only: waitSet = the keys a practice run is waiting for (a gentle pulse), missNote = the key of a note that just went by (a brief red)
-  const xc = (n) => (waitSet && waitSet.includes(n) ? " wait" : "") + (missNote === n ? " missk" : "");
+  // wrongNote = the key the player pressed that was not the note (red: the one colour that means "wrong")
+  const xc = (n) => (waitSet && waitSet.includes(n) ? " wait" : "") + (missNote === n ? " missk" : "") + (wrongNote === n ? " wrongk" : "");
   // start the slidable keyboard centered on middle C (C4 = white index 14 of C2..B6)
   useEffect(() => {
     if (!scroll) return;
@@ -3174,7 +3175,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
           <button key={k.n} className={`gpw${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={isLit(k.n) ? kc(k.n) : undefined}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
-            aria-label={k.l}>
+            aria-label={k.l} data-n={k.n}>
             <span>{k.l}</span>
             {isLit(k.n) && fingerMap && fingerMap[k.n] != null && <span className="gpfinger">{fingerMap[k.n]}</span>}
           </button>
@@ -3183,7 +3184,7 @@ export const GamePiano = memo(function GamePiano({ litNote = null, litSet = null
           <button key={k.n} className={`gpb${isLit(k.n) ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}${xc(k.n)}`}
             style={{ left: (((k.after + 1) / NW) * 100 - bw / 2) + "%", width: bw + "%", ...(isLit(k.n) ? kc(k.n) : null) }}
             onPointerDown={(e) => onKeyPointerDown(e, k.n)} onPointerMove={(e) => onKeyPointerMove(e, k.n)} onPointerUp={onKeyPointerUp}
-            aria-label={k.l}>
+            aria-label={k.l} data-n={k.n}>
             {isLit(k.n) && fingerMap && fingerMap[k.n] != null && <span className="gpfinger">{fingerMap[k.n]}</span>}
           </button>
         ))}

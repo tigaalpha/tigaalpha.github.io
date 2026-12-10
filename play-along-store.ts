@@ -45,3 +45,8 @@ export function createGameStore(initial) {
 export function useGameField(store, key) {
   return useSyncExternalStore(store.subscribe, () => store.get()[key], () => store.get()[key]);
 }
+
+/* What the falling bars carry (2026-12-10): the note's letter, the finger number, both or nothing. One device-wide choice. */
+export const PA_LABELS = ["both", "names", "fingers", "off"];
+export function paLabelsPref() { try { const v = localStorage.getItem("tg_pa_labels"); return PA_LABELS.includes(v) ? v : "both"; } catch (e) { return "both"; } }
+export function setPaLabels(store, v) { const nv = PA_LABELS.includes(v) ? v : "both"; try { localStorage.setItem("tg_pa_labels", nv); } catch (e) {} store.set("songLabels", nv); }

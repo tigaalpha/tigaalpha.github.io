@@ -1459,6 +1459,30 @@ export function createBand(opts) {
       }
       chain = null; nextHalf = null; wasFever = false; resetArr();
     },
+    /* 2026-12-10 · practice mode (the song stops and waits for the right key). A groove cannot be kept over a clock that stands
+       still, and dead silence makes the wait feel like a fault. So the band HOLDS: one soft chord of the bar the player is in (the
+       bed's own voice, at the bed's level) and, under a right-hand tune, a quiet bass root — struck on each bar line the song
+       reaches and, while the song stands still, about once a bar. No drums, nothing in the tune's octave where the tune sounds
+       (melDuring), every note through suppress(). Only for a player the band may play pitched notes for: a pianist on the
+       microphone gets silence, exactly as before. Booked into the log as part "v". */
+    vamp(beat, when, dur) {
+      if (!level || _sfxMuted || !state.pitched || state.soft) return false;
+      try {
+        const c = chordAt(Math.max(0, beat));
+        if (!c) return false;
+        pro = false;
+        const low = hand === "right";
+        const bn = voice(c, "q", low ? 48 : 60, low ? 64 : 76, melDuring(c));
+        const ki = keysInstOf(kit);
+        const entry = { beat, when, drum: "", pos: 0, parts: "v", extras: "", notes: [], lvl: -1, bar: Math.floor((beat - pickup) / bpb + 1e-6) };
+        if (ki && sampleReady(ki)) keys(when, bn, dur * 0.95, 0.0095, ki, "c");
+        else section(when, bn, dur * 0.98, { sample: padInst, v: padInst ? 0.017 : 0.02, type: "triangle", attack: 0.3, release: 0.6, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c" });
+        note(entry, bn, "chord");
+        if (low) { const br = 12 * 3 + c.root; bass(when, br, Math.min(dur, 1.8) * 0.9, 0.042, true); note(entry, br, "chord"); }
+        log.push(entry);
+        return true;
+      } catch (e) { return false; }
+    },
     /* The count-in and the drill's pass count-ins: drum sticks. */
     stick(when, accent, last = false) {
       if (!level || _sfxMuted) return false;

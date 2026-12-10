@@ -66,7 +66,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_charModelSet: "flag", tg_pa_intro: "flag", tg_pvp_tut_seen: "flag", tg_paid_activated: "flag", tg_song_gift: "flag", tg_welcomed: "flag",
   // ── settings that describe the person (newest edit wins) ──
   tg_adv_career: "lww", tg_adv_diff: "lww", tg_adv_sub: "lww", tg_adv_vo: "lww", tg_detail: "lww", tg_loadouts: "lww",
-  tg_skl_eq: "lww", tg_pa_fx: "lww", tg_pa_kind: "lww", tg_pa_band: "lww", tg_pa_accomp: "lww", tg_pa_view: "lww",
+  tg_skl_eq: "lww", tg_pa_fx: "lww", tg_pa_kind: "lww", tg_pa_band: "lww", tg_pa_accomp: "lww", tg_pa_view: "lww", tg_pa_labels: "lww",
   tg_pvp_tier: "lww", tg_pvp_squad: "lww", tg_pvp_colorway: "lww", tg_vidsub_lang: "lww", tg_last_song: "lww",
   tg_vmvoice: "lww", tg_vmpoly: "lww", tg_adv_quiz: "lww", tg_adv_weak: "lww", tg_petbag: "lww", tg_petexped: "lww",
   tg_coach_skip_day: "lww", tg_broadcast_seen: "lww", tg_atip_last_delivered: "lww", tg_kid: "lww", tg_goal: "lww",

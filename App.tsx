@@ -4061,6 +4061,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const showLock = (text) => { setLockMsg(text); clearTimeout(lockMsgT.current); lockMsgT.current = setTimeout(() => setLockMsg(null), 3200); };
   useEffect(() => () => clearTimeout(lockMsgT.current), []);
   const [filtersOpen, setFiltersOpen] = useState(false);   // level / favourites live behind one button
+  const [songQ, setSongQ] = useState("");                  // find a song by name: the field lives behind the same Filter button (never on the first screen: owner, 2026-10-01)
   const [filter, setFilter] = useState(-1);   // -1 all · 0 favorites · 1/2/3 by difficulty
   const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_favs") || "[]"); } catch (e) { return []; } });
   const toggleFav = (id) => setFavs(prev => {
@@ -4244,6 +4245,8 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   } else if (genreFilter !== "all") {
     list = list.filter(s => s.custom ? false : (SONG_GENRES[s.id] || "other") === genreFilter);
   }
+  const songQn = songQ.trim().toLowerCase();
+  if (songQn) list = list.filter(s => [s.en, s.th, s.zh, tr(s, lang)].some(v => typeof v === "string" && v.toLowerCase().includes(songQn)));
   const eraInfo = SONG_ERAS.find(e => e.code === genreFilter) || null;
   /* The section a song is shown under (SONG_SECTIONS). Favourites form a section of their own only above the rest of the whole
      library — in a chip they stay inside their category, and in the Favorites filter every song is one — and, as before, the
@@ -4267,7 +4270,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const SONG_SLICE0 = 60, SONG_SLICE = 120;
   const [shown, setShown] = useState(SONG_SLICE0);
   const moreRef = useRef<HTMLDivElement | null>(null);
-  useEffect(() => { setShown(SONG_SLICE0); }, [cat, filter, genreFilter, mySongs.length]);
+  useEffect(() => { setShown(SONG_SLICE0); }, [cat, filter, genreFilter, mySongs.length, songQn]);
   /* One more page of the originals shelf when the card list has run past what has
      been fetched. It has to live HERE, not beside the other shelf state: this
      component reads `shown` in a dependency array, and `shown` is not in scope
@@ -4434,6 +4437,11 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           <div className="songfilters" hidden={!filtersOpen && filter === -1}>
             {filters.map(f => <button key={f.k} className={`songfilter${filter === f.k ? " on" : ""}`} onClick={() => setFilter(f.k)}>{f.label}</button>)}
           </div>
+          <div className="songfindrow" hidden={!filtersOpen && !songQn}>
+            <input className="songfind" type="search" inputMode="search" enterKeyHint="search" value={songQ} onChange={e => setSongQ(e.target.value.slice(0, 40))}
+              placeholder={"🔎 " + T("ค้นหาเพลง", "Search songs", "搜索歌曲")} aria-label={T("ค้นหาเพลง", "Search songs", "搜索歌曲")} />
+            {songQn && <button className="songfilter" onClick={() => setSongQ("")} aria-label={T("ล้างคำค้น", "Clear search", "清除搜索")}>✕</button>}
+          </div>
           <div className="genrefilters">
             {GENRE_CHIPS.map(g => (
               <button key={g.code} className={"genrechip" + (genreFilter === g.code ? " active" : "")}
@@ -4483,7 +4491,18 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           {lockMsg && <div className="songlockmsg" role="status">🔒 {lockMsg}</div>}
           {/* Continue + Up next share ONE block with one heading, so the top of the list
               reads as "where you were / where to go" and not as two more sections. */}
-          {lastSong && filter === -1 && (() => {
+          {/* A first-time player has no "Continue": ONE song to start with instead (the shortest of the easy ones), so the first
+              tap is not a guess among a thousand cards. It is a song card like the others, and it goes once a song has been played. */}
+          {!lastSong && filter === -1 && genreFilter === "all" && !songQn && (() => {
+            const st = SONGS.find(x => x.id === "hot_cross_buns") || SONGS.find(x => x.diff === 1 && (SONG_GENRES[x.id] || "") === "kids");
+            return st ? (
+              <div className="songcontinue songnow songstarthere" data-start={st.id}>
+                <div className="songcontinue-lbl">{T("🌟 เริ่มที่เพลงนี้", "🌟 Start here", "🌟 从这首开始")} <small>{T("เพลงแรก: สั้น สามคีย์ มือเดียว", "Your first song: short, three keys, one hand", "第一首：短、三个键、单手")}</small></div>
+                {Card(st, "s-")}
+              </div>
+            ) : null;
+          })()}
+          {lastSong && filter === -1 && !songQn && (() => {
             const nx = nextSongAfter(!lastSong.custom ? lastSong : null, level, plan);
             const up = nx && nx.id !== lastSong.id ? nx : null;
             return (
@@ -4512,7 +4531,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           )}
           <div className="songgrid">
             {list.length ? gridItems
-              : <div className="songempty">{genreFilter === ORIGINAL_SHELF ? (origErr ? "" : T("กำลังโหลด…", "Loading…", "加载中…")) : lc.songFavEmpty}</div>}
+              : <div className="songempty">{songQn ? T(`ไม่พบเพลงที่ตรงกับ “${songQ.trim()}”`, `No song matches “${songQ.trim()}”`, `没有与“${songQ.trim()}”匹配的歌曲`) : genreFilter === ORIGINAL_SHELF ? (origErr ? "" : T("กำลังโหลด…", "Loading…", "加载中…")) : lc.songFavEmpty}</div>}
           </div>
           {shown < list.length && <div ref={moreRef} className="songmore" aria-hidden="true" />}
         </>
