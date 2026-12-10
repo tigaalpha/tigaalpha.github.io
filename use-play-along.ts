@@ -3,7 +3,7 @@ import {
   getAC, playPianoNote, preloadPianoSamples, playMiss, playUi, playWhoosh, playBoom, playClickAt, playCrowd,
   pcOf, stopPracticeListeners, startMidiListener, startMicListener, laneHue, roundRect,
   SONG_LEAD, SONG_DEBOUNCE_MS, SONG_ECHO_MS, setMicSafe, _micSafe,
-  expandSong, normalizeSeq, noteKeyFrac, keyFracIn, defaultKeyRange, handHue, gpKeyBox, noteToMidi, _PC, _PCI, playBackingChord, songTonic, pickupBeatsOf, songChordBars,
+  expandSong, normalizeSeq, noteKeyFrac, keyFracIn, defaultKeyRange, handHue, gpKeyBox, noteToMidi, _PC, _PCI, playBackingChord, songTonic, pickupBeatsOf, songChordBars, detectSongKey,
   songTechniqueProfile, estimateSongDifficulty,
   THEORY_REF,
 } from "./music-engine";
@@ -23,6 +23,7 @@ import { logPractice, scoreDynamics, logGame, canUse, bumpUsage } from "./App";
 import { createGameStore } from "./play-along-store";
 import { refreshWeekly, submitWeekly, submitGhost, prefetchGhost, ghostFor } from "./play-along-online";
 import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts } from "./play-along-band";
+import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme } from "./play-along-stage";
 import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
@@ -552,7 +553,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (nv === songAccompRef.current) return;
     songAccompRef.current = nv; setSongAccompState(nv); lsSet("tg_pa_accomp", nv);
     if (bandRef.current) bandRef.current.setLevel(nv === "track" ? songBandRef.current : 0);
-    try { const m = songMetaRef.current; if (nv === "track" && m) preloadBandSamples(getAC(), SONG_GENRES[m.id] || m.sty || ""); } catch (e) {}   // the player just chose the backing track: fetch its instruments now
+    try { const m = songMetaRef.current; if (nv === "track" && m) { const a = bandArr(m); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the player just chose the backing track: fetch its instruments now
     if (songRunRef.current) announce(nv === "track" ? "🎼 Backing track" : "⏱ Metronome");
   }
   /* How the song is shown (owner, 2026-09-30): "fall" — gems falling to the keys, the staff above — or "sheet": no falling
@@ -770,7 +771,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songDataRef.current = expandSong(meta, playAlongHand);
     songMetaRef.current = meta;
     setSongMeta(meta); try { prefetchGhost(songIdOf(meta), 1); refreshWeekly(); } catch (e) {}
-    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") preloadBandSamples(getAC(), SONG_GENRES[meta.id] || meta.sty || ""); } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
+    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
     setSongResult(null); setSongTigaTip(null);
     setSongAnalysis(null);
     setDrillPlan(null); drillPlanRef.current = null; setDrillCleared([]);
@@ -913,14 +914,23 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     return out;
   }
+  /* 2026-12-10 · what the band plays this song as: its mood (play-along-mood.ts: valence, arousal, a named character and the devices for
+     it, read from the song's own notes) and its style. A song with no genre of its own (one the player wrote) takes the style its mood
+     names, so every song gets an arrangement; a song whose mood cannot be read plays the band as it was. */
+  function bandArr(meta) {
+    let mood = null;
+    try { if (meta && meta.seq && meta.bpm) mood = songMood(meta, { bpb: beatsPerBarOf(meta), genre: SONG_GENRES[meta.id] || meta.sty || "", key: detectSongKey(meta) }); } catch (e) { mood = null; }
+    return { mood, style: (meta && (SONG_GENRES[meta.id] || meta.sty)) || (mood ? mood.style : "") };
+  }
   function makeBand(meta, data) {
     if (bandRef.current) bandRef.current.cut();
     bandRef.current = null;
     if (!meta || !meta.bpm || !data) return;
     const spb = 60 / meta.bpm;
-    const style = SONG_GENRES[meta.id] || meta.sty || "";
+    const { style, mood } = bandArr(meta);
     bandRef.current = createBand({
-      bars: songChordBars(meta, pickupRef.current, { split: true, primary: true, ...bandChordOpts(style) }),   // (a styled band's chords may carry a seventh; the left-hand part never asks for one)
+      mood,
+      bars: songChordBars(meta, pickupRef.current, { split: true, primary: true, ...bandChordOpts(style, mood) }),   // (a styled band's chords may carry a seventh, a calm dark song changes chord once a bar; the left-hand part never asks for either)
       beatsPerBar: beatsPerBarOf(meta), pickup: pickupRef.current, spb, lead: SONG_LEAD,
       endBeat: (data.dur || 0) / spb, hand: playAlongHandRef.current, level: songAccompRef.current === "track" ? songBandRef.current : 0,
       bpm: meta.bpm, style, mel: melodyForBand(meta),
