@@ -9,8 +9,13 @@ import { join } from "node:path";
 import { JSDOM } from "jsdom";
 
 const B = "bundle";
-const idx = readdirSync(B).find(f => f.startsWith("index.template-") && f.endsWith(".js"));
+/* The entry the served page loads is the one index.html names. bundle/ keeps the hashed files of the last 8 builds, so "the first
+   index.template-*.js by name" can be an OLDER build's entry: on 2026-12-10 it was, and this test then says nothing about the build
+   just made. Only when index.html names none does it fall back to the first one. */
+const named = (() => { try { const m = /bundle\/(index\.template-[\w-]+\.js)/.exec(readFileSync("index.html", "utf8")); return m ? m[1] : null; } catch (e) { return null; } })();
+const idx = named || readdirSync(B).find(f => f.startsWith("index.template-") && f.endsWith(".js"));
 if (!idx) { console.error("no bundle"); process.exit(1); }
+console.log("entry under test: " + B + "/" + idx + (named ? " (the one index.html loads)" : " (index.html names none: the first by name)"));
 const code = readFileSync(join(B, idx), "utf8");
 /* The size of the original shelf, from the manifest the app itself reads at
    runtime. The pathway's song door states that number to the user, so the

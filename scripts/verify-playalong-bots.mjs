@@ -13,7 +13,8 @@
    game's own sounds switching to their mic-safe voice for a pianist and a
    tapping player's mic being put aside, the
    backing track / metronome choice at the top right, the ready screen wears the app's
-   theme (light and dark) with its settings open at the top and Start in
+   theme (light and dark) with its essential settings (speed, hands) open under the
+   title, the rarely used ones behind one "More options" button, and Start in
    reach, and the other pages still open.
 
      npm run build && node scripts/verify-playalong-bots.mjs
@@ -780,8 +781,14 @@ if (want("accomp")) {
   rec("accomp-none-in-practice", cp.filter(c => c.countIn).length >= 3 && after(cp) === 0, `practice with the metronome chosen: count-in ticks ${cp.filter(c => c.countIn).length} · clicks after it ${after(cp)}`);
   await done(pr);
 }
-// ── 16. the ready screen: the app's own theme (white / dark), the settings always open and
-//        first on the screen, Start reachable without scrolling; neon only once the song starts ──
+// ── 16. the ready screen: the app's own theme (white / dark), the title block first and the run's settings under it,
+//        Start reachable without scrolling; neon only once the song starts.
+//        The rule about folding changed on 2026-12-10 (owner). It used to be "everything always open, no fold link on this
+//        screen" (2026-09-30 / 2026-10-10). Now: the ESSENTIAL choices are always on the screen (4 speeds, 3 hands, and in
+//        the header the view pair and backing track / metronome), and the rarely used ones (loop, the bars' labels, the
+//        online duel) sit behind exactly ONE "More options" button: closed by default, a real button with aria-expanded and
+//        aria-controls, one tap opens it, Enter / Space work from the keyboard, opening it never moves Start, and it saves
+//        nothing in localStorage. ──
 if (want("ready-theme")) {
   const lum = (rgb) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(rgb || ""); return m ? (0.2126 * +m[1] + 0.7152 * +m[2] + 0.0722 * +m[3]) / 255 : -1; };
   for (const [mode, w, h] of [["light", 376, 700], ["dark", 376, 700], ["light", 360, 640], ["light", 412, 915]]) {
@@ -789,27 +796,53 @@ if (want("ready-theme")) {
     await openList(s.p); await openSong(s.p, "Mary");
     await s.p.waitForSelector(".songready .pl-settings", { timeout: 8000 });
     await s.p.waitForTimeout(500);
-    const r = await s.p.evaluate(() => {
+    const snap = () => s.p.evaluate(() => {
       const q = (sel) => document.querySelector(sel);
-      const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), h: Math.round(b.height) }; };
+      const all = (sel) => [...document.querySelectorAll(sel)];
+      const box = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), left: Math.round(b.left), right: Math.round(b.right), h: Math.round(b.height), w: Math.round(b.width) }; };
+      const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";   // drawn: not under a hidden / display:none ancestor
       const root = q(".songov"), ready = q(".songready"), hdr = q(".songhdr"), st = q(".songready .pl-start");
       const cs = (el, k) => el ? getComputedStyle(el)[k] : "";
       const settings = q(".pl-settings"), title = q(".songready .pl-title"), tempo = q(".songready .songtempo"), hands = q(".songready .songhands");
+      const folds = all(".songready [aria-expanded]"), more = folds[0] || null, region = more ? document.getElementById(more.getAttribute("aria-controls") || "-") : null;
       return {
         cls: root.className, bg: cs(ready, "backgroundColor"), rootBg: cs(root, "backgroundColor"), hdrBg: cs(hdr, "backgroundColor"),
         titleColor: cs(title, "color"), startBg: cs(st, "backgroundImage") + " " + cs(st, "backgroundColor"),
         hdr: box(hdr), settings: box(settings), title: box(title), start: box(st), tempo: box(tempo), hands: box(hands),
-        toggleLink: !!q(".songready [aria-expanded]"), tempoBtns: document.querySelectorAll(".songready .songtempobtn").length, handBtns: document.querySelectorAll(".songready .songhandbtn").length,
+        tempoBtns: all(".songready .songtempobtn").filter(vis).length, handBtns: all(".songready .songhandbtn").filter(vis).length,
+        viewBtns: all(".songhdr .pl-view button").filter(vis).length, modeBtns: all(".songhdr .pl-mode button").filter(vis).length,
+        folds: folds.length, moreTag: more ? more.tagName : "", moreOff: more ? more.disabled || more.tabIndex < 0 : true, moreExp: more ? more.getAttribute("aria-expanded") : "", moreBox: box(more), region: !!region, regionShown: vis(region),
+        loop: all(".songready .pl-toggle").some(e => vis(e) && /🔁/.test(e.textContent)), labels: vis(q(".songready .pl-labels")), duel: all(".songready .songbtn, .songready .pl-pvp").some(e => vis(e) && /⚔/.test(e.textContent)),
+        lsKeys: Object.keys(localStorage).sort().join(","),
         overflowX: document.documentElement.scrollWidth > window.innerWidth, vh: window.innerHeight,
         scrolls: ready.scrollHeight > ready.clientHeight,
       };
     });
+    const r = await snap();
     const tag = `${mode} ${w}×${h}`;
     await s.p.screenshot({ path: `${OUT}/ready-${mode}-${w}x${h}.png` });
     const L = lum(r.bg);
     rec(`ready-${tag}-theme`, /pl-themed/.test(r.cls) && !/playal/.test(r.cls) && (mode === "dark" ? L >= 0 && L < 0.2 : L > 0.85) && (mode === "dark" ? lum(r.titleColor) > 0.7 : lum(r.titleColor) < 0.3) && !/255, 60, 210|140, 70, 255/.test(r.startBg), `root "${r.cls}" · ground ${r.bg} (luma ${L.toFixed(2)}) · title ${r.titleColor} · Start ${r.startBg.slice(0, 60)}`);
-    rec(`ready-${tag}-settings-first`, !r.toggleLink && r.tempoBtns === 4 && r.handBtns === 3 && r.settings && r.title && r.title.top >= r.hdr.bottom - 1 && r.title.top - r.hdr.bottom < 24 && r.settings.top > r.title.top, `(owner 2026-10-10: title block first, settings under it) settings ${JSON.stringify(r.settings)} just under the header (bottom ${r.hdr && r.hdr.bottom}) · above the title (top ${r.title && r.title.top}) · no fold/unfold link ${!r.toggleLink} · ${r.tempoBtns} speeds, ${r.handBtns} hands`);
+    rec(`ready-${tag}-settings-first`, r.tempoBtns === 4 && r.handBtns === 3 && r.viewBtns === 2 && r.modeBtns === 2 && r.settings && r.title && r.title.top >= r.hdr.bottom - 1 && r.title.top - r.hdr.bottom < 24 && r.settings.top > r.title.top, `(owner 2026-10-10: title block first, settings under it; 2026-12-10: the essentials always on the screen) settings ${JSON.stringify(r.settings)} under the title (top ${r.title && r.title.top}), which is just under the header (bottom ${r.hdr && r.hdr.bottom}) · shown without opening anything: ${r.tempoBtns} speeds, ${r.handBtns} hands, ${r.viewBtns} views, ${r.modeBtns} backing / metronome`);
     rec(`ready-${tag}-start-reachable`, r.start && r.start.bottom <= r.vh && r.start.top >= 0 && !r.overflowX, `Start ${JSON.stringify(r.start)} in a ${r.vh}px screen · sideways scroll ${r.overflowX} · content scrolls ${r.scrolls}`);
+    // the extras: ONE disclosure, closed by default, nothing of them on the screen until it is opened
+    rec(`ready-${tag}-more-closed`, r.folds === 1 && r.moreTag === "BUTTON" && !r.moreOff && r.moreExp === "false" && r.region && !r.regionShown && !r.loop && !r.labels && !r.duel && r.moreBox && r.moreBox.h >= 44 && r.moreBox.w >= 44,
+      `(owner 2026-12-10) fold buttons on the ready screen ${r.folds} · <${r.moreTag.toLowerCase()}> aria-expanded="${r.moreExp}" · names a region that exists ${r.region} and is not drawn ${!r.regionShown} · loop ${r.loop} / labels ${r.labels} / duel ${r.duel} shown · target ${r.moreBox && r.moreBox.w}×${r.moreBox && r.moreBox.h}px`);
+    // one tap opens it; Start has not moved; then the keyboard: Enter closes it, Space opens it again; nothing is remembered
+    await s.p.tap(".songready [aria-expanded]"); await s.p.waitForTimeout(250);
+    const o = await snap();
+    await s.p.evaluate(() => { const m = document.querySelector(".songready [aria-expanded]"); if (m) m.scrollIntoView({ block: "start" }); }); await s.p.waitForTimeout(150);
+    await s.p.screenshot({ path: `${OUT}/ready-more-${mode}-${w}x${h}.png` });
+    rec(`ready-${tag}-more-one-tap`, o.moreExp === "true" && o.regionShown && o.loop && o.labels && o.duel && o.start.top === r.start.top && o.start.bottom <= o.vh && o.tempoBtns === 4 && o.handBtns === 3 && !o.overflowX,
+      `after one tap: aria-expanded="${o.moreExp}" · loop ${o.loop} / labels ${o.labels} / duel ${o.duel} shown · Start top ${r.start.top} -> ${o.start.top} (screen ${o.vh}) · the essentials still there ${o.tempoBtns}+${o.handBtns}`);
+    await s.p.focus(".songready [aria-expanded]"); await s.p.keyboard.press("Enter"); await s.p.waitForTimeout(200);
+    const k1 = await snap();
+    await s.p.keyboard.press("Space"); await s.p.waitForTimeout(200);
+    const k2 = await snap();
+    rec(`ready-${tag}-more-keyboard`, k1.moreExp === "false" && !k1.regionShown && !k1.loop && k2.moreExp === "true" && k2.regionShown && k2.loop && k2.lsKeys === r.lsKeys,
+      `focus + Enter: aria-expanded="${k1.moreExp}", region drawn ${k1.regionShown} · Space: "${k2.moreExp}", region drawn ${k2.regionShown} · localStorage keys unchanged by opening and closing ${k2.lsKeys === r.lsKeys}`);
+    await s.p.tap(".songready [aria-expanded]"); await s.p.waitForTimeout(150);   // closed again: the rest of this section runs on the default screen
+    await s.p.evaluate(() => { const y = document.querySelector(".songready"); if (y) y.scrollTop = 0; });
     // the settings really work without opening anything: pick 0.75× and Left
     if (mode === "light" && w === 376) {
       await s.p.click(".songready .songtempobtn >> text=0.75×"); await s.p.click(".songready .songhandbtn >> nth=1");

@@ -696,6 +696,28 @@ for (const lang of ["th", "en", "zh", "ja", "ko", "ru", "hi", "es", "fr", "de", 
     const g = await page.evaluate(() => { const p = document.querySelector(".guestloginpill"), f = document.querySelector(".hdr .flagwrap"), t = document.querySelector(".guestloginpill-tx"), h = document.querySelector(".hdr-r .hdrgo"); if (!p || !f || !t) return null; const a = p.getBoundingClientRect(), b = f.getBoundingClientRect(), tr = t.getBoundingClientRect(); const rtl = document.documentElement.dir === "rtl" || getComputedStyle(document.body).direction === "rtl"; return { clearOfFlag: rtl ? a.left >= b.right - 1 : a.right <= b.left + 1, inView: a.left >= -0.5 && a.right <= window.innerWidth + 0.5, labelW: Math.round(tr.width), clipped: t.scrollWidth - t.clientWidth, goShown: h ? getComputedStyle(h).display !== "none" : null }; });
     const longOnTiny = w < 360 && ["fr", "de", "ja", "es", "hi", "ru"].includes(lang);   // a 320 / 340 px phone: the long words may still end in an ellipsis (at least 28 px of them)
     ok(!!g && g.clearOfFlag && g.inView && (g.clipped === 0 || (longOnTiny && g.labelW >= 28)) && g.goShown === false, `${lang} @${w}px: the Login pill is whole and clear of the flag, its label whole (an ellipsis only on a phone under 360 px), no half-cut profile button beside it ${JSON.stringify(g)}`);
+    // owner 2026-12-10: the name in the header is ALWAYS the words "TIGA ALPHA", in every language and at every width (for one round fr / ja / de showed the piano mark alone up to 480 px), and making
+    // room for it may not cut the Game Energy pill: the pill is whole inside its group and clear of the flag
+    const n = await page.evaluate(() => {
+      const q = (s) => document.querySelector(s), bx = (e) => (e ? e.getBoundingClientRect() : null), shown = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== "hidden";
+      const tx = q(".hdr .lmark-tx"), lm = bx(q(".hdr .lbox.lmark")), t = bx(tx), gp = q(".hdr .gpbar-hdrp .gpbar"), g = bx(gp), hr = bx(q(".hdr .hdr-r")), f = bx(q(".hdr .flagwrap"));
+      const rtl = document.documentElement.dir === "rtl";
+      return { text: shown(tx) ? tx.textContent : "", whole: shown(tx) && tx.scrollWidth <= tx.clientWidth + 1 && t.left >= lm.left - 0.6 && t.right <= lm.right + 0.6 && t.left >= 0 && t.right <= innerWidth,
+        energy: shown(gp) && g.left >= hr.left - 0.6 && g.right <= hr.right + 0.6 && (rtl ? g.left >= f.right - 0.6 : g.right <= f.left + 0.6), over: document.documentElement.scrollWidth - innerWidth };
+    });
+    ok(n.text === "TIGA ALPHA" && n.whole && n.energy && n.over <= 1, `${lang} @${w}px: the header's name is the words "TIGA ALPHA", whole, and the Game Energy pill is whole and clear of the flag ${JSON.stringify(n)}`);
+    await ctx.close();
+  }
+}
+
+{
+  // owner 2026-12-10: the members' "Continue" row above the lesson table stays, and a guest NEVER gets it: not with the strip above the table, not after closing the strip, and not when the
+  // lesson the guest is on is below the first group (the case the row exists for)
+  for (const closed of [false, true]) {
+    const { ctx, page } = await visitor({ lang: "en", w: 390, h: 844, seed: { tg_path_done: JSON.stringify(["scale", "interval"]), ...(closed ? { tg_guest_hero_closed: "1" } : {}) } });
+    await boot(page);
+    const g = await page.evaluate(() => { const cur = document.querySelector('.pathpage .pcard[aria-current="step"]'), first = document.querySelector(".pathpage .pgroup"); return { row: !!document.querySelector(".pcont"), cur: cur ? cur.id : "", belowFirstGroup: !!cur && !!first && !first.contains(cur), strip: !!document.querySelector("[data-guest-hero]") }; });
+    ok(!g.row && g.belowFirstGroup && g.strip === !closed, `a guest whose lesson is below the first group (${g.cur}), strip ${closed ? "closed" : "open"}: no "Continue" row ${JSON.stringify(g)}`);
     await ctx.close();
   }
 }
