@@ -1255,10 +1255,10 @@ export function createBand(opts) {
        allowed to reach. */
     const A = arcAt(bar, p, onBeat);
     /* 2026-12-10 · the phrase's loudness for this half-beat, on the gain after the compressor: it glides there (a crescendo is a line, not
-       steps), and the downbeat a build lands on is set at once (the release is sudden on purpose: lever "loudness and sudden change") */
+       steps), and the downbeat a build lands on arrives at once (the release is sudden on purpose: lever "loudness and sudden change") */
     if (MD) {
       const mg = node().mdG;
-      if (mg) { const gv = mood ? moodDyn(bar, pos) : 1; if (relNow) mg.gain.setValueAtTime(gv, when); else mg.gain.setTargetAtTime(gv, when, Math.min(0.12, beatSec * 0.2)); }
+      if (mg) { const gv = mood ? moodDyn(bar, pos) : 1; mg.gain.setTargetAtTime(gv, when, relNow ? 0.008 : Math.min(0.12, beatSec * 0.2)); }      // (the release arrives in about 25 ms: sudden to the ear, and no step for a held pad to click on)
     }
     const melHere = melBusy(beat);
     // ── M1 · M2 · M4 · the drums follow the song's metre and its style.

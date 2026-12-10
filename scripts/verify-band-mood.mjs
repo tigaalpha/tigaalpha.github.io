@@ -23,7 +23,7 @@
    tremolo); the recorded instruments are checked by verify-band-samples.mjs and verify-band-sampled.mjs. Brightness, density and decibels
    are correlates that the literature associates with perceived emotion; whether a player FEELS anything is not measured anywhere. */
 import { execSync } from "node:child_process";
-import { mkdirSync, rmSync } from "node:fs";
+import { mkdirSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { loadBand, makeContext, render, appBus, renderMelodyRef, measure, spectrum, bandMix, barCurve, melodyMask, windowDb, SR } from "./band-audio-lab.mjs";
@@ -108,6 +108,16 @@ if (want("model")) {
   check("the device table: the sad and dark characters are dark, without hand percussion, in a longer hall", ["melancholy", "tense", "dramatic", "mysterious"].every((c) => D[c].bright < 1 && D[c].perc.length === 0 && D[c].tail >= 1.8));
   check("the device table: the calm characters sit behind the beat, legato, with swelling strings", ["tender", "nostalgic", "melancholy"].every((c) => D[c].late > 0 && D[c].stacc > 1 && D[c].swell && D[c].piano && D[c].hall >= 0.2));
   check("the device table: tension is a heartbeat, a pedal and tremolo; drama is tremolo, a lament and timpani", D.tense.drums === "heart" && D.tense.bass === "pedal" && D.tense.trem && D.dramatic.trem && D.dramatic.bass === "lament" && D.dramatic.build === "timp");
+  /* the download: what one song fetches (its style's instruments and its mood's), from the shipped manifest */
+  const mf = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
+  let worst = 0, worstOf = "", missing = [];
+  for (const st of Object.keys(band.BAND_STYLES)) for (const ch of Object.keys(D)) {
+    const names = band.bandSampleNames(st, { dev: D[ch] });
+    for (const n of names) if (!mf[n]) missing.push(n);
+    const bytes = [...new Set(names)].reduce((a, n) => a + ((mf[n] || {}).bytes || 0), 0);
+    if (bytes > worst) { worst = bytes; worstOf = st + " + " + ch; }
+  }
+  check("no song downloads more than 4 MB of instruments, whatever its style and mood (the player's grand included)", worst <= 4 * 1024 * 1024 && !missing.length, `largest: ${(worst / 1048576).toFixed(2)} MB (${worstOf})${missing.length ? " MISSING " + [...new Set(missing)].join(",") : ""}`);
   check("a slow song gets no hand percussion (nothing hurries a 60-80 bpm pulse)", fx("E4", "A4", 64, 1).dev.perc.length === 0);
 }
 
