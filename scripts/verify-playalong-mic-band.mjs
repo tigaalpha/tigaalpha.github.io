@@ -118,6 +118,23 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
   }
 }
 
+/* 2026-12-10 · the MOODS. A styled band that plays a song's mood books voices the microphone had never heard: a heartbeat pulse, tambourine
+   and shaker, the low piano figure, swelling and tremolo strings, a pedal note, an answering glockenspiel / cello / horn / flute, timpani
+   rolls, snare rolls into a release, and a hall of its own that keeps every pitched note sounding longer. The same two rules, per mood:
+   a pianist is still read correctly (none of it plays for them: unpitched drums only), and for a tapper with the full band no band note
+   is ever read as a key. */
+{
+  const MOODS = [["joyful", "kids"], ["playful", "folk"], ["triumphant", "romantic"], ["tender", "romantic"], ["nostalgic", "folk"], ["melancholy", "romantic"], ["tense", "classical"], ["dramatic", "classical"], ["mysterious", "impressionism"]];
+  const pj = []; for (const [mood, style] of MOODS) for (const k of Object.keys(MELODIES)) pj.push({ mood, style, k });
+  const pr = await Promise.all(pj.map(j => play(j.k, { input: "mic", accomp: "track", spGain: gainFor(j.k, 12), style: j.style, mood: j.mood }).then(r => ({ ...j, ...r }))));
+  const tr = await Promise.all(pj.map(j => play(j.k, { input: "tap", accomp: "track", spGain: gainFor(j.k, 12), style: j.style, mood: j.mood }).then(r => ({ ...j, ...r }))));
+  for (const [mood, style] of MOODS) {
+    const g = pr.filter(r => r.mood === mood), notes = g.reduce((a, r) => a + r.notes, 0), hits = g.reduce((a, r) => a + r.hits, 0), wrong = g.reduce((a, r) => a + r.wrong, 0);
+    const t = tr.filter(r => r.mood === mood);
+    ok(hits >= notes - 1 && wrong <= 1 && t.every(r => r.hits === r.notes && r.wrong === 0), `the ${mood} mood on the ${style} band, the phone 12 dB over the piano: a pianist ${hits}/${notes} hit, ${wrong} wrong; a tapper with the full band ${t.map(r => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong").join(" · ")}`);
+  }
+}
+
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
    the piano for a pianist), a stinger on Fever / Mega / the combo marks / every ten, the crowd, the metronome's wood block and
    off-beat tick, and — with a note skipped every fifth one — the miss thud and the band's dip. Each run is compared with the

@@ -60,6 +60,7 @@ const PAGE = `
 import * as B from "__BAND__";
 import * as ME from "__STUB__";
 import * as S from "__SAMPLES__";
+import { MOOD_DEVICES, MOOD_CENTRE } from "__MOOD__";
 const SR = 44100;
 const CH = { C: [0, 4, 7], F: [5, 9, 0], G: [7, 11, 2], Am: [9, 0, 4] }, ROOT = { C: 0, F: 5, G: 7, Am: 9 };
 window.__render = async function (cfg) {
@@ -67,7 +68,10 @@ window.__render = async function (cfg) {
   ME.__marks.length = 0;
   const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR);
   S._clearBandSamples(); S._stats.played = 0; S._stats.by = {};
-  let loaded = null; if (cfg.samples) { loaded = await B.preloadBandSamples(real, style); if (cfg.only) for (const nm of B.bandSampleNames(style)) if (!cfg.only.includes(nm)) S._unloadBandSample(nm); }
+  /* 2026-12-10 · cfg.mood: a character of play-along-mood.ts. The band then plays that mood's devices, and with samples on the RECORDED
+     instruments (cello and violin sections, flute, glockenspiel, timpani) and the grand. The test progressions are in C major. */
+  const mood = cfg.mood ? { valence: MOOD_CENTRE[cfg.mood][0], arousal: MOOD_CENTRE[cfg.mood][1], character: cfg.mood, dev: { ...MOOD_DEVICES[cfg.mood], ...(cfg.dev || {}) }, minor: false, tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11] } : null;
+  let loaded = null; if (cfg.samples) { loaded = await B.preloadBandSamples(real, style, mood); if (cfg.only) for (const nm of B.bandSampleNames(style)) if (!cfg.only.includes(nm)) S._unloadBandSample(nm); }
   let fake = 0;
   // the band reads ac.currentTime for its look-ahead window: hand it a clock advanced by hand
   const ac = new Proxy(real, { get(t, k) { if (k === "currentTime") return fake; const v = t[k]; return typeof v === "function" ? v.bind(t) : v; } });
@@ -75,7 +79,9 @@ window.__render = async function (cfg) {
   const spb = 60 / bpm, lead = 2.4, bars = []; let at = 0;
   for (const name of prog) { const len = bpb === 4 ? 2 : bpb; bars.push({ at, len, root: ROOT[name], quality: "maj", pcs: CH[name] }); at += len; }
   const endBeat = at;
-  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style });
+  /* with a mood the band is given a tune (two notes at the start of each bar, then rests) so the answering instrument has gaps to play in */
+  const mel = []; if (mood) for (let b = 0; b * bpb < endBeat; b++) { mel.push({ beat: b * bpb, dur: 1, midi: 72 }, { beat: b * bpb + 1, dur: 1, midi: 76 }); }
+  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, ...(mood ? { mood, mel } : {}) });
   const stateAt = (beat) => { let st = {}; for (const [from, s] of segs) if (beat >= from) st = { ...st, ...s }; return st; };
   const songEnd = lead + endBeat * spb + 3;
   for (let t = 0; t < songEnd; t += 0.06) { fake = t; band.setState(stateAt((t - lead) / spb)); band.pump(t, x => x, 1, 0); }
@@ -133,6 +139,7 @@ const plug = { name: "stub", setup(b) {
   b.onResolve({ filter: /music-engine$/ }, () => ({ path: path.join(dir, "stub.js") }));
   b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: bandPath }));
   b.onResolve({ filter: /^__SAMPLES__$/ }, () => ({ path: path.resolve("band-samples.ts") }));
+  b.onResolve({ filter: /^__MOOD__$/ }, () => ({ path: path.resolve("play-along-mood.ts") }));
   b.onResolve({ filter: /^__STUB__$/ }, () => ({ path: path.join(dir, "stub.js") }));
 } };
 const bundle = await build({ entryPoints: [path.join(dir, "page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts" }, logLevel: "error" });
@@ -163,6 +170,14 @@ if (process.env.DIAG) {
   }
   await browser.close(); server.close(); process.exit(0);
 }
+/* MOODDIAG=<character>[:style]: the synthesised mood band with one device switched off at a time (which device makes a level or a band move) */
+if (process.env.MOODDIAG) {
+  const [mood, style = "romantic"] = process.env.MOODDIAG.split(":");
+  const one = async (label, dev) => { const r = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30 }]], style, mood, dev, samples: !!process.env.MOODDIAG_SAMPLES }); console.log(label.padEnd(18), "whole", String(r.whole).padStart(6), "peak", (20 * Math.log10(r.peak + 1e-9)).toFixed(1).padStart(6), "bands dB (<250 / 250-800 / 800-2500 / >2500)", r.bandDb.join(" ")); };
+  await one("as it is", {});
+  for (const [label, dev] of [["no hall", { hall: 0 }], ["no swell", { swell: false }], ["no trem", { trem: false }], ["no piano", { piano: false }], ["no answer", { answer: "none" }], ["drums full", { drums: "full" }], ["build hush", { build: "hush" }], ["no dyn/release", { dyn: 0, release: 0 }], ["bright 1", { bright: 1 }], ["plain bass", { bass: "plain" }], ["no color", { color: "none" }]]) await one(label, dev);
+  await browser.close(); server.close(); process.exit(0);
+}
 let pass = 0, fail = 0;
 const ok = (c, msg) => { if (c) { pass++; console.log("PASS  " + msg); } else { fail++; console.log("FAIL  " + msg); } };
 const db = (v) => 20 * Math.log10(v + 1e-9);
@@ -184,6 +199,24 @@ for (const [name, cfg] of Object.entries(STYLES)) {
   const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: true });
   const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: false });
   ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${name}: the mic blacklist marks every sampled note too: ${mic.marks.length} marks (synth ${micS.marks.length}), all <= 1.8 kHz`);
+}
+/* ── 2026-12-10 · the moods, with the recorded instruments. The same drop-in rules as above for a band that plays a song's mood: the
+   recorded sections, the glockenspiel, the timpani and the grand are really used, nothing clips, the level is the synthesised mood
+   band's within 2.5 dB, the player's octave gets no more than 1.5 dB, and every sampled note is on the mic blacklist. */
+const MOODS = [["joyful", { style: "kids" }, ["glockenspiel"]], ["tender", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["melancholy", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["tense", { style: "classical" }, ["cello_section", "violin_section", "timpani"]], ["dramatic", { style: "classical" }, ["cello_section", "violin_section", "timpani", "timpani_rr"]], ["mysterious", { style: "impressionism" }, ["cello_section", "glockenspiel"]]];
+const PLAYED = { segs: [[-99, { ...CLEAN, combo: 30 }]] };
+for (const [mood, cfg, need] of MOODS) {
+  const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: false });
+  const smp = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: true });
+  const d = +(smp.whole - synth.whole).toFixed(1), bd = smp.bandDb.map((v, i) => +(v - synth.bandDb[i]).toFixed(1));
+  rows.push({ name: mood + " / " + cfg.style, synth: synth.whole, smp: smp.whole, d, sh: synth.share.join("/"), sh2: smp.share.join("/"), by: JSON.stringify(smp.by) });
+  ok(smp.loaded === true && need.every((n) => smp.by[n] > 0), `${mood} mood (${cfg.style}): the recorded instruments load and are played: ${JSON.stringify(smp.by)}`);
+  ok(smp.clip === 0 && db(smp.peak) <= -2, `${mood} mood: no clipping with the recorded instruments: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
+  ok(Math.abs(d) <= 2.5, `${mood} mood: level within 2.5 dB of the synthesised mood band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
+  ok(bd[2] <= 1.5 && Math.abs(bd[0]) <= 1.5, `${mood} mood: the player's octave (800-2500 Hz) ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB, 250-800 Hz ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB, under 250 Hz ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB, above 2.5 kHz ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB against the synthesised mood band`);
+  const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: true });
+  const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: false });
+  ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${mood} mood: the mic blacklist marks every recorded note too: ${mic.marks.length} marks (synth ${micS.marks.length})`);
 }
 const def = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, samples: true });
 ok(def.played === 0, `the default band (no style) never uses a sample (${def.played} sampled notes)`);

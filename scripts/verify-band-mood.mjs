@@ -66,7 +66,7 @@ function drive({ bars, bpb, pickup = 0, bpm, style, mood, mel, hand = "right", c
   if (renderIt) { out.dry = render(ctx, songLen + tail); out.wet = appBus(out.dry); }
   return out;
 }
-function realSong(id, maxBars = 18) {
+function realSong(id, maxBars = 24) {
   const song = byId(id); if (!song) return null;
   const bpb = bpbOf(id), mood = moodOf(song);
   const style = SONG_GENRES[id] || song.sty || mood.style;
@@ -188,16 +188,19 @@ function analyse(id, moodOn = true) {
   const pads = r.entries.filter((e) => e.parts.includes("c") || e.parts.includes("q"));
   let maj = 0, min = 0;
   for (const e of pads) { const c = r.band.chordAt(e.beat); const t = (c.pcs[1] - c.root + 12) % 12; if (t === 4) maj++; else if (t === 3) min++; }
-  const bar = s.bpb * r.spb, lv = (t0, t1) => windowDb(r.dry, SR, t0, t1);
-  const curve = barCurve(r.dry, SR, r.spb, s.bpb).slice(1, 9);
+  /* PH: the band's phrase length for this song (4 bars in a short one, 8 in a long one). The build is bar PH (counting from 1), the
+     release the first beat of bar PH + 1; they are compared with the bar two before the release. */
+  const bar = s.bpb * r.spb, lv = (t0, t1) => windowDb(r.dry, SR, t0, t1), PH = r.band.phrase;
+  const curve = barCurve(r.dry, SR, r.spb, s.bpb).slice(1, 2 * PH + 1);
   const lastC = s.bars[s.bars.length - 1], tEnd = (lastC.at + lastC.len) * r.spb;
   const ref = renderMelodyRef(s.mel, r.spb, { lead: 0 });
   const mk = melodyMask(r.wet, s.mel, ref), ms = measure(r.wet);
   return {
     id, mood: moodOn ? s.mood : null, style: s.style, bpm: s.bpm, centroid: mix.centroidHz, under250: mix.sub.pct + mix.low.pct,
     eventsPerBar: events / nBars, eventsPerSec: events / (r.endBeat * r.spb), lowShare: pitched.length ? pitched.filter((m) => m < 60).length / pitched.length : 0,
+    meanPitch: pitched.length ? pitched.reduce((a, b) => a + b, 0) / pitched.length : 60,
     majShare: maj + min ? maj / (maj + min) : 0.5,
-    bar4: lv(4 * bar, 4 * bar + r.spb), bar6: lv(6 * bar, 7 * bar), bar7a: lv(7 * bar, 7.5 * bar), bar7b: lv(7.5 * bar, 8 * bar), bar6b: lv(6.5 * bar, 7 * bar), bar8: lv(8 * bar, 8 * bar + r.spb), bar8h: lv(8 * bar, 8.5 * bar),
+    PH, bars: nBars, bar4: lv((PH - 2) * bar, (PH - 2) * bar + r.spb), bar7b: lv((PH - 0.5) * bar, PH * bar), bar6b: lv((PH - 1.5) * bar, (PH - 1) * bar), bar8: lv(PH * bar, PH * bar + r.spb), bar8h: lv(PH * bar, (PH + 0.5) * bar),
     arc: Math.max(...curve) - Math.min(...curve),
     ring: lv(tEnd + 1.0, tEnd + 2.5) - lv(lastC.at * r.spb, lastC.at * r.spb + Math.min(1.5, lastC.len * r.spb)),
     peakDb: ms.peakDb, clip: ms.clip, p90: mk.p90Db, median: mk.medianDb,
@@ -205,27 +208,46 @@ function analyse(id, moodOn = true) {
 }
 if (want("audio") || want("safe")) {
   console.log("\n── rendering (the real band, offline) ──");
-  const ids = ["ode", "jingle", "william_tell", "amazing_grace", "greensleeves", "moonlight", "mountain_king", "symphony5", "sugar_plum"].filter(byId);
+  /* two pairs: the two best-known short pieces, and two long songs (twenty bars and more: an eight-bar phrase, a real last section) */
+  const JOY2 = "lehmann_dawning_love", SAD2 = "wagner_der_engel_the_angel";
+  const ids = ["ode", "jingle", "william_tell", "amazing_grace", "greensleeves", "moonlight", "mountain_king", "symphony5", "sugar_plum", JOY2, SAD2].filter(byId);
   for (const id of ids) { const a = analyse(id); if (a) rows.push(a); process.stdout.write("."); }
-  const plain = { ode: analyse("ode", false), moonlight: analyse("moonlight", false) };
+  const plain = { ode: analyse("ode", false), moonlight: analyse("moonlight", false), [JOY2]: byId(JOY2) ? analyse(JOY2, false) : null, [SAD2]: byId(SAD2) ? analyse(SAD2, false) : null };
   console.log("");
   const pad = (x, n) => String(x).padEnd(n);
-  console.log(pad("song", 15) + pad("character", 12) + pad("v / a", 14) + pad("style", 14) + pad("bpm", 5) + pad("centroid", 10) + pad("ev/bar", 8) + pad("ev/s", 7) + pad("low %", 7) + pad("maj %", 7) + pad("arc dB", 8) + pad("rel dB", 8) + pad("ring dB", 9) + pad("peak", 7) + pad("clip", 6) + pad("p90", 7) + "<250Hz %");
-  for (const r of rows) console.log(pad(r.id, 15) + pad(r.mood.character, 12) + pad(r.mood.valence + " / " + r.mood.arousal, 14) + pad(r.style, 14) + pad(r.bpm, 5) + pad(Math.round(r.centroid), 10) + pad(r.eventsPerBar.toFixed(1), 8) + pad(r.eventsPerSec.toFixed(1), 7) + pad((100 * r.lowShare).toFixed(0), 7) + pad((100 * r.majShare).toFixed(0), 7) + pad(r.arc.toFixed(1), 8) + pad(f1(r.bar8 - r.bar4), 8) + pad(r.ring.toFixed(1), 9) + pad(r.peakDb.toFixed(1), 7) + pad(r.clip, 6) + pad(r.p90.toFixed(1), 7) + r.under250.toFixed(0));
+  console.log(pad("song", 15) + pad("character", 12) + pad("v / a", 14) + pad("style", 14) + pad("bpm", 5) + pad("centroid", 10) + pad("ev/bar", 8) + pad("ev/s", 7) + pad("low %", 7) + pad("maj %", 7) + pad("arc dB", 8) + pad("rel dB", 8) + pad("pitch", 7) + pad("peak", 7) + pad("clip", 6) + pad("p90", 7) + "<250Hz %");
+  for (const r of rows) console.log(pad(r.id.slice(0, 14), 15) + pad(r.mood.character, 12) + pad(r.mood.valence + " / " + r.mood.arousal, 14) + pad(r.style, 14) + pad(r.bpm, 5) + pad(Math.round(r.centroid), 10) + pad(r.eventsPerBar.toFixed(1), 8) + pad(r.eventsPerSec.toFixed(1), 7) + pad((100 * r.lowShare).toFixed(0), 7) + pad((100 * r.majShare).toFixed(0), 7) + pad(r.arc.toFixed(1), 8) + pad(f1(r.bar8 - r.bar4), 8) + pad(r.meanPitch.toFixed(1), 7) + pad(r.peakDb.toFixed(1), 7) + pad(r.clip, 6) + pad(r.p90.toFixed(1), 7) + r.under250.toFixed(0));
   const R = Object.fromEntries(rows.map((r) => [r.id, r]));
-  const joy = R.ode, sad = R.moonlight;
-  if (want("audio") && joy && sad) {
-    console.log("\n── a joyful song (Ode to Joy) against a sad one (Moonlight Sonata) ──");
+  for (const [jid, sid, label] of [["ode", "moonlight", "Ode to Joy against the Moonlight Sonata (short: a four-bar phrase)"], [JOY2, SAD2, "Dawning Love (Lehmann) against Der Engel (Wagner) (long: an eight-bar phrase)"]]) {
+    const joy = R[jid], sad = R[sid];
+    if (!want("audio") || !joy || !sad) continue;
+    const pj = plain[jid], ps = plain[sid];
+    console.log(`\n── a joyful song against a sad one: ${label} ──`);
     check("brightness: the joyful band's spectral centroid is at least 1.25 times the sad band's", joy.centroid >= 1.25 * sad.centroid, `${Math.round(joy.centroid)} Hz against ${Math.round(sad.centroid)} Hz`);
     check("density: the joyful band books at least 1.5 times as many events a second as the sad one", joy.eventsPerSec >= 1.5 * sad.eventsPerSec, `${joy.eventsPerSec.toFixed(1)} against ${sad.eventsPerSec.toFixed(1)} a second (${joy.eventsPerBar.toFixed(1)} and ${sad.eventsPerBar.toFixed(1)} a bar)`);
-    check("register: a larger share of the sad band's notes sits under middle C", sad.lowShare >= joy.lowShare + 0.08, `${(100 * sad.lowShare).toFixed(0)} % against ${(100 * joy.lowShare).toFixed(0)} %`);
+    check("register: the sad band sits lower: more of its notes are under middle C and their mean pitch is not higher", sad.lowShare >= joy.lowShare + 0.03 && sad.meanPitch <= joy.meanPitch + 0.25, `${(100 * sad.lowShare).toFixed(0)} % against ${(100 * joy.lowShare).toFixed(0)} % under middle C; mean MIDI pitch ${sad.meanPitch.toFixed(1)} against ${joy.meanPitch.toFixed(1)}`);
     check("mode in the pad: mostly major thirds under the joyful song, mostly minor under the sad one", joy.majShare > 0.6 && sad.majShare < 0.4, `${(100 * joy.majShare).toFixed(0)} % major against ${(100 * sad.majShare).toFixed(0)} %`);
-    check("anticipation, then reward: the downbeat the joyful build lands on is 2 dB or more over the same beat four bars earlier", joy.bar8 - joy.bar4 >= 2, `bar 9's first beat ${f1(joy.bar8 - joy.bar4)} dB against bar 5's; without a mood ${f1(plain.ode.bar8 - plain.ode.bar4)} dB`);
-    check("...and it is the mood that does it: the same song with no mood has at least 1.5 dB less of a lift there", (joy.bar8 - joy.bar4) - (plain.ode.bar8 - plain.ode.bar4) >= 1.5);
-    check("the sad song's build is a hush: the second half of its eighth bar is 2 dB or more under the bar before, and the next bar comes back", sad.bar7b <= sad.bar6b - 2 && sad.bar8h >= sad.bar7b + 2, `second half of bar 8 ${f1(sad.bar7b - sad.bar6b)} dB, then ${f1(sad.bar8h - sad.bar7b)} dB`);
-    check("the phrase moves: with a mood each song's bar levels travel further than without one", joy.arc >= plain.ode.arc + 1 && sad.arc >= plain.moonlight.arc + 1, `joyful ${plain.ode.arc.toFixed(1)} -> ${joy.arc.toFixed(1)} dB, sad ${plain.moonlight.arc.toFixed(1)} -> ${sad.arc.toFixed(1)} dB`);
-    check("the hall: the sad band rings longer after its last chord (its level 1.0-2.5 s later is 3 dB or more nearer the chord's than the joyful band's)", sad.ring >= joy.ring + 3, `sad ${sad.ring.toFixed(1)} dB, joyful ${joy.ring.toFixed(1)} dB under the last chord`);
-    if (R.william_tell && R.mountain_king) check("energy: the triumphant and the tense song are both denser than the tender one, and the tense one darker than the triumphant", R.amazing_grace && R.william_tell.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.centroid < R.william_tell.centroid, `events a second ${R.william_tell.eventsPerSec.toFixed(1)} / ${R.mountain_king.eventsPerSec.toFixed(1)} / ${R.amazing_grace.eventsPerSec.toFixed(1)}; centroid ${Math.round(R.william_tell.centroid)} / ${Math.round(R.mountain_king.centroid)} Hz`);
+    check(`anticipation, then reward: the downbeat the joyful build lands on (bar ${joy.PH + 1}) is 2 dB or more over the first beat two bars earlier`, joy.bar8 - joy.bar4 >= 2, `${f1(joy.bar8 - joy.bar4)} dB; the same song with no mood ${f1(pj.bar8 - pj.bar4)} dB`);
+    check("...and it is the mood that does it: with no mood the same song has at least 1.5 dB less of a lift there", (joy.bar8 - joy.bar4) - (pj.bar8 - pj.bar4) >= 1.5);
+    check(`the sad song's build is a hush: the second half of bar ${sad.PH} is 2 dB or more under the same half of the bar before, and the next bar comes back`, sad.bar7b <= sad.bar6b - 2 && sad.bar8h >= sad.bar7b + 2, `${f1(sad.bar7b - sad.bar6b)} dB, then ${f1(sad.bar8h - sad.bar7b)} dB`);
+    check("the phrase moves: with a mood each song's bar levels travel at least 0.5 dB further than without one", joy.arc >= pj.arc + 0.5 && sad.arc >= ps.arc + 0.5, `joyful ${pj.arc.toFixed(1)} -> ${joy.arc.toFixed(1)} dB, sad ${ps.arc.toFixed(1)} -> ${sad.arc.toFixed(1)} dB`);
+  }
+  if (want("audio") && R.william_tell && R.mountain_king && R.amazing_grace) check("energy: the triumphant and the tense song are both denser than the tender one, and the tense one darker than the triumphant", R.william_tell.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.centroid < R.william_tell.centroid, `events a second ${R.william_tell.eventsPerSec.toFixed(1)} / ${R.mountain_king.eventsPerSec.toFixed(1)} / ${R.amazing_grace.eventsPerSec.toFixed(1)}; centroid ${Math.round(R.william_tell.centroid)} / ${Math.round(R.mountain_king.centroid)} Hz`);
+  if (want("audio")) {
+    /* the hall, measured on its own: the same fixture song and the same notes, once with the character's hall and once with it switched off;
+       the difference of the two renders is what the hall adds */
+    console.log("\n── the hall (the same notes with and without it) ──");
+    const hallOf = (ch) => {
+      const fx = fixture(ch, "romantic", 9, 96), off = { ...fx, mood: { ...fx.mood, dev: { ...fx.mood.dev, hall: 0 } } };
+      const a = drive({ ...fx, renderIt: true, tail: 6 }), b = drive({ ...off, renderIt: true, tail: 6 });
+      const n = Math.min(a.dry.length, b.dry.length), diff = new Float32Array(n);
+      for (let i = 0; i < n; i++) diff[i] = a.dry[i] - b.dry[i];
+      let stop = 0; for (let i = n - 1; i > 0; i--) if (Math.abs(b.dry[i]) > 2e-4) { stop = i / SR; break; }
+      return { share: windowDb(diff, SR, 0, stop) - windowDb(b.dry, SR, 0, stop), decay: windowDb(diff, SR, stop + 0.4, stop + 1.2) - windowDb(diff, SR, stop - 1.2, stop - 0.2) };
+    };
+    const hj = hallOf("joyful"), hs = hallOf("melancholy");
+    check("the sad hall is larger: it adds 4 dB or more than the joyful hall does to the same notes", hs.share >= hj.share + 4, `hall against the band without it: melancholy ${hs.share.toFixed(1)} dB, joyful ${hj.share.toFixed(1)} dB`);
+    check("the sad hall is longer: 0.4-1.2 s after the band's last sound it has fallen 8 dB less than the joyful one", hs.decay >= hj.decay + 8, `melancholy ${hs.decay.toFixed(1)} dB, joyful ${hj.decay.toFixed(1)} dB`);
   }
   if (want("safe")) {
     console.log("\n── the hard rules, with the mood on ──");

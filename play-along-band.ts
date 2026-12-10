@@ -275,16 +275,20 @@ export function createBand(opts) {
      4 dB instead: the breath before the next phrase); and the downbeat the build lands on is the loudest moment there is, `release` dB
      over the top of the phrase before it, coming back to the quiet start of the new phrase over two bars. In dB, as a gain; 1 when
      the song has no mood. The curve sits mostly UNDER 0 dB (its mean is about a third of `dyn` down), so the peaks do not spend the
-     margin the player's own note needs: the whole band is measured against that note (scripts/verify-band-mood.mjs, the mask rows). */
+     margin the player's own note needs: the whole band is measured against that note (scripts/verify-band-mood.mjs, the mask rows).
+     WHERE it is applied matters, and the first version got it wrong: as a velocity on each note it moved the output by about 1 dB
+     where 5 were asked for (measured), because a note already sounding does not hear it and the band's compressor levels what is
+     left. So it is a gain of its own AFTER the compressor (node(): mdG), automated on the audio clock a half-beat at a time: held
+     pads, the bass and the drums all follow it, and a "hush" really empties the bar. */
   /* the phrase is eight bars in a long piece and four in a short one: most of the shipped songs are eight to sixteen bars long, and an
      eight-bar phrase would give them one build or none */
   const PH = lastBar + 1 >= 20 ? 8 : 4;
   function moodDb(bar, pos) {
     if (!MD || bar < 0) return 0;
     const q = ((bar % PH) + PH) % PH, t = q + pos / bpb, x = t / PH;
-    let db = MD.dyn * (Math.pow(x, 1.4) - 0.75);
+    let db = MD.dyn * (Math.pow(x, 1.4) - 0.65);
     if (bar >= PH && t < 2 && bar < lastBar) db += (MD.dyn + MD.release) * Math.pow(1 - t / 2, 1.5);
-    if (q === PH - 1 && bar > 0 && bar < lastBar - 1) db += (MD.build === "hush" ? -4 : MD.build === "swell" ? 0.5 : MD.release * 0.5) * (pos / bpb);
+    if (q === PH - 1 && bar > 0 && bar < lastBar - 1) db += MD.build === "hush" ? -6 * Math.max(0, Math.min(1, (pos / bpb - 0.25) * 2)) : (MD.build === "swell" ? 0.5 : MD.release * 0.5) * (pos / bpb);
     if (lastBar >= 2 * PH && bar >= lastBar - PH) db += 0.6;          // the last section: a little more of everything
     return db;
   }
@@ -464,7 +468,11 @@ export function createBand(opts) {
     master.gain.value = BAND_LEVELS[level] * MASTER;
     if (sat) { mix.connect(air); air.connect(sat); sat.connect(comp); }
     else mix.connect(comp);
-    comp.connect(master); master.connect(bus);
+    /* 2026-12-10 · mdG: the phrase's loudness (moodDb), after the compressor. Only built for a song with a mood: without one the chain is
+       the one it always was. */
+    const mdG = MD ? ac.createGain() : null;
+    if (mdG) { comp.connect(mdG); mdG.connect(master); } else comp.connect(master);
+    master.connect(bus);
     const send = ac.createGain(); send.gain.value = 1;
     const delay = ac.createDelay(1.2); delay.delayTime.value = 0.75 * spb;
     const fb = ac.createGain(); fb.gain.value = 0.3;
@@ -489,12 +497,17 @@ export function createBand(opts) {
        was); `hall` is its level and `tail` the time it takes to fall 60 dB. Not built for a song with no mood. */
     if (MD && MD.hall > 0) {
       const hin = ac.createGain(); hin.gain.value = MD.hall * 0.55;
-      const hhp = ac.createBiquadFilter(); hhp.type = "highpass"; hhp.frequency.value = 220; hhp.Q.value = 0.6;
+      const hhp = ac.createBiquadFilter(); hhp.type = "highpass"; hhp.frequency.value = 220; hhp.Q.value = -3;
       dkK.connect(hin); hin.connect(hhp);
       const tail = Math.max(0.6, MD.tail || 1.5), dampHz = 1800 + 2600 * Math.max(0.5, Math.min(1.3, MD.bright || 1));
       [[0.0297, -0.6], [0.0371, 0.6], [0.0411, -0.35], [0.0437, 0.35]].forEach(([sec, pan]) => {
         const d = ac.createDelay(0.2); d.delayTime.value = sec;
-        const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = dampHz; lp.Q.value = 0.5;
+        /* Q = -6 and not 0.5: a browser reads a low-pass's Q in DECIBELS of resonance, so "0.5" is a +1.6 dB peak at the corner, and a
+           +1.6 dB peak inside a loop whose gain is 0.93 is a loop gain over 1: the first version of this hall rang at its own corner
+           frequency in Chromium (99 % of the band's energy above 2.5 kHz, 11 dB too loud; scripts/verify-band-sampled.mjs found it) while
+           the offline lab, which read Q as a plain Q, showed nothing. -6 dB is a filter with no peak at all, so the loop gain is `g`
+           or less at every frequency, in every browser. */
+        const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = dampHz; lp.Q.value = -6;
         const g = ac.createGain(); g.gain.value = Math.pow(10, (-3 * sec) / tail);
         hhp.connect(d); d.connect(lp); lp.connect(g); g.connect(d);
         let outN: any = mix;
@@ -530,7 +543,7 @@ export function createBand(opts) {
       exSat.connect(exHp2); exHp2.connect(exLp2); exLp2.connect(exOut); exOut.connect(comp);
       ex = { exOut, f: 0.2 };
     }
-    chain = { mix, master, send, delay, pans: {}, ac, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null };
+    chain = { mix, master, send, delay, pans: {}, ac, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null, mdG };
     return chain;
   }
   /* ── M8 · where each voice SITS. The band used to arrive as one point in the
@@ -1240,7 +1253,13 @@ export function createBand(opts) {
     /* M7 · the shape of the song, applied to every voice — and whether the
        player's own note is sounding here, which decides how high the band is
        allowed to reach. */
-    const A = arcAt(bar, p, onBeat) * (mood ? moodDyn(bar, pos) : 1);
+    const A = arcAt(bar, p, onBeat);
+    /* 2026-12-10 · the phrase's loudness for this half-beat, on the gain after the compressor: it glides there (a crescendo is a line, not
+       steps), and the downbeat a build lands on is set at once (the release is sudden on purpose: lever "loudness and sudden change") */
+    if (MD) {
+      const mg = node().mdG;
+      if (mg) { const gv = mood ? moodDyn(bar, pos) : 1; if (relNow) mg.gain.setValueAtTime(gv, when); else mg.gain.setTargetAtTime(gv, when, Math.min(0.12, beatSec * 0.2)); }
+    }
     const melHere = melBusy(beat);
     // ── M1 · M2 · M4 · the drums follow the song's metre and its style.
     //    A waltz has no snare (ONE-two-three is carried by the bass and the
