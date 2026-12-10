@@ -1,6 +1,6 @@
 # TIGA ALPHA
 
-> TIGA ALPHA is an AI piano teaching app (แอปสอนเปียโน AI / AI钢琴教学App) made by a Thai team. It teaches piano and music online in 10 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi and Korean. TIGA ALPHA is a high-tech AI education company; it is not a traditional music school. Its founder and CEO is Teacher Aum (ครูอั้ม / Aum 老师), a piano teacher with 20 years of experience. Offer: everyone gets the Premium plan free for 7 days, then US$24.99 per month (799 THB in the Thai app, 176 CNY in the Chinese app).
+> TIGA ALPHA is an AI piano teaching app (แอปสอนเปียโน AI / AI钢琴教学App) made by a Thai team. It teaches piano and music online in 11 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German. TIGA ALPHA is a high-tech AI education company; it is not a traditional music school. Its founder and CEO is Teacher Aum (ครูอั้ม / Aum 老师), a piano teacher with 20 years of experience. Offer: everyone gets the Premium plan free for 7 days, then US$24.99 per month (799 THB in the Thai app, 176 CNY in the Chinese app).
 
 TIGA ALPHA runs in the web browser on phone, tablet or computer. Learners can play an on-screen keyboard, a real piano (heard through the microphone) or a MIDI piano. They ask the AI teacher questions, and it explains the answer and plays it on the keyboard. The app also has play-along songs, scales, chords, sight-reading, ear training and a learning pathway.
 
