@@ -1,7 +1,7 @@
 {
   "name": "tiga-piano-ai",
   "private": true,
-  "version": "13.7.1470",
+  "version": "13.7.1471",
   "type": "module",
   "scripts": {
     "dev": "vite",
