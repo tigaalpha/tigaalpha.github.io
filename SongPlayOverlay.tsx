@@ -724,7 +724,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
           </div>
           <div className="pl-res-actions">
             <button className={"songbtn pl-again " + (nextAct ? "ghost" : "go")} onClick={playAgain}>↻ {lc.songRetry}</button>
-            {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
+            {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{songMeta && songMeta.drill ? (songMeta.cat === "interval" ? T("ถัดไป", "Next", "下一个") : T("คีย์ถัดไป", "Next key", "下一个调")) : T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
           </div>
           <div className="pl-coach" data-next={nextAct ? nextAct.kind : ""}>
             {nextAct && (

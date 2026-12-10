@@ -26,7 +26,7 @@ import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandCh
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme } from "./play-along-stage";
 import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
-import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount } from "./play-along-progress";
+import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
 import { buildRunReport, compactReport } from "./play-along-report";
@@ -1310,7 +1310,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       waitKeys: () => gameStore.get().songWaitKeys,
       lead: SONG_LEAD,
       now: () => songRunRef.current && !pausedRef.current ? (getAC().currentTime - songStartClockRef.current) * songTempoRef.current : null,
-      notes: () => (songNotesRef.current || []).map(n => ({ t: n.t, note: n.note, hit: !!n.hit, missed: !!n.missed, skip: !!n.skip, hand: n.hand })),
+      notes: () => (songNotesRef.current || []).map(n => ({ t: n.t, note: n.note, hit: !!n.hit, missed: !!n.missed, skip: !!n.skip, hand: n.hand, finger: n.finger })),
       tempo: () => songTempoRef.current,
       press: (note, source = "tap") => songInputRef.current({ note, freq: null, source }),
       meta: () => songMetaRef.current && songMetaRef.current.id,
@@ -2439,6 +2439,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       submitWeekly(songId, score, acc, stars, maxCombo, (songDataRef.current && songDataRef.current.dur ? songDataRef.current.dur / (songTempoRef.current || 1) : 0) * 1000 + SONG_LEAD * 1000);
     }
     const rec = recordSongResult(songId, stars, acc);
+    // a drill also keeps its stars per hand (at the song's own speed or faster), so the result card can say "now the other hand"
+    if (played && meta && meta.drill && (songTempoRef.current || 1) >= 1) recordDrillHand(songId, (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, stars);
     if (played) logPractice(acc);
     recordMemory(tr(meta, lang), acc);
     logGame({ song: songId, acc, score, stars });
@@ -2510,7 +2512,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const bpbR = beatsPerBarOf(meta);
       report = buildRunReport(songNotesRef.current, wrongLogRef.current,
         { bpm: meta && meta.bpm, beatsPerBar: bpbR, pickup: pickupBeatsOf((meta && meta.seq) || [], bpbR) },
-        { src: lastSrcRef.current, kind, hand: (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, tempo: songTempoRef.current || 1, acc });
+        { src: lastSrcRef.current, kind, hand: (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, tempo: songTempoRef.current || 1, acc, drill: drillNextInfo(meta) });
       if (report && !songSetlistRef.current) {
         const lastKey = "tg_pa_last_" + songId;
         try { prevReport = JSON.parse(localStorage.getItem(lastKey) || "null"); } catch (e) { prevReport = null; }

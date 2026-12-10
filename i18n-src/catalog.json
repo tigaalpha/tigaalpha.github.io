@@ -54309,5 +54309,105 @@
     "fr": "{0} notes ratées sur {1}",
     "ar": "فاتتك {0} من {1} نوتات",
     "de": "{0} von {1} Noten verpasst"
+  },
+  "Great! Now the left hand": {
+    "ja": "すごい！次は左手",
+    "ko": "잘했어요! 이제 왼손이에요",
+    "ru": "Отлично! Теперь левая рука",
+    "hi": "शाबाश! अब बायाँ हाथ",
+    "es": "¡Genial! Ahora la mano izquierda",
+    "fr": "Bravo ! Maintenant la main gauche",
+    "ar": "رائع! الآن اليد اليسرى",
+    "de": "Super! Jetzt die linke Hand"
+  },
+  "Great! Now the right hand": {
+    "ja": "すごい！次は右手",
+    "ko": "잘했어요! 이제 오른손이에요",
+    "ru": "Отлично! Теперь правая рука",
+    "hi": "शाबाश! अब दायाँ हाथ",
+    "es": "¡Genial! Ahora la mano derecha",
+    "fr": "Bravo ! Maintenant la main droite",
+    "ar": "رائع! الآن اليد اليمنى",
+    "de": "Super! Jetzt die rechte Hand"
+  },
+  "Great! Next key: {0}": {
+    "ja": "すごい！次の調：{0}",
+    "ko": "잘했어요! 다음 조: {0}",
+    "ru": "Отлично! Следующая тональность: {0}",
+    "hi": "शाबाश! अगली कुंजी: {0}",
+    "es": "¡Genial! Siguiente tonalidad: {0}",
+    "fr": "Bravo ! Tonalité suivante : {0}",
+    "ar": "رائع! المقام التالي: {0}",
+    "de": "Super! Nächste Tonart: {0}"
+  },
+  "Great! Next: {0}": {
+    "ja": "すごい！次：{0}",
+    "ko": "잘했어요! 다음: {0}",
+    "ru": "Отлично! Дальше: {0}",
+    "hi": "शाबाश! अगला: {0}",
+    "es": "¡Genial! Siguiente: {0}",
+    "fr": "Bravo ! Suivant : {0}",
+    "ar": "رائع! التالي: {0}",
+    "de": "Super! Weiter: {0}"
+  },
+  "Next key": {
+    "ja": "次の調",
+    "ko": "다음 조",
+    "ru": "Следующая тональность",
+    "hi": "अगली कुंजी",
+    "es": "Siguiente tonalidad",
+    "fr": "Tonalité suivante",
+    "ar": "المقام التالي",
+    "de": "Nächste Tonart"
+  },
+  "Next: {0}": {
+    "ja": "次へ：{0}",
+    "ko": "다음: {0}",
+    "ru": "Дальше: {0}",
+    "hi": "आगे: {0}",
+    "es": "Siguiente: {0}",
+    "fr": "Suivant : {0}",
+    "ar": "التالي: {0}",
+    "de": "Weiter: {0}"
+  },
+  "Press the blue key 👆": {
+    "ja": "青い鍵盤を押してください 👆",
+    "ko": "파란색 건반을 눌러 보세요 👆",
+    "ru": "Нажмите синюю клавишу 👆",
+    "hi": "नीली कुंजी दबाइए 👆",
+    "es": "Toca la tecla azul 👆",
+    "fr": "Appuie sur la touche bleue 👆",
+    "ar": "اضغط المفتاح الأزرق 👆",
+    "de": "Drücke die blaue Taste 👆"
+  },
+  "Play with the beat": {
+    "ja": "ビートに合わせて弾く",
+    "ko": "박자에 맞춰 연주하기",
+    "ru": "Играть под ритм",
+    "hi": "ताल के साथ बजाएँ",
+    "es": "Toca con el ritmo",
+    "fr": "Jouer avec le rythme",
+    "ar": "اعزف مع الإيقاع",
+    "de": "Mit dem Beat spielen"
+  },
+  "Start the first lesson": {
+    "ja": "最初のレッスンを始める",
+    "ko": "첫 번째 레슨 시작하기",
+    "ru": "Начать первый урок",
+    "hi": "पहला पाठ शुरू करें",
+    "es": "Empezar la primera lección",
+    "fr": "Commencer la première leçon",
+    "ar": "ابدأ الدرس الأول",
+    "de": "Erste Lektion starten"
+  },
+  "Play at least {0} notes of one lesson or song, then come back — the tutor will tell you exactly what to practise, and why.": {
+    "ja": "同じレッスンか曲で少なくとも {0} 音弾いてから戻ってきてください。何を、なぜ練習すればよいかを先生がはっきりお伝えします。",
+    "ko": "같은 레슨이나 곡에서 음을 {0}개 이상 연주한 뒤 다시 오세요. 무엇을 왜 연습해야 하는지 선생님이 정확히 알려 드려요.",
+    "ru": "Сыграйте не меньше {0} нот одного урока или одной песни и возвращайтесь — учитель точно скажет, что отрабатывать и почему.",
+    "hi": "एक ही पाठ या गीत के कम से कम {0} सुर बजाइए, फिर वापस आइए — शिक्षक साफ़ बताएगा कि क्या अभ्यास करना है और क्यों।",
+    "es": "Toca al menos {0} notas de una misma lección o canción y vuelve: el tutor te dirá exactamente qué practicar y por qué.",
+    "fr": "Joue au moins {0} notes d'une même leçon ou chanson, puis reviens : le tuteur te dira exactement quoi travailler, et pourquoi.",
+    "ar": "اعزف {0} نغمات على الأقل من درس واحد أو أغنية واحدة ثم عُد — سيخبرك المعلّم بالضبط بما تتدرّب عليه ولماذا.",
+    "de": "Spiele mindestens {0} Töne einer Lektion oder eines Liedes und komm dann zurück – der Tutor sagt dir genau, was du üben sollst und warum."
   }
 }

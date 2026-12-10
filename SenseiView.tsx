@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { L, tr } from "./i18n";
 import { OctaveStage, OCTAVE_CSS, spellNames, TeacherStaff } from "./OctaveStage";
-import { Piano, playUi, playPianoNote } from "./music-engine";
+import { Piano, playUi, playPianoNote, songKeyRange } from "./music-engine";
 import { Msg, Typing, Input, ChatProgress, ChatHistoryButtons } from "./chat-ui";
 import { FingerHand } from "./PracticeOverlay";
 import { xl, by } from "./lang-extra";
@@ -16,15 +16,25 @@ import { xl, by } from "./lang-extra";
    internally. recommendNext/toggleChordStyle are PianoApp closures (not
    top-level, not exported), so they're threaded as props. ── */
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
-export function SenseiView({ stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
+export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
   const [octaves, setOctaves] = useState(1);
   useEffect(() => { if (octaves > 1 && stopDemo) stopDemo(); }, [octaves]);   // opening the landscape octave page ends the portrait page's demo (its timers would keep sounding and lighting keys)
+  /* The keyboard is fitted to the lesson on it by the same helper Play Along lays its keys out with (songKeyRange): when a new
+     lesson arrives the two octaves shown start at the C its notes need, so a lit key is never off the screen because the keyboard
+     was left shifted by the lesson before. Still two octaves (the keys keep their size) and the arrows still move it by hand. */
+  const lessonSig = fingerChart && fingerChart.notes ? fingerChart.notes.map((p: any) => p.note).join() : "";
+  useEffect(() => {
+    if (!lessonSig || !setPianoOct) return;
+    const r = songKeyRange(fingerChart.notes, "right");
+    setPianoOct(Math.max(2, Math.min(5, r.baseOct)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonSig]);
   const tt = todayTags || {};
   const TT = by({
-    th: { doneTitle: "ครบทุกข้อของวันนี้แล้ว", lastDrill: "เล่นซ้ำ", missed: "พลาดบ่อย 7 วันนี้", now: "ตอนนี้", start: "ฝึก", more: "เพิ่มเติม", notes: "โน้ต", min: "นาที", listen: "ฟังตัวอย่างก่อน" },
-    en: { doneTitle: "Today's plan is done", lastDrill: "Play again", missed: "Missed most this week", now: "Now", start: "Practice", more: "More", notes: "notes", min: "min", listen: "Listen to the demo first" },
-    zh: { doneTitle: "今日计划已完成", lastDrill: "再练一次", missed: "本周最常错", now: "现在", start: "练习", more: "更多", notes: "个音", min: "分钟", listen: "先听示范" },
+    th: { doneTitle: "ครบทุกข้อของวันนี้แล้ว", lastDrill: "เล่นซ้ำ", missed: "พลาดบ่อย 7 วันนี้", now: "ตอนนี้", start: "ฝึก", more: "เพิ่มเติม", notes: "โน้ต", min: "นาที", listen: "ฟังตัวอย่างก่อน", beat: "เล่นกับจังหวะ" },
+    en: { doneTitle: "Today's plan is done", lastDrill: "Play again", missed: "Missed most this week", now: "Now", start: "Practice", more: "More", notes: "notes", min: "min", listen: "Listen to the demo first", beat: "Play with the beat" },
+    zh: { doneTitle: "今日计划已完成", lastDrill: "再练一次", missed: "本周最常错", now: "现在", start: "练习", more: "更多", notes: "个音", min: "分钟", listen: "先听示范", beat: "跟着节奏弹" },
   }, lang);
   const planNext = todayPlan && todayPlan.next;
   const merged = !!(hasSeq || (fingerChart && fingerChart.notes));
@@ -50,6 +60,8 @@ export function SenseiView({ stopDemo = null, startOctavePractice = null, chatHi
                     <span className="nowcard-tag">{TT.now}</span>
                     <b className="nowcard-t">{fingerChart && fingerChart.label ? fingerChart.label : lc.practiceBtn}</b>
                     <span className="nowcard-s">{nNotes ? `${nNotes} ${TT.notes} · ~${mins} ${TT.min}` : ""}{rec && rec.label ? ` · ${lc.recFor}: ${rec.label}` : ""}</span>
+                    {/* a Hit Chords lesson has a second way to practise: the same chords in Play Along, falling in time (owner's order, 2026-12-10) */}
+                    {onPlayBeat && <button className="nowcard-beat" data-beat="1" onClick={onPlayBeat}><span aria-hidden="true">🥁</span> {TT.beat}</button>}
                   </div>
                 );
               }
@@ -133,7 +145,7 @@ export function SenseiView({ stopDemo = null, startOctavePractice = null, chatHi
               </div>
             )}
             {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} />}
-            <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} onNote={handleMainKey} />
+            <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} onNote={handleMainKey} hand={hand} />
             {/* Plan 28 · B3 — the finger table is a hand: the finger for the note that is lit (demo or key) is the one that glows,
                 the same drawing the practice screen uses; the note names stay as quiet text below. */}
             <div className={merged ? "tcard" : undefined}>

@@ -4375,4 +4375,24 @@ html[dir="rtl"] .studioback .uxi{transform:scaleX(-1)}
 html[dir="rtl"] .pcardarrow{display:inline-flex;align-items:center;transform:scaleX(-1)}
 html[dir="rtl"] .pcard:hover .pcardarrow{transform:scaleX(-1) translateX(4px)}
 
+/* ── Pathway doors round (2026-12-10) ──
+   Practice and the Teacher page: the lit key has the HAND's colour, the pair Play Along uses (music-engine HAND_HUE: right hand
+   cyan-blue 198, left hand orange 28; the Piano sets --lit / --lit-h). Five classes, so it also sits above a skin's own lit colour:
+   which hand plays is information, the skin still dresses every key that is not lit. */
+.kr.kr-hand .pk.w.lit,.kr.kr-hand .pk.b.lit{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),var(--lit,#d97757);background-size:auto;box-shadow:0 0 16px var(--lit,#d97757),0 0 38px hsla(var(--lit-h,14),100%,60%,.42)}
+.kr.kr-hand .pk.b.lit{box-shadow:0 0 14px var(--lit,#d97757),0 0 28px hsla(var(--lit-h,14),100%,60%,.5)}
+body[data-skin="prism"] .kr.kr-hand .pk.lit:not(.flash){animation:none}
+.kr.kr-hand .finger{background:hsl(var(--lit-h,0),85%,34%);box-shadow:0 0 8px hsla(var(--lit-h,0),100%,50%,.6)}
+/* drill list (Play Along scales / chords): the stars of a key that has been played, a tick on it, one "start here" badge */
+.drillcard-start{display:inline-block;margin-inline-start:8px;padding:2px 9px;border-radius:999px;background:#d97757;color:#fff;font-family:var(--f-app);font-size:11px;font-weight:700;line-height:1.5;vertical-align:middle;white-space:nowrap}
+.songcard.drillcard.starthere{border-color:#d97757;box-shadow:0 0 0 2px rgba(217,119,87,.28)}
+.songcard.drillcard.passed .songcard-ic{color:#2f9e6b;font-weight:800}
+/* Teacher page, Hit Chords lesson: the second way to practise, the same chords in Play Along */
+.nowcard-beat{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:46px;margin-top:10px;padding:0 14px;border-radius:14px;border:1.5px solid hsl(198,75%,42%);background:hsla(198,100%,50%,.1);color:hsl(198,90%,28%);font-family:var(--f-app);font-size:14.5px;font-weight:700;cursor:pointer}
+html[data-theme="dark"] .nowcard-beat{color:hsl(198,100%,74%);border-color:hsl(198,80%,55%)}
+/* practice result: the one way on */
+.prbig.prnextcard{margin-top:4px}
+.atpopup-ok.prbig.prquiet{background:transparent;background-image:none;color:var(--clay-ink,#b5532f);border:1.5px solid rgba(217,119,87,.55);box-shadow:none;font-weight:700}
+html[data-theme="dark"] .atpopup-ok.prbig.prquiet{color:#f0a184}
+
 `;

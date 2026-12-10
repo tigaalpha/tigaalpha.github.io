@@ -49,7 +49,7 @@ import { weightedStruggles, topNoteMisses, decideStrategy, strategyHint, validat
 import { foundationPath, dailyPatch, patchStats } from "./class-teacher";
 import { PowerToast, GamePowerBar, PowerSheet } from "./game-power-ui";
 import { accMult } from "./game-power";
-import { learnerSignal, skillScoresOf, skillsOfActivity, weakestSkills, repeatWindowOpen, freeQuotaState, atipDelivery, SKILL_FEATURE } from "./learner-signal";
+import { learnerSignal, skillScoresOf, skillsOfActivity, weakestSkills, repeatWindowOpen, freeQuotaState, atipDelivery, SKILL_FEATURE, TOPIC_MIN_N } from "./learner-signal";
 /* teach-cards (รู้ไว้ใช่ว่า) loads LAZY (plan v3 1.5): pure data + localStorage
    helpers that are read at render time — the helpers below keep working while
    the chunk is in flight by reading the same tg_kstats key directly (one
@@ -81,7 +81,7 @@ import {
   getFingers, fingersForNotes, extractNotes, chordNotesOf, identifyChord, interpretPlayed,
   INTERVAL_FEEL, TRIAD_FEEL, SEVENTH_FEEL,
   normalizeSeq, noteKeyFrac, transposeNotes, semisFromC,
-  getAC, playPianoNote, stopAllPianoNotes, playUi, playClick, playMiss, playWhoosh, playBoom, haptic,
+  getAC, playPianoNote, stopAllPianoNotes, playUi, playClickAt, playMiss, playWhoosh, playBoom, haptic,
   playComboTone, startAmbient, stopAmbient, vmThinkCue, setSfxVol, setSfxMuted, getSfxVol, getSfxMuted,
   pcOf, centsFromPC, PITCH_TOL_CENTS, TUNE_OFFSET_CAP, _practiceStop,
   progressionNotes, progressionChordLabels, PROG_FINGER_LH, PROG_FINGER_RH,
@@ -4072,7 +4072,9 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   // Play-Along categories: songs · scales · chords · intervals (all on this one page)
   // Read once, on mount: this page is only reached by navigating to it, so it
   // remounts each time and picks up whatever category sent the visitor here.
-  const [cat, setCat] = useState(initialCat === "chords-major" || initialCat === "chords-minor" ? "progression" : initialCat);
+  /* "chords-major" / "chords-minor" used to be mapped to a category called "progression" that no tab and no list answers to, so a
+     door that sent either one landed on an empty page; they are real categories (PROGRESSION_SONGS by chord count), opened as they are. */
+  const [cat, setCat] = useState(initialCat);
   const [genreFilter, setGenreFilter] = useState("all");
   const [minorType, setMinorType] = useState("natural minor");
   const [triadQual, setTriadQual] = useState("major");
@@ -4329,15 +4331,21 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
     }
   }
   // A drill card (scale / chord / interval) — no lock, no fav, just launch.
-  const DrillCard = (s, icon) => {
+  /* It shows what has been done and where to go (owner's order, 2026-12-10): the stars earned on each key, a tick on a key that has
+     been passed (1 star or more), and ONE "start here" badge on the first key of the list that has not. */
+  const DrillCard = (s, icon, startHere = false) => {
     const fn = s.seq.find(x => x[0] !== "R") || ["C4"];
     const nNotes = s.seq.filter(x => x[0] !== "R").length;
+    const got = songStars(s.id);
     return (
-      <button key={s.id} className="songcard" style={{ "--sc": `hsl(${laneHue(fn[0])},70%,56%)` }} onClick={() => play(s)}>
-        <div className="songcard-ic">{icon}</div>
+      <button key={s.id} className={"songcard drillcard" + (got ? " passed" : "") + (startHere ? " starthere" : "")} data-drill={s.id} data-stars={got} style={{ "--sc": `hsl(${laneHue(fn[0])},70%,56%)` }} onClick={() => play(s)}>
+        <div className="songcard-ic">{got ? "✓" : icon}</div>
         <div className="songcard-body">
-          <div className="songcard-nm">{tr(s, lang)}</div>
-          <div className="songcard-meta"><span>{s.bpm} BPM</span><span>{nNotes} {lang === "th" ? "โน้ต" : lang === "zh" ? "音符" : xl(lang, "notes")}</span></div>
+          <div className="songcard-nm">{tr(s, lang)}{startHere && <span className="drillcard-start">{T("เริ่มที่นี่", "Start here", "从这里开始")}</span>}</div>
+          <div className="songcard-meta">
+            <span className={`songcard-got${got ? " on" : ""}`} aria-label={T(`ได้ ${got} ดาว`, `${got} stars earned`, `已得 ${got} 星`)}>{"★".repeat(got) + "☆".repeat(3 - got)}</span>
+            <span>{s.bpm} BPM</span><span>{nNotes} {lang === "th" ? "โน้ต" : lang === "zh" ? "音符" : xl(lang, "notes")}</span>
+          </div>
         </div>
         <span className="songcard-go">▶</span>
       </button>
@@ -4510,7 +4518,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           )}
           <p className="drillhint">{drillHint}</p>
           <div className="songgrid">
-            {drillList.map(s => DrillCard(s, drillIcon))}
+            {(() => { const first = drillList.find(s => songStars(s.id) < 1); return drillList.map(s => DrillCard(s, drillIcon, !!first && s.id === first.id)); })()}
           </div>
         </>
       )}
@@ -8145,7 +8153,7 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
   return (
     <div className="profscroll">
       <div className="profsec">
-        <div className="profsec-h">🎯 {T("Daily Mentor", "Daily Mentor", "Daily Mentor")}</div>
+        <div className="profsec-h">🎯 {T("เมนเทอร์ประจำวัน", "Daily Mentor", "每日导师")}</div>
 
         {/* ── การ์ดเดียว: "วันนี้ฝึกอะไร" (แผน 18 §P2) ──
             หน้าแรกของหน้านี้ต้องตอบคำถามเดียวให้ได้โดยไม่ต้องเลื่อน:
@@ -8203,13 +8211,22 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
                 {T("ยังซ้อมไม่พอให้บอกได้", "Not enough practice yet", "练习还不够，暂时无法判断")}
               </div>
               <div style={{ fontSize: 12.5, color: "var(--text2)", lineHeight: 1.7 }}>
-                {T("ลองซ้อมอีก 2 รอบ (อ่านโน้ตหรือเล่นเพลง) แล้วกลับมาดู — ครูจะบอกได้ตรง ๆ ว่าให้ฝึกอะไร เพราะอะไร",
-                  "Try 2 more rounds (sight-reading or a song), then come back — the tutor will tell you exactly what to practise, and why.",
-                  "再练习 2 轮（视奏或弹曲子）后回来——老师会明确告诉你该练什么、为什么。")}
+                {/* the number is the decision unit's own minimum (TOPIC_MIN_N tries on one thing), not a guess: the card used to say "2 more rounds" */}
+                {T(`เล่นบทเรียนหรือเพลงเดียวกันให้ได้อย่างน้อย ${TOPIC_MIN_N} โน้ต แล้วกลับมาดู — ครูจะบอกได้ตรง ๆ ว่าให้ฝึกอะไร เพราะอะไร`,
+                  `Play at least ${TOPIC_MIN_N} notes of one lesson or song, then come back — the tutor will tell you exactly what to practise, and why.`,
+                  `同一课或同一首曲子至少弹 ${TOPIC_MIN_N} 个音后回来——老师会明确告诉你该练什么、为什么。`)}
               </div>
-              <button className="songbtn go" style={{ marginTop: 12, width: "100%" }} onClick={() => onNavigate("play_along")}>
-                🎵 {T("ไปเล่นเพลง", "Go play a song", "去弹首曲子")}
-              </button>
+              {/* ONE button. A brand-new learner (nothing in the activity log) is taken into the first lesson of the Pathway (card 01);
+                  a learner who has played but not enough for a verdict goes on to the songs, as before. */}
+              {hasData ? (
+                <button className="songbtn go" data-coach-go="songs" style={{ marginTop: 12, width: "100%" }} onClick={() => onNavigate("play_along")}>
+                  🎵 {T("ไปเล่นเพลง", "Go play a song", "去弹首曲子")}
+                </button>
+              ) : (
+                <button className="songbtn go" data-coach-go="first" style={{ marginTop: 12, width: "100%" }} onClick={() => onNavigate("first_lesson")}>
+                  🎹 {T("เริ่มบทเรียนแรก", "Start the first lesson", "开始第一课")}
+                </button>
+              )}
             </>
           )}
         </div>
@@ -11422,12 +11439,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // they must be read through refs inside effects — referencing the binding
   // directly here crashed the whole app at boot (Cannot access before
   // initialization) and the owner got a blank Home page.
-  const eduBlockersRef = useRef({ broadcast: null, autoTeachTip: null, eduTip: null, badgeUp: null, levelUp: null, valueOpen: false });
-  useEffect(() => { eduBlockersRef.current = { broadcast, autoTeachTip, eduTip, badgeUp, levelUp, valueOpen }; });
+  const eduBlockersRef = useRef({ broadcast: null, autoTeachTip: null, eduTip: null, badgeUp: null, levelUp: null, valueOpen: false, busy: false });
+  /* busy: a Play Along run is being played, or a practice drill is waiting for a key. A tip never drops over that (it used to: the
+     "your first coins" card came up 2.5 s after the first payout, by which time a learner who had tapped "play again" or "left
+     hand" on the result was in the middle of the next run, with the card over the falling notes). It waits and tries again.
+     songOpen / songPhase / practiceOpen / practiceResult are declared later in PianoApp: read inside the effect only (see the TDZ note). */
+  useEffect(() => { eduBlockersRef.current = { broadcast, autoTeachTip, eduTip, badgeUp, levelUp, valueOpen, busy: (songOpen && songPhase !== "done" && songPhase !== "ready") || (practiceOpen && !practiceResult) }; });
   const eduEvalRef = useRef(null);
+  const eduRetryRef = useRef(null);
+  useEffect(() => () => clearTimeout(eduRetryRef.current), []);
   useEffect(() => {
     eduEvalRef.current = () => {
       const b = eduBlockersRef.current;
+      if (b.busy) { clearTimeout(eduRetryRef.current); eduRetryRef.current = setTimeout(() => { if (eduEvalRef.current) eduEvalRef.current(); }, 3000); return; }
       if (convPopup || b.broadcast || b.autoTeachTip || b.eduTip || b.badgeUp || b.levelUp || b.valueOpen) return;   // priority guard: one celebration / conversion overlay at a time
       if (isGuest && !((profile && profile.coins) > 0)) return;   // a guest's first screen is the Pathway alone (owner 2026-11-21): "Your first coins!" waits until the guest has really earned coins (the guest profile's own balance: the tg_coins mirror of a member who just signed out is not one)
       const next = eduTipFor({ coins, chestAvail, firstCoinsSeen: firstCoinsSeenRef.current, shopOpenNow: false });
@@ -11766,6 +11790,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // which Play Along category to land on — the pathway's practice cards aim at
   // a specific one (scales, songs) rather than dropping people on the default
   const [songsCat, setSongsCat] = useState("songs");
+  /* the list was opened by a Pathway door (card 02 / 04, or "Next" on a practice result): its Back goes to the Pathway, where the
+     learner came from, not to the Studio menu. Dropped as soon as the learner is anywhere but the studio. */
+  const [songsFromPath, setSongsFromPath] = useState(false);
   const [earGymInitialTab, setEarGymInitialTab] = useState("int"); // which Ear Gym tab to land on — set before navigating there for skill remediation
 
   const [setAdvancedOpen, setSetAdvancedOpen] = useState(false); // progressive disclosure for Metronome BPM/tap-tempo
@@ -11785,6 +11812,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [page, setPage] = useState(() => {
     try { const p = sessionStorage.getItem("tiga_page"); return p && p !== "myclass" ? p : "pathway"; } catch (e) { return "pathway"; }
   });
+  useEffect(() => { if (page !== "studio") setSongsFromPath(false); }, [page]);   // (declared after `page`: a dependency array is read during render)
   /* The premium interface (ux2.ts): the tab bar, one icon language, motion, large titles. Behind one switch — on for the admin
      account and for /?ux=2 — until the owner says it is for everyone. `kbd` on <html> while a text field has focus lets the CSS
      take the tab bar out of the way of the on-screen keyboard. */
@@ -12569,7 +12597,55 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     else if (key === "ear_training") { logUsage("nav", "studio-eargym"); setEarGymInitialTab(tab || "int"); setPage("eargym"); }
     else if (key === "reading_course") { logUsage("nav", "studio-reading"); setPage("reading"); }
     else if (key === "challenging") { logUsage("nav", "coach-challenging"); setPage("challenging"); }
+    else if (key === "first_lesson") {
+      /* the Mentor's button for a brand-new learner: straight into the first lesson of the Pathway (card 01), in C, its first type.
+         learnTopic counts the guest's free use itself; a guest who has none left gets the invitation card and stays where they are. */
+      const first = firstPathCell();
+      logUsage("nav", "coach-first-lesson");
+      if (first && first.kind === "stage" && !first.st.content) learnTopic(first.st, KEYS_12.find(k => k.id === "C") || KEYS_12[0], first.st.types ? first.st.types[0] : null);
+      else setPage("pathway");
+    }
     else { setPage("pathway"); }
+  }
+  /* The Pathway's cards in the order they are numbered (01, 02, ...), and the one after a given card. */
+  function pathCellList() { const out = []; by(PATH_GROUPS, lang).forEach(g => groupCells(g.id).forEach(c => out.push(c))); return out; }
+  function firstPathCell() { return pathCellList()[0] || null; }
+  function nextPathCell(id) { const l = pathCellList(), i = l.findIndex(c => c.id === id); return i >= 0 && i + 1 < l.length ? l[i + 1] : null; }
+  /* "Next: <card name>" on a passed practice result: leave the practice and open that card. A lesson opens on the Pathway with its
+     key picker out (the same place "change key" returns to); a Play Along door opens its list; a Hit Chords door opens its lesson. */
+  /* The practice result's "Next" button, or null. Only after a PASSED practice of a Pathway card (the stage just unlocked, or 85 %
+     and up on a card's drill), never after a missed-notes round or a boss run, and only when there is a card after this one. */
+  function practiceNextStep() {
+    const r = practiceResult, sq = lastSeq.current;
+    if (!r || !sq || sq.isSpot || sq.bossGroup) return null;
+    const cur = sq.stageId || sq.doorId;
+    if (!cur || !(r.pathUnlocked || r.accuracy >= 85)) return null;
+    const nx = nextPathCell(cur);
+    if (!nx) return null;
+    const nm = tr(nx.kind === "stage" ? nx.st.title : nx.pc.title, lang);
+    return { id: nx.id, label: lang === "th" ? `ต่อไป: ${nm}` : lang === "zh" ? `下一步：${nm}` : xl(lang, `Next: ${nm}`), go: () => openPathCell(nx) };
+  }
+  /* "Play with the beat" on the Teacher page of a Hit Chords lesson: the Play Along drill of the very same chords (same key, same
+     number of chords). chooseSong opens the ready screen; the run itself is counted as a guest's use when it starts, like any song. */
+  function progBeatSong() {
+    const p = lastSeq.current && lastSeq.current.prog;
+    if (!p) return null;
+    return ((PROGRESSION_SONGS[p.quality] || {})[p.len] || []).find(s => s.id === "pg_" + p.quality + "_" + p.len + "_" + p.rootPC) || null;
+  }
+  function playProgBeat() {
+    const song = progBeatSong();
+    if (!song) return;
+    playUi("click"); logUsage("nav", "teacher-beat-" + song.id);
+    clearSeq();
+    chooseSong(song);
+  }
+  function openPathCell(cell) {
+    if (!cell) return;
+    playUi("click"); logUsage("nav", "practice-next-" + cell.id);
+    exitPractice(); clearSeq();
+    if (cell.kind === "stage") { setActiveStageId(cell.id); setActiveStageType(null); setPage("pathway"); }
+    else if (cell.pc.cat === "chords-major" || cell.pc.cat === "chords-minor") learnProgression(cell.pc, 4, null);
+    else { setSongsCat(cell.pc.cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }
   }
   // Auto Teaching popup steps are free text from the AI ("practice Twinkle Twinkle",
   // "learn the C Major scale"...). Resolve each one to REAL content so a tap lands
@@ -12668,14 +12744,26 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const metroBeatTimesRef = useRef([]);   // recent metronome beat timestamps → grade timing vs the click
   useEffect(() => {
     if (!metroOn) { metroBeatTimesRef.current = []; return; }
-    getAC();
+    /* The click is a wood block scheduled on the AUDIO clock, a little ahead of time (owner's order, 2026-12-10). It used to be a
+       square-wave beep fired from setInterval, which lands whenever the main thread gets round to it: every beat was a few
+       milliseconds early or late, and a busy frame made the pulse limp. The timer below only keeps the next beats queued; the
+       beat itself is played by the audio thread at its exact time, with the first beat of four accented. */
+    const ac = getAC();
+    const spb = 60 / Math.max(30, Math.min(300, metroBpm || 90));
     metroBeatRef.current = 0;
-    const tick = () => {
-      playClick(metroBeatRef.current % 4 === 0); metroBeatRef.current++;
-      const a = metroBeatTimesRef.current; a.push(Date.now()); if (a.length > 64) a.shift();
+    let next = ac.currentTime + 0.06;
+    const pump = () => {
+      const now = ac.currentTime;
+      // the page slept or the clock stood still: no burst of late clicks, pick the pulse up on its own grid
+      if (next < now - 0.1) { const skip = Math.ceil((now - next) / spb); metroBeatRef.current += skip; next += skip * spb; }
+      while (next < now + 0.15) {
+        playClickAt(next, metroBeatRef.current % 4 === 0, 1, false, true);
+        const a = metroBeatTimesRef.current; a.push(Date.now() + Math.round((next - now) * 1000)); if (a.length > 64) a.shift();
+        metroBeatRef.current++; next += spb;
+      }
     };
-    tick();
-    const id = setInterval(tick, 60000 / metroBpm);
+    pump();
+    const id = setInterval(pump, 40);
     return () => clearInterval(id);
   }, [metroOn, metroBpm]);
   /* Play Along keeps its own click on the song's beat grid (use-play-along
@@ -13458,7 +13546,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     const fingers = hand === "left"
       ? notes.map((_, i) => [5, 3, 1, 5][i % 4])
       : notes.map((_, i) => [1, 3, 5, 5][i % 4]);
-    const demoParsed = { notes, mode: "chord", fingers, label: title, key: null, stageId: null, chordGroupSize: notes.length / len };
+    // doorId: which Pathway card this lesson is, so a passed practice can offer the next card; prog: the Play Along drill of the same
+    // chords ("Play with the beat" on the Teacher page opens it)
+    const demoParsed = { notes, mode: "chord", fingers, label: title, key: null, stageId: null, chordGroupSize: notes.length / len, doorId: pc.id, prog: { quality, len, rootPC } };
     playSequence(demoParsed); // sets lastSeq for BOTH the demo replay and startPractice below
     gainExp(EXP.lesson, { lesson: true, quest: true });
   }
@@ -13797,7 +13887,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
-          onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setStudioView("songs"); setPage("studio"); }}
+          onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
       )}
@@ -13860,13 +13950,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: STUDIO (play-along / sight-reading / hand coach) ─── */}
       {page === "studio" && (
         studioView === "songs"
-          ? <SongListPage lang={lang} level={levelInfo((profile && profile.exp) || 0).level} exp={(profile && profile.exp) || 0} premium={premium} plan={plan} initialCat={songsCat} onUpsell={() => setPricingOpen(true)} onRequireLogin={() => requireLogin("ai")} onPlay={chooseSong} onOpenOriginal={() => setStudioView("originals")} onBack={() => { setSongsCat("songs"); setStudioView("menu"); }} />
+          ? <SongListPage lang={lang} level={levelInfo((profile && profile.exp) || 0).level} exp={(profile && profile.exp) || 0} premium={premium} plan={plan} initialCat={songsCat} onUpsell={() => setPricingOpen(true)} onRequireLogin={() => requireLogin("ai")} onPlay={chooseSong} onOpenOriginal={() => setStudioView("originals")} onBack={() => { setSongsCat("songs"); if (songsFromPath) { setSongsFromPath(false); setPage("pathway"); } else setStudioView("menu"); }} />
           : studioView === "originals"
           ? <OriginalContentPage lang={lang} level={levelInfo((profile && profile.exp) || 0).level} exp={(profile && profile.exp) || 0} premium={premium} plan={plan} onPlay={chooseSong} onBack={() => setStudioView("songs")} />
           : <StudioPage lang={lang} plan={plan} premium={premium} freezeCount={readStreak().freezes || 0} onRequireLogin={() => requireLogin("ai")} songAnalysis={songAnalysis} onAskStruggle={askAboutStruggle}
               voiceLocked={!isMaxPlan(plan) && !(profile && profile.is_admin)}
               onVoice={() => { if (!isMaxPlan(plan) && !(profile && profile.is_admin)) { playUi("click"); setPricingOpen(true); } else if (!requireLogin("ai")) openVoice(); }}
-              onSongs={() => setStudioView("songs")}
+              onSongs={() => { setSongsFromPath(false); setStudioView("songs"); }}
               onSight={openSight} onCamera={openCamera}
               onExam={() => { playUi("click"); premium ? setExamOpen(true) : setPricingOpen(true); }}
               onEarGym={() => { playUi("click"); logUsage("nav", "studio-eargym"); setPage("eargym"); }}
@@ -13984,7 +14074,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: SENSEI (default) ─── */}
-      {page === "sensei" && <div className="sensei-scroll"><SenseiView chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
+      {page === "sensei" && <div className="sensei-scroll"><SenseiView onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
@@ -14119,7 +14209,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {hdrGp && <PowerSheet lang={lang} onClose={() => setHdrGp(false)} />}
       {/* PRACTICE MODE overlay — listens to the learner and checks each note */}
-      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
+      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
 
       {/* PLAY-ALONG overlay — falling-notes song mode */}
       {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} shareCard={shareCard} shareLine={shareLine} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} pvpOnline={pvpOnline} codeInput={codeInput} setCodeInput={setCodeInput} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}

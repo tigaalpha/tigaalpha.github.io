@@ -1211,12 +1211,12 @@ export function playClick(accent) {
 /* P06 — a miss is a soft, muted "thud" now, not a saw-tooth buzz: the music has stumbled, nobody is being scolded (this is
    a learning app, children play it). `soft` (kind mode) takes it down another third. The band answers a miss on its own
    side (band.miss(): its pitched voices dull for a beat while the drums keep going). */
-export function playMiss(soft?) {
+export function playMiss(soft?, safe?) {
   try {
     if (_sfxMuted) return;
     const k = soft === true ? 0.65 : 1;                 // anything but a literal true (an event object, say) is the normal level
     const { ac, bus } = audioBus(), t0 = ac.currentTime;
-    if (_micSafe) {         // the same fall, as a sweep of noise far above the piano (a mic is listening for its next note)
+    if (_micSafe || safe === true) {   // safe: the caller has a microphone open of its own (Practice Mode) and asks for the mic-safe voice         // the same fall, as a sweep of noise far above the piano (a mic is listening for its next note)
       const src = ac.createBufferSource(); src.buffer = _accNoise(ac); src.loop = true;
       const bp = ac.createBiquadFilter(); bp.type = "bandpass"; bp.Q.value = 3;
       bp.frequency.setValueAtTime(7500, t0); bp.frequency.exponentialRampToValueAtTime(3600, t0 + 0.18);
@@ -1250,10 +1250,13 @@ export function playMiss(soft?) {
    so it lands on the beat even when the frame that asked for it was late.
    Play Along keeps its click on the song's own beat grid with this; the
    free-running metronome (setInterval) drifts off the falling notes. */
-export function playClickAt(when, accent, vol = 1, off = false) {
+export function playClickAt(when, accent, vol = 1, off = false, own = false) {
   try {
-    if (_sfxMuted) return;
-    const { ac, bus } = audioBus();
+    // own: the app-wide metronome. It is its own switch, so it is not silenced by "sound effects off" and does not follow the
+    // effects volume: it goes to the end of the bus, under the ceiling, where the old square click went.
+    if (_sfxMuted && !own) return;
+    const { ac, bus: fxBus } = audioBus();
+    const bus = own ? audioOut().out : fxBus;
     const t0 = Math.max(ac.currentTime, when);
     if (_micSafe) {                       // a tick of noise far above the piano: a tone in its range is read as notes (no off-beat tick here: the mic gets the beat ticks only)
       if (!off) hfPing(ac, bus, t0, accent ? 5200 : 4300, (accent ? 1.4 : 0.9) * vol, 0.03);
@@ -2266,7 +2269,12 @@ export function expandSong(song, opts) {
   // else calls it — put one bass note under every single melody note at the
   // melody's own rhythm and never changed chord for the whole song, so an
   // eighth-note run got an eighth-note bass and the harmony never moved.
-  const bassNotes = generateAccompaniment(song, pickup).map(e => ({
+  /* A DRILL (scale, arpeggio, chord progression, interval) is not a tune with a bass under it: "left hand" of a C major scale is the
+     C major scale, played by the left hand an octave lower, and "both" is the two hands together (owner's order, 2026-12-10). The left
+     hand used to get the generated root-and-fifth accompaniment here, so a learner who picked "left" on a scale drill never played the scale. */
+  const bassNotes = song.drill
+    ? melodyNotes.map(n => ({ ...n, note: _octDown(n.note), hand: "left" }))
+    : generateAccompaniment(song, pickup).map(e => ({
     note: e.note, t: e.beat * spb, beat: e.beat, durBeats: e.dur,
     durSec: Math.max(0.18, e.dur * spb * 0.92), hit: false, missed: false, lane: 0, hand: "left",
   }));
@@ -2278,8 +2286,10 @@ export function expandSong(song, opts) {
   // their own finger progression.
   const rightNotes = notes.filter(n => n.hand === "right");
   const leftNotes = notes.filter(n => n.hand === "left");
-  const rf = heuristicFingers(rightNotes.map(n => n.note), "right");
-  const lf = heuristicFingers(leftNotes.map(n => n.note), "left");
+  /* A scale drill takes the teacher's own fingering (FINGERINGS_RH / LH, signed off by the owner 2026-10-14) for each hand; only a
+     line with no approved fingering (a tune, an arpeggio, an interval) is walked by the heuristic. */
+  const rf = drillFingers(song, "right", rightNotes.length) || heuristicFingers(rightNotes.map(n => n.note), "right");
+  const lf = drillFingers(song, "left", leftNotes.length) || heuristicFingers(leftNotes.map(n => n.note), "left");
   rightNotes.forEach((n, i) => { n.finger = rf[i]; });
   leftNotes.forEach((n, i) => { n.finger = lf[i]; });
   const lanes = Array.from(new Set(notes.map(n => n.note))).sort((a, b) => noteToMidi(a) - noteToMidi(b));
@@ -2339,6 +2349,21 @@ export function estimateSongDifficulty(profile) {
   return diff;
 }
 
+/* one octave down, for the left hand of a drill; a note already in the lowest octave the piano voice has stays where it is */
+export function _octDown(note) {
+  const m = /^([A-G]#?)(\d)$/.exec(String(note || ""));
+  return m && +m[2] > 2 ? m[1] + (+m[2] - 1) : note;
+}
+/* The approved fingering of a one-octave scale drill, up and back down, for one hand: the eight fingers of the way up, then the
+   same fingers read backwards (FINGERING_REF: "descending = the very same fingers in reverse"). All three minor forms use the
+   key's minor fingering, as the lessons and the octave stage do. null = no approved fingering for this drill (or not this length). */
+export function drillFingers(song, hand, count) {
+  if (!song || !song.drill || !song.scaleKey) return null;
+  const f = getFingers(song.scaleKey, "scale", hand);
+  if (!f || f.length !== 8) return null;
+  const all = f.concat(f.slice(0, 7).reverse());
+  return count == null || count === all.length ? all : null;
+}
 export const DRILL_KEYS = [
   { pc: "C",  nm: "C"  }, { pc: "G",  nm: "G"  }, { pc: "D",  nm: "D"  },
   { pc: "A",  nm: "A"  }, { pc: "E",  nm: "E"  }, { pc: "B",  nm: "B"  },
@@ -2379,6 +2404,7 @@ export function makeScaleSong(rootPC, rootNm, scaleType, label, bpm = 84) {
   const all = [...asc, pcs[0] + "5", ...down.slice().reverse()];
   return {
     id: "sc_" + scaleType.replace(/\s+/g, "") + "_" + rootPC, drill: true, cat: "scale", diff: 1, bpm,
+    scaleKey: rootPC.toLowerCase() + (scaleType === "major" ? " major scale" : " minor scale"),   // the row of FINGERINGS_RH / LH this drill is fingered from
     th: rootNm + " " + label.th, en: rootNm + " " + label.en, zh: rootNm + label.zh, seq: _drillSeq(all),
   };
 }
@@ -2523,6 +2549,21 @@ export function buildProgressionChords(rootPC, quality, len) {
     const pcs = chordNotesOf(CHROMA[(pcIdx(rootPC) + t.deg) % 12], t.q);
     return { name: PROG_ROMANS[quality][d - 1], quality: t.q, pcs, notes: _ascNotes(pcs, 4) };
   });
+}
+
+/* The list a drill belongs to (its 12 keys in circle-of-fifths order, or the 12 intervals), so "next" after a drill is the next
+   key of the same kind and not a nursery song. null for anything that is not one of the app's own drills. */
+export function drillFamilyOf(song) {
+  if (!song || !song.drill || !song.id) return null;
+  const lists = [MAJOR_SCALE_SONGS, ...Object.values(MINOR_SCALE_SONGS), ...Object.values(TRIAD_SONGS), ...Object.values(SEVENTH_SONGS),
+    ...Object.values(PROGRESSION_SONGS.major), ...Object.values(PROGRESSION_SONGS.minor), INTERVAL_SONGS];
+  for (const l of lists) if (l.some(x => x.id === song.id)) return l;
+  return null;
+}
+export function nextDrillOf(song) {
+  const fam = drillFamilyOf(song);
+  if (!fam || fam.length < 2) return null;
+  return fam[(fam.findIndex(x => x.id === song.id) + 1) % fam.length];
 }
 
 export const SIGHT_NOTES = ["C4","D4","E4","F4","G4","A4","B4","C5","D5","E5","F5","G5","A5"];
@@ -3017,7 +3058,9 @@ function usePianoKeys(onNote) {
   return { held, flash, onKeyPointerDown, onKeyPointerMove, onKeyPointerUp };
 }
 
-export const Piano = memo(function Piano({ litNote = null, litSet = null, fingerMap = {}, small = false, onNote = null, baseOct = 4, octs = null, extraC = false }) {
+export const Piano = memo(function Piano({ litNote = null, litSet = null, fingerMap = {}, small = false, onNote = null, baseOct = 4, octs = null, extraC = false, hand = null }) {
+  // hand ("right" | "left", Practice and the Teacher page): the lit key takes that hand's colour, the same pair Play Along uses
+  // (HAND_HUE: right cyan-blue, left orange). Without it the key keeps the app's own lit colour (chat piano, games).
   const keys = octs != null ? keysFor(baseOct, octs) : (baseOct === 4 ? KEYS : keysFor(baseOct));
   if (extraC && octs != null) keys.push({ n: "C" + (baseOct + octs), t: "w", l: "C" });   // one more C on the right, so a 4-octave scale can end on its top C
   const { held, flash, onKeyPointerDown, onKeyPointerMove, onKeyPointerUp } = usePianoKeys(onNote);
@@ -3046,7 +3089,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
     );
   };
   return (
-    <div className={`kr${small ? " kr-sm" : ""}`}>
+    <div className={`kr${small ? " kr-sm" : ""}${hand ? " kr-hand kr-" + (hand === "left" ? "l" : "r") : ""}`} style={hand ? ({ "--lit": handColor(hand), "--lit-h": handHue(hand) } as any) : undefined}>
       {whites.map(renderKey)}
       {blacks.map(renderKey)}
     </div>

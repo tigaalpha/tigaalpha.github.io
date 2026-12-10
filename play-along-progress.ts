@@ -8,6 +8,7 @@
    account sync can merge them with its "max" rule — the same way it already
    merges tg_best_ — without any change to the stored shape. ── */
 import { SONGS, SONG_TIMESIG } from "./songs-data";
+import { nextDrillOf } from "./music-engine";
 import { isMaxPlan } from "./payment";
 import { ymd } from "./shared-infra";
 import { readMemory } from "./ai-chat-context";
@@ -63,6 +64,21 @@ export function recordSongResult(id, stars, acc) {
     if (acc > prevAcc) localStorage.setItem("tg_acc_" + id, String(acc));
   } catch (e) {}
   return { prevStars, prevAcc, newStars: stars > prevStars };
+}
+/* A drill's best stars per hand ("right" | "left" | "both"): the same numeric tg_stars_ key with the hand after the id, so the
+   account sync packs it with the stars it already carries. The result card reads it to send a learner to the other hand
+   before the next key (play-along-report pickNextAction). */
+export function drillHandStars(id, hand) { return songStars(id + "@" + hand); }
+export function recordDrillHand(id, hand, stars) {
+  if (!id || !hand || !(stars > drillHandStars(id, hand))) return;
+  try { localStorage.setItem("tg_stars_" + id + "@" + hand, String(Math.min(3, stars))); } catch (e) {}
+}
+/* What the result card needs to know about a drill: the name of the next key and which hands have been played well (3 stars). */
+export function drillNextInfo(song) {
+  if (!song || !song.drill) return null;
+  const nx = nextDrillOf(song);
+  const done = (h) => drillHandStars(song.id, h) >= 3;
+  return { next: nx ? { th: nx.th, en: nx.en, zh: nx.zh } : null, interval: song.cat === "interval", done: { right: done("right"), left: done("left"), both: done("both") } };
 }
 
 export function songLockInfo(song, level, plan) {
@@ -184,6 +200,8 @@ export function claimDaily(songId, stars) {
    next open song after this one (same difficulty first) that is short of 3
    stars, else any open song. Never a locked one, never this one. */
 export function nextSongAfter(song, level, plan, { skipDaily = false } = {}) {
+  /* after a drill, "next" is the next key of the same kind (C major, then G major, ... round the circle of fifths), never a tune */
+  if (song && song.drill) { const nd = nextDrillOf(song); if (nd) return nd; }
   const st = readDailyState();
   // skipDaily: the song list shows the day's song on its own card already
   const open = SONGS.filter(s => songPlayable(s, level, plan) && (!song || s.id !== song.id) && !(skipDaily && s.id === st.id));
