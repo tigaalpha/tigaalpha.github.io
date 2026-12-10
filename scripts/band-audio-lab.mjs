@@ -227,6 +227,13 @@ class Biquad extends N {
   set type(v) { this.filterType = v; }
   coeffs(f, q) {
     const w0 = 2 * Math.PI * Math.min(Math.max(20, f), SR * 0.47) / SR, cw = Math.cos(w0), sw = Math.sin(w0);
+    /* FOUND 2026-12-10: for a LOW-PASS and a HIGH-PASS the Web Audio API reads Q in DECIBELS of resonance at the corner ("for this filter
+       type, this value is not a traditional Q, but is a resonance value in decibels"; the coefficients use 10^(Q/20)); only the band-pass,
+       the notch, the all-pass and the peaking filter take a plain Q. This class used the plain Q for every type, so a band filter written
+       `Q = 0.6` was rendered here as a soft, peak-less roll-off while a browser plays it with a 1.7 dB resonance at the corner (plain Q
+       1.07), and a filter inside a feedback loop that is stable here can ring in a browser (the first version of the band's hall did:
+       play-along-band.ts node()). LAB_LINEAR_Q=1 renders the old way, to compare. A negative value is legal and means "no peak". */
+    if ((this.filterType === "lowpass" || this.filterType === "highpass") && !process.env.LAB_LINEAR_Q) q = Math.pow(10, q / 20);
     const alpha = sw / (2 * Math.max(1e-4, q));
     let b0, b1, b2, a0, a1, a2;
     if (this.filterType === "highpass") { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; }

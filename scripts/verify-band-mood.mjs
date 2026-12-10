@@ -1,0 +1,272 @@
+#!/usr/bin/env node
+/* verify-band-mood.mjs — does the band play a happy song and a sad song DIFFERENTLY, in the direction it is meant to?
+
+     node scripts/verify-band-mood.mjs            (about three minutes; no browser, no speakers)
+     ONLY=model,devices node scripts/verify-band-mood.mjs
+
+   Owner, 2026-12-10: "the backing track is what controls the player's emotion". Nobody can measure an emotion from here, and this script
+   does not claim to. It measures what CAN be measured, with the real code (play-along-mood.ts, play-along-band.ts, songChordBars, the
+   real songs of songs-data.ts, rendered by the offline lab scripts/band-audio-lab.mjs):
+
+     model     the mood profile: mode moves valence, tempo moves arousal, the named pieces get their named character, all nine characters
+               occur among the shipped songs, every song gets a finite profile, the same song always gets the same one
+     devices   each character books the devices its table names (hand percussion, a heartbeat, the low piano, swells, tremolo, the
+               suspended fourth, the lament bass, the pedal, the answering figure, the build and the release), on a fixture song that
+               gives every device its chance; a pianist on the microphone gets none of them; no mood books none of them
+     same      the same song driven twice books the identical schedule (nothing is random)
+     audio     a joyful and a sad song rendered: brightness, events a bar, how low the notes sit, major against minor thirds in the pad,
+               the build and its release in dB, how far the phrase moves, how long the band rings after its last chord
+     safe      every mood render keeps the band's hard rules: no clipped sample, the band 12 dB or more under the player's own note at
+               the 90th percentile, no more than about 90 % of the energy under 250 Hz
+
+   LIMITS: the lab plays the SYNTHESISED fallback of every sampled voice (no MP3 is decoded here) and does not render LFOs (vibrato,
+   tremolo); the recorded instruments are checked by verify-band-samples.mjs and verify-band-sampled.mjs. Brightness, density and decibels
+   are correlates that the literature associates with perceived emotion; whether a player FEELS anything is not measured anywhere. */
+import { execSync } from "node:child_process";
+import { mkdirSync, rmSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { loadBand, makeContext, render, appBus, renderMelodyRef, measure, spectrum, bandMix, barCurve, melodyMask, windowDb, SR } from "./band-audio-lab.mjs";
+
+const ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
+const want = (k) => !ONLY.length || ONLY.includes(k);
+const OUT = "node_modules/.tmp-band-mood";
+rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
+const band = await loadBand();
+execSync(`npx esbuild play-along-mood.ts --bundle --format=esm --platform=node --outfile=${OUT}/mood.js`, { stdio: "pipe" });
+execSync(`npx esbuild music-engine.tsx --bundle --format=esm --platform=node --external:react --outfile=${OUT}/me.js`, { stdio: "pipe" });
+execSync(`npx esbuild songs-data.ts --bundle --format=esm --platform=node --outfile=${OUT}/songs.js`, { stdio: "pipe" });
+const imp = (f) => import(pathToFileURL(join(process.cwd(), OUT, f)).href);
+const MOOD = await imp("mood.js"), me = await imp("me.js"), sd = await imp("songs.js");
+if (sd.loadClassicalSongs) { try { await sd.loadClassicalSongs(); } catch (e) { /* the built-in list is enough */ } }
+const { SONGS, SONG_GENRES, SONG_TIMESIG } = sd;
+
+let pass = 0, fail = 0;
+const check = (name, ok, detail = "") => { if (ok) pass++; else fail++; console.log((ok ? "PASS  " : "FAIL  ") + name + (detail ? "   " + detail : "")); };
+const bpbOf = (id) => parseInt(String(SONG_TIMESIG[id] || "4/4").split("/")[0], 10) || 4;
+const byId = (id) => SONGS.find((s) => s.id === id);
+const noteMidi = (n) => { const m = /^([A-G][#b]?)(-?\d+)$/.exec(n); if (!m) return null; const pc = me._PCI[m[1].toUpperCase()]; return pc == null ? null : (parseInt(m[2], 10) + 1) * 12 + pc; };
+const moodOf = (s) => MOOD.songMood(s, { bpb: bpbOf(s.id), genre: SONG_GENRES[s.id] || s.sty || "", key: me.detectSongKey(s) });
+const f1 = (x) => (x >= 0 ? "+" : "") + x.toFixed(1);
+
+/* ── drive the real band for a song the way the game does, collect everything it books, and (render: true) what it sounds like ── */
+function drive({ bars, bpb, pickup = 0, bpm, style, mood, mel, hand = "right", combo = 12, state = {}, renderIt = false, tail = 4 }) {
+  const spb = 60 / bpm, endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
+  const ctx = makeContext(12345);
+  const dest = ctx.createGain(); ctx.outNode = dest;
+  globalThis.__LAB = { ac: ctx, bus: dest };
+  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead: 0, endBeat, hand, level: 2, bpm, style, mel, mood });
+  b.setState({ combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, ...state });
+  const songLen = (endBeat + 1) * spb, entries = [], seen = new WeakSet();
+  for (let c = 0; c <= songLen; c += 1 / 90) {
+    ctx.currentTime = c; b.pump(c, (t) => t, 1);
+    for (const e of b.log) if (!seen.has(e)) { seen.add(e); entries.push(e); }
+  }
+  const out = { entries, spb, bpb, songLen, endBeat, bars, mel, band: b };
+  if (renderIt) { out.dry = render(ctx, songLen + tail); out.wet = appBus(out.dry); }
+  return out;
+}
+function realSong(id, maxBars = 24) {
+  const song = byId(id); if (!song) return null;
+  const bpb = bpbOf(id), mood = moodOf(song);
+  const style = SONG_GENRES[id] || song.sty || mood.style;
+  let bars = me.songChordBars(song, 0, { split: true, primary: true, ...band.bandChordOpts(style, mood) });
+  bars = bars.filter((x) => x.at < maxBars * bpb);
+  const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
+  const mel = []; let beat = 0;
+  for (const [n, d] of song.seq) { if (n !== "R") { const m = noteMidi(n); if (m != null && beat < endBeat) mel.push({ beat, dur: d, midi: m }); } beat += d; }
+  return { song, bpb, mood, style, bars, mel, bpm: song.bpm };
+}
+const letters = (entries) => new Set(entries.flatMap((e) => (e.mood || "").split("")));
+const sched = (entries) => JSON.stringify(entries.map((e) => [e.beat, +e.when.toFixed(5), e.drum, e.parts, e.extras, e.mood, e.notes]));
+
+/* ═══ model ═══ */
+if (want("model")) {
+  console.log("\n── the mood model ──");
+  const named = { ode: "joyful", jingle: "playful", moonlight: "melancholy", mountain_king: "tense", symphony5: "dramatic", clair_lune: "tender", greensleeves: "nostalgic", william_tell: "triumphant", sugar_plum: "mysterious" };
+  const got = Object.fromEntries(Object.keys(named).filter(byId).map((id) => [id, moodOf(byId(id))]));
+  check("the well-known pieces get the character they are known for", Object.entries(named).every(([id, ch]) => !got[id] || got[id].character === ch), Object.entries(got).map(([id, m]) => `${id}: ${m.character} (v ${m.valence}, a ${m.arousal})`).join(" · "));
+  check("valence: Ode to Joy is on the happy side and the Moonlight Sonata on the sad side", got.ode.valence > 0.3 && got.moonlight.valence < -0.3, `${got.ode.valence} against ${got.moonlight.valence}`);
+  const cc = byId("can_can") ? moodOf(byId("can_can")) : null;
+  check("arousal: the Can-Can is far more energetic than Clair de lune", !cc || cc.arousal - got.clair_lune.arousal > 0.4, cc ? `${cc.arousal} against ${got.clair_lune.arousal}` : "");
+  /* the features alone, on tunes no table names: the same eight bars in C major and in C minor, slow and fast */
+  const tune = (third, sixth, dur) => ({ id: "fixture_" + third + dur, seq: ["C4", "D4", third, "F4", "G4", sixth, "G4", third, "D4", "C4", third, "G4", "C5", "G4", third, "C4"].map((n) => [n, dur]) });
+  const fx = (third, sixth, bpm, dur = 1) => MOOD.songMood({ ...tune(third, sixth, dur), bpm }, { bpb: 4 });
+  const majFast = fx("E4", "A4", 138, 0.5), majSlow = fx("E4", "A4", 62, 2), minSlow = fx("Eb4", "Ab4", 60, 2), minFast = fx("Eb4", "Ab4", 150, 0.5);
+  check("mode: the same tune in minor has a lower valence than in major, at either tempo", minSlow.valence < majSlow.valence - 0.4 && minFast.valence < majFast.valence - 0.4, `slow ${majSlow.valence} -> ${minSlow.valence}, fast ${majFast.valence} -> ${minFast.valence}`);
+  check("tempo: the same tune faster has a higher arousal, in either mode (entrainment: 60-80 calm, 120-140+ energetic)", majFast.arousal > majSlow.arousal + 0.3 && minFast.arousal > minSlow.arousal + 0.3, `major ${majSlow.arousal} -> ${majFast.arousal}, minor ${minSlow.arousal} -> ${minFast.arousal}`);
+  check("the four corners read as they should: fast major is joyful or playful, slow major tender, slow minor melancholy, fast minor tense or dramatic",
+    ["joyful", "playful"].includes(majFast.character) && majSlow.character === "tender" && minSlow.character === "melancholy" && ["tense", "dramatic"].includes(minFast.character),
+    `${majFast.character} · ${majSlow.character} · ${minSlow.character} · ${minFast.character}`);
+  const all = SONGS.filter((s) => s.seq && s.bpm).map((s) => moodOf(s));
+  const count = {}; for (const m of all) count[m.character] = (count[m.character] || 0) + 1;
+  check(`every one of the ${all.length} shipped songs gets a finite profile and a device set`, all.every((m) => Number.isFinite(m.valence) && Number.isFinite(m.arousal) && m.valence >= -1 && m.valence <= 1 && m.arousal >= 0 && m.arousal <= 1 && m.dev && m.scale.length === 7 && band.BAND_STYLES[m.style]));
+  check("all nine characters occur among the shipped songs", Object.keys(MOOD.MOOD_DEVICES).every((c) => count[c] > 0), JSON.stringify(count));
+  check("the same song always gets the same profile", SONGS.slice(0, 60).every((s) => JSON.stringify(moodOf(s)) === JSON.stringify(moodOf(s))));
+  const D = MOOD.MOOD_DEVICES;
+  check("the device table: the happy characters are bright, tight and dry, with hand percussion", ["joyful", "playful", "triumphant"].every((c) => D[c].bright > 1 && D[c].late === 0 && D[c].hall <= 0.14 && D[c].perc.length > 0 && !D[c].trem && D[c].drums !== "none"));
+  check("the device table: the sad and dark characters are dark, without hand percussion, in a longer hall", ["melancholy", "tense", "dramatic", "mysterious"].every((c) => D[c].bright < 1 && D[c].perc.length === 0 && D[c].tail >= 1.8));
+  check("the device table: the calm characters sit behind the beat, legato, with swelling strings", ["tender", "nostalgic", "melancholy"].every((c) => D[c].late > 0 && D[c].stacc > 1 && D[c].swell && D[c].piano && D[c].hall >= 0.2));
+  check("the device table: tension is a heartbeat, a pedal and tremolo; drama is tremolo, a lament and timpani", D.tense.drums === "heart" && D.tense.bass === "pedal" && D.tense.trem && D.dramatic.trem && D.dramatic.bass === "lament" && D.dramatic.build === "timp");
+  /* the download: what one song fetches (its style's instruments and its mood's), from the shipped manifest */
+  const mf = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
+  let worst = 0, worstOf = "", missing = [];
+  for (const st of Object.keys(band.BAND_STYLES)) for (const ch of Object.keys(D)) {
+    const names = band.bandSampleNames(st, { dev: D[ch] });
+    for (const n of names) if (!mf[n]) missing.push(n);
+    const bytes = [...new Set(names)].reduce((a, n) => a + ((mf[n] || {}).bytes || 0), 0);
+    if (bytes > worst) { worst = bytes; worstOf = st + " + " + ch; }
+  }
+  check("no song downloads more than 4 MB of instruments, whatever its style and mood (the player's grand included)", worst <= 4 * 1024 * 1024 && !missing.length, `largest: ${(worst / 1048576).toFixed(2)} MB (${worstOf})${missing.length ? " MISSING " + [...new Set(missing)].join(",") : ""}`);
+  check("a slow song gets no hand percussion (nothing hurries a 60-80 bpm pulse)", fx("E4", "A4", 64, 1).dev.perc.length === 0);
+}
+
+/* ═══ devices: a fixture song that gives every device its chance ═══ */
+const KEYS = {
+  major: { tonic: 0, minor: false, scale: [0, 2, 4, 5, 7, 9, 11], prog: [[0, [0, 4, 7]], [5, [5, 9, 0]], [7, [7, 11, 2]], [9, [9, 0, 4]]] },
+  minor: { tonic: 9, minor: true, scale: [9, 11, 0, 2, 4, 5, 7], prog: [[9, [9, 0, 4]], [2, [2, 5, 9]], [4, [4, 7, 11]], [5, [5, 9, 0]]] },
+};
+function fixture(ch, style, nBars = 20, bpm = 100) {
+  const K = ["melancholy", "tense", "dramatic", "mysterious"].includes(ch) ? KEYS.minor : KEYS.major;
+  const bars = [], mel = [];
+  for (let i = 0; i < nBars; i++) {
+    const [root, pcs] = K.prog[i % 4];
+    bars.push({ root, pcs, at: i * 4, len: 4 });
+    mel.push({ beat: i * 4, dur: 1, midi: 72 + root - (root > 6 ? 12 : 0) }, { beat: i * 4 + 1, dur: 1, midi: 72 + pcs[1] - (pcs[1] > 6 ? 12 : 0) });   // two notes, then two beats of rest: room for an answer
+  }
+  const [v, a] = MOOD.MOOD_CENTRE[ch];
+  const mood = { valence: v, arousal: a, character: ch, dev: { ...MOOD.MOOD_DEVICES[ch] }, minor: K.minor, tonic: K.tonic, scale: K.scale, why: [], from: "features", style };
+  return { bars, mel, bpb: 4, bpm, style, mood };
+}
+const FIX = { joyful: "folk", playful: "folk", triumphant: "folk", tender: "romantic", nostalgic: "romantic", melancholy: "romantic", tense: "impressionism", dramatic: "classical", mysterious: "impressionism" };
+/* the letters play-along-band.ts writes into log[].mood: T tambourine · S shaker · C clap · H heartbeat · B brush · P the low piano · W swell · R tremolo
+   K the added ninth / sixth · V the suspended fourth · O the bass bounce · L the lament step · D the pedal · A an answer · U the build · X the release */
+const EXPECT = {
+  joyful: ["T", "K", "O", "A", "U", "X"], playful: ["S", "K", "O", "A", "U", "X"], triumphant: ["T", "A", "U", "X"],
+  tender: ["B", "P", "W", "K", "A", "U", "X"], nostalgic: ["B", "P", "W", "V", "A", "U", "X"], melancholy: ["P", "W", "V", "L", "A", "U", "X"],
+  tense: ["H", "D", "R", "U", "X"], dramatic: ["R", "L", "A", "U", "X"], mysterious: ["D", "R", "V", "A", "U", "X"],
+};
+const NEVER = { joyful: ["H", "P", "R", "L", "D"], playful: ["H", "P", "R", "W"], triumphant: ["H", "P", "W", "K", "V"], tender: ["T", "S", "C", "H", "R"], nostalgic: ["T", "S", "C", "H", "R"], melancholy: ["T", "S", "C", "H", "B"], tense: ["T", "S", "C", "P", "A", "K"], dramatic: ["T", "S", "C", "P", "H"], mysterious: ["T", "S", "C", "H", "P", "B"] };
+if (want("devices")) {
+  console.log("\n── each character books its own devices (a fixture song, 20 bars, a combo of 12) ──");
+  for (const ch of Object.keys(MOOD.MOOD_DEVICES)) {
+    const fxt = fixture(ch, FIX[ch]);
+    const r = drive(fxt), L = letters(r.entries);
+    const miss = EXPECT[ch].filter((x) => !L.has(x)), extra = NEVER[ch].filter((x) => L.has(x));
+    const drums = new Set(r.entries.map((e) => e.drum));
+    const quietKit = !["none", "heart"].includes(fxt.mood.dev.drums) || !["kick", "snare", "clap"].some((d) => drums.has(d));
+    check(`${ch.padEnd(11)} books ${EXPECT[ch].join(" ")} and never ${NEVER[ch].join(" ")}`, !miss.length && !extra.length && quietKit, `booked: ${[...L].sort().join("")}${miss.length ? " MISSING " + miss.join("") : ""}${extra.length ? " UNWANTED " + extra.join("") : ""}${quietKit ? "" : " (a kit drum where there should be none)"}`);
+  }
+  const j = fixture("joyful", "folk");
+  const noMood = drive({ ...j, mood: null }), nul = drive({ ...j, mood: undefined });
+  check("no mood: not one mood device, and the schedule is the band's old one whether the option is null or absent", letters(noMood.entries).size === 0 && sched(noMood.entries) === sched(nul.entries));
+  const unk = drive({ ...j, style: "no-such-style" }), unk0 = drive({ ...j, style: "no-such-style", mood: null });
+  check("a style the table does not know plays the old band even when a mood is passed (createBand's own rule; the game gives such a song its mood's style)", letters(unk.entries).size === 0 && sched(unk.entries) === sched(unk0.entries));
+  const pia = drive({ ...fixture("melancholy", "romantic"), state: { pitched: false, soft: true } });
+  check("a pianist on the microphone gets no mood device and no pitched note at all", letters(pia.entries).size === 0 && pia.entries.every((e) => e.notes.length === 0 && e.parts === ""));
+  const low = drive({ ...fixture("joyful", "folk"), combo: 0 });
+  check("under a combo of 3 there is no hand percussion and no answer yet (the layers are earned)", !["T", "S", "C", "A", "O"].some((x) => letters(low.entries).has(x)), [...letters(low.entries)].join(""));
+  const m = fixture("melancholy", "romantic"), mr = drive(m);
+  const ansNotes = mr.entries.filter((e) => (e.mood || "").includes("A")).flatMap((e) => e.notes.filter(([, role], i) => role === "chord").map(([x]) => x));
+  const cello = mr.entries.flatMap((e) => e.ans || []), glock = drive(j).entries.flatMap((e) => e.ans || []);
+  check("the melancholy answer is low (a cello under the tune) and the joyful one high (a glockenspiel over it)", cello.length > 0 && glock.length > 0 && Math.max(...cello) <= 60 && Math.min(...glock) >= 86, `cello ${Math.min(...cello)}-${Math.max(...cello)}, glockenspiel ${Math.min(...glock)}-${Math.max(...glock)} (MIDI)`);
+  void ansNotes;
+  /* the answer repeats the SHAPE of what the player just played: where the tune went up, the answer goes up */
+  const shapeOk = mr.entries.filter((e) => e.ans && e.ans.length >= 2).every((e) => { const src = m.mel.filter((n) => n.beat < e.beat).slice(-e.ans.length).map((n) => n.midi); return src.length < 2 || Math.sign(src[src.length - 1] - src[0]) * Math.sign(e.ans[e.ans.length - 1] - e.ans[0]) >= 0; });
+  check("an answer keeps the direction of the player's last notes (repetition with variation, on the chord's notes)", shapeOk);
+}
+
+/* ═══ determinism ═══ */
+if (want("same")) {
+  console.log("\n── the same song twice ──");
+  for (const id of ["ode", "moonlight"]) {
+    const a = realSong(id), b = realSong(id);
+    const ra = drive(a), rb = drive(b);
+    check(`${id}: two runs book the identical schedule (${ra.entries.length} half-beats, ${ra.entries.reduce((n, e) => n + e.notes.length, 0)} pitched notes, every time and note equal)`, sched(ra.entries) === sched(rb.entries) && ra.entries.length > 30);
+  }
+}
+
+/* ═══ audio: joyful against sad ═══ */
+const rows = [];
+function analyse(id, moodOn = true) {
+  const s = realSong(id); if (!s) return null;
+  const r = drive({ ...s, mood: moodOn ? s.mood : null, renderIt: true });
+  const mix = bandMix(spectrum(r.wet, SR, 4096));
+  const pitched = r.entries.flatMap((e) => e.notes.map(([m]) => m));
+  const nBars = Math.max(1, Math.ceil(r.endBeat / s.bpb));
+  const events = r.entries.reduce((n, e) => n + e.notes.length + (e.drum ? 1 : 0) + (e.mood || "").replace(/[UXWRKV]/g, "").length, 0);
+  const pads = r.entries.filter((e) => e.parts.includes("c") || e.parts.includes("q"));
+  let maj = 0, min = 0;
+  for (const e of pads) { const c = r.band.chordAt(e.beat); const t = (c.pcs[1] - c.root + 12) % 12; if (t === 4) maj++; else if (t === 3) min++; }
+  /* PH: the band's phrase length for this song (4 bars in a short one, 8 in a long one). The build is bar PH (counting from 1), the
+     release the first beat of bar PH + 1; they are compared with the bar two before the release. */
+  const bar = s.bpb * r.spb, lv = (t0, t1) => windowDb(r.dry, SR, t0, t1), PH = r.band.phrase;
+  const curve = barCurve(r.dry, SR, r.spb, s.bpb).slice(1, 2 * PH + 1);
+  const lastC = s.bars[s.bars.length - 1], tEnd = (lastC.at + lastC.len) * r.spb;
+  const ref = renderMelodyRef(s.mel, r.spb, { lead: 0 });
+  const mk = melodyMask(r.wet, s.mel, ref), ms = measure(r.wet);
+  return {
+    id, mood: moodOn ? s.mood : null, style: s.style, bpm: s.bpm, centroid: mix.centroidHz, under250: mix.sub.pct + mix.low.pct,
+    eventsPerBar: events / nBars, eventsPerSec: events / (r.endBeat * r.spb), lowShare: pitched.length ? pitched.filter((m) => m < 60).length / pitched.length : 0,
+    meanPitch: pitched.length ? pitched.reduce((a, b) => a + b, 0) / pitched.length : 60,
+    majShare: maj + min ? maj / (maj + min) : 0.5,
+    PH, bars: nBars, bar4: lv((PH - 2) * bar, (PH - 2) * bar + r.spb), bar7b: lv((PH - 0.5) * bar, PH * bar), bar6b: lv((PH - 1.5) * bar, (PH - 1) * bar), bar8: lv(PH * bar, PH * bar + r.spb), bar8h: lv(PH * bar, (PH + 0.5) * bar),
+    arc: Math.max(...curve) - Math.min(...curve),
+    ring: lv(tEnd + 1.0, tEnd + 2.5) - lv(lastC.at * r.spb, lastC.at * r.spb + Math.min(1.5, lastC.len * r.spb)),
+    peakDb: ms.peakDb, clip: ms.clip, p90: mk.p90Db, median: mk.medianDb,
+  };
+}
+if (want("audio") || want("safe")) {
+  console.log("\n── rendering (the real band, offline) ──");
+  /* two pairs: the two best-known short pieces, and two long songs (twenty bars and more: an eight-bar phrase, a real last section) */
+  const JOY2 = "lehmann_dawning_love", SAD2 = "wagner_der_engel_the_angel";
+  const ids = ["ode", "jingle", "william_tell", "amazing_grace", "greensleeves", "moonlight", "mountain_king", "symphony5", "sugar_plum", JOY2, SAD2].filter(byId);
+  for (const id of ids) { const a = analyse(id); if (a) rows.push(a); process.stdout.write("."); }
+  const plain = { ode: analyse("ode", false), moonlight: analyse("moonlight", false), [JOY2]: byId(JOY2) ? analyse(JOY2, false) : null, [SAD2]: byId(SAD2) ? analyse(SAD2, false) : null };
+  console.log("");
+  const pad = (x, n) => String(x).padEnd(n);
+  console.log(pad("song", 15) + pad("character", 12) + pad("v / a", 14) + pad("style", 14) + pad("bpm", 5) + pad("centroid", 10) + pad("ev/bar", 8) + pad("ev/s", 7) + pad("low %", 7) + pad("maj %", 7) + pad("arc dB", 8) + pad("rel dB", 8) + pad("pitch", 7) + pad("peak", 7) + pad("clip", 6) + pad("p90", 7) + "<250Hz %");
+  for (const r of rows) console.log(pad(r.id.slice(0, 14), 15) + pad(r.mood.character, 12) + pad(r.mood.valence + " / " + r.mood.arousal, 14) + pad(r.style, 14) + pad(r.bpm, 5) + pad(Math.round(r.centroid), 10) + pad(r.eventsPerBar.toFixed(1), 8) + pad(r.eventsPerSec.toFixed(1), 7) + pad((100 * r.lowShare).toFixed(0), 7) + pad((100 * r.majShare).toFixed(0), 7) + pad(r.arc.toFixed(1), 8) + pad(f1(r.bar8 - r.bar4), 8) + pad(r.meanPitch.toFixed(1), 7) + pad(r.peakDb.toFixed(1), 7) + pad(r.clip, 6) + pad(r.p90.toFixed(1), 7) + r.under250.toFixed(0));
+  const R = Object.fromEntries(rows.map((r) => [r.id, r]));
+  for (const [jid, sid, label] of [["ode", "moonlight", "Ode to Joy against the Moonlight Sonata (short: a four-bar phrase)"], [JOY2, SAD2, "Dawning Love (Lehmann) against Der Engel (Wagner) (long: an eight-bar phrase)"]]) {
+    const joy = R[jid], sad = R[sid];
+    if (!want("audio") || !joy || !sad) continue;
+    const pj = plain[jid], ps = plain[sid];
+    console.log(`\n── a joyful song against a sad one: ${label} ──`);
+    check("brightness: the joyful band's spectral centroid is at least 1.25 times the sad band's", joy.centroid >= 1.25 * sad.centroid, `${Math.round(joy.centroid)} Hz against ${Math.round(sad.centroid)} Hz`);
+    check("density: the joyful band books at least 1.5 times as many events a second as the sad one", joy.eventsPerSec >= 1.5 * sad.eventsPerSec, `${joy.eventsPerSec.toFixed(1)} against ${sad.eventsPerSec.toFixed(1)} a second (${joy.eventsPerBar.toFixed(1)} and ${sad.eventsPerBar.toFixed(1)} a bar)`);
+    check("register: the sad band sits lower: more of its notes are under middle C and their mean pitch is not higher", sad.lowShare >= joy.lowShare + 0.03 && sad.meanPitch <= joy.meanPitch + 0.25, `${(100 * sad.lowShare).toFixed(0)} % against ${(100 * joy.lowShare).toFixed(0)} % under middle C; mean MIDI pitch ${sad.meanPitch.toFixed(1)} against ${joy.meanPitch.toFixed(1)}`);
+    check("mode in the pad: mostly major thirds under the joyful song, mostly minor under the sad one", joy.majShare > 0.6 && sad.majShare < 0.4, `${(100 * joy.majShare).toFixed(0)} % major against ${(100 * sad.majShare).toFixed(0)} %`);
+    check(`anticipation, then reward: the downbeat the joyful build lands on (bar ${joy.PH + 1}) is 2 dB or more over the first beat two bars earlier`, joy.bar8 - joy.bar4 >= 2, `${f1(joy.bar8 - joy.bar4)} dB; the same song with no mood ${f1(pj.bar8 - pj.bar4)} dB`);
+    check("...and it is the mood that does it: with no mood the same song has at least 1.5 dB less of a lift there", (joy.bar8 - joy.bar4) - (pj.bar8 - pj.bar4) >= 1.5);
+    check(`the sad song's build is a hush: the second half of bar ${sad.PH} is 2 dB or more under the same half of the bar before, and the next bar comes back`, sad.bar7b <= sad.bar6b - 2 && sad.bar8h >= sad.bar7b + 2, `${f1(sad.bar7b - sad.bar6b)} dB, then ${f1(sad.bar8h - sad.bar7b)} dB`);
+    check("the phrase moves: with a mood each song's bar levels travel at least 0.5 dB further than without one", joy.arc >= pj.arc + 0.5 && sad.arc >= ps.arc + 0.5, `joyful ${pj.arc.toFixed(1)} -> ${joy.arc.toFixed(1)} dB, sad ${ps.arc.toFixed(1)} -> ${sad.arc.toFixed(1)} dB`);
+  }
+  if (want("audio") && R.william_tell && R.mountain_king && R.amazing_grace) check("energy: the triumphant and the tense song are both denser than the tender one, and the tense one darker than the triumphant", R.william_tell.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.eventsPerSec > R.amazing_grace.eventsPerSec && R.mountain_king.centroid < R.william_tell.centroid, `events a second ${R.william_tell.eventsPerSec.toFixed(1)} / ${R.mountain_king.eventsPerSec.toFixed(1)} / ${R.amazing_grace.eventsPerSec.toFixed(1)}; centroid ${Math.round(R.william_tell.centroid)} / ${Math.round(R.mountain_king.centroid)} Hz`);
+  if (want("audio")) {
+    /* the hall, measured on its own: the same fixture song and the same notes, once with the character's hall and once with it switched off;
+       the difference of the two renders is what the hall adds */
+    console.log("\n── the hall (the same notes with and without it) ──");
+    const hallOf = (ch) => {
+      const fx = fixture(ch, "romantic", 9, 96), off = { ...fx, mood: { ...fx.mood, dev: { ...fx.mood.dev, hall: 0 } } };
+      const a = drive({ ...fx, renderIt: true, tail: 6 }), b = drive({ ...off, renderIt: true, tail: 6 });
+      const n = Math.min(a.dry.length, b.dry.length), diff = new Float32Array(n);
+      for (let i = 0; i < n; i++) diff[i] = a.dry[i] - b.dry[i];
+      let stop = 0; for (let i = n - 1; i > 0; i--) if (Math.abs(b.dry[i]) > 2e-4) { stop = i / SR; break; }
+      return { share: windowDb(diff, SR, 0, stop) - windowDb(b.dry, SR, 0, stop), decay: windowDb(diff, SR, stop + 0.4, stop + 1.2) - windowDb(diff, SR, stop - 1.2, stop - 0.2) };
+    };
+    const hj = hallOf("joyful"), hs = hallOf("melancholy");
+    check("the sad hall is larger: it adds 4 dB or more than the joyful hall does to the same notes", hs.share >= hj.share + 4, `hall against the band without it: melancholy ${hs.share.toFixed(1)} dB, joyful ${hj.share.toFixed(1)} dB`);
+    check("the sad hall is longer: 0.4-1.2 s after the band's last sound it has fallen 8 dB less than the joyful one", hs.decay >= hj.decay + 8, `melancholy ${hs.decay.toFixed(1)} dB, joyful ${hj.decay.toFixed(1)} dB`);
+  }
+  if (want("safe")) {
+    console.log("\n── the hard rules, with the mood on ──");
+    check("no clipped sample in any mood render", rows.every((r) => r.clip === 0), rows.filter((r) => r.clip).map((r) => r.id + " " + r.clip).join(" "));
+    check("the band's peak stays at or under -2 dBFS", rows.every((r) => r.peakDb <= -2), rows.map((r) => r.id + " " + r.peakDb.toFixed(1)).join(" · "));
+    check("the band is 12 dB or more under the player's own note at the 90th percentile, in every mood", rows.every((r) => r.p90 <= -12), rows.map((r) => r.id + " " + r.p90.toFixed(1)).join(" · "));
+    check("no more than about 90 % of the energy under 250 Hz", rows.every((r) => r.under250 <= 91), rows.map((r) => r.id + " " + r.under250.toFixed(0)).join(" · "));
+  }
+}
+console.log(`\n${pass} PASS, ${fail} FAIL`);
+rmSync(OUT, { recursive: true, force: true });
+process.exit(fail ? 1 : 0);

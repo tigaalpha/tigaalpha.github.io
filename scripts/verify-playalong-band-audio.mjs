@@ -78,6 +78,7 @@ export function _accNoise(ac) {
 // ── the page: render one scenario and measure it ──
 const PAGE = `
 import * as B from "__BAND__";
+import { MOOD_DEVICES, MOOD_CENTRE } from "__MOOD__";
 import * as ME from "__STUB__";
 const SR = 44100;
 const CH = { C: [0, 4, 7], F: [5, 9, 0], G: [7, 11, 2], Am: [9, 0, 4] }, ROOT = { C: 0, F: 5, G: 7, Am: 9 };
@@ -92,7 +93,9 @@ window.__render = async function (cfg) {
   const spb = 60 / bpm, lead = 2.4, bars = []; let at = 0;
   for (const name of prog) { const len = bpb === 4 ? 2 : bpb; bars.push({ at, len, root: ROOT[name], quality: "maj", pcs: CH[name] }); at += len; }
   const endBeat = at;
-  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style });
+  /* 2026-12-10 · cfg.mood: a character of play-along-mood.ts (the test progression is in C major) */
+  const mood = cfg.mood ? { valence: MOOD_CENTRE[cfg.mood][0], arousal: MOOD_CENTRE[cfg.mood][1], character: cfg.mood, dev: MOOD_DEVICES[cfg.mood], minor: false, tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11] } : null;
+  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, ...(mood ? { mood } : {}) });
   const stateAt = (beat) => { let st = {}; for (const [from, s] of segs) if (beat >= from) st = { ...st, ...s }; return st; };
   const songEnd = lead + endBeat * spb + 3;
   for (let t = 0; t < songEnd; t += 0.06) { fake = t; band.setState(stateAt((t - lead) / spb)); band.pump(t, x => x, 1, 0); }
@@ -147,6 +150,7 @@ const bandPath = path.resolve("play-along-band.ts");
 const plug = { name: "stub", setup(b) {
   b.onResolve({ filter: /music-engine$/ }, () => ({ path: path.join(dir, "stub.js") }));
   b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: bandPath }));
+  b.onResolve({ filter: /^__MOOD__$/ }, () => ({ path: path.resolve("play-along-mood.ts") }));
   b.onResolve({ filter: /^__STUB__$/ }, () => ({ path: path.join(dir, "stub.js") }));
 } };
 const bundle = await build({ entryPoints: [path.join(dir, "page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts" }, logLevel: "error" });
@@ -203,6 +207,15 @@ for (const style of ["kids", "soul", "jazz", "romantic"]) {
   ok(/q/.test(l0) && !/[bcxa]/.test(l0), `${style}: a bed from bar 1 and none of the earned layers before a combo of 3 (parts in the first two bars: ${[...new Set(l0)].sort().join("") || "none"})`);
   ok(sb.clip === 0 && s1 - s0 >= 3 && s2 >= s1 && s3 - s2 >= 1 && s3 - s0 >= 6, `${style}: the build still grows on top of the bed (whole spectrum, where the bass decides: +3 dB with it, then no step down): bed ${s0} → +bass ${s1} → +pad ${s2} → Fever ${s3} dB RMS`);
   ok(n1 - n0 >= 2.5 && n2 - n1 >= 2.5 && n3 - n2 >= 2.5, `${style}: ...and in the middle of the spectrum each layer is 2.5 dB or more above the last: ${n0} → ${n1} → ${n2} → ${n3} dB RMS`);
+}
+/* 2026-12-10 · the same build with the song's MOOD on (as the game now plays every song). The phrase's own loudness (a crescendo, a build, a
+   release, up to several dB) rides on top of the layers, so the rule here is the one that matters to a player: nothing clips, the head-room
+   is kept, the band with the bass is clearly over the bed, the top of the build is 6 dB or more over the bed, and no step of it falls more
+   than 1.5 dB under the one before. In Chromium, synthesised voices. */
+for (const [mood, style] of [["joyful", "kids"], ["playful", "kids"], ["tender", "romantic"], ["melancholy", "romantic"], ["dramatic", "romantic"], ["tense", "soul"]]) {
+  const mb = await run("build", { style, mood });
+  const [s0, s1, s2, s3] = mb.phase;
+  ok(mb.clip === 0 && db(mb.peak) <= -2 && s1 - s0 >= 2 && s2 >= s1 - 1.5 && s3 >= s2 - 1.5 && s3 - s0 >= 6, `${mood} mood (${style}): no clipping (peak ${db(mb.peak).toFixed(1)} dBFS) and the build still grows under the phrase's own dynamics: bed ${s0} → +bass ${s1} → +pad ${s2} → Fever ${s3} dB RMS`);
 }
 const softK = await run("soft", { style: "soul" });
 ok(softK.log.every(e => !e.parts && !(e.notes && e.notes.length)), `a piano on the mic gets no bed either (a styled song, drums only)`);

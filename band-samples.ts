@@ -15,19 +15,23 @@
    - Nothing allocates per frame: buffers are decoded once per instrument and shared. */
 
 export const BAND_SAMPLES_CREDIT = "Instrument samples: FluidR3_GM soundfont via gleitz/midi-js-soundfonts, CC BY 3.0";
-export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "string_ensemble_1" | "electric_piano_1" | "acoustic_guitar_nylon" | "brass_section" | "flute" | "orchestral_harp" | "pizzicato_strings" | "acoustic_grand_piano" | "drum_kit";
+export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "string_ensemble_1" | "electric_piano_1" | "acoustic_guitar_nylon" | "brass_section" | "flute" | "orchestral_harp" | "pizzicato_strings" | "acoustic_grand_piano" | "drum_kit"
+  | "cello_section" | "violin_section" | "flute_vib" | "glockenspiel" | "timpani" | "timpani_rr";
+/* 2026-12-10: six sets of RECORDINGS of real players (VSCO-2 Community Edition, CC0, see CREDITS.md): a cello and a violin section bowing a
+   sustained note with vibrato, a flute with vibrato, a glockenspiel, timpani in two round-robin takes. They are sampled as the players were
+   recorded (every third or fourth note), so the manifest gives each a `bend`: how many semitones the nearest kept note may be moved. */
 /* 2026-12-04: two more sets live here. `acoustic_grand_piano` is the PLAYER's own piano (piano-voice.ts plays it; the modelled voice there is what
    sounds until it is loaded). `drum_kit` is the soundfont's standard kit as one-shots, one file per General MIDI drum key (36 kick, 37 side stick,
    38 snare, 39 clap, 41 / 45 / 48 toms, 42 / 46 hats, 49 crash, 51 ride, 54 tambourine): a drum is asked for by its exact key and never bent
    unless the caller passes `rate`. */
 
-type Inst = { notes: number[]; bufs: Map<number, AudioBuffer> };
+type Inst = { notes: number[]; bufs: Map<number, AudioBuffer>; bend: number };
 const BASE = "band-samples/";
-let _manifest: Promise<Record<string, { notes: number[] }> | null> | null = null;
+let _manifest: Promise<Record<string, { notes: number[]; bend?: number }> | null> | null = null;
 const _insts = new Map<string, Inst>();
 const _loading = new Map<string, Promise<boolean>>();
 
-function manifest(): Promise<Record<string, { notes: number[] }> | null> {
+function manifest(): Promise<Record<string, { notes: number[]; bend?: number }> | null> {
   if (!_manifest) {
     _manifest = (typeof fetch === "function" ? fetch(BASE + "manifest.json").then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.instruments) || null) : Promise.resolve(null))
       .catch(() => null);
@@ -58,7 +62,7 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
         return true;
       }));
       if (!got.every(Boolean)) return false;
-      _insts.set(name, { notes: [...spec.notes].sort((a, b) => a - b), bufs });
+      _insts.set(name, { notes: [...spec.notes].sort((a, b) => a - b), bufs, bend: spec.bend && spec.bend > 0 ? spec.bend : 1.5 });
       return true;
     })().catch(() => false).finally(() => { _loading.delete(name); });
     _loading.set(name, p);
@@ -69,14 +73,17 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
 export function sampleReady(name: string): boolean { return _insts.has(name); }
 /* The lowest and highest note an instrument can play without bending a sample by more than 1.5 semitones: callers keep their notes inside. */
 export function sampleRange(name: string): [number, number] | null { const i = _insts.get(name); return i ? [i.notes[0] - 1, i.notes[i.notes.length - 1] + 1] : null; }
+/* how long the recording of the note nearest `midi` lasts once it is bent there, in seconds (0 when the instrument is not loaded): a caller that
+   holds a note longer than the recording bows it again */
+export function sampleSeconds(name: string, midi: number): number { const r = sampleBuffer(name, midi, 99); return r ? r.buf.duration / r.rate : 0; }
 /* The buffer for a pitch and the playback rate that bends it there (null when the instrument is not loaded or the pitch is more than `maxBend`
    semitones from every kept note): for a caller that needs its own envelope (the player's piano). */
-export function sampleBuffer(name: string, midi: number, maxBend = 1.5): { buf: AudioBuffer; rate: number; note: number } | null {
+export function sampleBuffer(name: string, midi: number, maxBend = 0): { buf: AudioBuffer; rate: number; note: number } | null {
   const inst = _insts.get(name);
   if (!inst) return null;
   let best = inst.notes[0], d = 1e9;
   for (const n of inst.notes) { const dd = Math.abs(n - midi); if (dd < d) { d = dd; best = n; } }
-  const buf = d <= maxBend ? inst.bufs.get(best) : null;
+  const buf = d <= (maxBend || inst.bend) ? inst.bufs.get(best) : null;
   return buf ? { buf, rate: Math.pow(2, (midi - best) / 12), note: best } : null;
 }
 /* Where the sound of a decoded file really begins, in seconds: an MP3 decodes with a few milliseconds of silence in front of the first sample
@@ -96,7 +103,7 @@ export function sampleOnset(buf: AudioBuffer): number {
   return at;
 }
 /* For tests: put already decoded buffers in (name -> midi -> buffer) without any fetch. */
-export function _setBandSamples(name: string, bufs: Map<number, AudioBuffer>) { _insts.set(name, { notes: [...bufs.keys()].sort((a, b) => a - b), bufs }); }
+export function _setBandSamples(name: string, bufs: Map<number, AudioBuffer>, bend = 1.5) { _insts.set(name, { notes: [...bufs.keys()].sort((a, b) => a - b), bufs, bend }); }
 export function _clearBandSamples() { _insts.clear(); _loading.clear(); _manifest = null; }
 /* For tests: forget one instrument, so a run can measure what each one adds. */
 export function _unloadBandSample(name: string) { _insts.delete(name); }
@@ -108,12 +115,12 @@ export type SampleNote = { stop: (when?: number) => void; nodes: AudioNode[] };
    attack / release in seconds. Returns null when the instrument is not loaded or the pitch is out of reach. */
 /* o.rate: play the nearest kept note at this rate instead of bending it to `midi` (a drum tuned up or down a little);
    o.trim: start at the sound's own onset (sampleOnset) instead of the first decoded sample. */
-export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean } = {}): SampleNote | null {
+export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean; detune?: AudioNode | null; lp?: number } = {}): SampleNote | null {
   const inst = _insts.get(name);
   if (!inst) return null;
   let best = inst.notes[0], d = 1e9;
   for (const n of inst.notes) { const dd = Math.abs(n - midi); if (dd < d) { d = dd; best = n; } }
-  if (d > 1.5) return null;
+  if (d > inst.bend) return null;
   const buf = inst.bufs.get(best);
   if (!buf) return null;
   _stats.played++; _stats.by[name] = (_stats.by[name] || 0) + 1;
@@ -130,7 +137,12 @@ export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string,
   g.gain.linearRampToValueAtTime(Math.max(0.0001, vel), t0 + atk);
   g.gain.setValueAtTime(Math.max(0.0001, vel), tEnd);
   g.gain.linearRampToValueAtTime(0.0001, tEnd + rel);
-  src.connect(g); g.connect(dest);
+  /* o.detune: a node (an LFO through a gain, in cents) that bends the note while it sounds: a vibrato for a sample that has none.
+     o.lp: a low-pass corner in Hz between the sample and its gain: a softer hit is a darker one. */
+  if (o.detune && (src as any).detune) { try { o.detune.connect((src as any).detune); } catch (_e) { /* no detune on this source */ } }
+  if (o.lp && o.lp < 18000 && (ctx as any).createBiquadFilter) { const lp = (ctx as any).createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.lp; lp.Q.value = 0.5; src.connect(lp); lp.connect(g); }
+  else src.connect(g);
+  g.connect(dest);
   if (skip > 0) src.start(t0, skip); else src.start(t0);
   try { src.stop(tEnd + rel + 0.05); } catch (_e) { /* already scheduled */ }
   const stop = (at?: number) => {

@@ -44,6 +44,12 @@ execSync(`npx esbuild songs-data.ts --bundle --format=esm --platform=node --outf
 
 const me = await import(pathToFileURL(join(process.cwd(), ME)).href);
 const { SONGS, SONG_GENRES, SONG_TIMESIG } = await import(pathToFileURL(join(process.cwd(), "node_modules/.tmp-band/lab/songs.js")).href);
+/* 2026-12-10 · the game now hands the band every song's MOOD (play-along-mood.ts), so that is what is measured here: a styled row is rendered
+   with its song's mood, exactly as use-play-along.ts makeBand() builds it. NO_MOOD=1 renders the band without one (the numbers before this
+   date). The unstyled row is createBand with no style and no mood: the pin "a style the table does not know plays the old band". */
+execSync(`npx esbuild play-along-mood.ts --bundle --format=esm --platform=node --outfile=node_modules/.tmp-band/lab/mood.js`, { stdio: "pipe" });
+const MOODMOD = await import(pathToFileURL(join(process.cwd(), "node_modules/.tmp-band/lab/mood.js")).href);
+const moodFor = (song, style, bpb) => (style && !process.env.NO_MOOD ? MOODMOD.songMood(song, { bpb, genre: style, key: me.detectSongKey(song) }) : null);
 const band = await loadBand();
 const _PCI = me._PCI;
 
@@ -101,17 +107,18 @@ for (const want of STYLES) {
   if (!got) { console.log(`skip ${want.style}: no song`); continue; }
   const song = got.s;
   const pickup = 0;
-  let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...band.bandChordOpts(want.style) });
+  const mood = moodFor(song, want.style, got.bpb);
+  let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...band.bandChordOpts(want.style, mood) });
   if (bars.length > MAX_BARS) bars = bars.slice(0, MAX_BARS);
   const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len;
   const mel = melodyOf(song).filter((n) => n.beat < endBeat);
   const r = renderBand(band, {
     bars, bpb: got.bpb, pickup, bpm: song.bpm, style: want.style, hand: "right",
-    level: 2, combo: 12, fever: false, lead: 0, mel,
+    level: 2, combo: 12, fever: false, lead: 0, mel, extra: { mood },
   });
   /* the band's raw sum, before its own compressor: a level that does not depend
      on how exactly a browser's DynamicsCompressorNode behaves */
-  const raw = renderBand(band, { bars, bpb: got.bpb, pickup, bpm: song.bpm, style: want.style, level: 2, combo: 12, lead: 0, mel });
+  const raw = renderBand(band, { bars, bpb: got.bpb, pickup, bpm: song.bpm, style: want.style, level: 2, combo: 12, lead: 0, mel, extra: { mood } });
   const comp = raw.ctx.nodes.find((n) => n.kind === "comp");
   if (comp) { comp.threshold.value = 0; comp.ratio.value = 1; }
   const rawBuf = render(raw.ctx, raw.songLen + 2.5);
@@ -122,7 +129,7 @@ for (const want of STYLES) {
   const body = curve.slice(0, Math.min(8, curve.length));
   const roomT = r.songLen + 0.15;
   const row = {
-    label: want.label,
+    label: want.label + (mood ? " · " + mood.character : ""),
     song: song.id, bpm: song.bpm, bpb: got.bpb, bars: bars.length,
     ...measure(r.wet),
     dryPeakDb: +measure(r.dry).peakDb.toFixed(1),

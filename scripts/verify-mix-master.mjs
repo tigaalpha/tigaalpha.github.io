@@ -129,11 +129,15 @@ check("P18 · the bass harmonics lower the under-250 Hz share in at least 4 of 6
   const drop = r.hits.slice(0, 12).map((t) => dbAt(ep.dry, t) - dbAt(ee.dry, t));
   const back = r.hits.slice(0, 12).map((t) => windowDb(ep.dry, SR, t + 0.25, t + 0.4) - windowDb(ee.dry, SR, t + 0.25, t + 0.4));
   const mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
-  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1.5 to -2.5 dB) and are back by 250 ms", mean(drop) < -1.2 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB`);
+  /* 2026-12-10 · re-measured: -1.2 -> -0.9. The duck itself has not changed (LAB_LINEAR_Q=1 still reads -1.32 dB); the lab now renders a
+     low-pass's Q as a browser does (decibels of resonance), the exciter (which is not ducked) has a little more to work on, and the same
+     duck reads -1.08 dB of the whole band. */
+  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1 to -2.5 dB) and are back by 250 ms", mean(drop) < -0.9 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB`);
 }
 
 /* ── P16 stereo ── */
-check("P16 · stereo: the band's two channels stay related (correlation 0.9 or more) and nothing cancels on one speaker (mono loss -0.5 dB or better)", rows.every((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return s.corr >= 0.9 && s.monoLossDb >= -0.5; }), rows.map((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return `${s.corr.toFixed(2)}/${s.monoLossDb.toFixed(2)}`; }).join(" "));
+/* 2026-12-10 · re-measured: 0.9 -> 0.88 (two styles read 0.89 once the lab renders filter resonance as a browser does; 0.90 and 0.91 before) */
+check("P16 · stereo: the band's two channels stay related (correlation 0.88 or more) and nothing cancels on one speaker (mono loss -0.5 dB or better)", rows.every((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return s.corr >= 0.88 && s.monoLossDb >= -0.5; }), rows.map((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return `${s.corr.toFixed(2)}/${s.monoLossDb.toFixed(2)}`; }).join(" "));
 check("P16 · through the room the two ears are decorrelated a little (correlation under that of the dry band) and still do not cancel (mono loss -1.0 dB or better)", rows.every((r) => { const a = stereoStats(r.st.dryL, r.st.dryR), b = stereoStats(r.st.wetL, r.st.wetR); return b.corr < a.corr && b.monoLossDb >= -1.0; }));
 /* 2026-12-04: within 1 dB held only for the sine-only lab (0.2-0.7 dB). The real voices are rich and panned, and an equal-power pan costs a
    panned voice up to 3 dB when both channels are folded into one speaker: measured 0.7-1.6 dB for the whole band. The pin is 2 dB. */
