@@ -158,6 +158,13 @@ export function composeStage(world, L) {
   nx.globalCompositeOperation = "copy"; nx.drawImage(world.cv, 0, 0); nx.globalCompositeOperation = "source-over";
   nx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const { hitY, noteScale, lanes, octLines } = L, n = lanes.length;
+  /* Depth (2026-12-10): the world is the backdrop, the bars are the game. A dark veil over the whole play field, deepest where
+     the eye reads (the lower half, down to the hit-line), takes the backdrop's bright shapes (windows, signs, the moon) down
+     to about half so that nothing behind a bar can be taken for a bar. One gradient, here, once per bake: nothing per frame. */
+  const veil = nx.createLinearGradient(0, 0, 0, hitY);
+  veil.addColorStop(0, "rgba(6,4,20,0.36)"); veil.addColorStop(0.45, "rgba(6,4,20,0.5)"); veil.addColorStop(1, "rgba(5,3,18,0.64)");
+  nx.fillStyle = veil; nx.fillRect(0, 0, W, hitY);
+  nx.fillStyle = "rgba(5,3,18,0.64)"; nx.fillRect(0, hitY, W, H - hitY);
   // the energy the crystals are falling into, pooled along the hit-line
   const earth = nx.createLinearGradient(0, hitY - 34, 0, hitY + 20);
   earth.addColorStop(0, "rgba(255,50,210,0)"); earth.addColorStop(1, "rgba(255,50,210,0.3)");

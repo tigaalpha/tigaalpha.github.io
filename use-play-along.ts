@@ -285,6 +285,23 @@ function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
   }
   c.fillStyle = g; roundRect(c, pad, pad, wq, hq, r); c.fill();
   c.shadowBlur = 0; c.shadowColor = "transparent";
+  if (!missed) {
+    /* the material (all inside this cached bitmap, so a frame still pays one drawImage): the tail of a long bar is a little
+       deeper than its head, so the leading edge is the brightest thing in the lane; a soft sheen runs down the left side like
+       light on a glass tube; a thin dark line inside the bottom edge seats the white leading strip. */
+    c.save(); roundRect(c, pad, pad, wq, hq, r); c.clip();
+    if (hq > 30) {
+      const tail = c.createLinearGradient(0, pad, 0, pad + hq);
+      tail.addColorStop(0, "rgba(4,6,30,0.34)"); tail.addColorStop(Math.min(0.6, 46 / hq + 0.2), "rgba(4,6,30,0.1)"); tail.addColorStop(1, "rgba(4,6,30,0)");
+      c.fillStyle = tail; c.fillRect(pad, pad, wq, hq);
+    }
+    const sw2 = Math.max(1.6, Math.min(5, wq * 0.16));
+    const sheen = c.createLinearGradient(pad + 2, 0, pad + 2 + sw2 * 2, 0);
+    sheen.addColorStop(0, "rgba(255,255,255,0)"); sheen.addColorStop(0.5, "rgba(255,255,255,0.3)"); sheen.addColorStop(1, "rgba(255,255,255,0)");
+    c.fillStyle = sheen; c.fillRect(pad + 2, pad + 2, sw2 * 2, hq - 4);
+    c.fillStyle = "rgba(4,6,30,0.26)"; c.fillRect(pad, pad + hq - 6.4, wq, 2.2);
+    c.restore();
+  }
   c.strokeStyle = missed ? "rgba(196,202,216,0.5)" : `hsl(${hue},100%,${black ? 70 : 86}%)`; c.lineWidth = 1.3;
   roundRect(c, pad + 0.65, pad + 0.65, wq - 1.3, hq - 1.3, Math.max(0, r - 0.65)); c.stroke();
   if (!missed) {
@@ -1623,6 +1640,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (neb.wheel) { // the rune-wheel turns, slowly (faster in Fever)
       const sp = neb.wheel;
       ctx.save(); ctx.translate(wheelX, wheelY); ctx.rotate(tSec * (fever ? 0.22 : 0.05));
+      if (!sheet) ctx.globalAlpha = fever ? 0.8 : 0.5;   // behind the lanes the wheel is scenery: it steps back with the rest of the world (the sheet view has no bars to compete with)
       ctx.drawImage(sp.cv, -sp.size / 2, -sp.size / 2, sp.size, sp.size);
       ctx.restore();
     }

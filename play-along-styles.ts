@@ -310,8 +310,6 @@ html[data-theme="dark"] .songcard-got.on{color:#ffd86b}
 .songov.pl-themed .pl-seg-lbl{color:var(--text2)}
 .songov.pl-themed .pl-seg button{color:var(--text2)}
 .songov.pl-themed .pl-seg button.on{background:var(--clay-t1);color:var(--clay-ink);box-shadow:inset 0 0 0 1px var(--clay)}
-.pl-more-set{margin-left:auto}
-[dir="rtl"] .pl-more-set{margin-left:0;margin-right:auto}
 /* (5) the count-in number: big, but it is a count, not a wall — it sits in the upper half, clear of the hit-line */
 .songov.playal .songcount{align-items:flex-start;padding-top:22%;box-sizing:border-box}
 /* (6) a phone on its side, falling view: the lanes get the height. The reading strip is hidden there (the bars carry the letter
@@ -326,6 +324,41 @@ html[data-theme="dark"] .songcard-got.on{color:#ffd86b}
   .songov.playal:not(.pl-sheet) .pl-hand{padding:2px 4px;border-radius:10px}
   .songov.playal:not(.pl-sheet) .pl-hand .fhand{width:46px;height:40px}
   .songov.playal .songcount{padding-top:8%;font-size:64px}
+}
+/* ── 2026-12-10 · graphics pass (CSS and baked bitmaps only: nothing new is drawn per frame) ──
+   The keyboard is a real one now: ivory whites and glossy ebony blacks. On the old dark-violet keys the black keys could
+   hardly be told from the white ones, which is the one thing a keyboard must show. A lit key is still the hand's colour
+   (--kc) from edge to edge; the red felt line where the keys meet the stage is the only ornament. */
+.songov.playal .gpwrap{background:#05030f;border-top:0;box-shadow:inset 0 3px 0 #6a1238,inset 0 4px 0 rgba(0,0,0,.6);padding-top:4px}
+.songov.playal .gpw{background:linear-gradient(180deg,#c9cbdb 0,#f1f2f9 9%,#fbfbfe 52%,#e6e8f2 84%,#c3c6d8 100%);border-color:#8b8ea6;border-radius:0 0 7px 7px;box-shadow:inset 0 -6px 5px -2px rgba(36,28,90,.3),inset 1px 0 0 rgba(255,255,255,.7),0 3px 5px rgba(0,0,0,.55)}
+.songov.playal .gpw span{color:#5a5d7a;font-weight:700}
+.songov.playal .gpb{background:linear-gradient(180deg,#34314c 0,#15131f 14%,#07060c 78%,#23202f 100%);border-color:#000;border-radius:0 0 5px 5px;box-shadow:0 4px 6px rgba(0,0,0,.7),inset 0 -5px 3px -1px rgba(255,255,255,.16),inset 1px 0 0 rgba(255,255,255,.1),inset -1px 0 0 rgba(255,255,255,.06)}
+.songov.playal .gpw.lit{background:linear-gradient(180deg,rgba(255,255,255,.55),rgba(255,255,255,.05) 60%,rgba(0,0,30,.12)),var(--kc,#27b6db);border-color:rgba(255,255,255,.75);box-shadow:0 0 16px var(--kc,rgba(60,230,255,.65)),inset 0 -6px 6px -2px rgba(0,0,40,.25)}
+.songov.playal .gpw.lit span{color:#06122c}
+.songov.playal .gpb.lit{background:linear-gradient(180deg,rgba(255,255,255,.4),rgba(255,255,255,0) 60%),var(--kc,#ff3cd2);border-color:rgba(255,255,255,.6);box-shadow:0 0 14px var(--kc,rgba(255,60,210,.75)),inset 0 -4px 3px -1px rgba(0,0,30,.3)}
+.songov.playal .gpw.pressed{filter:brightness(.9);transform:translateY(2px)}
+.songov.playal .gpw.lit.pressed{filter:brightness(1.12)}
+.songov.playal .gpb.pressed{filter:brightness(1.6);transform:translateY(1px)}
+@keyframes pl-keywait{0%,100%{filter:brightness(1)}50%{filter:brightness(1.22) saturate(1.25)}}
+/* a note that went by: its key greys for a moment, like its bar (red stays the colour of a wrong press) */
+@keyframes pl-keymiss2{0%{box-shadow:inset 0 0 0 100px rgba(104,108,138,.62)}100%{box-shadow:inset 0 0 0 100px rgba(104,108,138,0)}}
+.songov.playal .gpfinger{background:#fff;color:#0a1030;box-shadow:0 0 0 1.5px rgba(10,16,48,.55),0 1px 3px rgba(0,0,0,.4);font-weight:800}
+/* the HUD: three quiet labels and three clear numbers on one glass strip */
+.songov.playal .songhud{background:linear-gradient(180deg,#0d0726,#090419);border-bottom:1px solid rgba(140,70,255,.16);font-size:11px;letter-spacing:.7px;text-transform:uppercase}
+.songov.playal .songhud b{font-size:17px;letter-spacing:0;margin-left:4px;font-weight:700}
+.songov.playal .songhud.pl-practicehud,.songov.playal .songhud.pl-drillhud{text-transform:none;letter-spacing:0;font-size:12.5px}
+.songov.playal .songprog{height:4px}
+.songov.playal .songprog>div{box-shadow:0 0 8px rgba(255,60,210,.7);border-radius:0 3px 3px 0}
+/* the hand picture: a dark card that the bars pass behind */
+.songov.playal .pl-hand{background:rgba(8,5,24,.74)}   /* (no backdrop blur: it would be recomputed over the moving canvas every frame) */
+/* the count-in number: one clean numeral with a soft halo, no hard magenta shadow */
+.songov.playal .songcount{font-weight:800;text-shadow:0 0 18px rgba(60,230,255,.55),0 2px 0 rgba(0,0,30,.5)}
+/* the result: the big number is the hero, the two halves sit under it as a pair */
+.songov.playal .pl-res-acc{font-size:44px;line-height:1.05;letter-spacing:-.5px;background:linear-gradient(180deg,#fff,#bfeaff);-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent}
+.songov.playal .pl-coach{box-shadow:0 14px 40px -24px rgba(140,70,255,.9),inset 0 1px 0 rgba(255,255,255,.05)}
+.songov.playal .pl-bar{box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+@media (orientation:landscape) and (max-height:520px){
+  .songov.playal .songhud{font-size:10px}.songov.playal .songhud b{font-size:15px}
 }
 /* ── the ready screen wears the app's own theme (owner, 2026-09-30) ──
    White in light mode, dark in dark mode; the neon starts with the song. The

@@ -457,7 +457,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   const T = T3(lang);
   const store = gameStore;
   const [moreOpen, setMoreOpen] = useState(false);
-  const [readyMore, setReadyMore] = useState(false);   // the ready screen's rarely used settings (loop, bar labels, online duel), folded until asked for
   /* the newest run functions, for the "do this next" button: it changes a setting (speed, hand) and starts the run a moment
      later, when the hook has seen the new setting, so it must call the functions of THAT render, not of the one that drew the button */
   const actsRef = useRef<any>(null);
@@ -665,20 +664,14 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                       <button className={`pl-toggle${songKind ? " on" : ""}`} onClick={() => setSongKind && setSongKind(!songKind)} aria-pressed={!!songKind}>
                         🌱 {T("โหมดใจดี", "Kind mode", "宽松模式")} · {songKind ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
                       </button>
-                      <button className="pl-toggle pl-more-set" onClick={() => setReadyMore(v => !v)} aria-expanded={readyMore || !!pvpOnline}>
-                        ⚙ {T("ตัวเลือกเพิ่มเติม", "More options", "更多选项")} {readyMore || pvpOnline ? "▴" : "▾"}
-                      </button>
-                    </div>
-                    {(readyMore || !!pvpOnline) && (<>
-                    <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
-                    <div className="pl-set-row">
                       <button className={`pl-toggle${songAutoLoop ? " on" : ""}`} onClick={() => setSongAutoLoop(v => !v)} aria-pressed={!!songAutoLoop}>
                         🔁 {T("เล่นวน", "Loop", "循环")} · {songAutoLoop ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
                       </button>
                     </div>
+                    <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
+                    {/* the run's settings stay always open, with no fold link (owner, 2026-09-30 / 2026-10-10): the bars' label switch is the one new line */}
                     {!sheetView && <LabelMode store={store} lang={lang} />}
                     <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
-                    </>)}
                   </div>
                 </>
               )}
