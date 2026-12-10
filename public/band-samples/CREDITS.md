@@ -20,3 +20,11 @@ bank, so these files come from [surikov/webaudiofontdata](https://github.com/sur
 FluidR3 is by Frank Wen (copyright 2000-2002, 2008) and was released under the MIT licence; it is credited here under the same
 attribution as the instruments above.
 Attribution: FluidR3_GM soundfont by Frank Wen, via surikov/webaudiofontdata.
+
+## Recorded orchestra (cello_section, violin_section, flute_vib, glockenspiel, timpani, timpani_rr)
+
+Recordings of real players from **VSCO-2 Community Edition** (Versilian Studios Chamber Orchestra 2: Community Edition), recorded by
+Sam Gossner and Simon Dalzell, sample cutting by Elan Hickler / Soundemote: https://github.com/sgossner/VSCO-2-CE (branch SFZ).
+Licence: **CC0 1.0 Universal** (the LICENSE file of that repository): no attribution is required; it is given here all the same.
+The files were cut at their onset, levelled, shortened with a fade and encoded as mono MP3 (scripts/build-band-samples.mjs):
+the soft dynamic layer of the sustained strings and the flute, the loud layer and two round-robin takes of the timpani.
