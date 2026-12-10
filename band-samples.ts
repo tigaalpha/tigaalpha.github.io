@@ -33,10 +33,52 @@ const _loading = new Map<string, Promise<boolean>>();
 
 function manifest(): Promise<Record<string, { notes: number[]; bend?: number }> | null> {
   if (!_manifest) {
-    _manifest = (typeof fetch === "function" ? fetch(BASE + "manifest.json").then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.instruments) || null) : Promise.resolve(null))
-      .catch(() => null);
+    const p: Promise<Record<string, { notes: number[]; bend?: number }> | null> = (typeof fetch === "function" ? fetch(BASE + "manifest.json").then((r) => (r.ok ? r.json() : null)).then((j) => (j && j.instruments) || null) : Promise.resolve(null))
+      .catch(() => null)
+      /* a request that failed (no connection when the first song was opened) is not remembered: the next song asks again. It used to keep
+         the null for the whole session, and every sampled instrument, the player's own grand included, stayed synthesised until a reload. */
+      .then((m) => { if (!m && _manifest === p) _manifest = null; return m; });
+    _manifest = p;
   }
   return _manifest;
+}
+/* "Nothing is fetched while a song is running" (the Play Along rule). The app gives this module a probe that says a run is on
+   (use-play-along.ts: a run that is not paused). An instrument that is ASKED FOR while it says so (the player switches the metronome
+   to the backing track in the middle of a song: about a hundred files) waits, and is fetched at the pause, the result screen or the
+   next ready screen. A set that was already being fetched when the run began (Start pressed before the ready screen had finished) is
+   left to land, as it always was: holding it back would keep that song on the synthesised band to its last bar. The probe is asked
+   again twice a second while something waits (one timer for all of them, never per frame), so a state the app forgot to clear cannot
+   lock the samples out. Without a probe nothing here changes. */
+let _busy: (() => boolean) | null = null;
+export function setSampleBusyProbe(fn: (() => boolean) | null) { _busy = typeof fn === "function" ? fn : null; }
+function busyNow(): boolean { try { return !!(_busy && _busy()); } catch (_e) { return false; } }
+const _idleWait: Array<() => void> = [];
+let _idleTimer: any = null;
+function idle(): Promise<void> {
+  if (!busyNow()) return Promise.resolve();
+  return new Promise((ok) => {
+    _idleWait.push(ok);
+    if (_idleTimer == null) _idleTimer = setInterval(() => {
+      if (busyNow()) return;
+      clearInterval(_idleTimer); _idleTimer = null;
+      for (const f of _idleWait.splice(0)) { try { f(); } catch (_e) { /* a waiter that was dropped */ } }
+    }, 500);
+  });
+}
+/* One file. A request that never answers gives up after two minutes (long enough for the whole set on a slow phone connection, where
+   every request shares the line), so the instrument's "loading" mark is cleared and the next ready screen can try again; it used to
+   stay pending for ever, and a later song that needed the instrument waited on the same dead promise. */
+let _fetchMs = 120000;
+export function _setSampleTimeoutMs(ms: number) { _fetchMs = ms > 0 ? ms : 120000; }
+async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
+  const AC: any = typeof AbortController === "function" ? AbortController : null;
+  const ac = AC ? new AC() : null;
+  const timer = ac ? setTimeout(() => { try { ac.abort(); } catch (_e) { /* already done */ } }, _fetchMs) : null;
+  try {
+    const res = await (ac ? fetch(url, { signal: ac.signal }) : fetch(url));
+    if (!res.ok) return null;
+    return await res.arrayBuffer();
+  } finally { if (timer) clearTimeout(timer); }
 }
 /* Fetches and decodes every kept note of the given instruments (about 150-330 KB each). Resolves true when ALL of them are ready; an instrument that fails
    stays unavailable and the rest still load. Safe to call again: a loaded or loading instrument is not fetched twice. */
@@ -46,6 +88,7 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
     const run = _loading.get(name);
     if (run) return run;
     const p = (async () => {
+      await idle();                                                               // (asked for during a run: nothing is requested until it is over)
       const mf = await manifest();
       const spec = mf && mf[name];
       if (!spec || !spec.notes || !spec.notes.length) return false;
@@ -53,9 +96,8 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
       /* every note of the instrument at once (2026-12-04): fetched one after another, an instrument of thirteen notes took thirteen round trips and
          the first bars of a song on a slow connection played the synthesiser. The browser's own per-host connection limit paces the requests. */
       const got = await Promise.all(spec.notes.map(async (n) => {
-        const res = await fetch(BASE + name + "/" + n + ".mp3");
-        if (!res.ok) return false;
-        const data = await res.arrayBuffer();
+        const data = await fetchBytes(BASE + name + "/" + n + ".mp3");
+        if (!data) return false;
         // callback form too: old Safari has no promise-returning decodeAudioData
         const buf: AudioBuffer = await new Promise((ok, no) => { const r = (ctx as any).decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });
         bufs.set(n, buf);
@@ -71,6 +113,17 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
   return Promise.all(jobs).then((r) => r.every(Boolean));
 }
 export function sampleReady(name: string): boolean { return _insts.has(name); }
+/* One song's instruments are kept decoded, not every song's of the session: decoded audio is large (a song's set is about 100 MB of
+   PCM on a phone), and nothing used to release it until the page closed. Called when a song is opened with the names it needs; the
+   player's grand and the drum kit always stay (every song uses them). A note that is still sounding keeps its buffer through its own
+   source node. Never while a run is on. */
+const KEEP_ALWAYS = ["acoustic_grand_piano", "drum_kit"];
+export function trimBandSamples(keep: string[]) {
+  if (busyNow() || !keep || !keep.length) return 0;
+  let n = 0;
+  for (const name of [..._insts.keys()]) if (keep.indexOf(name) < 0 && KEEP_ALWAYS.indexOf(name) < 0) { _insts.delete(name); n++; }
+  return n;
+}
 /* The lowest and highest note an instrument can play without bending a sample by more than 1.5 semitones: callers keep their notes inside. */
 export function sampleRange(name: string): [number, number] | null { const i = _insts.get(name); return i ? [i.notes[0] - 1, i.notes[i.notes.length - 1] + 1] : null; }
 /* how long the recording of the note nearest `midi` lasts once it is bent there, in seconds (0 when the instrument is not loaded): a caller that
@@ -104,7 +157,7 @@ export function sampleOnset(buf: AudioBuffer): number {
 }
 /* For tests: put already decoded buffers in (name -> midi -> buffer) without any fetch. */
 export function _setBandSamples(name: string, bufs: Map<number, AudioBuffer>, bend = 1.5) { _insts.set(name, { notes: [...bufs.keys()].sort((a, b) => a - b), bufs, bend }); }
-export function _clearBandSamples() { _insts.clear(); _loading.clear(); _manifest = null; }
+export function _clearBandSamples() { _insts.clear(); _loading.clear(); _manifest = null; _fetchMs = 120000; }
 /* For tests: forget one instrument, so a run can measure what each one adds. */
 export function _unloadBandSample(name: string) { _insts.delete(name); }
 
@@ -140,7 +193,7 @@ export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string,
   /* o.detune: a node (an LFO through a gain, in cents) that bends the note while it sounds: a vibrato for a sample that has none.
      o.lp: a low-pass corner in Hz between the sample and its gain: a softer hit is a darker one. */
   if (o.detune && (src as any).detune) { try { o.detune.connect((src as any).detune); } catch (_e) { /* no detune on this source */ } }
-  if (o.lp && o.lp < 18000 && (ctx as any).createBiquadFilter) { const lp = (ctx as any).createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.lp; lp.Q.value = 0.5; src.connect(lp); lp.connect(g); }
+  if (o.lp && o.lp < 18000 && (ctx as any).createBiquadFilter) { const lp = (ctx as any).createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.lp; lp.Q.value = -3;   /* a browser reads a low-pass's Q in dB: -3 is a plain roll-off with no peak under the corner (0.5 was a +1.6 dB bump) */ src.connect(lp); lp.connect(g); }
   else src.connect(g);
   g.connect(dest);
   if (skip > 0) src.start(t0, skip); else src.start(t0);

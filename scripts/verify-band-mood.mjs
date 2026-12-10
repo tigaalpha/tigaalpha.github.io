@@ -112,7 +112,7 @@ if (want("model")) {
   const mf = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
   let worst = 0, worstOf = "", missing = [];
   for (const st of Object.keys(band.BAND_STYLES)) for (const ch of Object.keys(D)) {
-    const names = band.bandSampleNames(st, { dev: D[ch] });
+    const names = [...band.bandSampleNames(st, { dev: D[ch] }), "acoustic_grand_piano"];   // the game fetches the player's grand for every song (preloadPianoSamples), whatever the mood
     for (const n of names) if (!mf[n]) missing.push(n);
     const bytes = [...new Set(names)].reduce((a, n) => a + ((mf[n] || {}).bytes || 0), 0);
     if (bytes > worst) { worst = bytes; worstOf = st + " + " + ch; }

@@ -120,6 +120,46 @@ check("a struck instrument (glockenspiel, timpani) carries the pitch asked for: 
 const octave = bad.filter((n) => Math.abs(Math.abs(n.cents) - 1200) < 60 || Math.abs(Math.abs(n.cents) - 700) < 60);
 check("the pitch that comes out is the pitch that was asked for (within 40 cents)", bad.length - octave.length === 0, bad.length + " off by more than 40 cents, " + octave.length + " of them a detector octave/fifth slip: " + JSON.stringify(bad.filter((n) => !octave.includes(n)).slice(0, 24).map((n) => [n.name, n.m, Math.round(n.cents)])));
 console.log("   info: " + notes.length + " notes, median |cents| " + notes.map((n) => Math.abs(n.cents)).sort((a, b) => a - b)[Math.floor(notes.length / 2)].toFixed(1) + ", max peak " + Math.max(...notes.map((n) => n.peak)).toFixed(3));
+/* 2026-12-10 review · the loader's manners: nothing new is asked for while a run is on, a failed manifest is asked for again, a request
+   that never answers gives up, and a session keeps one song's instruments decoded (the grand and the drum kit always). */
+const man = await page.evaluate(async () => {
+  const S = window.S, out = {};
+  const ctx = new OfflineAudioContext(2, 44100, 44100);
+  const real = window.fetch.bind(window);
+  let calls = 0; window.fetch = (...a) => { calls++; return real(...a); };
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  // (1) asked for during a run: no request until the run is over
+  S._clearBandSamples(); window.__busy = true; S.setSampleBusyProbe(() => window.__busy);
+  calls = 0; const p1 = S.loadBandSamples(ctx, ["flute"]);
+  await wait(800); out.heldCalls = calls; out.heldReady = S.sampleReady("flute");
+  window.__busy = false; out.afterHold = await p1; out.afterReady = S.sampleReady("flute"); out.afterCalls = calls;
+  // (1b) begun before the run: it lands although the run has started
+  S._clearBandSamples(); window.__busy = false; const p2 = S.loadBandSamples(ctx, ["glockenspiel"]); await wait(0); window.__busy = true;
+  out.begunLands = await Promise.race([p2, wait(15000).then(() => "timeout")]); window.__busy = false;
+  S.setSampleBusyProbe(null);
+  // (2) a manifest request that fails is not remembered
+  S._clearBandSamples(); let failOnce = true;
+  window.fetch = (u, o) => { if (failOnce && String(u).indexOf("manifest.json") >= 0) { failOnce = false; return Promise.reject(new Error("offline")); } return real(u, o); };
+  out.firstLoad = await S.loadBandSamples(ctx, ["flute"]);
+  out.secondLoad = await S.loadBandSamples(ctx, ["flute"]);
+  // (3) a request that never answers gives up, and the next call can load
+  S._clearBandSamples(); S._setSampleTimeoutMs(300);
+  window.fetch = (u, o) => String(u).indexOf(".mp3") >= 0 ? new Promise((ok, no) => { if (o && o.signal) o.signal.addEventListener("abort", () => no(new Error("aborted"))); }) : real(u, o);
+  out.stalled = await Promise.race([S.loadBandSamples(ctx, ["flute"]), wait(5000).then(() => "hung")]);
+  window.fetch = real; S._setSampleTimeoutMs(0);
+  out.afterStall = await S.loadBandSamples(ctx, ["flute"]);
+  // (4) one song's set stays decoded
+  await S.loadBandSamples(ctx, ["acoustic_grand_piano", "drum_kit", "glockenspiel"]);
+  out.trimmed = S.trimBandSamples(["glockenspiel"]);
+  out.kept = ["acoustic_grand_piano", "drum_kit", "glockenspiel"].every((n) => S.sampleReady(n)); out.gone = !S.sampleReady("flute");
+  window.__busy = true; S.setSampleBusyProbe(() => window.__busy); out.trimDuringRun = S.trimBandSamples(["flute"]); S.setSampleBusyProbe(null);
+  return out;
+});
+check("an instrument asked for while a song is running is not requested until the run is over", man.heldCalls === 0 && man.heldReady === false && man.afterHold === true && man.afterReady === true && man.afterCalls > 1, JSON.stringify({ held: man.heldCalls, after: man.afterCalls }));
+check("a set that was already being fetched when the run began still lands", man.begunLands === true, String(man.begunLands));
+check("a manifest request that fails is asked for again by the next song", man.firstLoad === false && man.secondLoad === true, man.firstLoad + " then " + man.secondLoad);
+check("a request that never answers gives up, and the next ready screen loads the instrument", man.stalled === false && man.afterStall === true, man.stalled + " then " + man.afterStall);
+check("opening the next song lets go of the instruments it does not use; the grand and the drum kit stay; nothing is let go during a run", man.trimmed === 1 && man.kept && man.gone && man.trimDuringRun === 0, JSON.stringify({ trimmed: man.trimmed, kept: man.kept, gone: man.gone, during: man.trimDuringRun }));
 check("no page errors", errs.length === 0, errs.slice(0, 2).join(" | "));
 await browser.close(); server.close();
 console.log(`\n${pass}/${pass + fail} passed`); process.exit(fail ? 1 : 0);

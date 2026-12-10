@@ -24,6 +24,7 @@ import { createGameStore } from "./play-along-store";
 import { paLabelsPref } from "./play-along-store";
 import { refreshWeekly, submitWeekly, submitGhost, prefetchGhost, ghostFor } from "./play-along-online";
 import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts } from "./play-along-band";
+import { setSampleBusyProbe } from "./band-samples";
 import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme } from "./play-along-stage";
@@ -1301,6 +1302,10 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      song was, stop drawing and grading, and on resume re-anchor the clock
      there after a 3-2-1. Switching away from the app pauses too. A live
      online duel never pauses — the other player keeps going. */
+  /* 2026-12-10 review · "nothing is fetched while a song is running": the sampler asks this before it starts on an instrument
+     (band-samples.ts). A run that is paused, finished or left is not "running", so the pause menu and the result screen are when a set
+     that was asked for mid-song (the backing track chosen while playing) comes in. Refs only: read when asked. */
+  setSampleBusyProbe(() => !!songRunRef.current && !pausedRef.current && !songFinishedRef.current);
   function songNow() { return (getAC().currentTime - songStartClockRef.current) * (songTempoRef.current || 1); }
   function canPause() { return songRunRef.current && !songFinishedRef.current && !pausedRef.current && !pvpRacingRef.current; }
   function pauseSong() {

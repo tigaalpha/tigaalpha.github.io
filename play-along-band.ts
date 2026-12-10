@@ -40,7 +40,7 @@
    All sound goes through the app's sound bus, so the app-wide mute silences
    the band too. ── */
 import { audioBus, _accMarkSuppress, _accNoise, _sfxMuted, _micSafe, hfPing, playCrowd } from "./music-engine";
-import { loadBandSamples, sampleReady, sampleRange, sampleSeconds, playSample } from "./band-samples";
+import { loadBandSamples, sampleReady, sampleRange, sampleSeconds, playSample, trimBandSamples } from "./band-samples";
 
 /* ── 2026-12-04 · a produced band (owner: "the backing track and the piano must sound professional") ──
    What this round added, all of it for a STYLED song only (a style the table below does not know still books and sounds exactly
@@ -182,7 +182,8 @@ export function bandSampleNames(style, mood = null) {
   return out;
 }
 /** Fetch and decode the instruments a style uses (call when the ready screen opens, never in the middle of a song). Resolves true when all are ready; false is fine: the synth plays. */
-export function preloadBandSamples(ctx, style, mood = null) { const n = bandSampleNames(style, mood); return n.length ? loadBandSamples(ctx, n) : Promise.resolve(true); }
+/* (2026-12-10 review: the instruments of the song before this one are let go first, so a session keeps one song's decoded set, not all of them) */
+export function preloadBandSamples(ctx, style, mood = null) { const n = bandSampleNames(style, mood); if (n.length) { try { trimBandSamples(n); } catch (_e) { /* nothing to trim */ } } return n.length ? loadBandSamples(ctx, n) : Promise.resolve(true); }
 const inReach = (name, m) => { const r = sampleRange(name); return !!r && m >= r[0] && m <= r[1]; };
 const mtof = (m) => 440 * Math.pow(2, (m - 69) / 12);
 // a chord's notes as MIDI numbers, stacked upward from the root at `oct`:
@@ -891,7 +892,7 @@ export function createBand(opts) {
         if (typeof o.sample === "function" && have > 1.5 && need > have - 0.4) {
           /* a recorded bow is a few seconds long: a chord held longer is bowed again, the new bow growing in under the end of the old one */
           let t = when;
-          for (let k = 0; k < 5 && t < when + need - 0.05; k++) {
+          for (let k = 0; k < 5 && t < when + need - 0.25; k++) {   // (0.25: once only the 0.2 s overlap is left there is nothing more to bow; with 0.05 the loop stood still and booked three silent bows)
             const seg = Math.min(when + need - t, have - 0.45);
             playSample(ac, f, sn, m, t, seg, sv, { attack: k ? 0.24 : 0.003, release: 0.26 });
             t += seg - 0.2;
