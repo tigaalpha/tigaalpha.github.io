@@ -649,7 +649,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {   // top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false }) {   // top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -924,9 +924,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   return (
     <div className="pathpage">
       {top}
-      {/* "continue where you are" (2026-12-10): one slim inline row, only for a member (a guest has the strip above, and nothing else may sit above the table for a guest) and only when the
-          lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps it, exactly like a tap. */}
-      {!top && currentStage && currentStage.group !== groups[0].id && (
+      {/* "continue where you are" (2026-12-10; the owner decided the same day to KEEP it: one obvious resume action, fewer taps back into the lesson). One slim inline row, only for a
+          member and only when the lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps
+          it, exactly like a tap. A guest never gets it: `member` says so outright (it used to be read off "no strip above", which is also true of a guest of the Play Store build, where
+          the strip is not drawn), and a member with a strip above (the trial reminder) does not get a second thing over the table. Inline, in the page's flow: it covers nothing. */}
+      {member && !top && currentStage && currentStage.group !== groups[0].id && (
         <button type="button" className="pcont" onClick={continueHere}>
           <span className="pcont-ic" aria-hidden="true"><Ico e={currentStage.icon} size={22} /></span>
           <span className="pcont-tx">
@@ -13930,7 +13932,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: HOME (new landing page — UX refactor) ─── */}
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "pathway" && (
-        <PathwayPage lang={lang} top={guestTop} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
+        <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />

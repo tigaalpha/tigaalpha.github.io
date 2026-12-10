@@ -457,6 +457,11 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   const T = T3(lang);
   const store = gameStore;
   const [moreOpen, setMoreOpen] = useState(false);
+  /* the ready screen's "More options" (loop, the bars' labels, the online duel): closed by default and never saved anywhere. Two things open it by themselves, so that nothing that is ON
+     is ever out of sight: Loop left on from an earlier song of this visit, and a duel room (opened from here, or by an invitation link) whenever its state changes. */
+  const [readyMore, setReadyMore] = useState(() => !!songAutoLoop);
+  const pvpSeen = pvpOnline ? [pvpOnline.phase || "open", pvpOnline.guestName || "", pvpOnline.accepted ? 1 : 0, pvpOnline.err || ""].join("|") : "";   // a challenger asking, an answer, an error: each is news the host must see
+  useEffect(() => { if (pvpSeen) setReadyMore(true); }, [pvpSeen]);
   /* the newest run functions, for the "do this next" button: it changes a setting (speed, hand) and starts the run a moment
      later, when the hook has seen the new setting, so it must call the functions of THAT render, not of the one that drew the button */
   const actsRef = useRef<any>(null);
@@ -635,10 +640,11 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                       <button className="pl-link" onClick={previewSong}>♪ {lc.songPreview}</button>
                     </div>
                   </div>
-                  {/* This run's settings: always open, the first thing on the
-                      screen. Behind a "Settings" link most players never learned
-                      that speed, hands and kind mode can be changed (owner,
-                      2026-09-30). */}
+                  {/* This run's settings. The choices a player makes for a run are always open: speed, hands and
+                      kind mode here, the view and backing track / metronome in the header (behind a "Settings" link
+                      most players never learned that they can be changed: owner, 2026-09-30). What is rarely touched
+                      (loop, the bars' labels, the online duel) sits behind ONE "More options" button, closed by
+                      default (owner, 2026-12-10, which reverses "no fold link on this screen" for those three). */}
                   <div className="pl-settings" role="group" aria-label={T("ตั้งค่ารอบนี้", "Settings for this run", "本轮设置")}>
                     <div className="pl-set-line">
                       <span className="pl-set-lbl">{T("ความเร็ว", "Speed", "速度")}</span>
@@ -660,18 +666,25 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                         ))}
                       </div>
                     </div>
-                    <div className="pl-set-row">
+                    <div className="pl-set-row pl-set-row--more">
                       <button className={`pl-toggle${songKind ? " on" : ""}`} onClick={() => setSongKind && setSongKind(!songKind)} aria-pressed={!!songKind}>
                         🌱 {T("โหมดใจดี", "Kind mode", "宽松模式")} · {songKind ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
                       </button>
-                      <button className={`pl-toggle${songAutoLoop ? " on" : ""}`} onClick={() => setSongAutoLoop(v => !v)} aria-pressed={!!songAutoLoop}>
-                        🔁 {T("เล่นวน", "Loop", "循环")} · {songAutoLoop ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
+                      {/* a real button: one tap, or Enter / Space from the keyboard; the region it opens stays in the page (hidden), so aria-controls always names something */}
+                      <button type="button" className="pl-toggle pl-moreopts-btn" onClick={() => setReadyMore(v => !v)} aria-expanded={readyMore} aria-controls="pl-moreopts">
+                        ⚙ {T("ตัวเลือกเพิ่มเติม", "More options", "更多选项")}{songAutoLoop && !readyMore ? <span aria-hidden="true"> · 🔁</span> : null} <span className="pl-moreopts-chev" aria-hidden="true">{readyMore ? "▴" : "▾"}</span>{/* loop switched on and then folded away still shows its mark on the button */}
                       </button>
                     </div>
-                    <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
-                    {/* the run's settings stay always open, with no fold link (owner, 2026-09-30 / 2026-10-10): the bars' label switch is the one new line */}
-                    {!sheetView && <LabelMode store={store} lang={lang} />}
-                    <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
+                    <div id="pl-moreopts" className="pl-moreopts" hidden={!readyMore}>
+                      <div className="pl-set-hint">{T("โหมดใจดี: ช่วงรับโน้ตกว้างขึ้น และกดผิดคีย์เดียวแค่คอมโบหลุด ไม่เสียความแม่น", "Kind mode: a wider window, and one wrong key only breaks the combo", "宽松模式：判定更宽，按错一个键只断连击")}</div>
+                      <div className="pl-set-row">
+                        <button className={`pl-toggle${songAutoLoop ? " on" : ""}`} onClick={() => setSongAutoLoop(v => !v)} aria-pressed={!!songAutoLoop}>
+                          🔁 {T("เล่นวน", "Loop", "循环")} · {songAutoLoop ? T("เปิด", "on", "开") : T("ปิด", "off", "关")}
+                        </button>
+                      </div>
+                      {!sheetView && <LabelMode store={store} lang={lang} />}
+                      <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
+                    </div>
                   </div>
                 </>
               )}

@@ -402,6 +402,17 @@ html[data-theme="dark"] .songov.pl-themed .pl-kindnote{color:#8fe3b8}
 .songov.pl-themed .pl-startbar{position:static;z-index:3;align-self:stretch;margin:0 -16px;padding:16px 16px calc(8px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:center;gap:0;background:linear-gradient(to bottom,transparent,var(--bg) 16px)}
 .pl-startrow{display:flex;gap:0 6px;justify-content:center;flex-wrap:nowrap}
 .pl-startrow .pl-link{white-space:nowrap}
+/* the ready screen's rarely used settings (loop, the bars' labels, the online duel) behind ONE "More options" button, closed by default (owner 2026-12-10).
+   The button shares its row with kind mode, so the folded screen is not a line taller than speed + hands; both are 44 px targets. The region stays in the page while closed
+   (the hidden attribute), so the button's aria-controls always names something; display:flex would beat the attribute without the [hidden] rule. */
+.pl-set-row--more{align-items:center}
+.pl-set-row--more .pl-toggle{min-height:44px;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-align:center;line-height:1.2}
+.pl-moreopts-btn{margin-inline-start:auto}
+.songov.pl-themed .pl-moreopts-btn{background:transparent}
+.songov.pl-themed .pl-moreopts-btn[aria-expanded="true"]{border-color:var(--clay);color:var(--clay-ink)}
+.pl-moreopts-chev{font-size:11px;line-height:1}
+.pl-moreopts{display:flex;flex-direction:column;gap:8px}
+.pl-moreopts[hidden]{display:none}
 @media (prefers-reduced-motion: reduce){
   .songov.playal .songstage.shake,.songov.playal .bosshud.fx-attack,.songov.playal .bosshud .bosshud-face,.pl-intro-hint,.pl-bigstars span.on{animation:none !important}
   .songov.playal .gpw.pressed::after,.songov.playal .gpb.pressed::after{display:none}

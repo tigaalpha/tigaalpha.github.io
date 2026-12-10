@@ -4498,7 +4498,7 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .tg .pathpage .ptrail{height:24px}
 }
 /* the header on the Pathway. (1) The Game Energy pill was still cut off between 401 and 540 px (a 412 px phone showed "Game / 60 /1"): the compact pill of the 400 px rule now holds up to 540 px.
-   (2) Every control gets a 44 px touch area through a transparent margin; what is drawn keeps its size, so nothing is pushed out at 360 px. */
+   (2) Every control gets a 44 px touch area through a transparent margin; what is drawn keeps its size, so nothing is pushed out at 360 px (the rules are after (3)). */
 @media (min-width:401px) and (max-width:540px){
 .gpbar-hdrp{flex:0 0 auto;width:auto;min-width:0}
 .gpbar-hdrp .gpbar{width:auto!important;padding:0 8px 0 5px!important;gap:4px}
@@ -4507,16 +4507,44 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .gpbar-hdrp .gpbar-main{flex:none;width:auto}
 .gpbar-hdrp .gpbar-v b{font-size:14px}
 }
-/* (3) a long word for "Login" (French "Connexion", Japanese, German) pushed the Game Energy number under the flag at 360 px. The lowest-priority thing in the row gives way: the wordmark pill
-   shows the piano mark alone (it keeps its tap and its "TIGA ALPHA" label for a screen reader). Only those languages, only up to 480 px (at 412 px the number was still cut by 8-22 px). */
+/* (3) The name is ALWAYS the words "TIGA ALPHA", in every language and at every width (owner 2026-12-10; for one round fr / ja / de showed the piano mark alone up to 480 px). The room a long
+   word for "Login" needs (French "Connexion", German "Anmelden", Japanese) comes from the spaces instead, the same in every language: the gaps of the row, the 8 px the PvP button kept
+   to itself, the padding of the name pill, of the Login pill and (up to 400 px) of the flag, and the menu button moved out so its bars stand on the page's 16 px gutter. No type is
+   smaller than before (only the name's letter-spacing, up to 400 px) and no control lost its touch area. Measured in Chromium at 320 / 340 / 360 / 375 / 390 / 412 / 430 px in all eleven languages: the name whole, the Login label whole,
+   the Game Energy pill whole and clear of the flag (before, the pill was cut by 2-8 px in th / en / ru / es / ko at 412 px too). Two safety nets: if a phone's own font is wider than
+   measured, the Login label ends in an ellipsis before the energy pill is cut (the pill is the one flexible thing in the group); and under 351 px, where nothing else fits, the PvP
+   shortcut leaves the row (the drawer's "PvP Arena" opens the same page), which is what lets a 320 px phone show the name, Login and the energy pill at all. */
 @media (max-width:480px){
-:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lbox.lmark{padding:0 9px}
-:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lbox.lmark svg{display:block;width:20px;height:20px}
-:root:is(:lang(fr),:lang(ja),:lang(de)) .tg .hdr .lmark-tx{display:none}
+.tg .hdr{gap:5px}
+.tg .hdr .logo{gap:4px}
+.tg .hdr .hamb{margin-inline-start:-8px}
+.tg .hdr .hdr-pvp,html[dir="rtl"] .tg .hdr .hdr-pvp{margin-inline:0}
+.tg .hdr .lbox.lmark{padding:0 8px}
+.tg .hdr .hdr-r{gap:3px;margin-inline-end:60px}
+.tg .hdr .guestloginpill{flex:0 1 auto;min-width:44px;padding-inline:9px!important}
 }
-.tg .hdr :is(.hamb,.hdrgo,.guestloginpill,.flagbtn){position:relative}
-.tg .hdr :is(.hamb,.hdrgo)::after{content:"";position:absolute;inset:-4px -5px}
-.tg .hdr :is(.guestloginpill,.flagbtn)::after{content:"";position:absolute;inset:-4px 0}
+@media (max-width:400px){
+.tg .hdr{gap:4px}
+.tg .hdr .flagbtn{padding:0 6px 0 8px}
+.tg .hdr .hdr-r{margin-inline-end:47px}
+.tg .hdr .lbox.lmark{padding:0 5px}
+.tg .hdr .lmark-tx{letter-spacing:.03em;margin-right:-.03em}
+.tg .hdr .guestloginpill{padding-inline:8px!important}
+}
+@media (max-width:370px){
+.tg .hdr .hamb{margin-inline-start:0}
+.tg .hdr .hdr-r{margin-inline-end:53px}
+}
+@media (max-width:350px){.tg .hdr .hdr-pvp{display:none}}
+@media (max-width:340px){.tg .hdr .guestloginpill{padding-inline:6px!important}}
+/* touch areas: 44 px and more, by hit test. The margin is measured from inside the 1 px border, so the bordered controls need 5 px (4 px gave 42); the name pill is 38 px tall under
+   371 px and gets one too. The two round buttons keep their own edge over a neighbour (z-index). */
+.tg .hdr :is(.hamb,.hdrgo,.guestloginpill,.flagbtn,.lbox.lmark){position:relative}
+.tg .hdr :is(.hamb,.hdrgo)::after{content:"";position:absolute;inset:-5px -6px;z-index:1}
+.tg .hdr :is(.guestloginpill,.flagbtn,.lbox.lmark)::after{content:"";position:absolute;inset:-5px 0}
+/* a member's profile button leads the group the phone header clips (overflow-x:clip up to 699 px), so its margin was cut at the group's edge (38-39 px wide by hit test): it stands 9 px
+   inside the group instead and takes its margin on that side (the Game Energy pill keeps its own edge on the other). The group is pushed to the end, so nothing moves on the screen. */
+@media (max-width:699px){.tg .hdr .hdr-r>.hdrgo:first-child{margin-inline-start:9px}.tg .hdr .hdr-r>.hdrgo:first-child::after{inset-inline-start:-9px}}
 .tg .hdr .gpbar-hdrp{position:relative}
 .tg .hdr .gpbar-hdrp .gpbar::after{content:"";position:absolute;inset:-3px 0}
 @media (prefers-reduced-motion:reduce){
