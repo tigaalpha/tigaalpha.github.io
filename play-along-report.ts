@@ -216,6 +216,9 @@ export function buildRunReport(notes, wrongLog, meta, opts) {
     src: o.src || "tap", kind, hand: o.hand || "right", tempo: Number(o.tempo) > 0 ? Number(o.tempo) : 1,
     bars, hard, hardBars: hardBars.slice(0, 3), hands, pitch: pitchList, confusions, repeat,
     timing, cause, rhythmScore,
+    /* a drill (scale, arpeggio, chord path): the next key's name and the hands already played to 3 stars (play-along-progress
+       drillNextInfo), so the stretch goal is "the other hand", then "both hands", then "the next key" and never "a new song" */
+    drill: o.drill && typeof o.drill === "object" ? { next: o.drill.next || null, interval: !!o.drill.interval, done: o.drill.done || {} } : null,
   };
 }
 
@@ -320,6 +323,24 @@ export function pickNextAction(report, ctx) {
     if (ta && ta.dir === "up") {
       const x = speedLabel(ta.tempo);
       return out("stretch", T(`เก่งมาก! ลองความเร็ว ${x}`, `Great! Now try ${x} speed`, `真棒！试试 ${x} 速度`), hitWhy, T(`เล่นที่ ${x}`, `Play at ${x}`, `用 ${x} 弹`), { type: "tempo", tempo: ta.tempo });
+    }
+    if (r.drill) {
+      /* a drill done well: the other hand first, then both hands together, then the next key of the same kind */
+      const done = r.drill.done || {}, other = r.hand === "right" ? "left" : r.hand === "left" ? "right" : null;
+      if (other && !done[other]) {
+        return other === "left"
+          ? out("stretch", T("เก่งมาก! ต่อไปมือซ้าย", "Great! Now the left hand", "真棒！接下来左手"), hitWhy, T("เล่นมือซ้าย", "Left hand", "弹左手"), { type: "hand", hand: "left" })
+          : out("stretch", T("เก่งมาก! ต่อไปมือขวา", "Great! Now the right hand", "真棒！接下来右手"), hitWhy, T("เล่นมือขวา", "Right hand", "弹右手"), { type: "hand", hand: "right" });
+      }
+      if (r.hand !== "both" && !done.both) {
+        return out("stretch", T("เก่งมาก! ลองเล่นสองมือ", "Great! Now try both hands", "真棒！试试双手一起弹"), hitWhy, T("เล่นสองมือ", "Both hands", "双手弹"), { type: "hand", hand: "both" });
+      }
+      const nx = r.drill.next, nm = nx ? String(pickT(lang, nx.th || nx.en, nx.en || nx.th, nx.zh || nx.en) || "") : "";
+      if (c.hasNext && nm) {
+        return r.drill.interval
+          ? out("stretch", T(`เก่งมาก! ต่อไป: ${nm}`, `Great! Next: ${nm}`, `真棒！下一个：${nm}`), hitWhy, T("ถัดไป", "Next", "下一个"), { type: "next" })
+          : out("stretch", T(`เก่งมาก! คีย์ต่อไป: ${nm}`, `Great! Next key: ${nm}`, `真棒！下一个调：${nm}`), hitWhy, T("คีย์ถัดไป", "Next key", "下一个调"), { type: "next" });
+      }
     }
     if (r.hand !== "both") {
       return out("stretch", T("เก่งมาก! ลองเล่นสองมือ", "Great! Now try both hands", "真棒！试试双手一起弹"), hitWhy, T("เล่นสองมือ", "Both hands", "双手弹"), { type: "hand", hand: "both" });

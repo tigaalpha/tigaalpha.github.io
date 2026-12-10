@@ -63,7 +63,8 @@ export function useKeyboard() {
       if (prev.key) {
         fingers = getFingers(prev.key, prev.mode, hand);
         if (fingers && prev.notes.length > fingers.length) fingers = fingers.concat(fingers.slice().reverse().slice(1)).slice(0, prev.notes.length);
-      } else if (prev.mode === "prog") fingers = prev.notes.flatMap(() => (hand === "left" ? PROG_FINGER_LH : PROG_FINGER_RH).slice());
+      } else if (prev.gs) fingers = prev.notes.map((_, i) => (hand === "left" ? [5, 3, 1, 5] : [1, 3, 5, 5])[i % 4]);   // a Hit Chords lesson (root-3-5-octave per chord): every chord keeps its fingers when the hand changes, not only the first three notes
+      else if (prev.mode === "prog") fingers = prev.notes.flatMap(() => (hand === "left" ? PROG_FINGER_LH : PROG_FINGER_RH).slice());
       else if (prev.mode === "chord" || (prev.mode === "seq" && prev.notes.length === 3)) {
         fingers = hand === "left" ? TRIAD_FINGER_LH : TRIAD_FINGER_RH;
       }
@@ -110,7 +111,7 @@ export function useKeyboard() {
     // build a persistent fingering chart (ascending notes + finger numbers)
     if (fingers) {
       const pairs = notes.map((n, i) => ({ note: n, finger: fingers[i] != null ? fingers[i] : null }));
-      setFingerChart({ label: parsed.label, notes: pairs, mode, key: parsed.key || null });
+      setFingerChart({ label: parsed.label, notes: pairs, mode, key: parsed.key || null, gs: parsed.prog && parsed.chordGroupSize === 4 ? 4 : 0 });
     } else {
       setFingerChart(null);
     }
@@ -172,8 +173,15 @@ export function useKeyboard() {
       return;
     }
 
+    /* A chord PROGRESSION taught broken (the Hit Chords lesson: mode "chord" with chordGroupSize notes per chord) is played forward
+       only, chord by chord: I, then V, then vi, then IV. Mirroring the whole list, as a single chord is mirrored below, played the
+       progression and then played it BACKWARDS (IV, vi, V, I from the top note down), which is not that progression at all. */
+    const progGs = mode === "chord" && parsed.chordGroupSize > 0 && parsed.chordGroupSize < notes.length && notes.length % parsed.chordGroupSize === 0 ? parsed.chordGroupSize : 0;
     let order, fingerOrder;
-    if (mode === "chord") {
+    if (progGs) {
+      order = notes;
+      fingerOrder = fingers ? fingers.slice() : notes.map(() => null);
+    } else if (mode === "chord") {
       /* a broken chord is taught low to high and back down to the starting note (owner, 2026-10-28) */
       order = notes.concat(notes.slice(0, -1).reverse());
       const fc = fingers ? fingers.slice() : notes.map(() => null);
@@ -210,7 +218,13 @@ export function useKeyboard() {
         for (let j = 0; j < sz; j++) { at.push(t); t += interval; }
         if (ci < parsed.chordSizes.length - 1) t += 260; // breath between chords
       });
+    } else if (progGs) {
+      at = [];
+      let t = 0;
+      for (let i = 0; i < notes.length; i++) { if (i > 0 && i % progGs === 0) t += 260; at.push(t); t += interval; }
     }
+    // test door (tg_test_hook): what this demo is about to play, in order, so a harness can check it without listening
+    try { if ((window as any).__tgTest) (window as any).__tgTest.lastDemo = { mode, order: order.slice(), at: at ? at.slice() : null, fingers: fingerOrder.slice() }; } catch (e) {}
 
     order.forEach((n, i) => {
       const delay = at ? at[i] : i * interval;

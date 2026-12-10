@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { logUsage } from "./shared-infra";
 import { L } from "./i18n";
-import { Piano, pcOf, dispPc, haptic } from "./music-engine";
+import { Piano, pcOf, dispPc, haptic, songKeyRange } from "./music-engine";
 import { tigaStrategyLabel } from "./tiga-strategy-labels";   // light static module (plan v3 1.5)
 import { newStudentFeedback, rerunLoopWithSelfReport, tigaNow } from "./tiga-gateway";   // model fns via the lazy gateway (SELF_REPORT_CHOICES was an unused import — dropped). Never import tigamodel/web directly here: a static import drags the whole engine into the main chunk (bench bar engine-out-of-main).
 import { tomorrowPromise, warmReturnBlocks, pickLang } from "./retention";
@@ -150,7 +150,7 @@ function TomorrowBridge({ lang, restartPractice }) {
   );
 }
 
-function PracticeResultView({ guestSave = null, kid = false, practiceResult, lang, lc, restartPractice, exitPractice, onKeepGoing, showKeepGoing, practiceTarget, metroBpm, onSetTempo, onTipUpdate, startSpotPractice, hand = "right", setHand = null }) {
+function PracticeResultView({ nextStep = null, guestSave = null, kid = false, practiceResult, lang, lc, restartPractice, exitPractice, onKeepGoing, showKeepGoing, practiceTarget, metroBpm, onSetTempo, onTipUpdate, startSpotPractice, hand = "right", setHand = null }) {
   const r = practiceResult;
   // Practice v4 A1/A2: per-index miss counts flushed by finishPractice into the
   // result snapshot — chips render the exact missed notes; the launcher's count
@@ -265,8 +265,15 @@ function PracticeResultView({ guestSave = null, kid = false, practiceResult, lan
           )}
         </>;
       })()}
+      {/* A passed practice has somewhere to go (owner's order, 2026-12-10): ONE "Next: <card name>" button that opens the next
+          Pathway card in order. It is the big button of the page; the missed-notes drill, when there is one, steps down beside it. */}
+      {nextStep && nextStep.label && (
+        <button className="atpopup-ok prbig prnextcard" data-prgo="next" onClick={() => { try { logUsage("practice", "next:card"); } catch (e) {} nextStep.go(); }}>
+          {nextStep.label} <span className="rtlflip" aria-hidden="true">▶</span>
+        </button>
+      )}
       {startSpotPractice && spotN > 0 && !spotCleared ? (
-        <button className="atpopup-ok prbig" data-prgo="spot" onClick={startSpotPractice}>
+        <button className={"atpopup-ok " + (nextStep && nextStep.label ? "prbig prquiet" : "prbig")} data-prgo="spot" onClick={startSpotPractice}>
           🎯 {lang === "th" ? `ซ้อมแค่ ${spotN} โน้ตนี้` : lang === "zh" ? `只练这 ${spotN} 个音` : xl(lang, `Practise just these ${spotN} notes`)}
         </button>
       ) : null}
@@ -348,7 +355,7 @@ function PracticeResultView({ guestSave = null, kid = false, practiceResult, lan
     </div>
   );
 }
-export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null }) {
+export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null }) {
   // plan 28 · C3: a light tap when the right key lands (nothing on a miss; the phone buzzes only if it can)
   const prevIdxRef = useRef(practiceIdx);
   useEffect(() => { if (practiceIdx > prevIdxRef.current) { try { haptic(6); } catch (e) {} } prevIdxRef.current = practiceIdx; }, [practiceIdx]);
@@ -375,7 +382,10 @@ export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = f
         const octs0 = (practiceTarget || []).map(octOf), loOct = octs0.length ? Math.min(...octs0) : 4, hiOct = octs0.length ? Math.max(...octs0) : 5;
         const topMidi = (practiceTarget || []).length ? Math.max(...(practiceTarget || []).map(midiOf)) : 0, loMidi = (loOct + 1) * 12;
         // long scales (2-4 octaves) all get the same keyboard size: 4 octaves of keys from the lowest C, plus one more C when the top note is the C above
-        const pianoRange: any = (ms0.length > 1 && Math.max(...ms0) - Math.min(...ms0) >= 20) ? { baseOct: loOct, octs: 4, extraC: topMidi >= loMidi + 48 } : ((hiOct - loOct + 1 > 2 || loOct < 4 || hiOct > 5) ? { baseOct: loOct, octs: Math.max(2, hiOct - loOct + 1) } : {});
+        // every other drill is fitted to its notes by the SAME helper Play Along lays its keyboard out with (songKeyRange: whole octaves from a C,
+        // two at least, three at most for one hand), so the two screens show a drill on the same keys; never more keys than this screen used to draw
+        const fitRange = songKeyRange(practiceTarget || [], "right");
+        const pianoRange: any = (ms0.length > 1 && Math.max(...ms0) - Math.min(...ms0) >= 20) ? { baseOct: loOct, octs: 4, extraC: topMidi >= loMidi + 48 } : { baseOct: fitRange.baseOct, octs: Math.min(fitRange.octs, Math.max(2, hiOct - loOct + 1)) };
         const isBlockMode = (practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && chordStyle === "block";
         // A chord-PROGRESSION drill lights only the CURRENT chord's remaining
         // notes (windows are uniform and full, so floor(practiceIdx / size)
@@ -405,7 +415,7 @@ export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = f
           <div className="practicehtitle">{lc.practiceTitle}<small>{practiceLabel}</small></div>
           <button className="cbtn" onClick={exitPractice}>{lc.close}</button>
         </div>
-        <PracticeResultView guestSave={guestSave} kid={kid} practiceResult={practiceResult} lang={lang} lc={lc} restartPractice={restartPractice} exitPractice={exitPractice} onKeepGoing={onKeepGoing} showKeepGoing={showKeepGoing} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} onTipUpdate={onTipUpdate} startSpotPractice={startSpotPractice} hand={hand} setHand={setHand} />
+        <PracticeResultView nextStep={nextStep} guestSave={guestSave} kid={kid} practiceResult={practiceResult} lang={lang} lc={lc} restartPractice={restartPractice} exitPractice={exitPractice} onKeepGoing={onKeepGoing} showKeepGoing={showKeepGoing} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} onTipUpdate={onTipUpdate} startSpotPractice={startSpotPractice} hand={hand} setHand={setHand} />
         <div className="practicefoot">
           <button className="practicerestart" onClick={restartPractice}>↻ {lc.practiceRestart}</button>
           <button className="practiceexit" onClick={exitPractice}>✕ {lc.practiceExit}</button>
@@ -459,12 +469,12 @@ export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = f
             </div>
 
             {isBlockMode ? (
-              <Piano {...pianoRange}
+              <Piano {...pianoRange} hand={hand}
                 litSet={remainingNotes}
                 fingerMap={remainingFingerMap}
                 onNote={(n) => practiceHandlerRef.current({ note: n, freq: null })} />
             ) : (
-              <Piano {...pianoRange}
+              <Piano {...pianoRange} hand={hand}
                 litNote={practiceTarget[practiceIdx] || null}
                 fingerMap={practiceTarget[practiceIdx] != null && practiceFingers[practiceIdx] != null
                   ? { [practiceTarget[practiceIdx]]: practiceFingers[practiceIdx] } : {}}
@@ -518,7 +528,8 @@ export function PracticeOverlay({ guestSave = null, practiceHelp = null, kid = f
               {comboBadge(practiceStreak) && <span key={practiceStreak} className="sightstreak practicecombo">{comboBadge(practiceStreak)}</span>}
             </div>
 
-            <div className="practicetip">{kid ? (lang === "th" ? "กดคีย์สีส้ม 👆" : lang === "zh" ? "按橙色的键 👆" : xl(lang, "Press the orange key 👆")) : lc.practiceHint}<details className="practicetip-more"><summary aria-label="info">ⓘ</summary>{lc.practiceMicTip}</details></div>
+            <div className="practicetip">{kid ? (/* the lit key has the hand's colour (right blue, left orange), and the words name the colour that is on the screen */
+              hand === "left" ? pickT(lang, "กดคีย์สีส้ม 👆", "Press the orange key 👆", "按橙色的键 👆") : pickT(lang, "กดคีย์สีฟ้า 👆", "Press the blue key 👆", "按蓝色的键 👆")) : lc.practiceHint}<details className="practicetip-more"><summary aria-label="info">ⓘ</summary>{lc.practiceMicTip}</details></div>
           </div>
           <div className="practicefoot">
             <button className="practicerestart" onClick={restartPractice}>↻ {lc.practiceRestart}</button>

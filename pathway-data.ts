@@ -35,9 +35,11 @@ export const PATHWAY_PRACTICE = {
       },
     },
     {
-      /* New chord-path doors (owner request): no #5 (Major) and #6 (Minor).
-         Each opens Play Along on a chord-progression drill set, where the
-         learner first picks how many chords — 2, 4 or 8 — then a key. */
+      /* The chord-path doors, cards 05 (Major) and 06 (Minor). The learner picks how many chords (2, 4 or 8) and a key on the
+         card itself, and that opens the LESSON for that progression on the Teacher page (App.tsx learnProgression): TIGA
+         explains it, the piano plays it chord by chord, Practice grades it, and "Play with the beat" on that page opens the
+         same chords as a Play Along drill (PROGRESSION_SONGS). `cat` is that Play Along category; the door no longer lands
+         on the drill list directly. */
       id: "play-chords-major", icon: "🎹", color: "#b45309", cat: "chords-major",
       title: { th: "คอร์ดยอดฮิต (Major)", en: "Hit Chords · Major", zh: "热门和弦 · 大调" },
       subtitle: { th: "ทางคอร์ดเมเจอร์ยอดนิยม เลือก 2/4/8 คอร์ด", en: "Popular major chord paths — pick 2/4/8 chords", zh: "流行大调和弦进行，选 2/4/8 和弦" },

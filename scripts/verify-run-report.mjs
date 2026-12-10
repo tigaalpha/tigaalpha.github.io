@@ -341,5 +341,45 @@ const fixtures = {};
   }
 }
 
+/* ── a DRILL done well (2026-12-10): the other hand first, then both hands, then the next KEY, never "a new song" ── */
+{
+  const clean = song({ bars: 4, per: 4 });   // 16 notes, all hit
+  const G = { th: "G เมเจอร์", en: "G Major", zh: "G大调" };
+  const dr = (hand, done, extra = {}) => report(clean, [], { hand, drill: { next: G, done, ...extra } });
+  const a1 = act(dr("right", { right: true, left: false, both: false }));
+  rec("drill, right hand clean, left not done: the action is the LEFT hand", a1.kind === "stretch" && a1.launch.type === "hand" && a1.launch.hand === "left" && /left hand/i.test(a1.title), a1.title + " · " + a1.button);
+  const a2 = act(dr("left", { right: false, left: true, both: false }));
+  rec("drill, left hand clean, right not done: the action is the RIGHT hand", a2.launch.type === "hand" && a2.launch.hand === "right" && /right hand/i.test(a2.title), a2.title);
+  const a3 = act(dr("left", { right: true, left: true, both: false }));
+  rec("drill, both single hands done: the action is both hands together", a3.launch.type === "hand" && a3.launch.hand === "both", a3.title);
+  const a4 = act(dr("both", { right: true, left: true, both: true }));
+  rec("drill, all three done: the action is the NEXT KEY by name, and the launch is next", a4.launch.type === "next" && /Next key: G Major/.test(a4.title) && a4.button === "Next key" && !/new song/i.test(a4.title + a4.button), a4.title + " · " + a4.button);
+  const a4r = act(dr("right", { right: true, left: true, both: true }));
+  rec("drill, everything done and replayed with one hand: still the next key", a4r.launch.type === "next" && /G Major/.test(a4r.title), a4r.title);
+  const a5 = act(dr("both", { right: true, left: true, both: true }), { hasNext: false });
+  rec("drill with no next drill to open: never a 'next' launch", a5.launch.type !== "next" && oneAction(a5), a5.title);
+  const a6 = act(dr("both", { right: true, left: true, both: true }, { interval: true }));
+  rec("an interval drill says 'Next', not 'Next key'", a6.launch.type === "next" && /^Great! Next: G Major$/.test(a6.title) && a6.button === "Next", a6.title);
+  const slow = report(clean, [], { hand: "right", tempo: 0.75, drill: { next: G, done: {} } });
+  const a7 = act(slow);
+  rec("drill played clean below full speed: the speed step up comes before the other hand", a7.launch.type === "tempo" && a7.launch.tempo === 1, a7.title);
+  const th = R.pickNextAction(dr("both", { right: true, left: true, both: true }), { lang: "th", hasNext: true });
+  const zh = R.pickNextAction(dr("both", { right: true, left: true, both: true }), { lang: "zh", hasNext: true });
+  rec("the next key is named in the learner's language (th, zh)", /คีย์ต่อไป: G เมเจอร์/.test(th.title) && /下一个调：G大调/.test(zh.title), th.title + " | " + zh.title);
+  for (const lang of EXTRA_LANGS) {
+    const a = R.pickNextAction(dr("right", { right: true, left: false, both: false }), { lang, hasNext: true });
+    const b = R.pickNextAction(dr("both", { right: true, left: true, both: true }), { lang, hasNext: true });
+    rec("drill advice in " + lang + " is translated (other hand, next key)", oneAction(a) && oneAction(b) && a.title !== "Great! Now the left hand" && !/^Great! Next key/.test(b.title) && b.button !== "Next key", a.title + " | " + b.title);
+  }
+  // a song (no drill info) is untouched: a clean right-hand run still asks for both hands, then a new song
+  const sg = act(report(clean, [], { hand: "right" }));
+  const sg2 = act(report(clean, [], { hand: "both" }));
+  rec("a song's stretch goals are unchanged (both hands, then a new song)", sg.launch.type === "hand" && sg.launch.hand === "both" && sg2.launch.type === "next" && /new song/i.test(sg2.title) && report(clean).drill === null, sg.title + " | " + sg2.title);
+  // a drill with a hard bar still gets the bar first: the drill branch is only the stretch goal
+  const hardRun = song({ bars: 10, per: 4, miss: (i, bar) => bar === 6 && i % 4 !== 0 });
+  const hr = act(report(hardRun, [], { hand: "right", drill: { next: G, done: {} } }));
+  rec("a drill with one bad bar: the bar comes first, as for a song", hr.kind === "bars" && hr.launch.type === "drill", hr.title);
+}
+
 console.log("\n" + pass + " PASS, " + fail + " FAIL");
 process.exit(fail ? 1 : 0);   // explicit: the bundled app modules leave timers running

@@ -4,7 +4,7 @@ import { planRecordRound } from "./plan-store";
 import { useState, useRef, useEffect } from "react";
 import {
   fingersForNotes, pcOf, centsFromPC, PITCH_TOL_CENTS, TUNE_OFFSET_CAP,
-  getAC, playPianoNote, playUi, stopPracticeListeners, startMidiListener, startMicListener,
+  getAC, playPianoNote, playUi, playMiss, stopPracticeListeners, startMidiListener, startMicListener,
   DUP_WINDOW_MS,
   THEORY_REF,
 } from "./music-engine";
@@ -236,6 +236,17 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       if (rec.id) send(); else setTimeout(send, 800);
     } catch (e) {}
   }
+  /* A wrong key used to be silent, so a learner looking at the keys did not know it had counted (owner's order, 2026-12-10). The
+     soft "thud" Play Along uses is played on a CHARGED miss only: a mic reading set aside by micDoubt returns before this is ever
+     reached, so a doubtful reading stays silent. With a microphone open the mic-safe voice is used (a short sweep of noise far
+     above the piano, with no pitch for the detector to read as a note: the voice Play Along plays to a pianist on the mic), so
+     the learner's next real note is never shut out by a mute. */
+  function missSound() {
+    try {
+      const micLive = !!(practiceSrc && ((practiceSrc.all || [practiceSrc.type]).includes("mic")));
+      playMiss(true, micLive);
+    } catch (e) {}
+  }
   function handlePlayedNote(d) {
     if (!practiceActiveRef.current) return;
     // accept legacy string calls too, just in case
@@ -369,6 +380,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
           practiceStreakRef.current = 0;
           setPracticeStreak(0);
           practiceNoteMissesRef.current.push(String(heardNote || "")); // Auto-Teach แม่นยำ (แผนข้อ 3): จดโน้ตที่พลาดจริงระหว่างซ้อม
+          missSound();
           // Practice v4 §2.3 (block): the wrong strike is charged to the FIRST
           // still-unhit index of the current chord window (from
           // practiceChordGrpRef — the same window the matching loop above
@@ -415,6 +427,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // the one the learner got wrong — same rule as block's branch above.
         practiceWrongByIdxRef.current.set(idx, (practiceWrongByIdxRef.current.get(idx) || 0) + 1);
         setPracticeHeard({ note: heardNote, ok: false });
+        // the 2nd and 3rd miss on one note play the note itself as help (below); every other charged miss gets the soft thud
+        { const w = practiceWrongByIdxRef.current.get(idx) || 0; if (w !== 2 && w !== 3) missSound(); }
         closeHelpLoop(idx, false);
         /* P2-1 — help at the moment of need, not after the round. Second miss on the same note: play it so the learner HEARS what is
            wanted. Third: play the note before it and then it, the little slice that leads in. No extra penalty, and the mic is shut

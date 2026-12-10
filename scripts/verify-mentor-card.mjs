@@ -129,11 +129,33 @@ if (want("nodevice")) {
   const s = await mentor({ lang: "en", log: [] });
   const txt = await body(s.p);
   await s.p.screenshot({ path: `${OUT}/nodata-en.png` });
-  const honest = /Not enough practice yet/i.test(txt) && /Go play a song/i.test(txt);
+  /* a brand-new learner (2026-12-10): the card says how much is needed with the decision unit's own number (TOPIC_MIN_N = 4,
+     it used to say "2 more rounds"), and its ONE button goes into the first lesson of the Pathway, not to the song list */
+  const honest = /Not enough practice yet/i.test(txt) && /Start the first lesson/i.test(txt) && !/Go play a song/i.test(txt);
+  const count = /at least 4 notes/i.test(txt) && !/2 more rounds/i.test(txt);
   const noFake = !/\b0%|\b0 \/ 100/.test(txt.split("See more")[0]);
-  rec("no-data-card", honest && noFake && r31(s.errs).length === 0,
-    `honest ${honest} · no fake 0 ${noFake} · errors ${s.errs.length}`);
+  const oneBtn = (await s.p.locator("[data-coach-go]").count()) === 1;
+  rec("no-data-card", honest && count && noFake && oneBtn && r31(s.errs).length === 0,
+    `honest ${honest} · count from TOPIC_MIN_N ${count} · one button ${oneBtn} · no fake 0 ${noFake} · errors ${s.errs.length}`);
+  await s.p.locator('[data-coach-go="first"]').click();
+  await s.p.waitForTimeout(1800);
+  const now = await s.p.evaluate(() => sessionStorage.getItem("tiga_page"));
+  const txt2 = await body(s.p);
+  await s.p.screenshot({ path: `${OUT}/nodata-first-lesson.png` });
+  rec("no-data-button-opens-lesson-1", now === "sensei" && /Major Scale/i.test(txt2) && (await s.p.locator(".nowcard-go").count()) === 1 && r31(s.errs).length === 0, `page ${now} · lesson text ${/Major Scale/i.test(txt2)} · errors ${s.errs.length}`);
   await s.done();
+  // played a little, but not enough for a verdict: the same honest card, and the button to the songs as before
+  const s2 = await mentor({ lang: "en", log: [{ t: Date.now(), d: new Date().toISOString().slice(0, 10), k: "game", id: "twinkle", ok: 2, miss: 0, sec: 20 }] });
+  const t3 = await body(s2.p);
+  const act = /Today's focus/i.test(t3);
+  rec("little-data-card", act || (/Not enough practice yet/i.test(t3) && /Go play a song/i.test(t3) && !/Start the first lesson/i.test(t3)), `verdict ${act} · songs button ${/Go play a song/i.test(t3)}`);
+  await s2.done();
+  // the heading is in the learner's language (it was English in every language)
+  const s3 = await mentor({ lang: "th", log: [] });
+  const t4 = await body(s3.p);
+  await s3.p.screenshot({ path: `${OUT}/nodata-th.png` });
+  rec("heading-th", /เมนเทอร์ประจำวัน/.test(t4) && /เริ่มบทเรียนแรก/.test(t4) && /อย่างน้อย 4 โน้ต/.test(t4), "Thai heading, button and count");
+  await s3.done();
 }
 
 // ── 4. three languages (this is the React #31 guard: every label on the card

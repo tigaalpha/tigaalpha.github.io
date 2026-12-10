@@ -95,6 +95,8 @@ export function centsFromPC() { return 0; }
 export function getAC() { return new (globalThis.AudioContext)(); }
 export function playPianoNote() {}
 export function playUi() {}
+export function playMiss() {}
+export function songKeyRange() { return { baseOct: 4, octs: 2 }; }
 export function stopPracticeListeners() {}
 export async function startMidiListener() { return false; }
 export async function startMicListener() { return true; }
