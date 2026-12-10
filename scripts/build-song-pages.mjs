@@ -207,6 +207,16 @@ for (const g of GUIDES) {
     + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/${g}/en/"/>`;
   for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc><lastmod>${GUIDES_LASTMOD}</lastmod>${alts}</url>`);
 }
+// SEO landings (2026-12-10): Thai at /<slug>/, English at /<slug>/en/, Chinese at /<slug>/zh/.
+// x-default is the Thai page (these keywords are Thai-first). The older guides above keep English as x-default.
+const SEO_LANDINGS = ["learn-piano-online", "piano-course-online", "piano-teaching-online"];
+const SEO_LASTMOD = "2026-12-10";
+for (const g of SEO_LANDINGS) {
+  const set = [["th", `${SITE}/${g}/`], ["en", `${SITE}/${g}/en/`], ["zh-Hans", `${SITE}/${g}/zh/`]];
+  const alts = set.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`).join("")
+    + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/${g}/"/>`;
+  for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc><lastmod>${SEO_LASTMOD}</lastmod>${alts}</url>`);
+}
 pagesXml.push("</urlset>");
 const songsXml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'];
 for (const [u, alts] of URLS) songsXml.push(`<url><loc>${u}</loc>${alts.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${htmlLang(l)}" href="${h}"/>`).join("")}</url>`);
@@ -219,4 +229,4 @@ fs.writeFileSync(path.join(ROOT, "sitemap.xml"), indexXml);
 // A bot-only group would replace these rules, so the names stay in this record.
 const BOTS = ["*", "GPTBot", "OAI-SearchBot", "ChatGPT-User", "PerplexityBot", "ClaudeBot", "Claude-SearchBot", "Google-Extended", "Bingbot", "Applebot", "meta-externalagent"];
 fs.writeFileSync(path.join(ROOT, "robots.txt"), `${BOTS.map(b => `User-agent: ${b}`).join("\n")}\nAllow: /\nDisallow: /updates/\n\nSitemap: ${SITE}/sitemap.xml\n`);   // the one index names every sitemap, the ten blog files included (a second Sitemap: line for the blog would only repeat it)
-console.log(`build-song-pages: ${songs.length} songs x 3 languages = ${pages} pages + 3 indexes, sitemap.xml (${URLS.length + 6 + GUIDES.length * 3} urls), robots.txt  (${SITE})`);
+console.log(`build-song-pages: ${songs.length} songs x 3 languages = ${pages} pages + 3 indexes, sitemap.xml (${URLS.length + 6 + (GUIDES.length + SEO_LANDINGS.length) * 3} urls), robots.txt  (${SITE})`);

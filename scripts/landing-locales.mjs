@@ -334,7 +334,7 @@ for (const [lang, L] of Object.entries(LOCALES)) {
       <p>高级版免费 7 天，之后每月 ¥176。</p>
       <h3>有哪些语言</h3>
       <p>10 种语言：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语和韩语。</p>
-      <p><a href="https://www.tigaalpha.com/blog/zh/">博客</a> · <a href="https://www.tigaalpha.com/faq/zh/">更多问题</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
+      <p><a href="https://www.tigaalpha.com/learn-piano-online/zh/">在线学钢琴</a> · <a href="https://www.tigaalpha.com/piano-course-online/zh/">在线钢琴课程</a> · <a href="https://www.tigaalpha.com/piano-teaching-online/zh/">在线钢琴老师</a> · <a href="https://www.tigaalpha.com/blog/zh/">博客</a> · <a href="https://www.tigaalpha.com/faq/zh/">更多问题</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
     </article>`,
     noscript: `<noscript><p>TIGA ALPHA AI钢琴教学App。高级版免费 7 天，之后每月 ¥176。<a href="https://www.tigaalpha.com/blog/zh/">博客</a></p></noscript>`,
     faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"TIGA ALPHA 是什么","acceptedAnswer":{"@type":"Answer","text":"用 AI 教钢琴的应用，可以用屏幕键盘、麦克风或 MIDI 钢琴练习。"}},{"@type":"Question","name":"怎么收费","acceptedAnswer":{"@type":"Answer","text":"高级版免费 7 天，之后每月 ¥176。"}},{"@type":"Question","name":"有哪些语言","acceptedAnswer":{"@type":"Answer","text":"10 种语言：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语和韩语。"}}]}</script>`,
@@ -351,7 +351,7 @@ for (const [lang, L] of Object.entries(LOCALES)) {
       <p>Premium is free for 7 days, then US$24.99 a month.</p>
       <h3>Which languages</h3>
       <p>10 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi and Korean.</p>
-      <p><a href="https://www.tigaalpha.com/blog/en/">Blog</a> · <a href="https://www.tigaalpha.com/faq/en/">More questions</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
+      <p><a href="https://www.tigaalpha.com/learn-piano-online/en/">Learn piano online</a> · <a href="https://www.tigaalpha.com/piano-course-online/en/">Online piano course</a> · <a href="https://www.tigaalpha.com/piano-teaching-online/en/">Online piano teacher</a> · <a href="https://www.tigaalpha.com/blog/en/">Blog</a> · <a href="https://www.tigaalpha.com/faq/en/">More questions</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
     </article>`,
     noscript: `<noscript><p>TIGA ALPHA, the AI piano teaching app. Premium is free for 7 days, then US$24.99 a month. <a href="https://www.tigaalpha.com/blog/en/">Blog</a></p></noscript>`,
     faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is TIGA ALPHA","acceptedAnswer":{"@type":"Answer","text":"An AI piano teaching app. Practise on the on-screen keys, a microphone, or a MIDI piano."}},{"@type":"Question","name":"What does it cost","acceptedAnswer":{"@type":"Answer","text":"Premium is free for 7 days, then US$24.99 a month."}},{"@type":"Question","name":"Which languages","acceptedAnswer":{"@type":"Answer","text":"10 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi and Korean."}}]}</script>`,
