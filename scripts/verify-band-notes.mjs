@@ -416,6 +416,29 @@ function shapeOf(runs) {
   }
   return o;
 }
+/* the human touch, read from the bass (the one pitched voice with a note on most beats): how late each of its notes is handed to the
+   voice, against the grid. On the first beat of a bar it must be ON the grid; elsewhere a few milliseconds late, never early; and the
+   sequence must be the song's own: two songs of the same style and metre do not get the same one. */
+function grooveOf(runs) {
+  const o = { down: 0, downLate: 0, off: 0, offLate: 0, max: 0, early: 0, pairs: 0, same: 0 }, sigs = new Map();
+  for (const r of runs) {
+    if (!r || !band.BAND_STYLES[r.style]) continue;
+    const sig = [];
+    for (const h of r.heard) {
+      if (!["chord", "next", "scale"].includes(h.role) || (MODERN ? h.vc !== "b" || !h.ln : h.midi > 47)) continue;
+      /* (an older band's log has no start and no voice: its bass is every such note under C3 that starts within 50 ms of its half-beat) */
+      const dev = MODERN ? h.when - r.late - h.ln[2] * r.a.spb : h.when - r.late - h.e.when, pos = MODERN ? (((h.ln[2] - r.a.pickup) % r.a.bpb) + r.a.bpb) % r.a.bpb : h.e.pos;
+      if (!MODERN && Math.abs(dev) > 0.05) continue;
+      if (dev < -1e-6) o.early++;
+      if (pos < 1e-6 || r.a.bpb - pos < 1e-6) { o.down++; if (dev > 1e-6) o.downLate++; }
+      else { o.off++; if (dev > 0.0005) o.offLate++; o.max = Math.max(o.max, dev); if (sig.length < 24) sig.push(Math.round(dev * 1e5)); }
+    }
+    if (sig.length >= 12) { const k = `${r.style}|${r.a.bpb}`; (sigs.get(k) || sigs.set(k, []).get(k)).push(sig.join(",")); }
+  }
+  for (const list of sigs.values()) for (let i = 1; i < list.length; i++) { o.pairs++; if (list[i] === list[i - 1]) o.same++; }
+  return o;
+}
+const grooveLine = (o) => `the human touch (the bass): ${o.down} notes on the first beat of a bar, ${o.downLate} of them off the grid; ${o.off} elsewhere, ${o.offLate} of them late (${(100 * o.offLate / Math.max(1, o.off)).toFixed(0)} %), by ${(o.max * 1000).toFixed(1)} ms at most, ${o.early} early; of ${o.pairs} pairs of songs next to each other in the same style and metre, ${o.same} have the same sequence`;
 const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar; of the ${o.endBars} bars the band ends a phrase in, the tune rests in ${o.endRest} (${(100 * o.endRest / Math.max(1, o.endBars)).toFixed(1)} %)`;
 
 /* ── a pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and call for call the
@@ -459,6 +482,7 @@ if (BANDREV) {
   console.log(addLine(ADD)); for (const x of addEx.slice(0, SHOW)) console.log("        " + x);
   deviceTable(runs);
   console.log("\n" + shapeLine(shapeOf(runs)));
+  console.log(grooveLine(grooveOf(runs)));
   { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine, digest ${p.digest}`); }
   console.log("\n" + modeLine());
   console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
@@ -653,6 +677,32 @@ const thin = ROLES.filter((r) => cnt(r) < need[r]);
 check("every role is really exercised (so that none of the above passes on nothing)", thin.length === 0 && timpNotes > 0 && ["dramatic", "mysterious", "tense", "melancholy", "triumphant", "joyful", "playful", "tender", "nostalgic"].every((c) => charsSeen.has(c)),
   ROLES.map((r) => `${r} ${cnt(r)}`).join(", ") + `, timpani notes with the samples in ${timpNotes}` + (thin.length ? `  TOO FEW: ${thin.join(", ")}` : ""));
 
+/* what listening costs: the same songs with the band deaf to the tune (opts.deaf "all"), note for note. Per voice: the notes the deaf
+   band books, how many of them the listening band keeps as they are, shortens or delays, and leaves out or moves to another pitch
+   (the notes it books in their place are the last column). */
+{
+  const VOICE = { b: "bass", n: "drone", q: "bed", g: "low piano", c: "pad", k: "comping", l: "lead", x: "brass", y: "run", p: "pizzicato", m: "string line", w: "wind", e: "horn", h: "harp/strum/vibes", r: "answer", t: "timpani", "!": "ending" };
+  const C = {};
+  for (const s of picks) {
+    const r0 = whole.get(s.id); if (!r0 || !band.BAND_STYLES[r0.style]) continue;
+    let r1 = null; try { r1 = drive(ARR.get(s.id), { deaf: ["all"] }); } catch (e) { r1 = null; }
+    if (!r1) continue;
+    const key = (e, n) => `${e.beat}|${n[0]}|${n[4]}`, have = new Map();
+    for (const e of r0.entries) for (const n of e.notes) { const k = key(e, n); (have.get(k) || have.set(k, []).get(k)).push(n); }
+    for (const e of r1.entries) for (const n of e.notes) {
+      const c = (C[n[4]] = C[n[4]] || { deaf: 0, same: 0, cut: 0, gone: 0, added: 0 }), list = have.get(key(e, n));
+      c.deaf++;
+      if (!list || !list.length) { c.gone++; continue; }
+      const m = list.shift();
+      if (Math.abs(m[2] - n[2]) < 1e-6 && Math.abs(m[3] - n[3]) < 1e-6) c.same++; else c.cut++;
+    }
+    for (const list of have.values()) for (const n of list) { const c = (C[n[4]] = C[n[4]] || { deaf: 0, same: 0, cut: 0, gone: 0, added: 0 }); c.added++; }
+  }
+  console.log("\nwhat listening to the tune costs (the whole song, right hand, a combo of 12; against the same band deaf to the tune)");
+  console.log("  voice                 notes (deaf)   kept as they are   shortened or delayed   left out or moved   booked in their place");
+  for (const [v, c] of Object.entries(C).sort((x, y) => y[1].deaf - x[1].deaf)) { const pc = (x) => `${String(x).padStart(8)} ${(c.deaf ? (100 * x / c.deaf).toFixed(1) : "0.0").padStart(5)} %`; console.log(`  ${(VOICE[v] || v).padEnd(20)}${String(c.deaf).padStart(12)}   ${pc(c.same)}       ${pc(c.cut)}    ${pc(c.gone)}        ${String(c.added).padStart(8)}`); }
+}
+
 /* ── 3 · the devices really sound ── */
 const { dev, byChar } = deviceTable([...whole.values()]);
 /* the floors: the share of a character's songs each device must sound in (the report of 2026-12-11 has the measured numbers, before and after) */
@@ -683,6 +733,10 @@ check("...and style by style for the happy characters: the bounce and the hand p
   const sig = (r) => JSON.stringify([r.entries.map((e) => [e.beat, +e.when.toFixed(6), e.drum, e.parts, e.extras, e.mood, e.notes]), r.heard.map((h) => [h.midi, +h.when.toFixed(6), +h.dur.toFixed(6)])]);
   const again = picks.filter((_, i) => i % 5 === 0), diff = again.filter((s) => { const r = whole.get(s.id); return r && sig(r) !== sig(drive(ARR.get(s.id), {})); });
   check(`the same song driven twice books the identical schedule (${again.length} songs, every time and note compared, the log and what the voices were handed)`, diff.length === 0, diff.slice(0, 5).map((s) => s.id).join(", "));
+  const gr = grooveOf([...whole.values()]);
+  console.log(grooveLine(gr));
+  check("the human touch is the song's own and the downbeat is firm: the bass is on the grid on the first beat of every bar, a few milliseconds late elsewhere (never early, 7 ms at most), and no two neighbouring songs of a style get the same sequence",
+    gr.down > 1000 && gr.downLate === 0 && gr.early === 0 && gr.max <= 0.007 && gr.offLate > 0.5 * gr.off && gr.pairs > 50 && gr.same <= 0.02 * gr.pairs, `${gr.downLate} late downbeats, ${gr.same} of ${gr.pairs} pairs the same`);
   /* a pianist on the microphone */
   const pn = pianist();
   check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls)`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0, `${pn.pitched} pitched, ${pn.moodLetters} mood letters`);
@@ -715,6 +769,14 @@ console.log("\nmutations (each must turn the check red)");
     check(`source: ${what} -> the check fails`, n > 0, `${n} failures of that kind (${fl.length} in all)`);
   };
   for (const [tag, from, to, what, re] of MUTANTS) await mutate(tag, from, to, what, re);
+  for (const [tag, from, to, what, test] of [
+    ["mut-firm", "firm = full && onBeat && p === 0", "firm = false", "the first beat of the bar humanised like any other", (g) => g.downLate > 0],
+    ["mut-seed", "const hk = full ? hi + SEED : hi", "const hk = hi", "the human touch no longer the song's own (every song the same sequence)", (g) => g.same > 0.02 * g.pairs],
+  ]) {
+    if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); continue; }
+    const B = await loadBand(SRC.split(from).join(to), tag), g = grooveOf(picks.filter((_, i) => i % 2 === 0).map((s) => { try { return drive(ARR.get(s.id), {}, B); } catch (e) { return null; } }));
+    check(`source: ${what} -> the check fails`, test(g), grooveLine(g));
+  }
   {
     const from = "const pb = full ? pbOf(bar) : bar", what = "the pianist's bars counted on the moved phrase grid (what the unfinished first version of this round did)";
     if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");

@@ -1358,6 +1358,10 @@ export function createBand(opts) {
     const hk = full ? hi + SEED : hi, firm = full && onBeat && p === 0;
     const hV = (k) => (kit ? (firm ? 1 + 0.06 * hsh(hk, k) : 0.9 + 0.2 * hsh(hk, k)) : 1);
     const hT = (k, ms) => (kit && !firm ? ms * 0.001 * hsh(hk, k + 40) : 0);
+    /* (2026-12-11 · the same touch for the kits that had none: the waltz, the march, the hand-clap kit and the tick of a style without
+       drums, 925 of the 1,377 songs, were struck at one velocity on the exact grid. gV / gT: for a band that plays in full only, so a
+       pianist on the microphone hears the drums as they were.) */
+    const gV = (k) => (full ? hV(k) : 1), gT = (k, ms) => (full ? hT(k, ms) : 0);
     /* the bar's number on the band's phrase grid (PO), and its place in a two-bar pattern. A pianist on the microphone keeps the count
        from the first bar: nothing of this round changes the soft drums that player hears (scripts/verify-band-notes.mjs pins them). */
     const pb = full ? pbOf(bar) : bar, pb2 = ((pb % 2) + 2) % 2;
@@ -1433,11 +1437,11 @@ export function createBand(opts) {
     const kickF = dropout ? () => {} : kick, snareF = dropout ? () => {} : snare, clapF = dropout ? () => {} : clap;
     let drum = "";
     if (on("drums")) if (onBeat) {
-      if (kitdrums === "none") { hat(when, 0.34 * dv * A, false); drum = "tick"; }
-      else if (waltz) { if (p === 0) { kickF(when, 0.85 * dv * A); drum = "kick"; } else { hat(when, 0.3 * dv * A, false); drum = "tick"; } }
-      else if (march) { snareF(when, (p === 0 ? 1 : 0.62) * dv * A); drum = "snare"; }
+      if (kitdrums === "none") { hat(when + gT(1, 4), 0.34 * dv * A * gV(1), false); drum = "tick"; }
+      else if (waltz) { if (p === 0) { kickF(when, 0.85 * dv * A * gV(1)); drum = "kick"; } else { hat(when + gT(1, 4), 0.3 * dv * A * gV(1), false); drum = "tick"; } }
+      else if (march) { snareF(when + gT(1, 3), (p === 0 ? 1 : 0.62) * dv * A * gV(1)); drum = "snare"; }
       else if (kitdrums === "clap") {
-        if (p === 0 || p === 2) { kickF(when, dv * A); drum = "kick"; } else { clapF(when, 0.9 * dv * A); drum = "clap"; }
+        if (p === 0 || p === 2) { kickF(when + gT(1, 3), dv * A * gV(1)); drum = "kick"; } else { clapF(when + gT(3, 5), 0.9 * dv * A * gV(3)); drum = "clap"; }
       }
       else if (kitdrums === "ride") {
         /* the jazz ride pattern (2026-12-04): the cymbal on every beat, its skip note on the swung eighth after 2 and 4 (below), and the
