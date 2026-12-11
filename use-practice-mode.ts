@@ -21,6 +21,8 @@ import { sb } from "./supabase-client";
 import { learningIntervene, learningPractice } from "./learning-data";
 import { xl, modelLang } from "./lang-extra";
 import { jevTask, jevChoice } from "./jev"; // practice-next: Jev picks the result screen's next-step nudge (admin-toggleable)
+import { scaleId, scaleLevel, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
+import { readScaleMap, saveScaleRound, claimScaleReward } from "./scale-progress-store";
 /* ── use-practice-mode.ts ──
    Owns the "listen to the learner play and grade it against a target
    sequence" session: mic/MIDI/tap-driven note matching (broken = one note
@@ -89,6 +91,44 @@ function writePracticeBest(key, rec) { try { const m = readPracticeBests(); m[ke
 // phrases but well below "walked away from the piano".
 const PAUSE_GAP_MS = 4000;
 
+/* ── Scale journey, round 2 (2026-12-11) ──
+   The one round that may change a scale mark (scale-progress.ts) is a FULL one-octave scale of the Pathway's scale card:
+   the lesson's own sequence (stageId "scale", mode "scale", with the type and key the learner picked), never a
+   missed-notes drill, an octave run (no stageId) or a boss run. Returns { typeId, keyId } or null. */
+function scaleCellOfSeq(seq) {
+  if (!seq || seq.isSpot || seq.bossGroup) return null;
+  if (seq.stageId !== "scale" || seq.mode !== "scale") return null;
+  if (typeof seq.scaleType !== "string" || !seq.scaleType || typeof seq.keyId !== "string" || !seq.keyId) return null;
+  return { typeId: seq.scaleType, keyId: seq.keyId };
+}
+/* A sequence that already comes back to the note it began on (melodic minor: the lesson lists the way up AND the way
+   down, 15 notes) is the whole drill as it stands: mirroring it again made a 29-note drill nobody was taught. */
+function endsWhereItBegan(notes) { return Array.isArray(notes) && notes.length > 2 && notes[0] === notes[notes.length - 1]; }
+function midiOfName(n) { const m = /^([A-G]#?)(-?\d+)$/.exec(String(n || "")); return m ? (Number(m[2]) + 1) * 12 + ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"].indexOf(m[1]) : -1; }
+/* the way UP of such a sequence: its notes as far as the highest one (the fingering tables hold the way up only) */
+function wayUp(notes) {
+  if (!endsWhereItBegan(notes)) return notes;
+  let top = 0;
+  for (let i = 1; i < notes.length; i++) if (midiOfName(notes[i]) > midiOfName(notes[top])) top = i;
+  return top > 0 ? notes.slice(0, top + 1) : notes;
+}
+/* fingers for a whole scale drill: the table's fingers for the way up, then the same fingers backwards for the way down */
+function scaleFingers(key, mode, up, total, hand) {
+  let pf = fingersForNotes(key, mode, up, hand);
+  if (pf && mode === "scale" && total > up.length) pf = pf.concat(pf.slice(0, -1).reverse()).slice(0, total);
+  return pf;
+}
+/* A missed-notes drill is a handful of notes cut out of a scale. Each one keeps the finger it has IN that scale (looked up by
+   note name), for the hand in use: the table read by position would hand F and B of C major the fingers of C and D. */
+function spotFingers(src, notes, hand) {
+  if (!src || !Array.isArray(src.target) || !src.target.length) return null;
+  const pf = scaleFingers(src.key, src.mode, src.up, src.target.length, hand);
+  if (!pf) return null;
+  const byName = new Map();
+  src.target.forEach((n, i) => { if (!byName.has(n) && pf[i] != null) byName.set(n, pf[i]); });
+  return notes.map(n => (byName.has(n) ? byName.get(n) : null));
+}
+
 export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart = null }) {
   // ── practice mode (listen to the learner play) ──
   const [practiceOpen, setPracticeOpen] = useState(false);
@@ -104,6 +144,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   const [practiceTune, setPracticeTune] = useState(null);   // learned tuning offset (cents) to show
   const [practiceStreak, setPracticeStreak] = useState(0);  // consecutive correct hits, resets on a real miss
   const [practiceResult, setPracticeResult] = useState(null); // set on finish; PracticeOverlay shows the in-overlay result screen instead of the live drill while this is non-null
+  const [practiceGuide, setPracticeGuide] = useState("full"); // "full" = the key to press is lit, "off" = lights off (played from memory): see the scale journey block below
 
   // ── practice-mode refs: progress lives in refs so the audio/MIDI callbacks
   // (created once when practice starts) never read stale React state ──
@@ -119,6 +160,30 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   // set the moment a finish pays, so a finish cannot pay twice and an exit
   // straight after one does not pay again on top
   const practicePaidRef = useRef(false);
+  /* ── scale journey, round 2 ──
+     practiceRoundDoneRef  one result per ROUND. practicePaidRef above is per startPractice(): the first finish of a start pays,
+                           a "play again" round after it is recorded and shown but pays nothing of the session's own reward.
+     practiceGuideRef      this round's guide ("full" | "off"); startPractice reads lastSeq.current.guide, restartPractice({ guide }) changes it.
+     practiceUpRef         the way up of the drill (the fingering tables are keyed to it); differs from practiceAscRef only for a
+                           sequence that already comes back down (melodic minor).
+     practiceSpotSrcRef    the scale a missed-notes drill was cut from, so its notes keep the fingers they have in that scale.
+     scaleCellRef          { typeId, keyId } while the round is a full one-octave scale of the Pathway (the only round that changes a mark).
+     scaleFullSeqRef       that scale's own sequence, kept while the practice screen stays open so "Back to the whole scale" can restore it.
+     scaleFullGuideRef     the guide the whole scale was last played with.
+     scaleSessRef          "major/C|right": the scale session open on this screen (one scale, one hand). A guest's follow-up steps inside
+                           it (the missed-notes drill, the return to the whole scale) ride on the use that opened it: see startPractice.
+     scaleContRef          set by those two follow-up steps for the very next startPractice, and consumed by it.
+     scaleOffFailsRef      lights-off rounds under the pass mark in this session; two of them end the session warm ("Done for today"). */
+  const practiceRoundDoneRef = useRef(false);
+  const practiceGuideRef = useRef("full");
+  const practiceUpRef = useRef([]);
+  const practiceSpotSrcRef = useRef(null);
+  const scaleCellRef = useRef(null);
+  const scaleFullSeqRef = useRef(null);
+  const scaleFullGuideRef = useRef("full");
+  const scaleSessRef = useRef("");
+  const scaleContRef = useRef(false);
+  const scaleOffFailsRef = useRef(0);
   const practiceChordGrpRef = useRef(-1); // progression block practice: start index of the chord window currently being struck, or -1 when this drill is not a chord-by-chord progression
   const practiceMissRef = useRef(0);
   const practiceNoteMissesRef = useRef([]); // Auto-Teach แม่นยำ (แผนข้อ 1+3): pitch-class ที่พลาดระหว่างซ้อม — flush ตอน finishPractice
@@ -162,11 +227,13 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   // length), then re-expands up+down for scales — matching startPractice().
   useEffect(() => {
     if (!practiceOpen) return;
-    const ascNotes = practiceAscRef.current.length ? practiceAscRef.current : practiceTargetRef.current;
-    let pf = fingersForNotes(practiceKeyRef.current, practiceModeRef.current, ascNotes, hand);
-    if (pf && practiceModeRef.current === "scale" && practiceTargetRef.current.length > ascNotes.length) {
-      pf = pf.concat(pf.slice(0, -1).reverse());
-    }
+    // the way UP (practiceUpRef): for a lesson that already lists the way down too (melodic minor, 15 notes) the table's eight
+    // fingers used to be laid over fifteen notes, and the way down lost its fingers at the first hand switch
+    const ascNotes = practiceUpRef.current.length ? practiceUpRef.current : (practiceAscRef.current.length ? practiceAscRef.current : practiceTargetRef.current);
+    let pf = practiceSpotSrcRef.current
+      ? spotFingers(practiceSpotSrcRef.current, practiceTargetRef.current, hand)   // a missed-notes drill: each note keeps its finger of the scale it came from
+      : scaleFingers(practiceKeyRef.current, practiceModeRef.current, ascNotes, practiceTargetRef.current.length, hand);
+    if (practiceSpotSrcRef.current && !pf) { setPracticeFingers([]); return; }   // no verified fingering for this hand: an honest blank, never the other hand's numbers
     if (!pf && practiceBaseFingersRef.current.length) {
       // No verified per-key/scale/3-note-triad data for this hand — mirror the
       // canonical right-hand fingers instead (same "reverse for left" rule
@@ -501,18 +568,47 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // fingers, e.g. G = 3 in chord I but 1 in chord V). Accept ONLY real
     // style strings; any other truthy garbage (the event) falls back to state.
     const style0 = (chordStyleOverride === "block" || chordStyleOverride === "broken") ? chordStyleOverride : chordStyle;
+    const cont = scaleContRef.current;   // this start is a follow-up step of the scale session on screen (startSpotPractice / resumeScale set it for this one call)
+    scaleContRef.current = false;
     const seq = lastSeq.current;
     if (!seq || !seq.notes || !seq.notes.length) return;
-    // a guest's free preview (App.tsx guestStart): a drill is one use unless it is the lesson's own drill (the lesson paid for it). A spot drill is no exception: the exemption that used to sit here keyed on
-    // lastSeq.isSpot, a flag that is never cleared, so it would have let the chat page's Practice button repeat the spot drill for free for ever.
-    if (guestStart && !guestStart("practice")) return;
+    /* a guest's free preview (App.tsx guestStart): a drill is one use unless it is the lesson's own drill (the lesson paid for it). A spot drill of any other drill is no exception: the exemption that
+       used to sit here keyed on lastSeq.isSpot, a flag that is never cleared, so it would have let the chat page's Practice button repeat the spot drill for free for ever.
+       Owner decision 3 (2026-12-11): ONE counted use opens one scale session (one scale, one hand), and inside it the missed-notes drill and the return to the whole scale ride on that use. This
+       start still goes THROUGH guestStart: it is told which session the start belongs to ({ scale }) and whether it is a follow-up step of the session open on this screen ({ ride }); guestStart
+       lets it ride only when that is the session its own credit was opened for. Another scale, the other hand, another drill, or having left the practice screen (exitPractice clears
+       scaleSessRef, and `cont` is set for one call only) is a counted start again. */
+    const cell = scaleCellOfSeq(seq);
+    const full = cell || (cont ? scaleCellOfSeq(scaleFullSeqRef.current) : null);
+    const sid = full ? scaleId(full.typeId, full.keyId) + "|" + (hand === "left" ? "left" : "right") : "";
+    const ride = cont && !!sid && sid === scaleSessRef.current;
+    if (guestStart && !(sid ? guestStart("practice", { scale: sid, ride }) : guestStart("practice"))) return;
+    scaleSessRef.current = sid;
+    if (cell) scaleFullSeqRef.current = { ...seq };   // kept for "Back to the whole scale" while this screen stays open
+    else if (!cont) scaleFullSeqRef.current = null;
+    if (!cont) scaleOffFailsRef.current = 0;
+    scaleCellRef.current = cell;
+    // the guide: lights on unless the sequence asks for lights off. Lights off is a one-note-at-a-time idea (a scale); a missed-notes drill always shows its lights.
+    const guide0 = seq.guide === "off" && !seq.isSpot && seq.mode !== "chord" && seq.mode !== "prog" ? "off" : "full";
+    practiceGuideRef.current = guide0;
+    setPracticeGuide(guide0);
+    if (cell) scaleFullGuideRef.current = guide0;
+    practiceRoundDoneRef.current = false;
     trackEvent("lesson_start", { kind: "drill", guest: !!isGuest });   // D4 funnel (analytics.ts)
     clearSeq(); // actually silence any still-ringing demo chord before the mic starts listening (clearSeq now really stops the audio, not just the UI state)
     practicePaidRef.current = false;   // a fresh run is unpaid
-    // finger numbers for the currently selected hand (falls back to the played fingers)
-    const pf = fingersForNotes(seq.key, seq.mode, seq.notes, hand);
     let notes = seq.notes.slice();
-    let fingers = pf || (seq.fingers ? seq.fingers.slice() : []);
+    // A lesson that already comes back to its first note (melodic minor: up AND down, 15 notes) is the drill as it stands. Its fingers are the table's
+    // fingers for the way up, then the same fingers backwards; the table read against all 15 notes left the way down without any.
+    const closed = seq.mode === "scale" && endsWhereItBegan(notes);
+    const up = closed ? wayUp(notes) : notes;
+    practiceUpRef.current = up;
+    practiceSpotSrcRef.current = seq.isSpot && seq.spotSrc ? seq.spotSrc : null;
+    // finger numbers for the currently selected hand (falls back to the played fingers)
+    const pf = practiceSpotSrcRef.current
+      ? spotFingers(practiceSpotSrcRef.current, notes, hand)
+      : closed ? scaleFingers(seq.key, seq.mode, up, notes.length, hand) : fingersForNotes(seq.key, seq.mode, seq.notes, hand);
+    let fingers = pf || (seq.fingers && !practiceSpotSrcRef.current ? seq.fingers.slice() : []);
     // Right-hand-canonical copy for a later mid-drill hand switch to remirror
     // (see practiceBaseFingersRef) — demoFingers/seq.fingers already mirror
     // for whichever hand was active when the lesson was opened, so undo that
@@ -523,7 +619,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // and the app's own fingering rule ("descending = the same fingers in
     // reverse"), and correct for whichever hand is selected since `fingers` was
     // already recomputed for `hand` above. Chords / custom AI drills stay as-is.
-    if (seq.mode === "scale" && notes.length > 1) {
+    if (seq.mode === "scale" && notes.length > 1 && !closed) {
       notes = notes.concat(notes.slice(0, -1).reverse());
       if (fingers.length) fingers = fingers.concat(fingers.slice(0, -1).reverse());
     }
@@ -611,6 +707,17 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // passes a proper string, but restartPractice is ALSO wired directly to
     // buttons (ผิดพลาด/Play Again), which would smuggle the event in here too.
     const styleR = (chordStyleOverride === "block" || chordStyleOverride === "broken") ? chordStyleOverride : chordStyle;
+    /* restartPractice({ guide: "off" | "full" }) is the same round again with the lights off or back on (the scale result's "Now lights off" /
+       "One more look with the lights"). Only that exact shape changes the guide: a style string or the click event a button hands over leaves it
+       as it was. The choice lives in this hook, not on lastSeq, so the next Practice tap on the lesson page starts the way that page asks. */
+    const guideR = chordStyleOverride && typeof chordStyleOverride === "object" && (chordStyleOverride.guide === "off" || chordStyleOverride.guide === "full") ? chordStyleOverride.guide : null;
+    if (guideR && guideR !== practiceGuideRef.current && !(lastSeq.current || {}).isSpot && practiceModeRef.current !== "chord" && practiceModeRef.current !== "prog") {
+      if (scaleCellRef.current && guideR === "full") { try { logUsage("scale", "stepdown"); } catch (e) {} }   // lights off was too much for now: back to the lights
+      practiceGuideRef.current = guideR;
+      setPracticeGuide(guideR);
+      if (scaleCellRef.current) scaleFullGuideRef.current = guideR;
+    }
+    practiceRoundDoneRef.current = false;   // a new round; practicePaidRef is deliberately left alone (a replay pays nothing of the session's own reward)
     practiceIdxRef.current = 0;
     // Re-derive the chord-by-chord windows from the CURRENT seq (lastSeq), not
     // from startPractice's closure — a mid-drill Block⇄Broken switch (see
@@ -645,6 +752,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     setPracticeHitIdxs([]);
     setPracticeMiss(0);
     setPracticeHeard(null);
+    setPracticeHelp(null);
     setPracticeStreak(0);
     setPracticeResult(null); // "Play Again" from the result screen returns to the live drill
   }
@@ -678,7 +786,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     if (!entry || !entry.notes || !entry.notes.length) return;
     const style = entry.mode === "chord" && entry.chordStyle ? entry.chordStyle : chordStyle;
     if (style !== chordStyle) setChordStyle(style); // keep the persistent toggle in sync for next render; startPractice(style) below doesn't wait on it
-    lastSeq.current = { notes: entry.notes, mode: entry.mode, key: entry.key, label: entry.label, stageId: entry.stageId, bossGroup: entry.bossGroup, chordGroupSize: entry.chordGroupSize || null, fingers: null };
+    lastSeq.current = { notes: entry.notes, mode: entry.mode, key: entry.key, label: entry.label, stageId: entry.stageId, bossGroup: entry.bossGroup, chordGroupSize: entry.chordGroupSize || null, fingers: null,
+      ...(entry.scaleType && entry.keyId ? { scaleType: entry.scaleType, keyId: entry.keyId } : {}) };   // a scale replayed from the Drill Deck is the same full scale round: it earns the same marks
     startPractice(style);
   }
 
@@ -714,7 +823,10 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       key: practiceKeyRef.current,
     });
     if (!spot || !spot.notes || !spot.notes.length) return null; // nothing to drill — button stays honest
-    lastSeq.current = { notes: spot.notes, mode: spot.mode, key: spot.key, label: spot.label, chordGroupSize: spot.chordGroupSize || null, chordSizes: spot.chordSizes, fingers: null, isSpot: true, spotBpm: spot.bpm, spotCap: SPOT_CAP_NOTES };
+    // cut from a scale (or from a drill that was itself cut from one): the notes keep the fingers they have in that scale, for whichever hand is in use
+    const spotSrc = practiceSpotSrcRef.current
+      || (practiceModeRef.current === "scale" && practiceKeyRef.current ? { key: practiceKeyRef.current, mode: "scale", up: (practiceUpRef.current.length ? practiceUpRef.current : practiceAscRef.current).slice(), target: tgt.slice() } : null);
+    lastSeq.current = { notes: spot.notes, mode: spot.mode, key: spot.key, label: spot.label, chordGroupSize: spot.chordGroupSize || null, chordSizes: spot.chordSizes, fingers: null, isSpot: true, spotBpm: spot.bpm, spotCap: SPOT_CAP_NOTES, ...(spotSrc ? { spotSrc } : {}) };
     startSpotNote();
     return spot;
   }
@@ -724,7 +836,19 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   function startSpotNote() {
     practiceIsSpotRef.current = true;
     try { logUsage("practice", "spot:start"); } catch (e) {}
+    scaleContRef.current = true;   // a follow-up step of whatever is on screen: inside a scale session it rides on that session's use (see startPractice)
     startPractice();
+  }
+  /* "Back to the whole scale" after a missed-notes round: puts the scale's own sequence back (the one startSpotPractice replaced on lastSeq) and
+     starts it, with the lights as that scale was last played unless a guide is given. A follow-up step like the drill it returns from, so it goes
+     through startPractice and its guestStart call. Returns false when there is no scale to go back to (nothing was kept, or the screen was left). */
+  function resumeScale(guide) {
+    const saved = scaleFullSeqRef.current;
+    if (!saved || !saved.notes || !saved.notes.length) return false;
+    lastSeq.current = { ...saved, guide: guide === "off" || guide === "full" ? guide : scaleFullGuideRef.current };
+    scaleContRef.current = true;
+    startPractice();
+    return true;
   }
 
   function exitPractice() {
@@ -736,8 +860,12 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       earnCoins(Math.min(EARN.practice, practiceHitsRef.current * EARN.partial));
       gainExp(6, { quest: true });
     }
+    // leaving a full scale round before its last note (usage: how often lights off is abandoned midway)
+    if (practiceActiveRef.current && scaleCellRef.current) { try { logUsage("scale", "exit:" + practiceGuideRef.current); } catch (e) {} }
     practicePaidRef.current = false;
     practiceActiveRef.current = false;
+    // the scale session ends with the screen: nothing can be resumed, and a guest's next start is a counted start again
+    scaleSessRef.current = ""; scaleFullSeqRef.current = null; scaleContRef.current = false; scaleCellRef.current = null; scaleOffFailsRef.current = 0;
     stopPracticeListeners();
     clearTimeout(practiceHeardTimer.current);
     setPracticeOpen(false);
@@ -745,9 +873,18 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     setPracticeResult(null);
   }
 
+  /* One finished round. Two different "once"s live here (bug fix, 2026-12-11):
+       - once per ROUND (practiceRoundDoneRef): the round is recorded and its result is shown. Before the fix a "play again" round returned at
+         the first line, because the SESSION was already paid: it was never logged and the learner got no result at all.
+       - once per startPractice (practicePaidRef, `firstFinish` below): the session's own reward and what must not repeat with every replay —
+         logPractice (the daily streak and practice log), coins, EXP, the gem request, the weekly counts, the memory streak, the AI flourish,
+         the Jev next-step call and the lesson_complete funnel event. No coin amount changed: a replay round simply pays none of them.
+     The first-time reward of a scale mark (owner decision 1) is neither: it is paid once EVER per mark, at the round that earns it. */
   function finishPractice() {
     const total = practiceTargetRef.current.length;
-    if (practicePaidRef.current) return;      // a finish pays exactly once
+    if (practiceRoundDoneRef.current) return;      // one result per round
+    practiceRoundDoneRef.current = true;
+    const firstFinish = !practicePaidRef.current;  // the first finished round of this startPractice
     const hits = practiceHitsRef.current;
     const miss = practiceMissRef.current;
     const accuracy = hits + miss > 0 ? pctOf(hits, hits + miss) : 100;
@@ -766,7 +903,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // tearing it down between rounds, even to correctly reacquire it, is
     // itself the source of a worse bug on real devices.
 
-    logPractice(accuracy);
+    if (firstFinish) logPractice(accuracy);
     try { planRecordRound(label || "drill", accuracy, readActLog()); } catch (e) {}   // before the round is logged, so "previous" is the previous round
     logActivity("drill", label || "drill", hits, miss, Math.max(20, total * 2));
     const dyn = scoreDynamics(practiceVelsRef.current);
@@ -818,6 +955,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // rewards genuine improvement specifically; Practice Mode never did.
     const bestKey = practiceModeRef.current === "chord" ? `${label}|${chordStyle}` : label;
     const bests = readPracticeBests();
+    const firstEver = Object.keys(bests).length === 0;   // nothing was ever finished on this device before this round (lesson_complete: first)
     const prevBest = bests[bestKey] || null;
     const isNewBest = !prevBest || accuracy > prevBest.accuracy || bestStreak > prevBest.bestStreak;
     /* Practice pays DOUBLE a Pathway chapter: playing something is harder than
@@ -829,8 +967,10 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        for beating your own record: a sloppy run still pays, a good one pays
        several times a Pathway chapter. */
     const streakBonus = Math.min(20, bestStreak * 2);
-    earnCoins((EARN.practice + Math.round(accuracy / 4) + streakBonus + (isNewBest ? 25 : 0)) * accMult(accuracy));
-    gainExp(20 + Math.round(accuracy / 5) + (isNewBest ? 10 : 0), { quest: true }); // 20–40 EXP scaled by accuracy, +10 on a genuine new best
+    if (firstFinish) {
+      earnCoins((EARN.practice + Math.round(accuracy / 4) + streakBonus + (isNewBest ? 25 : 0)) * accMult(accuracy));
+      gainExp(20 + Math.round(accuracy / 5) + (isNewBest ? 10 : 0), { quest: true }); // 20–40 EXP scaled by accuracy, +10 on a genuine new best
+    }
     practicePaidRef.current = true;
     /* Gems, and ONLY here. They are deliberately much rarer than coins: a drill
        has to come in at 90%+ to qualify at all, it pays one gem rather than a
@@ -838,14 +978,14 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        protected by a database trigger precisely so the client cannot mint
        them, so this asks and the server decides. If the RPC is not deployed
        yet the call simply fails and no gem is granted; coins are unaffected. */
-    if ((accuracy >= 70 || isNewBest) && grantPracticeGem) grantPracticeGem();
+    if (firstFinish && (accuracy >= 70 || isNewBest) && grantPracticeGem) grantPracticeGem();
     // Weekly challenges — "games"/"perfect" used to only ever bump from Play
     // Along's finishSong(), so Practice Mode could never complete 6 of the
     // week's 9 rotating challenge types. hits = notes actually played correctly.
     // Spot drills (practiceIsSpotRef) count toward "games" — a finished drill is
     // a finished drill — but NEVER toward "perfect": a 4-note subset is not a
     // full round, and claiming per-note perfects from it would farm the stat.
-    if (bumpWeekly) { bumpWeekly("games", 1); if (hits && !practiceIsSpotRef.current) bumpWeekly("perfect", hits); }
+    if (firstFinish && bumpWeekly) { bumpWeekly("games", 1); if (hits && !practiceIsSpotRef.current) bumpWeekly("perfect", hits); }
     writePracticeBest(bestKey, {
       accuracy: Math.max(accuracy, prevBest ? prevBest.accuracy : 0),
       bestStreak: Math.max(bestStreak, prevBest ? prevBest.bestStreak : 0),
@@ -868,6 +1008,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       stageId: practiceStageIdRef.current,
       bossGroup: practiceBossGroupRef.current,
       chordStyle: practiceModeRef.current === "chord" ? chordStyle : null,
+      // which scale this is (Pathway type and key), so a Drill Deck replay is the same full scale round
+      ...(scaleCellRef.current ? { scaleType: scaleCellRef.current.typeId, keyId: scaleCellRef.current.keyId } : {}),
     });
 
     // Practice v4 A1/A2 flush: snapshot this round's per-index miss map for the
@@ -913,7 +1055,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // habit being rewarded, same "showing up counts" treatment as every
     // other per-feature streak this pass added.
     let memoryStreak = null;
-    if (wasDueStage) {
+    if (firstFinish && wasDueStage) {
       const r = bumpMemoryStreak();
       if (r.bumped) {
         earnCoins(5 + (r.tierUp ? 10 : 0));
@@ -926,7 +1068,48 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // of the above can land on the same drill (a due review that also sets
     // a new best, say), and firing playUi() once per event would layer them
     // into a muddle instead of one clean cue. Loudest event wins.
-    playUi(bossDefeated || (memoryStreak && memoryStreak.tierUp) || pathUnlocked ? "levelup" : isNewBest || memoryStreak ? "reward" : "click");
+    const cue = bossDefeated || (memoryStreak && memoryStreak.tierUp) || pathUnlocked ? "levelup" : isNewBest || memoryStreak ? "reward" : "click";
+    /* A whole scale (up and back to its first note, any number of octaves) ends RESOLVED: its own tonic chord, soft, under the last note the
+       learner played (docs/music-and-emotion-principles.md: a clear resolution on the learner's final note, soft success sounds, no stinger).
+       It takes the place of the small click / reward blip, which are fixed pitches and would sit across a chord in another key; a real
+       celebration (a stage unlocked, a boss, a memory tier) keeps its fanfare and the chord stays out of its way. playPianoNote keeps each
+       of its pitches out of the microphone's detector for as long as it sounds, like every note the app plays back. */
+    const tgtNow = practiceTargetRef.current;
+    const wholeScale = practiceModeRef.current === "scale" && !practiceIsSpotRef.current && tgtNow.length >= 9 && endsWhereItBegan(tgtNow);
+    if (wholeScale && cue !== "levelup") {
+      try {
+        const up = wayUp(tgtNow);
+        const chord = up.length >= 5 ? [up[0], up[2], up[4]] : [up[0]];
+        setTimeout(() => { try { chord.forEach(n => playPianoNote(n, 1.5, 0.3)); } catch (e) {} }, 140);
+      } catch (e) {}
+    } else playUi(cue);
+
+    /* ── a full one-octave scale round of the Pathway's scale card: the only round that may change a mark (scale-progress.ts) ──
+       Recorded for the hand and the guide of THIS round: lights on at 75% earns 🔦, lights off at 85% earns 🌙, a lights-off pass on a
+       later day ☀️. "First try" is counted from the notes that drew no wrong press (wrongByIdx), never worked back from the percentage.
+       The first-time reward of a mark (10 / 20 / 40 coins and the same EXP, owner decision 1) is claimed right here and paid through
+       the same earnCoins / gainExp a finished session uses: claimScaleReward writes the payment down next to the mark and returns 0 for
+       every later claim, on this device or after a merge, so a replay, a second device or a ☀️ check a month later pays nothing again. */
+    let scaleRes = null;
+    const cellNow = scaleCellRef.current;
+    if (cellNow && !practiceIsSpotRef.current && total > 0) {
+      try {
+        const handNow = hand === "left" ? "left" : "right", guideNow = practiceGuideRef.current === "off" ? "off" : "full";
+        const cell = { typeId: cellNow.typeId, keyId: cellNow.keyId, hand: handNow };
+        const relit = Object.keys(wrongByIdxSnap).length;   // notes that drew at least one wrong press (with the lights off: the notes whose light came back)
+        const levelBefore = scaleLevel(readScaleMap(), cell);
+        const last = saveScaleRound({ ...cell, guide: guideNow, accuracy, firstTry: Math.max(0, total - relit), total });
+        const reward = claimScaleReward(last, last.event);
+        if (reward > 0) { earnCoins(reward); gainExp(reward, { reason: "scalemark" }); }   // not a "quest" activity: the round itself already counted once
+        const passed = accuracy >= (guideNow === "off" ? SCALE_MEM_PASS : SCALE_LIT_PASS);
+        if (guideNow === "off" && !passed) scaleOffFailsRef.current += 1;
+        logUsage("scale", "round:" + guideNow + ":" + (passed ? "pass" : "retry"));
+        if (guideNow === "off" && relit > 0) logUsage("scale", "relit:" + relit);
+        if (last.level > levelBefore) { logUsage("scale", "mark:" + last.level + ":" + (handNow === "left" ? "l" : "r")); trackEvent("scale_mark", { level: last.level }); }
+        if (last.event === "kept") trackEvent("scale_kept", { gap_days: last.gapDays });
+        scaleRes = { ...last, offFails: scaleOffFailsRef.current, reward };
+      } catch (e) { scaleRes = null; }
+    }
 
     /* ── TIGA teaching loop (P2 wiring, owner-approved direction): analyze
        this drill with the model alongside the result reveal. Real signals in —
@@ -937,7 +1120,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        whether accuracy moved vs. the learner's own bar. Null on any failure —
        the loop is an enhancement, never a crash path (same convention as
        kbTipFor). ── */
-    runFinishTeachingAndResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, wrongByIdx: wrongByIdxSnap, spotUsed: practiceIsSpotRef.current === true }); // captured BEFORE the flag reset above? no — this runs first; the reset is after the event dispatch
+    runFinishTeachingAndResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, wrongByIdx: wrongByIdxSnap, spotUsed: practiceIsSpotRef.current === true, // captured BEFORE the flag reset above? no — this runs first; the reset is after the event dispatch
+      firstFinish, firstEver, scale: scaleRes, guide: practiceGuideRef.current,
+      scaleBack: practiceIsSpotRef.current === true && !!scaleFullSeqRef.current && !!scaleSessRef.current });   // a missed-notes round inside a scale session: the result offers the way back to the whole scale
   }
   /* The teaching loop + result hand-off, as its own async step (bug fix
      2026-09-21): runTeachingLoopForPractice() is async (runOnce() has been
@@ -948,7 +1133,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
      reveal happen a microtask later. The AI flourish runs after the loop so
      its prompt still gets the real tigaTip context. */
   async function runFinishTeachingAndResult(ctx) {
-    const { label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun } = ctx;
+    const { label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun, firstFinish, firstEver, scale, guide, scaleBack } = ctx;
     const weekAgoAccuracy = (() => { try {
       const m = JSON.parse(localStorage.getItem("tg_memory") || "null");
       if (!m || !Array.isArray(m.recent)) return null;
@@ -973,8 +1158,11 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        e2e) — awaited above, so tigaTip is the REAL resolved loop result. */
     const tigaTip = tigaLoop && tigaLoop.response ? { text: tigaLoop.response.text, strategyId: tigaLoop.decision ? tigaLoop.decision.strategy_id : null, states: tigaLoop.states } : null;
 
-    trackEvent("lesson_complete", { kind: "drill", guest: !!isGuest, accuracy: Math.round(Number(accuracy) || 0) });   // D4 funnel; a number, never a name
-    setPracticeResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, aiText: null, aiLoading: !isGuest, tigaTip, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun });
+    // D4 funnel; a number, never a name. Once per startPractice (a replay round is not a second lesson); `first` marks the very first drill ever finished on this device
+    if (firstFinish) trackEvent("lesson_complete", { kind: "drill", guest: !!isGuest, accuracy: Math.round(Number(accuracy) || 0), ...(firstEver ? { first: true } : {}) });
+    const aiNow = !isGuest && firstFinish;   // the AI flourish and the Jev call below: once per startPractice, never for a guest
+    setPracticeResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, aiText: null, aiLoading: aiNow, tigaTip, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun,
+      scale: scale || null, guide: guide === "off" ? "off" : "full", scaleBack: !!scaleBack, replay: !firstFinish });
 
     // Jev practice-next (admin ⚡ toggle): after the result reveals, one ~70-500ms
     // call picks the best next step from THIS round's real signals — replay the
@@ -984,7 +1172,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // silently to no nudge — the result screen never depends on Jev. Attached
     // only if the user is still on THIS result (setPracticeResult replaces on a
     // new drill, and the label check below matches PracticeOverlay's own guard).
-    if (!isGuest) {
+    if (aiNow) {
       jevTask("practice-next", {
         label,
         accuracy,
@@ -1024,6 +1212,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       strategyId: tigaTip && tigaTip.strategyId ? tigaTip.strategyId : null,
       strategyText: tigaTip && tigaTip.text ? tigaTip.text : null,
       spotUsed: isSpotRun === true, // Practice v4 D1: ต่อยอด event เดิม — ผู้ดูแลเห็น adoption ของ Spot Drill ได้จาก event เดียวกัน
+      replay: !firstFinish,   // a "play again" round of the same start (recorded like any round since 2026-12-11; a listener that must act once per session can tell)
       wrongByIdx: wrongByIdxSnap } })); } catch (e) {}
     practiceIsSpotRef.current = false; // flag consumed for this run (set again by the next startSpotPractice); isSpotRun captured before this reset
     // Bonus AI flourish on top of an already-complete local result — fetched
@@ -1035,7 +1224,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // structured signals + chosen strategy + KB tip as data, so its message
     // extends the model's teaching decision instead of possibly contradicting
     // it (spec §21 — the loop OBSERVE→…→RESPOND, the provider renders it).
-    if (!isGuest) {
+    if (aiNow) {
       const loopCtx = tigaTip
         ? `\n\n[TIGA MODEL ANALYSIS — follow this teaching decision, do not contradict it.\nStrategy: ${tigaTip.strategyId || "none"}\nSignals: accuracy ${accuracy}%, misses ${miss}, pauses ${practicePauseRef.current}${rhythmPct != null ? `, rhythm ${rhythmPct}%` : ""}${weekAgoAccuracy != null ? `, last time ${weekAgoAccuracy}%` : ""}\nStates: ${tigaTip.states.map(s => `${s.state}@${s.probability.toFixed(2)}`).join(", ") || "none"}\nModel message: ${tigaTip.text}]`
         : "";
@@ -1049,5 +1238,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         .catch(() => setPracticeResult(prev => (prev && prev.label === label ? { ...prev, aiLoading: false } : prev)));
     }
   }
-  return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice };
+  /* PracticeOverlay takes the guide and the way back to the whole scale as props (`guide`, `resumeScale`). Until the glue in PianoApp passes them it
+     finds the same two here, on the ref it already receives, so lights off never depends on a prop somebody still has to wire. */
+  (practiceModeRef as any).scale = { guide: practiceGuide, resumeScale };
+  return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
 }
