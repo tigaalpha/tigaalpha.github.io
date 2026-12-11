@@ -246,6 +246,7 @@ window.__song = async function (c) {
 const inReach = (name, m) => { const r = S.sampleRange(name); return !!r && m >= r[0] && m <= r[1]; };
 const sig = (e) => e.fn + "|" + Math.round(e.args[0] * 1e5) + "|" + JSON.stringify(e.args.slice(1), (k, v) => (typeof v === "function" ? "fn" : v));
 const midisOf = (e) => (e.fn === "section" || e.fn === "keys" ? e.args[1].slice() : e.fn === "shot" ? [] : [e.args[1]]).sort((a, b) => a - b);
+const vOf = (e) => (e.fn === "section" ? e.args[3].v : e.fn === "timp" || e.fn === "shot" ? e.args[2] : e.args[3]);
 const durOf = (e) => (e.fn === "timp" ? 0.6 : e.fn === "shot" ? e.args[3] : e.fn === "grand" ? Math.min(4.5, e.args[2]) : e.args[2]);
 /* what the band books for one song: every sounding voice call, and (samples loaded) which instrument each call played, read off the
    sampler's own counter between one call and the next */
@@ -309,7 +310,10 @@ async function playEvent(ev, c, sampled, vk) {
   const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
   ME.__setContext(ck.ac);
   const lab = {};
-  const band = B.createBand(bandOpts(c, 0.6, { lab })); band.setState(STATE);
+  /* the bus exciter is off for these single notes: it is driven by the whole mix (the drums above all), it hands back about the same
+     harmonics whatever it is fed, and under ONE quiet note its hash is most of what a meter reads (a low piano note measured a
+     spectral centroid of 1.6 kHz with it and 0.26 kHz without). Everything else of the band's chain is as the game builds it. */
+  const band = B.createBand(bandOpts(c, 0.6, { lab, mix: { exciter: false } })); band.setState(STATE);
   const t00 = Math.min(...ev.A.map((e) => e.args[0]));
   for (const e of calls) replayCall(lab.voices, e, T0 - t00, vk);
   const buf = await real.startRendering();
@@ -338,17 +342,22 @@ window.__voices = async function (songs) {
   const st = await store();
   const all = [];
   for (let i = 0; i < songs.length; i++) { const A = await bookings(songs[i], true), Bk = await bookings(songs[i], false); for (const e of eventsOf(A, Bk, songs[i], i)) all.push(e); }
-  /* one row per instrument; a sustained voice (section) is looked at twice, as a short note and as a held one */
+  /* one row per instrument and per USE the band makes of it: a sustained voice (section) is a different voice in each of its uses
+     (the bed, the pad, a stab, the pedal, an answer: another waveform under it, another filter, another attack), so each use is
+     measured against its own synthesised stand-in; a chord of keys is looked at as a stab and as a held chord */
+  const useOf = (e) => { const c = e.A[0]; if (c.fn === "keys") return c.args[6] ? " · stab" : ""; if (c.fn !== "section") return ""; const o = c.args[3]; return " · " + (o.type || "sawtooth").slice(0, 3) + (o.cutoff < 1000 ? " low" : "") + " att " + Math.round(1000 * (o.attack || 0.02)) + (o.swell ? " swell" : "") + (o.trem ? " trem" : "") + (c.args[1].length > 1 ? " chord" : ""); };
   const rows = {};
-  for (const e of all) { const key = e.label + (e.fn === "section" ? (e.dur < 1 ? " · short" : " · held") : ""); (rows[key] = rows[key] || []).push(e); }
+  for (const e of all) { const key = e.label + useOf(e); (rows[key] = rows[key] || []).push(e); }
   const out = [];
   for (const key of Object.keys(rows).sort()) {
     const list = rows[key].slice().sort((p, q) => p.dur - q.dur || p.song - q.song);
     const ev = list[Math.floor((list.length - 1) / 2)], c = songs[ev.song];
     const row = { key, n: list.length, songs: new Set(list.map((e) => e.song)).size, from: c.id, style: c.style, mood: c.mood ? c.mood.character : "", fn: ev.fn, dur: ev.dur, durP10: list[Math.floor((list.length - 1) * 0.1)].dur, durP90: list[Math.floor((list.length - 1) * 0.9)].dur, midis: [...new Set(ev.A.flatMap(midisOf))], standIn: !ev.B ? "none" : ev.B === ev.A || ev.B[0] === ev.A[0] ? "same call" : ev.B[0].fn };
+    const vs = list.map((e) => vOf(e.A[0])).sort((p, q) => p - q);
+    row.v = vOf(ev.A[0]); row.vP10 = vs[Math.floor((vs.length - 1) * 0.1)]; row.vMed = vs[Math.floor((vs.length - 1) / 2)]; row.vP90 = vs[Math.floor((vs.length - 1) * 0.9)];
     row.rec = await playEvent(ev, c, true, 1);
     row.syn = ev.B ? await playEvent(ev, c, false, 1) : null;
-    row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);
+    row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);   // brighter when harder: the same note at half and at twice its booked loudness
     out.push(row);
   }
   return { loaded: st.ok, rows: out, events: all.length };
@@ -460,9 +469,9 @@ async function songKit() {
   const noteMidi = (n) => { const m = /^([A-G][#b]?)(-?\d+)$/.exec(n); if (!m) return null; const pc = me._PCI[m[1].toUpperCase()]; return pc == null ? null : (parseInt(m[2], 10) + 1) * 12 + pc; };
   /* a song the way use-play-along.ts bandArr() and makeBand() hand it to the band: its mood (none when the model is not sure of a dark
      one), its style (its genre, or the one its mood names), its chords with that style's options, its tune */
-  const arr = (song) => { const bpb = bpbOf(song.id); let mood = null; try { mood = MOOD.songMood(song, { bpb, genre: SONG_GENRES[song.id] || song.sty || "", key: me.detectSongKey(song) }); } catch (e) { mood = null; } if (mood && mood.sure === false) mood = null; return { bpb, mood, style: SONG_GENRES[song.id] || song.sty || (mood ? mood.style : "") }; };
+  const arr = (song, genre = "") => { const bpb = bpbOf(song.id), g = genre || SONG_GENRES[song.id] || song.sty || ""; let mood = null; try { mood = MOOD.songMood(song, { bpb, genre: g, key: me.detectSongKey(song) }); } catch (e) { mood = null; } if (mood && mood.sure === false) mood = null; return { bpb, mood, style: g || (mood ? mood.style : "") }; };
   const cfgOf = (song, maxBars = 16, forceStyle = "") => {
-    const a = arr(song), style = forceStyle || a.style, pickup = me.pickupBeatsOf(song.seq, a.bpb) || 0;
+    const a = arr(song, forceStyle), style = forceStyle || a.style, pickup = me.pickupBeatsOf(song.seq, a.bpb) || 0;
     let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...BANDN.bandChordOpts(style, a.mood) });
     bars = bars.filter((x) => x.at < pickup + maxBars * a.bpb);
     if (!bars.length) return null;
@@ -472,17 +481,31 @@ async function songKit() {
   };
   /* ONE song for every style of the band and ONE for every mood character, chosen by rule (never by hand, so a change of the mood model
      or of the catalogue picks again by the same rule): among the songs of that style / character with a tune of 24 notes or more, a
-     tempo and sixteen bars, the one closest to 24 bars long, the alphabetically first of equals. A style no shipped song carries (the
-     jazz originals name theirs in the index: blues, swing, bossa) is played on the jazz pick. */
+     tempo and twelve bars, the one closest to 24 bars long, the alphabetically first of equals. A style no shipped song carries (the
+     jazz and soul originals are not in the bundle; they name their style in the index: blues, swing, bossa, ...) is played on a folk
+     song of the bundle, a different one for each such style, with the mood the model gives that tune in that style. */
   const usable = SONGS.filter((s) => s.seq && s.bpm && s.seq.filter(([n]) => n !== "R").length >= 24).map((s) => ({ s, a: arr(s), bars: s.seq.reduce((x, [, d]) => x + d, 0) / bpbOf(s.id) })).filter((x) => x.bars >= 12);
-  const best = (list) => list.slice().sort((p, q) => Math.abs(p.bars - 24) - Math.abs(q.bars - 24) || (p.s.id < q.s.id ? -1 : 1))[0];
+  const ranked = (list) => list.slice().sort((p, q) => Math.abs(p.bars - 24) - Math.abs(q.bars - 24) || (p.s.id < q.s.id ? -1 : 1));
+  const best = (list) => ranked(list)[0];
   const picks = [], seen = new Set();
-  const add = (why, x, forceStyle = "") => { if (!x) return; const c = cfgOf(x.s, 16, forceStyle); if (!c) return; picks.push({ ...c, why, key: x.s.id + "|" + (forceStyle || "") }); seen.add(x.s.id); };
+  const add = (why, x, forceStyle = "") => { if (!x) return false; const c = cfgOf(x.s, 16, forceStyle); if (!c || !c.mood) return false; picks.push({ ...c, why, key: x.s.id + "|" + (forceStyle || "") }); seen.add(x.s.id); return true; };
   const styles = Object.keys(BANDN.BAND_STYLES), chars = Object.keys(MOOD.MOOD_DEVICES);
-  const jazz = best(usable.filter((x) => x.a.style === "jazz" && x.a.mood));
-  for (const st of styles) { const x = best(usable.filter((y) => y.a.style === st && y.a.mood)); if (x) add("style " + st, x); else add("style " + st + " (on the jazz pick)", jazz, st); }
+  const loan = ranked(usable.filter((x) => x.a.style === "folk" && x.a.mood && bpbOf(x.s.id) === 4));
+  for (const st of styles) { const x = best(usable.filter((y) => y.a.style === st && y.a.mood)); if (x) { add("style " + st, x); continue; } for (const y of loan) if (!seen.has(y.s.id) && add("style " + st + " (on a folk tune)", y, st)) break; }
   for (const ch of chars) add("mood " + ch, best(usable.filter((y) => y.a.mood && y.a.mood.character === ch && !seen.has(y.s.id))) || best(usable.filter((y) => y.a.mood && y.a.mood.character === ch)));
-  SONGLIST = { picks, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
+  /* for the voice table only: what the picks above do not book. The same songs with no mood (the band of a song whose mood the model
+     is not sure of: the soundfont strings and flute), and a plain progression in C in every style and in every mood character. */
+  const CH = { C: [0, 4, 7], F: [5, 9, 0], G: [7, 11, 2], Am: [9, 0, 4] }, RT = { C: 0, F: 5, G: 7, Am: 9 };
+  const plain = (style, ch, bpb = 4, bpm = 100) => {
+    const bars = []; let at = 0; for (const nm of PROG) { const len = bpb === 4 ? 2 : bpb; bars.push({ at, len, root: RT[nm], quality: "maj", pcs: CH[nm] }); at += len; }
+    const mel = []; for (let b = 0; b * bpb < at; b++) mel.push({ beat: b * bpb, dur: 1, midi: 72 }, { beat: b * bpb + 1, dur: 1, midi: 76 });
+    const mood = ch ? { valence: MOOD.MOOD_CENTRE[ch][0], arousal: MOOD.MOOD_CENTRE[ch][1], character: ch, dev: { ...MOOD.MOOD_DEVICES[ch] }, minor: false, tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11] } : null;
+    return { id: "(a progression in C: " + style + (ch ? ", " + ch : "") + ")", bpm, bpb, pickup: 0, bars, mel, mood, style, why: "coverage" };
+  };
+  const cover = picks.map((c) => ({ ...c, mood: null, id: c.id, why: "coverage (no mood)" }));
+  for (const st of styles) cover.push(plain(st, null));
+  for (const ch of chars) for (const st of ["kids", "romantic", "classical", "impressionism", "soul"]) cover.push(plain(st, ch));
+  SONGLIST = { picks, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
   return SONGLIST;
 }
 
@@ -490,12 +513,12 @@ async function songKit() {
 if (want("voices")) {
   console.log("\n── one note of every recorded instrument, alone, at the band bus: recorded against synthesised ──");
   const K = await songKit();
-  const res = await page.evaluate((songs) => window.__voices(songs), K.picks);
-  ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs)`);
+  const res = await page.evaluate((songs) => window.__voices(songs), [...K.picks, ...K.cover]);
+  ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs and ${K.cover.length} more arrangements)`);
   const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
-  console.log(pad("instrument", 44) + pad("events", 8) + pad("booked s", 10) + pad("level dB rec / syn / diff", 28) + pad("250-1k diff", 12) + pad("speaks ms rec / syn", 21) + pad("centroid Hz rec / syn", 23) + pad("soft -> hard", 15) + pad("release ms", 12) + pad("click dB", 10) + "taken from");
-  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid) }));
-  for (const r of rows) console.log(pad(r.key, 44) + pad(r.n, 8) + pad(num(r.dur, 2), 10) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 28) + pad(f1(r.dMid), 12) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 21) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 23) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 15) + pad(num(r.rec.relMs, 0), 12) + pad(f1(r.rec.clickDb), 10) + `${r.from} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("K-wtd", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
+  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid) }));
+  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.dK), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
   if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
   const named = (list) => list.map((r) => r.key).join(", ");
   const withSyn = rows.filter((r) => r.syn);
