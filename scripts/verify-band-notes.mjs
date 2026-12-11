@@ -393,7 +393,14 @@ function printHeard(T, title) {
 }
 /* the letters play-along-band.ts writes into log[].mood: T tambourine · S shaker or triangle · C clap · H heartbeat · B brush · P the low piano · W swell
    R tremolo · K the added ninth / sixth · V the suspended fourth · O the bass bounce · L the lament step · D the pedal · A an answer · U the build · X the release;
-   5 (worked out here from the notes): the doubled fifth; F (from log[].extras): a drum fill */
+   5 (worked out here from the notes): the doubled fifth; F (from log[].extras): a drum fill.
+   F is counted and has no floor, on purpose. A fill and a mood's build never share a bar, and in a song of fewer than 20 bars every
+   fourth bar but the last two is a build bar (letter U: that is how such a song marks the end of a phrase), so the one fill many
+   songs had was the one in the last bar, after the last chord, leading to a downbeat that never comes. Since 2026-12-11 nothing is
+   booked after the ending and that fill went with it. Measured with BAND= over the 1,377 songs: a fill sounds in 74 of the 147
+   joyful songs (101 before), 66 of 201 playful (91), 199 of 523 tender (278), 34 of 91 nostalgic (51), 9 of 21 triumphant (15); with
+   the one line that books nothing after the ending switched off in a scratch copy: 100, 92, 289, 54 and 14 again. The fill of each
+   genre is pinned by scripts/smoke-band-style.mjs (P17). */
 const LET = "TSCHBPWRKVOLDAUX5F".split("");
 function deviceTable(runs) {
   const dev = new Map(), byChar = {};
