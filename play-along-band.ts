@@ -626,6 +626,7 @@ export function createBand(opts) {
      each is tuned a hair up or down (within 1.5 %) by a hash of its own number, and a soft hit is a darker one (a low-pass that
      opens with the velocity), which is what a stick does to a real head. One recording per drum is still all there is. */
   function shot(key, when, v, dur, rate = 0) {
+    if (labRec) labRec("shot", [when, key, v, dur, rate]);
     if (!sampleReady(DK)) return false;
     const { ac } = audioBus();
     const o: any = { attack: 0.001, release: Math.min(0.12, dur * 0.4), trim: true, rate };
@@ -830,6 +831,13 @@ export function createBand(opts) {
     return "";
   }
 
+  /* ── the lab's door to the voices (scripts/verify-band-sampled.mjs; the game never passes `opts.lab`) ──
+     `lab.rec`: every voice that makes a sound notes its call there, with its arguments: what the band really books for a song.
+     `lab.voices`: the voice players themselves, so one such call can be played again alone through the band's own chain, once with
+     the recording loaded and once without it. That is how a recorded voice is measured against the synthesised voice it replaces
+     (level over the heard part of the note, the time it takes to speak, brightness, release). Nothing here changes what is played. */
+  const LAB = opts.lab || null;
+  const labRec = LAB && LAB.rec ? (fn, args) => { LAB.rec.push([fn, args]); } : null;
   // ── the pitched voices ──
   /* Several notes through ONE filter and ONE envelope (a chord is a section,
      not a handful of separate instruments): each note is `voices` oscillators
@@ -838,6 +846,7 @@ export function createBand(opts) {
      sweep] (a filter that opens and closes), detune (cents), echo (send level),
      partials (for the mic blacklist) */
   function section(when, midis, dur, o) {
+    if (labRec) labRec("section", [when, midis.slice(), dur, o]);
     const { ac } = audioBus(), c = node();
     const g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = "lowpass"; f.Q.value = o.q || 0.6;
@@ -939,6 +948,7 @@ export function createBand(opts) {
   // one bass note: a saw through a closing filter for the attack, a sine under it.
   // sing: the soul voice — no saw edge, more sine under it, a slower filter.
   function bass(when, m, dur, v, sing = false) {
+    if (labRec) labRec("bass", [when, m, dur, v, sing]);
     const { ac } = audioBus(), fr = mtof(m);
     const smp = kit && sampleReady(bassInst) && inReach(bassInst, m);   // a real bass supplies the body (its pluck and its harmonics); the synthesised sine still carries the weight under it
     const g = ac.createGain(), f = ac.createBiquadFilter();
@@ -1013,6 +1023,7 @@ export function createBand(opts) {
     section(when, midis, dur, { v: v * 0.9, type: "sine", attack: 0.004, release: Math.min(0.5, dur * 0.7), cutoff: 7000, q: 0.4, detune: 0, echo: 0.35, partials: 3, pan: "l" });
   // a plucked note for the arpeggio: a triangle with a sine an octave up, short, sent to the echo
   function pluck(when, m, dur, v, pan = "l", inst = null) {
+    if (labRec) labRec("pluck", [when, m, dur, v, pan, inst]);
     const { ac } = audioBus(), c = node(), fr = mtof(m);
     if (kit && inst && sampleReady(inst) && inReach(inst, m)) {                // 2026-12-04 · a real plucked string (guitar, harp, pizzicato) when the style has one loaded
       const sg = ac.createGain(); sg.gain.value = 1;
@@ -1074,6 +1085,7 @@ export function createBand(opts) {
   function keys(when, midis, dur, v, inst, pan = "l", stab = false) {
     const { ac } = audioBus(), c = node();
     if (kit && inst && sampleReady(inst) && midis.every((m) => inReach(inst, m))) {
+      if (labRec) labRec("keys", [when, midis.slice(), dur, v, inst, pan, stab]);
       const sg = ac.createGain(); sg.gain.value = 1;
       const es = ac.createGain(); es.gain.value = stab ? 0.12 : 0.2;
       sg.connect(panTo(pan)); sg.connect(es); es.connect(c.send);
@@ -1096,6 +1108,7 @@ export function createBand(opts) {
   function grand(when, m, dur, v) {
     const { ac } = audioBus(), c = node(), inst = "acoustic_grand_piano";
     if (sampleReady(inst) && inReach(inst, m)) {
+      if (labRec) labRec("grand", [when, m, dur, v]);
       const sg = ac.createGain(); sg.gain.value = 1;
       const es = ac.createGain(); es.gain.value = 0.15;
       sg.connect(panTo("c")); sg.connect(es); es.connect(c.send);
@@ -1106,6 +1119,7 @@ export function createBand(opts) {
     keys(when, [m], Math.min(3, dur), v, null, "c");
   }
   function timp(when, m, v, take) {
+    if (labRec) labRec("timp", [when, m, v, take]);
     const { ac } = audioBus(), inst = take % 2 ? "timpani_rr" : "timpani";
     if (sampleReady(inst) && inReach(inst, m)) {
       playSample(ac, node().pit, inst, m, when, 1.5, v * 0.05 * PLUCK_K[inst], { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0 });
@@ -1115,6 +1129,7 @@ export function createBand(opts) {
     tom(when, 72, 0.75 * v);
     return false;
   }
+  if (LAB) LAB.voices = { section, bass, pluck, keys, grand, timp, shot, proKick, proSnare, proClap, proHat, proRide, proCrash, proTom, proRim, metal, noiseHit };
   /* the chord stacked upward with its seventh on top instead of the doubled root, when it has one (a rolled or strummed chord) */
   function stack7(c, oct) {
     const st = stack(c, oct);
