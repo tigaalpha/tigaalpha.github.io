@@ -18,7 +18,8 @@
      next    a note of the NEXT chord (the bass stepping into it), or of the current one
      scale   a pitch class that some chord of the song uses (the walking bass passing through the song's own scale)
      ant     a note of the song's LAST chord (the run that leads into the ending)
-     color   the pad's added ninth or sixth: a note of the KEY's scale, a major 2nd or 6th over the chord's root
+     color   the pad's added tone: a note of the KEY's scale, a major 2nd or 6th over a major chord's root, the minor 7th over a
+             minor chord's; never a semitone from a note of its own chord
      sus     the suspended fourth: a perfect 4th over the root, a note of the key's scale
      key     the lament step. EXACTLY the note of the key just above the next chord's root, in the bass octave, on the last beat
              (or half-beat) before a change of root, and never while the bass's own approach note sounds
@@ -151,6 +152,22 @@ function arrangement(song, B = band) {
 }
 const usable = SONGS.filter((s) => s.seq && s.bpm && s.seq.length >= 8).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 const ARR = new Map(usable.map((s) => [s.id, arrangement(s)]));
+/* NOT judged here, but the band plays these chords: songs whose mood is a bright character while songChordBars (music-engine.tsx)
+   harmonises them in the minor key detectSongKey reads (so "Oh! Susanna" gets D minor, G minor and A minor triads). Printed with
+   every run so that it is seen; the cure is in the key the chords are built on, not in the band. */
+function modeLine() {
+  const BRIGHT = new Set(["joyful", "playful", "triumphant", "tender"]), hit = [];
+  let bright = 0, noMajor = 0;
+  for (const s of usable) {
+    const a = ARR.get(s.id); if (!a.mood || !BRIGHT.has(a.mood.character)) continue;
+    bright++;
+    if (!me.detectSongKey(s).minor) continue;
+    const bars = a.barsOf(a.style, a.mood), maj = bars.filter((c) => pcm(c.pcs[1] - c.root) === 4).length;
+    if (!maj) noMajor++;
+    hit.push(`${s.id} (${a.mood.character}, ${maj} of ${bars.length} chords major)`);
+  }
+  return `NOTE (not this script's to judge): ${hit.length} of the ${bright} songs played as a bright character are harmonised in a minor key by songChordBars; ${noMajor} of them have no major chord at all. The first: ${hit.slice(0, 10).join(", ")}`;
+}
 const chOf = (a) => (a.mood ? a.mood.character : "(no mood)");
 
 /* ── the songs of this run: all of them, or a sample that always holds every style, character and metre there is (the first, the
@@ -216,7 +233,7 @@ function drive(a, o = {}, B = band) {
    order: so the two lists of a half-beat must be the same list of pitches, and a difference is a failure of its own (`unlogged`: a
    note that sounds and is in no log, or the other way round, is a note no check of this script would see). An older band (BAND=)
    logged [pitch, role] only and not always in the order it played: there the role is looked up by pitch. */
-const MODERN = /\[m, role, entry\.beat/.test(SRC);
+const MODERN = /entry\.notes\.push\(\[m, role,/.test(SRC);
 function attribute(r) {
   const byE = new Map(), late = r.late;
   for (const h of r.heard) { if (!h.e) { r.unlogged.push(`a note (${h.midi}) sounded before any half-beat was booked`); continue; } (byE.get(h.e) || byE.set(h.e, []).get(h.e)).push(h); }
@@ -298,6 +315,37 @@ function heardTally(r, T) {
     if (m.uni >= 0.12 - 1e-9) t.uni++;
   }
 }
+/* the band against itself, low down: two of its own notes under D3, a semitone apart, sounding together for 0.12 s or more (a minor
+   second in the bass register is mud, whatever the harmony). Counted per pair of roles. */
+function lowClash(r, T, ex = null) {
+  const low = r.heard.filter((h) => h.midi <= 50).sort((x, y) => x.when - y.when);
+  for (let i = 0; i < low.length; i++) for (let j = i + 1; j < low.length && low[j].when < low[i].when + low[i].dur - 0.12 + 1e-9; j++) {
+    if (Math.abs(low[i].midi - low[j].midi) !== 1) continue;
+    const ov = Math.min(low[i].when + low[i].dur, low[j].when + low[j].dur) - low[j].when;
+    if (ov < 0.12 - 1e-9) continue;
+    const k = [low[i].role + (low[i].vc ? "/" + low[i].vc : ""), low[j].role + (low[j].vc ? "/" + low[j].vc : "")].sort().join(" × ");
+    T[k] = (T[k] || 0) + 1;
+    if (ex) ex.push(`${r.a.song.id} beat ${(low[j].when / r.a.spb).toFixed(2)}: ${low[i].role}/${low[i].vc} ${low[i].midi} [${(low[i].when / r.a.spb).toFixed(2)}..${((low[i].when + low[i].dur) / r.a.spb).toFixed(2)}] with ${low[j].role}/${low[j].vc} ${low[j].midi} [..${((low[j].when + low[j].dur) / r.a.spb).toFixed(2)}] for ${(ov / r.a.spb).toFixed(2)} beats`);
+  }
+}
+/* ...and the notes the band ADDS (the added ninth or sixth, the suspended fourth, the doubled fifth, an answer) against the band's own
+   other notes, in any register: a real minor second, together for 0.12 s or more. Counted per pair, the added note first. */
+function addedClash(r, T, ex = null) {
+  const hs = r.heard.slice().sort((x, y) => x.when - y.when);
+  for (let i = 0; i < hs.length; i++) {
+    const a = hs[i]; if (!["sus", "color", "open", "answer"].includes(a.role)) continue;
+    for (let j = 0; j < hs.length; j++) {
+      const b = hs[j]; if (b.when > a.when + a.dur) break;
+      if (i === j || Math.abs(a.midi - b.midi) !== 1) continue;
+      const ov = Math.min(a.when + a.dur, b.when + b.dur) - Math.max(a.when, b.when); if (ov < 0.12 - 1e-9) continue;
+      const k = a.role + " × " + b.role + (b.vc ? "/" + b.vc : ""); T[k] = (T[k] || 0) + 1;
+      if (ex) ex.push(`${r.a.song.id} ${a.role} ${a.midi} [${(a.when / r.a.spb).toFixed(2)}..${((a.when + a.dur) / r.a.spb).toFixed(2)}] with ${b.role}/${b.vc} ${b.midi} [${(b.when / r.a.spb).toFixed(2)}..${((b.when + b.dur) / r.a.spb).toFixed(2)}]`);
+    }
+  }
+}
+const sumOf = (T) => Object.values(T).reduce((x, y) => x + y, 0);
+const addLine = (T) => `the notes the band adds against its own other notes (a real minor second, together 0.12 s or more): ${sumOf(T)}` + (sumOf(T) ? "  (" + Object.entries(T).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ")" : "");
+const lowLine = (T) => `the band against itself under D3 (two of its notes a semitone apart, together 0.12 s or more): ${sumOf(T)}  ` + (Object.keys(T).length ? "(" + Object.entries(T).sort((x, y) => y[1] - x[1]).map(([k, v]) => `${k} ${v}`).join(", ") + ")" : "");
 function printHeard(T, title) {
   console.log(title);
   console.log("  role             notes   with the tune a semitone away: 0.12 s or more   longer than an eighth   at all (> 35 ms)   a real minor second   | on the tune's own pitch");
@@ -333,7 +381,7 @@ function deviceTable(runs) {
 /* the shape of the arrangement: where the ending is struck, what is booked after it, and whether the band's phrase ends (the bars it
    fills or builds in) are the bars in which the tune comes to rest */
 function shapeOf(runs) {
-  const o = { songs: 0, withEnd: 0, moved: 0, onLast: 0, after: 0, restBars: 0, onGrid: 0, onCount: 0, shifted: 0, bad: [], buildOff: [] };
+  const o = { songs: 0, withEnd: 0, moved: 0, onLast: 0, after: 0, restBars: 0, onGrid: 0, onCount: 0, shifted: 0, endBars: 0, endRest: 0, bad: [], buildOff: [] };
   for (const r of runs) {
     if (!r) continue;
     o.songs++;
@@ -359,14 +407,16 @@ function shapeOf(runs) {
     if (PO) o.shifted++;
     for (let bar = 0; bar < lastBar; bar++) {
       const b0 = a.pickup + bar * a.bpb, b1 = b0 + a.bpb, ons = mel.filter((n) => n.beat >= b0 - EPS && n.beat < b1 - EPS);
-      if (!ons.length || b1 - ons[ons.length - 1].beat < Math.min(2, a.bpb - 1) - EPS) continue;
-      o.restBars++; if (bar % 4 === 3) o.onCount++; if ((((bar - PO) % 4) + 4) % 4 === 3) o.onGrid++;
+      const rests = ons.length > 0 && b1 - ons[ons.length - 1].beat >= Math.min(2, a.bpb - 1) - EPS, ends = (((bar - PO) % 4) + 4) % 4 === 3;
+      if (ends) { o.endBars++; if (rests) o.endRest++; }
+      if (!rests) continue;
+      o.restBars++; if (bar % 4 === 3) o.onCount++; if (ends) o.onGrid++;
     }
     for (const e of entries) if ((e.mood || "").includes("U") && (((e.bar - PO) % PH) + PH) % PH !== PH - 1) o.buildOff.push(`${a.song.id}: a build in bar ${e.bar} (phrase of ${PH}, moved by ${PO})`);
   }
   return o;
 }
-const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar`;
+const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar; of the ${o.endBars} bars the band ends a phrase in, the tune rests in ${o.endRest} (${(100 * o.endRest / Math.max(1, o.endBars)).toFixed(1)} %)`;
 
 /* ── a pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and call for call the
    drums of the band before this round. The digest is a hash of everything the band hands the audio engine (every level, frequency
@@ -401,14 +451,18 @@ if (BANDREV) {
   /* measure-only: the band named by BAND=, driven like the game drives it (the whole song, right hand, a combo of 12) */
   const T = {}, runs = [];
   let threw = 0;
-  for (const s of picks) { try { const r = drive(ARR.get(s.id), {}); if (r) { runs.push(r); heardTally(r, T); } } catch (e) { threw++; } }
+  const LOW = {}, lowEx = [], ADD = {}, addEx = [];
+  for (const s of picks) { try { const r = drive(ARR.get(s.id), {}); if (r) { runs.push(r); heardTally(r, T); lowClash(r, LOW, lowEx); addedClash(r, ADD, addEx); } } catch (e) { threw++; } }
   console.log(`BAND=${BANDREV}: ${runs.length} of ${usable.length} shipped songs${ALL ? " (ALL=1)" : " (the sample)"}, the whole song, right hand, a combo of 12; ${threw} threw`);
   printHeard(T, "\nwhat the voices were handed (suppress), against the tune");
+  console.log("\n" + lowLine(LOW)); for (const x of lowEx.slice(0, SHOW)) console.log("        " + x);
+  console.log(addLine(ADD)); for (const x of addEx.slice(0, SHOW)) console.log("        " + x);
   deviceTable(runs);
   console.log("\n" + shapeLine(shapeOf(runs)));
   { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine, digest ${p.digest}`); }
+  console.log("\n" + modeLine());
   console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
-  rmSync(OUT, { recursive: true, force: true });
+  if (process.env.KEEP !== "1") rmSync(OUT, { recursive: true, force: true });
   process.exit(0);
 }
 
@@ -455,7 +509,11 @@ function checkRun(r, tally, label) {
       else if (role === "next") ok = (!!nxt && trip(nxt).includes(pc)) || trip(cur).includes(pc);
       else if (role === "scale") ok = songPcs.has(pc);
       else if (role === "ant") ok = trip(lastC).includes(pc);
-      else if (role === "color") { ok = !!keySet && keySet.has(pc) && [2, 9].includes(pcm(m - cur.root)) && !over(cur).some((n) => semi(n.midi, m)); }
+      else if (role === "color") {
+        /* a major chord's ninth or sixth, a minor chord's minor seventh: never a note a semitone from a note of its own chord */
+        const iv = pcm(m - cur.root), third = pcm(trip(cur)[1] - cur.root);
+        ok = !!keySet && keySet.has(pc) && (third === 4 ? iv === 2 || iv === 9 : third === 3 && iv === 10) && !trip(cur).some((x) => semi(x, pc)) && !over(cur).some((n) => semi(n.midi, m));
+      }
       else if (role === "sus") { ok = !!keySet && keySet.has(pc) && pcm(m - cur.root) === 5 && !over(cur).some((n) => semi(n.midi, m)); }
       else if (role === "key") {
         /* worked out here, not read from the band: the first of root + 1, root + 2 of the NEXT chord that the key holds */
@@ -473,9 +531,11 @@ function checkRun(r, tally, label) {
       }
       else if (role === "pedal") {
         const tonic = mood ? pcm(mood.tonic) : -1, dom = pcm(tonic + 7), span = a.bpb * 0.98;
-        const free = (p2) => together(mel, 36 + p2, e.beat, span).worst <= EPS;
+        const roots = bars.filter((x) => x.at < e.beat + a.bpb - EPS && x.at + x.len > e.beat + EPS).map((x) => pcm(x.root)), inBarC = bars.filter((x) => x.at < e.beat + a.bpb - EPS && x.at + x.len > e.beat + EPS).some((x) => trip(x).includes(0)), near = (p2) => roots.some((x) => semi(x, p2)) || (p2 === 11 && inBarC);      // a semitone from a root of its own bar (the bass plays that root in the same octave), or the B right under a C the pad may play
+        const free = (p2) => together(mel, 36 + p2, e.beat, span).worst <= EPS && !near(p2);
         if (!mood || pos > EPS || Math.abs(start - e.beat) > EPS) { ok = false; why = "not on a bar line"; }
         else if (pcm(cur.root) === tonic) { ok = false; why = "under the tonic chord"; }
+        else if (near(pc)) { ok = false; why = "a semitone from a root of its own bar"; }
         else if (m === 36 + tonic) { if (len < span - EPS && (free(tonic) || free(dom) || len < a.bpb / 2 - EPS)) { ok = false; why = "cut short without need, or to less than half a bar"; } else if (len > span + EPS) { ok = false; why = "longer than its bar"; } }
         else if (m === 36 + dom) { if (free(tonic)) { ok = false; why = "the key note itself was free"; } else if (Math.abs(len - span) > EPS) { ok = false; why = "not the whole bar"; } }
         else { ok = false; why = `neither the key note (${36 + tonic}) nor its fifth (${36 + dom})`; }
@@ -522,7 +582,7 @@ function checkRun(r, tally, label) {
 
 /* ── 1 + 2 + 3 · every run of every picked song ── */
 const hot = () => [{ beat: 0, state: { combo: 40, fever: true, mega: true } }];
-const failures = [], tally = {}, tallyDefault = {}, tallyWhole = {};
+const failures = [], tally = {}, tallyDefault = {}, tallyWhole = {}, LOW = {}, lowEx = [], ADD = {}, addEx = [];
 let runs = 0, thrown = 0, notesAll = 0;
 const whole = new Map();           // id -> the run every table is read from: the whole song, right hand, a combo of 12, its mood
 const doRun = (a, o, label, into = tally) => {
@@ -537,6 +597,7 @@ const doRun = (a, o, label, into = tally) => {
 for (const s of picks) {
   const a = ARR.get(s.id);
   whole.set(s.id, doRun(a, {}, "whole", tallyWhole));
+  if (whole.get(s.id)) { lowClash(whole.get(s.id), LOW, lowEx); addedClash(whole.get(s.id), ADD, addEx); }
   doRun(a, { hand: "left" }, "whole left");
   doRun(a, { combo: 0 }, "whole combo 0");                               // the bed, the quiet ending
   doRun(a, { combo: 5 }, "whole combo 5");                               // the first layer only
@@ -583,6 +644,10 @@ show(tuneH);
 check("no note the band adds sounds with a note of the tune a semitone from it at all (color, sus, key, pedal, open, answer), and no doubled fifth on a pitch of the tune", tuneA.length === 0, tuneA.length ? `${tuneA.length} do` : "");
 show(tuneA);
 const W = tallyWhole, cnt = (r) => (W[r] ? W[r].n : 0);
+console.log("\n" + lowLine(LOW)); for (const x of lowEx.slice(0, SHOW)) console.log("        " + x);
+console.log(addLine(ADD)); for (const x of addEx.slice(0, SHOW)) console.log("        " + x);
+const addedN = ["color", "sus", "open", "answer"].reduce((n, r) => n + cnt(r), 0);
+check("the band does not fight itself: no two of its notes under D3 a semitone apart, and its added notes next to its own other notes in fewer than 5 of 1,000 cases (before this round: 556 pairs under D3 and 53 in 1,000)", sumOf(LOW) === 0 && sumOf(ADD) <= 0.005 * addedN, `${sumOf(LOW)} under D3; ${sumOf(ADD)} of ${addedN} added notes`);
 const need = ALL ? { chord: 200000, next: 5000, scale: 500, ant: 3000, color: 5000, sus: 500, key: 500, pedal: 500, open: 200, answer: 3000 } : { chord: 40000, next: 1500, scale: 100, ant: 800, color: 1000, sus: 100, key: 120, pedal: 120, open: 40, answer: 500 };
 const thin = ROLES.filter((r) => cnt(r) < need[r]);
 check("every role is really exercised (so that none of the above passes on nothing)", thin.length === 0 && timpNotes > 0 && ["dramatic", "mysterious", "tense", "melancholy", "triumphant", "joyful", "playful", "tender", "nostalgic"].every((c) => charsSeen.has(c)),
@@ -641,6 +706,7 @@ console.log("\nmutations (each must turn the check red)");
     const fl = sweep({ deaf: [who] }), n = count(fl, re);
     check(`deaf "${who}": ${what} -> the check fails`, n > 0, `${n} failures of that kind (${fl.length} in all)`);
   }
+  { const T = {}; for (const s of mset) { const r = drive(ARR.get(s.id), { deaf: ["low"] }); if (r) lowClash(r, T); } check(`deaf "low": the bass's added notes and the pedal no longer look at the band's own low notes -> pairs under D3 appear`, sumOf(T) > 0, `${sumOf(T)} pairs`); }
   /* the band's source, changed in a scratch copy: the mutations of the review that the old script passed, and two against the log's honesty */
   const mutate = async (tag, from, to, what, re) => {
     if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); return; }
@@ -682,6 +748,7 @@ console.log("\nmutations (each must turn the check red)");
   logMut("a note dropped from the log (it still sounds)", "chord", () => null, /^unlogged$/);
 }
 
+console.log("\n" + modeLine());
 console.log(`\n${pass} PASS, ${failN} FAIL   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
 rmSync(OUT, { recursive: true, force: true });
 process.exit(failN ? 1 : 0);

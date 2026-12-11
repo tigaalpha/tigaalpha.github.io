@@ -418,7 +418,7 @@ export function createBand(opts) {
   let feverOn = false, feverDrop = -1, feverRiser = false;   // P07 · the audio side of Fever starts on a downbeat
   let megaOn = false, megaDrop = -1;
   let introDone = false;               // P03 · the count-in riser is booked once
-  const vl = { pad: null, x: null, m: null, w0: null, w1: null, q: null, k: null, p: null, lam: null, dir: {}, n: {} };   // voice-leading memory: the last notes of each moving voice
+  const vl: any = { pad: null, x: null, m: null, w0: null, w1: null, q: null, k: null, p: null, lam: null, sus: null, dir: {}, n: {} };   // voice-leading memory: the last notes of each moving voice
   const songPcs = new Set();           // every pitch class any chord of this song uses (the scale the band may pass through)
   for (const b of bars) for (let i = 0; i < Math.min(3, (b.pcs || []).length); i++) songPcs.add(((b.pcs[i] % 12) + 12) % 12);
   const pcOf3 = (c) => [0, 1, 2].map((i) => (((c.pcs[i] == null ? c.root : c.pcs[i]) % 12) + 12) % 12);
@@ -478,9 +478,23 @@ export function createBand(opts) {
      scripts/verify-band-notes.mjs measures every note against the tune with (`at`: beats after the entry's own beat); the voice is the
      letter the part has in `parts` (b bass, n drone, q bed, g low piano, c pad, k comping, l lead, x brass, y the run, p pizzicato,
      m string line, w wind, e horn, h harp / strum / vibes, r answer, a arpeggio, t timpani, ! the ending, v the practice vamp). */
-  const note = (entry, ms, role, at = 0, len = 0, vc = "") => { for (const m of [].concat(ms)) entry.notes.push([m, role, entry.beat + (entry.off || 0) + at, len, vc]); };
+  const note = (entry, ms, role, at = 0, len = 0, vc = "") => {
+    for (const m of [].concat(ms)) {
+      const st = entry.beat + (entry.off || 0) + at;
+      entry.notes.push([m, role, st, len, vc]);
+      if (m <= 58 && len > 0) { if (lows.length > 128) lows.splice(0, 64); lows.push([m, st, st + len, role]); }
+    }
+  };
+  /* ── 2026-12-11 · the band does not fight ITSELF low down. Two notes a semitone apart in the bass and tenor register are mud, whatever the harmony says,
+     and the band has voices that add such notes on their own account: the bass's approach note and its walking steps, the lament
+     step, the pedal, a cello answering. `lows` remembers the band's own notes in that register with their spans (note() fills it), and
+     lowFree() says whether a new one would sound next to one of them for longer than `tol` beats. Measured over the 1,377 songs
+     before this: 555 such pairs (0.12 s or more), 154 of them the lament step against the bass's own approach note. `only`: look
+     at notes of that role alone (a chord tone of the bass gives way to the pedal, and to nothing else). ── */
+  const lows = [];
+  const lowFree = (m, at, len, tol, only = "") => (DEAF && DEAF.has("low")) || !lows.some((x) => Math.abs(x[0] - m) === 1 && (!only || x[3] === only) && Math.min(x[2], at + len) - Math.max(x[1], at) > tol);
   let lastAns = -99;                  // 2026-12-10 · the beat the last answering figure started on
-  const resetArr = () => { lastAns = -99; shotN = 0; lvl = -1; pendBar = -1; feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1; vl.pad = vl.x = vl.m = vl.w0 = vl.w1 = vl.q = vl.k = vl.p = vl.lam = null; vl.dir = {}; vl.n = {}; };
+  const resetArr = () => { lows.length = 0; vl.sus = null; lastAns = -99; shotN = 0; lvl = -1; pendBar = -1; feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1; vl.pad = vl.x = vl.m = vl.w0 = vl.w1 = vl.q = vl.k = vl.p = vl.lam = null; vl.dir = {}; vl.n = {}; };
   /* the chord's seventh (2026-12-04): the pitch nearest `near` inside [lo, hi] that is the bar's fourth pitch class and not within a semitone
      of a note the player plays over it; null when the chord has none or there is no room */
   function seventhNear(c, near, lo, hi, avoid = null) {
@@ -501,8 +515,9 @@ export function createBand(opts) {
 
   /* ── 2026-12-10 · the pad's added tone (levers: consonance, expectation). For the chord `c` voiced as `pn`, with the notes the player
      plays over it in `avoid`:
-       add9 / six   one more note of the KEY's scale, a ninth or a sixth over the root, placed inside the voicing (never above it: the
-                    pad stays under the tune). The warm, open colour of a major-ninth or a sixth chord.
+       add9 / six   one more note of the KEY's scale, a ninth or a sixth over the root of a major chord (add9 over a minor one: its
+                    minor seventh), placed inside the voicing (never above it: the pad stays under the tune). The warm, open
+                    colour of an added-ninth, a sixth or a minor-seventh chord.
        open         the fifth doubled: strength without sweetness.
        sus          on the answering bars, the third waits: the fourth sounds in its place for the first half of the chord and falls to
                     the third in the second. A suspension is the smallest expectation-and-resolution there is.
@@ -521,7 +536,10 @@ export function createBand(opts) {
       for (let m = top + 2; m > pn[0]; m--) if (m % 12 === want && !pn.includes(m)) return free(m) ? m : null;
       return null;
     };
-    if (MD.color === "add9") out.color = place(2);
+    /* (2026-12-11 · the ninth over a major third only: in a minor chord it is a semitone under the third, which the pad, the horn and
+       the low piano all hold: 628 such pairs in the shipped songs. A minor chord gets its own warm note, the minor seventh, a whole
+       tone under the root: the ii7, iii7 and vi7 of a major key.) */
+    if (MD.color === "add9") out.color = third === 4 ? place(2) : place(10);
     else if (MD.color === "six") out.color = third === 4 ? place(9) : null;
     else if (MD.color === "open") {
       /* 2026-12-11 · the doubled fifth goes where the tune is not. It used to be put above the pad without a look at the tune: over the
@@ -1532,6 +1550,10 @@ export function createBand(opts) {
                    beat of it is left (so a root still lands on its own beat); else one of `alts` (the chord's fifth, its third) for the
                    whole span; else the note once the tune has moved on; else null: the bass rests. */
     const at0 = beat + ((entry as any).off || 0);
+    /* 2026-12-11 · a suspension is a fourth that sounds INSTEAD of the third. The pad held the fourth while the horn, the pizzicato and
+       an answering instrument played the third beside it (102 such pairs in the shipped songs): a cluster, not a suspension. susOut:
+       is this note the third the pad is holding back right now? */
+    const susOut = (m, at = 0) => !!(vl.sus && at0 + at < vl.sus.until - 1e-6 && ((m % 12) + 12) % 12 === vl.sus.pc);
     const heard = (ms, at, secs, role, vc, fn, o: any = {}) => {
       const ring = o.ring || 0, roll = o.roll || 0, more = (ring + roll * Math.max(0, ms.length - 1)) / beatSec, len = secs / beatSec + more;
       let any = false;
@@ -1647,7 +1669,7 @@ export function createBand(opts) {
     const lamentStep = (lenB) => {
       const nr = 12 * 3 + nxC.root;
       let t = null; for (const d of [1, 2]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }
-      if (t == null || !clean(t, at0, lenB, 0, "lament")) return false;
+      if (t == null || !clean(t, at0, lenB, 0, "lament") || !lowFree(t, at0, lenB, 0.1 / beatSec)) return false;
       bass(when, t, beatSec * lenB, 0.085 * A, true); entry.parts += "b"; note(entry, t, "key", 0, lenB, "b"); entry.mood += "L";
       if (lenB > 0.5) vl.lam = beat;
       return true;
@@ -1673,6 +1695,8 @@ export function createBand(opts) {
       const put = (m, dur, v, role) => {
         const ln = dur / beatSec, fit = bassRoom(m, ln, [fifth, third, root]);
         if (!fit) return false;
+        /* (a note the bass adds, an approach or a walking step, gives way to any low note of the band a semitone from it; a chord tone only to the pedal) */
+        if (!lowFree(fit[0], at0 + fit[1], fit[2], 0.1 / beatSec, role === "chord" || fit[0] !== m ? "pedal" : "")) return false;
         const whole = fit[0] === m && fit[1] === 0 && fit[2] === ln;
         bass(when + fit[1] * beatSec + hT(5, 6), fit[0], whole ? dur : fit[2] * beatSec, v * hV(5), sing); entry.parts += "b";
         note(entry, fit[0], fit[0] === m ? role : "chord", fit[1], fit[2], "b");
@@ -1747,9 +1771,15 @@ export function createBand(opts) {
            tonic chord: there the bass already holds it. */
         const span = bpb * 0.98;
         let pm = null, pl = span;
+        /* (2026-12-11 · and never a semitone from a root of its own bar, which the bass plays in the same octave, nor a B under a chord
+           with a C in it, which the pad may voice right above it: the fifth of the key then, or no pedal) */
+        const inBar = bars.filter((b) => b.at < beat + bpb - 1e-6 && b.at + b.len > beat + 1e-6), barRoots = inBar.map((b) => ((b.root % 12) + 12) % 12);
+        const nearRoot = (pc) => !(DEAF && DEAF.has("low")) && (barRoots.some((r) => { const d = (((r - pc) % 12) + 12) % 12; return d === 1 || d === 11; }) || (pc === 11 && inBar.some((b) => pcOf3(b).includes(0))));
         if (((c.root % 12) + 12) % 12 !== M.tonic) {
           for (const pc of [M.tonic, (M.tonic + 7) % 12]) if (clean(12 * 3 + pc, beat, span, 0, "pedal")) { pm = 12 * 3 + pc; break; }
           if (pm == null) { const r = room(12 * 3 + M.tonic, beat, span, 0, bpb / 2, true, "pedal"); if (r) { pm = 12 * 3 + M.tonic; pl = r[1]; } }
+          if (pm != null && nearRoot(pm % 12)) { const dm = 12 * 3 + (M.tonic + 7) % 12; pm = pm !== dm && !nearRoot(dm % 12) && clean(dm, beat, span, 0, "pedal") ? dm : null; pl = span; }
+          if (pm != null && !lowFree(pm, beat, pl, 0.1 / beatSec)) pm = null;
         }
         if (pm != null) {
           section(when, [pm], pl * beatSec, { sample: strSample(), v: 0.03 * A, type: "sawtooth", attack: 0.2, release: 0.4, cutoff: 900, q: 0.6, detune: 5, partials: 3, pan: "c", trem: mood.trem ? 6.8 : 0 });
@@ -1854,6 +1884,7 @@ export function createBand(opts) {
           const roleOf = (m) => (mc && mc.open === m ? "open" : mc && mc.color === m ? "color" : mc && mc.sus && mc.sus[1] === m ? "sus" : "chord");
           if (mc && mc.sus) {
             const sv = pn.slice(); sv[mc.sus[0]] = mc.sus[1];
+            vl.sus = { pc: pn[mc.sus[0]] % 12, until: at0 + (dur * 0.5) / beatSec };      // (the third waits: the horn, the pizzicato and an answer wait with it; see susOut)
             heard(sv, 0, dur * 0.5, roleOf, "c", (g, t, d) => section(when + t, g, d, { ...padO, swell: false }));
             heard(pn, (dur * 0.5 - 0.03) / beatSec, dur * 0.48 + 0.03, roleOf, "c", (g, t, d) => section(when + dur * 0.5 - 0.03 + t, g, d, { ...padO, attack: 0.06, swell: false }));      // the third arrives when the fourth resolves
             entry.mood += "V";
@@ -1960,7 +1991,7 @@ export function createBand(opts) {
        common-time bar), under the tune and off its pitches. Real pizzicato strings when they are loaded, the synthesised pluck otherwise. */
     if (kit && kit.pizz && L1 && onBeat && p !== 0 && !(bpb === 4 && p === 2) && !finale && !brk && on("p")) {
       /* (two of the three voiced notes: the lower two, or the third in place of one the tune would sit a semitone from while it rings) */
-      const pz = voice(c, "p", 55, 70, melDuring(c)).filter((m) => clean(m, at0, 0.45 + (RING + 0.004) / beatSec, TOL, "pizz")).slice(0, 2);
+      const pz = voice(c, "p", 55, 70, melDuring(c)).filter((m) => !susOut(m) && clean(m, at0, 0.45 + (RING + 0.004) / beatSec, TOL, "pizz")).slice(0, 2);
       pz.forEach((m, k) => { pluck(when + hT(8, 5) + k * 0.004, m, beatSec * 0.45, 0.026 * A * hV(8), "m", "pizzicato_strings"); note(entry, m, "chord", k * 0.004 / beatSec, 0.45 + RING / beatSec, "p"); });
       if (pz.length) entry.parts += "p";
     }
@@ -1998,7 +2029,7 @@ export function createBand(opts) {
             }
           }
         } else if (nm === "horn") {
-          if (chordStart && on("e")) { const hn = stack(c, 3).slice(1, 3); if (heard(hn, 0, clen * beatSec * 0.96, "chord", "e", (g, t, d) => hornPad(when + t, g, d, 0.03 * A))) entry.parts += "e"; }
+          if (chordStart && on("e")) { const hn = stack(c, 3).slice(1, 3).filter((m) => !susOut(m)); if (hn.length && heard(hn, 0, clen * beatSec * 0.96, "chord", "e", (g, t, d) => hornPad(when + t, g, d, 0.03 * A))) entry.parts += "e"; }
         } else if (nm === "harp") {
           if (chordStart && on("h")) { const hp = stack7(c, melHere ? 4 : 5); if (heard(hp, 0, beatSec * 1.7, "chord", "h", (g, t, d) => harpRoll(when + t + hum(beat, i), g, d / 1.7, 0.04 * A), { min: 0.5, ring: RING, roll: 0.065, head: true })) entry.parts += "h"; }      // (harpRoll rings each string 1.7 x the beat it is handed, 0.065 s after the last)
         } else if (nm === "strum") {
@@ -2031,7 +2062,7 @@ export function createBand(opts) {
         const src = (hold ? melList.slice(Math.max(0, melAt - 2), melAt + 1) : melList.slice(Math.max(0, melAt - 3), melAt)).map((n) => n.midi);
         const n = Math.min(src.length, 3, Math.floor(space / 0.5 + 1e-6));
         const rg = mood.answer === "glock" ? [86, 100] : mood.answer === "pizz" ? [60, 76] : mood.answer === "horn" ? [53, 67] : mood.answer === "cello" ? [43, 60] : [72, 88];
-        const tones = []; for (let m = rg[0]; m <= rg[1]; m++) if (pcOf3(c).includes(m % 12) && !(hold && (m === cur.midi || [1, 11].includes((((m - cur.midi) % 12) + 12) % 12)))) tones.push(m);
+        const tones = []; for (let m = rg[0]; m <= rg[1]; m++) if (pcOf3(c).includes(m % 12) && !susOut(m) && !(hold && (m === cur.midi || [1, 11].includes((((m - cur.midi) % 12) + 12) % 12)))) tones.push(m);
         /* the first note is the player's, moved by octaves into the instrument's register and onto the nearest chord tone; each later one
            keeps the player's interval from it and its DIRECTION (up stays up, down stays down, a repeat stays a repeat) */
         const fig = [], s0 = src[src.length - n], mid = (rg[0] + rg[1]) / 2;
@@ -2049,10 +2080,12 @@ export function createBand(opts) {
         const out = [];
         for (let k = 0; k < fig.length; k++) {
           const m = fig[k], lastN = k === fig.length - 1;
-          const lenB = mood.answer === "glock" ? (sampleReady("glockenspiel") ? 1.4 : 0.9) : mood.answer === "pizz" ? 0.4 : mood.answer === "horn" ? (lastN ? 1.1 : 0.55) : mood.answer === "cello" ? (lastN ? 1.5 : 0.62) : (lastN ? 1.2 : 0.6);
+          const want = mood.answer === "glock" ? (sampleReady("glockenspiel") ? 1.4 : 0.9) : mood.answer === "pizz" ? 0.4 : mood.answer === "horn" ? (lastN ? 1.1 : 0.55) : mood.answer === "cello" ? (lastN ? 1.5 : 0.62) : (lastN ? 1.2 : 0.6);
+          const lenB = Math.min(want, c.at + c.len - (at0 + k * 0.5));      // (2026-12-11 · an answer is over when the chord changes: its last note used to be held into the next harmony; a plucked note's own ring is left to die away)
+          if (!(lenB >= 0.25)) break;
           const rb = mood.answer === "pizz" || (mood.answer === "glock" && sampleReady("glockenspiel")) ? RING / beatSec : 0;      // (a plucked or struck answer rings on)
           const r = room(m, at0 + k * 0.5, lenB + rb, 0, 0.25 + rb, true, "answer");
-          if (!r) break;
+          if (!r || !lowFree(m, at0 + k * 0.5, r[1], 0.1 / beatSec)) break;
           const t = when + k * 0.5 * beatSec + hT(14 + k, 8), av = 0.03 * A * (0.85 + 0.15 * k) * (hold ? 0.8 : 1), d = beatSec * (r[1] - rb);
           if (mood.answer === "glock") { if (sampleReady("glockenspiel")) pluck(t, m, d, av, "v", "glockenspiel"); else celesta(t, [m], d, av * 0.9); }
           else if (mood.answer === "pizz") pluck(t, m, d, av, "m", "pizzicato_strings");
