@@ -2,36 +2,39 @@
 
    Owner, 2026-12-10: "the backing track is what controls the player's emotion": joyful, rewarding music for a happy song, real
    tension or melancholy for a dark one, on purpose, per song. This module is the "on purpose": a pure function (no audio, no DOM,
-   no storage, no random number) from a song's data to a MOOD PROFILE on two axes:
+   no storage, no random number) from a song's data to a MOOD PROFILE on two axes
 
        valence   -1 sad / dark  ..  +1 happy / bright
        arousal    0 calm        ..   1 energetic
 
-   plus a named CHARACTER (joyful, playful, triumphant, spirited, tender, nostalgic, melancholy, tense, dramatic, mysterious) and the
-   DEVICE SET the band plays for that character (MOOD_DEVICES). play-along-band.ts reads `opts.mood`; a caller that passes none
-   gets the band exactly as it was.
+   plus a named CHARACTER (joyful, playful, triumphant, spirited, tender, nostalgic, melancholy, tense, dramatic, mysterious) and
+   the DEVICE SET the band plays for that character (MOOD_DEVICES). play-along-band.ts reads `opts.mood`; a caller that passes
+   none gets the band exactly as it was.
 
-   ── what the code reads, in the order it reads it ──
-     mode          major lifts valence, minor lowers it, but only as far as the notes prove the mode (`proof`): the minor key's own
-                   raised seventh proves it, a second reading that agrees supports it, and a mode that rests on the last note
-                   alone is not counted.
-     energy        arousal, from what the notes DO: notes a second as the learner will play them, the share of the tune that runs
-                   in even short values, range and leaps, and the stored tempo. The stored tempo of an imported piece is a PRACTICE
-                   tempo (songs-src/tools/extract.py slows every piece until its shortest common note lasts 0.19 s), so a tempo
-                   that sits on that ceiling is read as "at least this fast" and never as evidence of calm.
+   ── what songMood reads, in the order it reads it ──
+     mode          major lifts valence and minor lowers it, as far as the notes PROVE the mode (`proof`): the minor key's own
+                   raised seventh proves it, a second reading of the same notes that agrees supports it, and a mode that rests
+                   on the tune's last note alone (or on a five-note scale, which has no note that tells major from minor) is
+                   not counted.
+     energy        arousal, from the pulse and from what the notes do: the stored tempo, notes a second as the learner plays
+                   them, how wide the tune ranges and leaps. The stored tempo of an imported piece is a PRACTICE tempo
+                   (songs-src/tools/extract.py slows every piece until its shortest common note lasts about 0.19 s, and no
+                   original tempo is kept anywhere), so for a tune that sits on that ceiling the tempo is only a floor: there
+                   the share of the tune that RUNS in its short values carries the energy the tempo cannot show.
      register      a tune that lives high is brighter, one that lives low darker.
      articulation  short notes read lively, long ones calm.
      contour       a tune that climbs lifts a little, one that sinks sighs a little.
      genre         a small prior, never the decision.
-     title         a tempo mark or a dance form in the title ("Allegro", "Gigue", "Sarabande") says how fast the piece usually
-                   goes; a word that names a character ("Lullaby", "March", "Lament") chooses between neighbours on the same
-                   side of valence, and never turns a bright tune dark or a dark one bright.
-     a named piece MOOD_OVERRIDES: a piece everybody knows is not left to arithmetic.
+     title         the composer's own word. A tempo mark or a form ("Allegro", "Gigue", "Sarabande", "Lullaby") says how fast
+                   the piece goes; a word that names a character ("March", "Lament") chooses between neighbours on the same
+                   side of valence and never turns a bright tune dark or a dark one bright.
+     a named piece MOOD_OVERRIDES: a piece every musician knows is not left to arithmetic.
 
-   The design principles behind the device table (tempo as the dial of energy, anticipation and then resolution, moderate
-   syncopation, register, articulation, what is supported and what is not) are in docs/music-and-emotion-principles.md, with
-   their sources. Nothing here measures a listener: these are rules about notes, and whether a player feels anything is for
-   the owner's ears and for players to say. ── */
+   The principles the device table follows (tempo as the dial of energy, anticipation and then resolution, moderate syncopation,
+   register, articulation; what is established and what is not) are in docs/music-and-emotion-principles.md, with their sources.
+   Nothing here measures a listener: these are rules about notes. Whether a player feels anything is for the owner's ears and for
+   players to say. The numbers were set against the shipped catalogue: scripts/verify-band-mood.mjs prints the split of characters
+   and pins the rules, each with a check that fails when the rule is taken out. ── */
 
 export type MoodCharacter = "joyful" | "playful" | "triumphant" | "spirited" | "tender" | "nostalgic" | "melancholy" | "tense" | "dramatic" | "mysterious";
 
@@ -126,25 +129,30 @@ export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
    whole words or word stems: 2026-12-11 review found /hop/ inside "Chopin", /king/ inside "Erlking", /old / inside "told", /ave/ inside
    "have", and words that say nothing about the mood ("Wild Rose", "Fireworks", the "Hunt" quartet, "This Old Man", "O Holy Night").
    A row is [words, valence shift, arousal shift, the character it names, the character it names on the dark side]. The lively dances
-   are the one row with a fifth entry: a gigue or a tarantella in a major key is playful, the same dance in a minor key spirited. */
+   are the one row with a fifth entry: a gigue or a tarantella in a major key is playful, the same dance in a minor key spirited.
+   The arousal shift always counts (the word says how the piece goes); the character and the valence shift only count when the notes
+   already sit on that character's side (see songMood). */
 const HINTS: Array<[RegExp, number, number, MoodCharacter | null, MoodCharacter?]> = [
-  [/\b(?:lullab(?:y|ies)|cradle|berceuse|wiegenlied|schlummerlied|slumber|sleep|asleep|dream|dreams|dreaming|tr[äa]umerei|nocturne|evening|prayer|ave|serenade|rêverie|reverie)\b/i, 0.05, -0.3, "tender"],
-  [/\b(?:funeral|requiem|lament|elegy|elegie|tears|sorrow|sorrows|farewell|adieu|sad|triste|lacrimosa)\b/i, -0.45, -0.15, "melancholy"],
-  [/\b(?:march|marche|marches|fanfare|triumph|triumphal|victory|glory|emperor|coronation)\b|\bhymn of\b/i, 0.2, 0.3, "triumphant"],
+  [/\b(?:lullab(?:y|ies)|cradle|berceuse|wiegenlied|schlummerlied|slumber|sleep|asleep|dream|dreams|dreaming|tr[äa]umerei|nocturne|notturno|evening|prayer|gebet|ave|serenade|rêverie|reverie)\b/i, 0.05, -0.3, "tender"],
+  [/\b(?:funeral|requiem|lament|klage|elegy|elegie|[ée]l[ée]gie|tears|sorrow|sorrows|farewell|adieu|sad|triste|lacrimosa)\b/i, -0.45, -0.15, "melancholy"],
+  [/\b(?:march|marche|marches|fanfare|triumph|triumphal|victory|glory|coronation)\b|\bhymn of\b/i, 0.2, 0.3, "triumphant"],
   [/\b(?:dance|dances|polka|gigue|giga|jig|reel|gavotte|bourr[ée]e|tarantella|tarantelle|tambourin|saltarello|cz[áa]rd[áa]s|cs[áa]rd[áa]s|galop|can.?can|badinerie|hornpipe|rigaudon|passepied|[ée]cossaise|contredanse|scherzo|rag|ragtime|hop|skip|joke|humoresque|horseman)\b/i, 0.2, 0.25, "playful", "spirited"],
   [/\b(?:joy|joyful|happy|merry|jingle|celebration|spring|sunshine|party|birthday)\b/i, 0.3, 0.1, "joyful"],
-  [/\b(?:storm|tempest|battle|witch|witches|ghost|ghosts|demon|devil|fury)\b/i, -0.25, 0.35, "tense"],
+  [/\b(?:storm|stormy|tempest|battle|witch|witches|ghost|ghosts|demon|devil|fury)\b/i, -0.25, 0.35, "tense"],
   [/\b(?:mist|shadow|shadows|secret|mystery|mysterious|spell|grotto|cave)\b/i, -0.1, -0.15, "mysterious"],
   [/\b(?:long ago|memory|memories|remembrance|auld|yesterday|autumn)\b|\bhome\b/i, -0.05, -0.1, "nostalgic"],
 ];
-/* a tempo mark or a form in the title says how fast the piece usually goes: the composer's own word, which the stored practice tempo has
-   lost (a Presto and a Largo can both be stored at 79). Arousal only: these words never touch valence and never name a character, and
-   none of them is in HINTS (a word counts once). */
-const PACE: Array<[RegExp, number]> = [
-  [/\b(?:presto|prestissimo|vivace|vivo|allegro|toccata|r[ée]jouissance|perpetuum|furiant)\b/i, 0.25],
-  [/\b(?:allegretto|rondo|rondeau|courante|corrente|waltz|valse|walzer|mazurka|capriccio|caprice|[ée]tude|study|invention|spinning)\b/i, 0.12],
-  [/\b(?:andante|andantino|minuet|menuet|menuetto|pastorale|barcarolle|barcarole|gondola|gondellied|romance|romanze)\b/i, -0.08],
-  [/\b(?:adagio|largo|larghetto|lento|grave|sarabande|siciliano|siciliana|sicilienne|pavane|chorale?|aria|arioso|air|meditation|consolation|hymn|psalm)\b/i, -0.22],
+/* a tempo mark or a form in the title says how fast the piece goes: the composer's own word, which the stored practice tempo has lost
+   (a Presto and an Adagio can both be stored at 79). Arousal only: these words never touch valence and never name a character, and
+   none of them is in HINTS (a word counts once). A row is [words, arousal shift, the side of the line the mark puts the piece on]:
+   a piece marked Allegro is not left calm by its long notes, and one marked Adagio is not made lively by its ornaments. */
+const LEARNED = /\b(?:fugue|fuga|fughetta|contrapunctus|ricercar|ricercare|canon)\b/i;      // strict counterpoint: serious, never a dance
+const PACE: Array<[RegExp, number, number]> = [
+  [/\b(?:presto|prestissimo|vivace|vivo|allegro|toccata|r[ée]jouissance|perpetuum|furiant)\b/i, 0.2, 0.46],
+  [/\b(?:allegretto|rondo|rondeau|courante|corrente|waltz|valse|walzer|capriccio|caprice|[ée]tude|study|invention|spinning)\b/i, 0.1, 0],
+  [/\b(?:pastorale|barcarolle|barcarole|gondola|gondellied|romance|romanze|air|arioso|meditation|consolation)\b/i, -0.1, 0],
+  [LEARNED, -0.12, 0],
+  [/\b(?:adagio|largo|larghetto|lento|grave|andante|andantino|sarabande|siciliano|siciliana|sicilienne|pavane)\b/i, -0.2, -0.32],
 ];
 const DARK: Record<string, boolean> = { melancholy: true, tense: true, dramatic: true, mysterious: true };
 /* genres whose minor-key pieces are written to be dark (art music): there a second reading that agrees is enough */
@@ -154,7 +162,7 @@ const ART: Record<string, boolean> = { classical: true, romantic: true, baroque:
 const STORMY: Record<string, boolean> = { classical: true, romantic: true, impressionism: true };
 /* what a genre says before the notes are read (a small prior, never the decision) */
 const GENRE_PRIOR: Record<string, [number, number]> = {
-  kids: [0.2, 0.1], folk: [0.08, 0], carol: [0.1, -0.05], gospel: [0.12, 0.05], jazz: [0.05, 0.05], swing: [0.12, 0.12], bossa: [0.08, -0.08],
+  kids: [0.2, 0.1], folk: [0.08, 0], carol: [0.1, 0], gospel: [0.12, 0.05], jazz: [0.05, 0.05], swing: [0.12, 0.12], bossa: [0.08, -0.08],
   blues: [-0.12, -0.02], soul: [0.05, -0.02], neosoul: [0, -0.1], baroque: [0, 0.05], classical: [0.05, 0], romantic: [-0.05, -0.05],
   impressionism: [-0.05, -0.15], cn: [0, -0.05],
 };
@@ -176,8 +184,9 @@ function keyOf(w: number[]): { root: number; minor: boolean } {
   }
   return best;
 }
-/* the shortest note a learner is asked to play in the app lasts about 0.19 s: songs-src/tools/extract.py slows every imported piece until
-   its shortest common note (the 12th percentile of its note values) lasts that long. A song whose shortest common note sits at this
+/* the shortest note a learner is asked to play lasts about 0.19 s: songs-src/tools/extract.py slows every imported piece until its
+   shortest common note (the 12th percentile of its note values) lasts that long, and stores THAT tempo as `bpm` (50-140; the score's
+   own tempo is not kept, and where the score names none the extractor starts from 84). A song whose shortest common note sits at this
    ceiling is being played as fast as the app lets it: its stored tempo is a floor of the piece's own tempo, not the tempo. */
 const PRACTICE_CEILING_S = 0.2;
 
@@ -186,7 +195,7 @@ export function songFeatures(song: any, bpb = 4) {
   const seq: Array<[string, number]> = (song && song.seq) || [];
   const bpm = (song && song.bpm) || 100, spb = 60 / bpm;
   const w = new Array(12).fill(0), durs: number[] = [];
-  let beat = 0, n = 0, sumM = 0, lo = 999, hi = -999, short = 0, long = 0, off = 0, rest = 0, leap = 0, prev: number | null = null, sx = 0, sy = 0, sxx = 0, sxy = 0, dotted = 0, rep = 0;
+  let beat = 0, n = 0, sumM = 0, lo = 999, hi = -999, short = 0, long = 0, off = 0, rest = 0, leap = 0, prev: number | null = null, sx = 0, sy = 0, sxx = 0, sxy = 0, dotted = 0;
   for (const [note, d0] of seq) {
     const d = +d0 || 0;
     if (note === "R") rest += d;
@@ -199,7 +208,7 @@ export function songFeatures(song: any, bpb = 4) {
         const fr = beat - Math.floor(beat + 1e-6);
         if (fr > 0.05 && d >= 0.5) off++;                      // an onset off the beat that is held: syncopation
         if (Math.abs(d - 0.75) < 0.01 || Math.abs(d - 1.5) < 0.01) dotted++;
-        if (prev != null) { leap += Math.abs(m - prev); if (m === prev) rep++; }
+        if (prev != null) leap += Math.abs(m - prev);
         prev = m; sx += beat; sy += m; sxx += beat * beat; sxy += beat * m;
       }
     }
@@ -207,8 +216,8 @@ export function songFeatures(song: any, bpb = 4) {
   }
   const total = Math.max(1e-6, beat);
   const slope = n > 2 ? (n * sxy - sx * sy) / Math.max(1e-6, n * sxx - sx * sx) : 0;      // semitones a beat: does the tune climb or fall
-  /* motion: how much of the tune RUNS: notes inside a run of four or more equal values of half a beat or less (a gigue, a tarantella and an
-     Allegro in sixteenths run; a hymn, a lullaby and an aria with a few ornaments do not). Counted in beats, so the practice tempo cannot bias it. */
+  /* how much of the tune RUNS: the notes inside a run of four or more equal values of half a beat or less (a gigue, a tarantella and an
+     Allegro in sixteenths run; a hymn, a lullaby and a march in dotted rhythm do not). Counted in beats, so the practice tempo cannot bias it. */
   let run = 0;
   for (let i = 0; i < durs.length;) { let j = i; while (j + 1 < durs.length && durs[j + 1] === durs[i]) j++; if (j - i + 1 >= 4 && durs[i] > 0 && durs[i] <= 0.5) run += j - i + 1; i = j + 1; }
   /* the shortest common note value (the extractor's own measure), and whether it sits on the practice ceiling at the stored tempo */
@@ -217,7 +226,7 @@ export function songFeatures(song: any, bpb = 4) {
   return {
     n, bpm, bpb, beats: total, seconds: total * spb, nps: n / Math.max(1e-6, total * spb), mean: n ? sumM / n : 66, range: n ? hi - lo : 0,
     shortShare: n ? short / n : 0, longShare: n ? long / n : 0, offShare: n ? off / n : 0, restShare: rest / total, dottedShare: n ? dotted / n : 0,
-    leap: n > 1 ? leap / (n - 1) : 0, slope, w, runShare: n ? run / n : 0, repShare: n > 1 ? rep / (n - 1) : 0, shortest: p12, capped,
+    leap: n > 1 ? leap / (n - 1) : 0, slope, w, runShare: n ? run / n : 0, shortest: p12, capped,
   };
 }
 
@@ -233,26 +242,35 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   /* mode: the strongest single cue for valence — when the notes PROVE it. The game's key detector decides a tune with no leading tone by
      its last note, so "Oh! Susanna" (C D E F G A, ending on D) arrives here as D minor (2026-12-11 review: 116 of the 463 "minor" songs
      had no note that proves it, and 92 of them got a dark band). A minor key is proven by its own raised seventh in a tune that no single
-     major scale holds (a tune that merely leaves its major scale, as every piece that modulates to the dominant does, proves nothing:
-     Bach's Prelude in D major was "proven" F sharp minor that way); failing that, a second reading of the same notes (Krumhansl &
-     Kessler's profiles) must agree. When it does not, the mode says little: energy, register and genre decide. */
+     major scale holds (a tune that merely leaves its major scale, as every piece that modulates to the dominant does, proves nothing);
+     failing that, a second reading of the same notes (Krumhansl & Kessler's profiles) must agree. A five-note scale with no semitone
+     (the pentatonic of a spiritual, of a guqin piece, of a Scottish air) has neither a leading tone nor a sixth degree: the two readings
+     can only go by which of its notes is held longest, so it proves nothing either. When the mode is open it says little: energy,
+     register and genre decide. */
   const tot = f.w.reduce((x, y) => x + y, 0) || 1;
   const fitsMajor = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some((r) => MAJ.reduce((x, st) => x + f.w[(r + st) % 12], 0) / tot > 0.97);
   const leading = f.w[(key.root + 11) % 12] / tot;
-  const proof: "proven" | "agreed" | "open" | "major" = !key.minor ? "major" : !fitsMajor && leading >= 0.01 ? "proven" : second.minor ? "agreed" : "open";
+  const used = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].filter((pc) => f.w[pc] / tot > 0.03);
+  const pentatonic = used.length <= 5 && !used.some((pc) => used.includes((pc + 1) % 12)) && used.reduce((x, pc) => x + f.w[pc], 0) / tot >= 0.96;
+  const proof: "proven" | "agreed" | "open" | "major" = !key.minor ? "major" : !fitsMajor && leading >= 0.01 ? "proven" : second.minor && !pentatonic ? "agreed" : "open";
   const minorSure = proof === "proven" || proof === "agreed";
   let v = !key.minor ? 0.4 : minorSure ? -0.42 : 0.1;
-  why.push(!key.minor ? "mode: major (valence up)" : minorSure ? `mode: minor, ${proof} (valence down)` : "mode: read as minor by the last note only, the notes fit a major key (not counted)");
+  why.push(!key.minor ? "mode: major (valence up)" : minorSure ? `mode: minor, ${proof} (valence down)` : pentatonic ? "mode: a five-note scale, read as minor by its last note (not counted)" : "mode: read as minor by the last note only, the notes fit a major key (not counted)");
   /* tempo: a share of valence (fast + major reads happy, slow + minor sad). A tempo on the practice ceiling is not a slow tempo: it does not count against the tune. */
-  const tA = clamp((f.bpm - 55) / 95, 0, 1), tV0 = clamp((f.bpm - 96) / 60, -1, 1), tV = f.capped ? Math.max(0, tV0) : tV0;
+  const tV0 = clamp((f.bpm - 96) / 60, -1, 1), tV = f.capped ? Math.max(0, tV0) : tV0;
   v += 0.2 * tV;
-  /* energy, from what the notes do (2026-12-11 review, F8: half of arousal used to be the stored tempo, which for 1,185 imported pieces is
-     a slowed practice tempo: 477 of the 934 major-key songs read "tender"). Measured on the 216 shipped songs whose title names a fast or
-     a slow form (scratch, see docs/agents-history.md): notes a second separates them best (AUC 0.87), the stored tempo worst (0.70); the
-     weights below reach 0.89 without any title word. A tempo on the practice ceiling adds a little: the piece's own tempo is higher. */
-  const dA = clamp((f.nps - 0.8) / 2.8, 0, 1);
-  let a = 0.34 * dA + 0.2 * tA + 0.16 * f.runShare + 0.1 * (f.capped ? 1 : 0) + 0.12 * clamp((f.range - 7) / 17, 0, 1) + 0.08 * clamp((f.leap - 1.5) / 4, 0, 1);
-  why.push(`energy: ${f.nps.toFixed(1)} notes a second, ${Math.round(100 * f.runShare)} % of the tune in runs, ${f.bpm} bpm${f.capped ? " (a practice tempo on the ceiling: at least this fast)" : ""} (arousal ${a.toFixed(2)})`);
+  /* energy (2026-12-11 review, F8: half of arousal was the stored tempo measured from 55 bpm, and a major tune needed 0.36 to be lively,
+     which a tune in quarter notes only reached at about 110 bpm; 523 of the 1,377 shipped songs read "tender"). Three terms, set on
+     344 pieces whose pace is known (the built-in songs as a musician knows them; imported pieces whose catalogue name carries a tempo
+     mark or a form; a sample of the pieces stored on the practice ceiling):
+       pulse    the stored tempo, from 45 bpm. It is the real tempo of a built-in song, and there it is the best single cue.
+       motion   notes a second as the learner plays them.
+       span     range and leaps: a wide instrumental line moves more than a narrow sung one.
+     and for a tune stored ON the ceiling, whose tempo is only a floor, the share of it that runs in its short values. (Nothing in
+     the notes tells a florid Adagio from an Allegro there: the title's own word does, below.) */
+  const pulse = clamp((f.bpm - 45) / 95, 0, 1), motion = clamp((f.nps - 0.8) / 2.8, 0, 1);
+  let a = 0.5 * pulse + 0.25 * motion + 0.08 * clamp((f.range - 7) / 17, 0, 1) + 0.04 * clamp((f.leap - 1.5) / 4, 0, 1) + (f.capped ? 0.2 * f.runShare : 0);
+  why.push(`energy: ${f.bpm} bpm${f.capped ? ` (a practice tempo on the ceiling: at least this fast; ${Math.round(100 * f.runShare)} % of the tune runs)` : ""}, ${f.nps.toFixed(1)} notes a second, a range of ${f.range} semitones (arousal ${a.toFixed(2)})`);
   /* register: a tune that lives high is brighter */
   const rV = clamp((f.mean - 67) / 10, -1, 1);
   v += 0.1 * rV;
@@ -262,37 +280,43 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   /* contour: a tune that climbs lifts, one that sinks sighs (a small cue) */
   v += clamp(f.slope * 0.6, -0.05, 0.05);
   const gp = GENRE_PRIOR[genre]; if (gp) { v += gp[0]; a += gp[1]; }
-  /* the title: how fast the form usually goes (arousal only), then a word that names a character */
-  for (const [re, da] of PACE) if (re.test(title)) { a += da; why.push(`title: "${(re.exec(title) || [""])[0]}" (${da > 0 ? "a fast" : "a slow"} form or tempo mark)`); break; }
-  let hint: MoodCharacter | null = null, hintDark: MoodCharacter | null = null;
-  for (const [re, dv, da, ch, chDark] of HINTS) if (re.test(title)) { v += dv; a += da; hint = ch; hintDark = chDark || null; why.push(`title: "${(re.exec(title) || [""])[0]}"`); break; }
+  /* the title, first for the pace: a tempo mark or a form (arousal only), then the arousal of a word that names a character */
+  for (const [re, da, bound] of PACE) if (re.test(title)) {
+    a += da; if (bound > 0) a = Math.max(a, bound); else if (bound < 0) a = Math.min(a, -bound);
+    why.push(`title: "${(re.exec(title) || [""])[0]}" (${da > 0 ? "a fast" : "a slow"} form or tempo mark)`); break;
+  }
+  let hint: MoodCharacter | null = null, hintDark: MoodCharacter | null = null, hintDv = 0;
+  for (const [re, dv, da, ch, chDark] of HINTS) if (re.test(title)) { a += da; hintDv = dv; hint = ch; hintDark = chDark || null; why.push(`title: "${(re.exec(title) || [""])[0]}"`); break; }
   v = clamp(v, -1, 1); a = clamp(a, 0, 1);
 
   /* a march: dotted rhythms, or the title says so (a lively piece in 2/4 alone is a polka or a galop as often as a march) */
   const marchLike = f.dottedShare > 0.18 || /\b(?:march|marche|fanfare)\b/i.test(title);
   /* a lively piece on the dark side is a dance (spirited) unless it comes from a genre whose fast minor pieces are stormy; there it is
-     tense, or dramatic at the top of the scale, unless the title names a dance */
-  const dance = hintDark === "spirited" || !STORMY[genre];
+     tense, or dramatic at the top of the scale, unless the title names a dance. A fugue, a canon or a ricercar in a minor key is
+     neither: outside the stormy genres it gets the quiet dark band, whatever its pace (no tambourine under the Art of Fugue). */
+  const learned = LEARNED.test(title), dance = hintDark === "spirited" || (!STORMY[genre] && !learned);
   let ch: MoodCharacter;
   if (v >= 0.2) ch = a >= 0.6 ? (marchLike ? "triumphant" : (f.shortShare >= 0.45 || genre === "kids") ? "playful" : "joyful")
     : a >= 0.36 ? ((genre === "kids" || f.shortShare >= 0.55) ? "playful" : "joyful") : "tender";
   else if (v > -0.2) ch = a < 0.42 ? (minorSure && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : (minorSure ? "spirited" : "playful");
-  else ch = a < 0.42 ? "melancholy" : dance ? "spirited" : a < 0.68 ? "tense" : "dramatic";
-  /* a title that names the piece's character decides between neighbours (a lullaby in a major key is tender, not joyful) */
-  /* (it chooses between neighbours on the same side only: a word in a title never turns a bright tune dark or a dark one bright) */
+  else ch = a < 0.42 || (learned && !STORMY[genre]) ? "melancholy" : dance ? "spirited" : a < 0.68 ? "tense" : "dramatic";
+  /* a title that names the piece's character decides between neighbours (a lullaby in a major key is tender, not joyful). It chooses
+     between neighbours on the same side only: `ch` above was read from the notes, without the word's own valence, so a word in a title
+     never turns a dark tune bright or a bright one dark ("Spring River Flower Moon Night" was made joyful by its first word). */
   let hinted = false;
   let from: "override" | "title" | "features" = "features";
   if (hint) {
     const side = (c: MoodCharacter) => Math.sign(MOOD_CENTRE[c][0] || 0.01);
-    if (side(hint) === side(ch)) { ch = hint; hinted = true; from = "title"; }
-    else if (hintDark && side(hintDark) === side(ch)) { ch = hintDark; hinted = true; from = "title"; }
+    if (side(hint) === side(ch)) { ch = hint; hinted = true; }
+    else if (hintDark && side(hintDark) === side(ch)) { ch = hintDark; hinted = true; }
+    if (hinted) { from = "title"; v = clamp(v + hintDv, -1, 1); }
   }
   const ov = song && MOOD_OVERRIDES[song.id];
   if (ov) { ch = ov; from = "override"; why.push("a well-known piece: its character is named in MOOD_OVERRIDES"); }
   if (from === "override" || hinted) { const [cv, ca] = MOOD_CENTRE[ch]; v = clamp((v + cv) / 2, -1, 1); a = clamp((a + ca) / 2, 0, 1); }
-  /* a dark band (no kit, a heartbeat, tremolo, a lament) is only played on good evidence: a named piece, a title that says so, a proven
-     minor key, or in art music a minor key two readings agree on. Otherwise the profile is still returned, marked not sure. (The spirited
-     band is not a dark band: nothing in it names a mode, so it is played on the same evidence as any lively band.) */
+  /* a dark band (no kit, the "heart" pulse, tremolo, a lament) is only played on good evidence: a named piece, a title that says so, a
+     proven minor key, or in art music a minor key two readings agree on. Otherwise the profile is still returned, marked not sure. (The
+     spirited band is not a dark band: nothing in it names a mode, so it is played on the same evidence as any lively band.) */
   const sure = !DARK[ch] || from === "override" || hinted || proof === "proven" || (proof === "agreed" && !!ART[genre]);
   if (!sure) why.push("dark by the notes alone, on thin evidence: the game plays the band without the mood devices");
   const dev = { ...MOOD_DEVICES[ch], perc: MOOD_DEVICES[ch].perc.slice() };
