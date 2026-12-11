@@ -4,7 +4,11 @@ import { OctaveStage, OCTAVE_CSS, spellNames, TeacherStaff } from "./OctaveStage
 import { Piano, playUi, playPianoNote, songKeyRange } from "./music-engine";
 import { Msg, Typing, Input, ChatProgress, ChatHistoryButtons } from "./chat-ui";
 import { FingerHand } from "./PracticeOverlay";
-import { xl, by } from "./lang-extra";
+import { xl, by, pickT } from "./lang-extra";
+import { scaleLevel, scaleCounts, scaleRewardOffer } from "./scale-progress";
+import { readScaleMap } from "./scale-progress-store";
+import { ScalePips, SCALE_CSS, TEACHER_TOOLS_KEY, foldOpened, rememberFold, scaleDrillLen, scaleBlackKeys, lightsOffWord, firstTimeWord } from "./ScaleJourney";
+import { logUsage } from "./shared-infra";
 /* ── SenseiView ──
    The default page (page==="sensei"), extracted verbatim from PianoApp's
    inline JSX as part of Phase 2 componentization — no logic changes. The
@@ -14,11 +18,18 @@ import { xl, by } from "./lang-extra";
    expanded-chat modal (.mov) is a separate, always-mounted overlay outside
    this page==="sensei" block and stays in PianoApp. lc is derived from lang
    internally. recommendNext/toggleChordStyle are PianoApp closures (not
-   top-level, not exported), so they're threaded as props. ── */
+   top-level, not exported), so they're threaded as props.
+
+   Round 2 (2026-12-11), scale lessons only: the Now card also shows the scale's three steps (ScalePips), the round's real length,
+   which black keys it has, and starts the round with the lights on or off by the mark held (scaleSeq / onScalePractice / guideReady,
+   all from PianoApp). Owner decision 4 of the same day: while a lesson is on the keys, the two tool rows that are not the lesson (the
+   record bar with the octave select) sit behind one quiet "More tools" button until the learner holds a mark or opens it once
+   (tg_teacher_tools_open). With no lesson on the keys the page is the free keyboard and its tools stay out, as before. ── */
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
-export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
+export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady = false, onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
   const [octaves, setOctaves] = useState(1);
+  const [toolsOpen, setToolsOpen] = useState(() => foldOpened(TEACHER_TOOLS_KEY));
   useEffect(() => { if (octaves > 1 && stopDemo) stopDemo(); }, [octaves]);   // opening the landscape octave page ends the portrait page's demo (its timers would keep sounding and lighting keys)
   /* The keyboard is fitted to the lesson on it by the same helper Play Along lays its keys out with (songKeyRange): when a new
      lesson arrives the two octaves shown start at the C its notes need, so a lit key is never off the screen because the keyboard
@@ -38,15 +49,29 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
   }, lang);
   const planNext = todayPlan && todayPlan.next;
   const merged = !!(hasSeq || (fingerChart && fingerChart.notes));
+  const scaleMap = readScaleMap();
+  const toolsShown = !merged || toolsOpen || scaleCounts(scaleMap).lit > 0;
   const nowEl = (() => {
               const rec = recommendNext();
               const nNotes = fingerChart && fingerChart.notes ? fingerChart.notes.length : 0;
               const mins = Math.max(1, Math.round(nNotes / 6));
+              /* a full one-octave scale lesson (PianoApp says which): its steps, its real length, its black keys, and the round its mark asks for.
+                 Level 0: the main button is today's Practice (lights on) and a quiet link offers lights off to someone who knows the scale;
+                 from 🔦 on the main button is "Lights off" and the quiet link is the lit round. Nothing about lights off is offered by a build
+                 whose practice cannot do it (guideReady), and the first-time reward is named only where it is really paid. */
+              const sc = hasSeq && scaleSeq && onScalePractice ? scaleSeq : null;
+              const scHand = hand === "left" ? "left" : "right";
+              const scLevel = sc ? scaleLevel(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand }) : 0;
+              const scMain = sc && guideReady && scLevel >= 1 ? "off" : "full";
+              const scAlt = scMain === "off" ? "full" : "off";
+              const scLen = sc ? scaleDrillLen(sc.notes) : 0;
+              const scBlack = sc ? scaleBlackKeys(sc.notes, sc.spelled) : [];
+              const scOffer = sc && guideReady ? scaleRewardOffer(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand, guide: scMain }, Date.now()).amount : 0;
               if (hasSeq) {
                 return (
-                  <div className="nowcard">
+                  <div className="nowcard" data-scale-card={sc ? scLevel : undefined}>
                     <div className="nowcard-act">
-                      <button className={`practicebtn nowcard-go${!seqPlaying ? " ready" : ""}`} onClick={startPractice} title={lc.practiceBtn}>▶ {TT.start}</button>
+                      <button className={`practicebtn nowcard-go${!seqPlaying ? " ready" : ""}`} data-scale-main={sc ? scMain : undefined} onClick={sc ? () => onScalePractice(scMain) : startPractice} title={lc.practiceBtn}>▶ {sc && scMain === "off" ? lightsOffWord(lang) : TT.start}</button>
                       <button className="handbtn on handtoggle handmini" onClick={() => setHand(hand === "left" ? "right" : "left")}
                   title={hand === "left" ? lc.leftHand : lc.rightHand} aria-label={hand === "left" ? lc.leftHand : lc.rightHand}>
                   <svg className="handsvg" width="16" height="16" viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ flexShrink: 0, transform: hand === "right" ? "scaleX(-1)" : undefined }}>
@@ -59,7 +84,17 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
                     </div>
                     <span className="nowcard-tag">{TT.now}</span>
                     <b className="nowcard-t">{fingerChart && fingerChart.label ? fingerChart.label : lc.practiceBtn}</b>
-                    <span className="nowcard-s">{nNotes ? `${nNotes} ${TT.notes} · ~${mins} ${TT.min}` : ""}{rec && rec.label ? ` · ${lc.recFor}: ${rec.label}` : ""}</span>
+                    {sc && <ScalePips level={scLevel} lang={lang} />}
+                    <span className="nowcard-s">{sc ? `${scLen} ${TT.notes} · ~3 ${TT.min}` : nNotes ? `${nNotes} ${TT.notes} · ~${mins} ${TT.min}` : ""}{rec && rec.label ? ` · ${lc.recFor}: ${rec.label}` : ""}</span>
+                    {sc && <span className="sj-fact" data-scale-fact={scBlack.length}>{scBlack.length
+                      ? pickT(lang, `คีย์ดำ: ${scBlack.join(", ")}`, `Black keys: ${scBlack.join(", ")}.`, `黑键：${scBlack.join("、")}。`)
+                      : pickT(lang, "มีแต่คีย์ขาว", "Only white keys.", "全是白键。")}</span>}
+                    {sc && scOffer > 0 && <span className="sj-first" data-scale-first={scOffer}>{(scMain === "off" ? lightsOffWord(lang) : pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹")) + ": " + firstTimeWord(scOffer, lang)}</span>}
+                    {sc && guideReady && (
+                      <button type="button" className="sj-quiet" data-scale-go={scAlt} onClick={() => onScalePractice(scAlt)}>
+                        {scAlt === "off" ? pickT(lang, "เล่นเป็นแล้ว: ปิดไฟเลย", "I know this one: lights off", "这个我会：直接关灯") : pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹")}
+                      </button>
+                    )}
                     {/* a Hit Chords lesson has a second way to practise: the same chords in Play Along, falling in time (owner's order, 2026-12-10) */}
                     {onPlayBeat && <button className="nowcard-beat" data-beat="1" onClick={onPlayBeat}><span aria-hidden="true">🥁</span> {TT.beat}</button>}
                   </div>
@@ -167,11 +202,16 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
               );
             })()}
 
-            <style>{OCTAVE_CSS + ".sensei-scroll .sbrow{margin-bottom:-8px}.sensei-scroll .tstaff{margin:0 0 2px}.sensei-scroll .tcard{margin-top:-16px}.nowcard>.nowcard-act{margin:0 0 8px}.nowcard>.nowcard-s{display:block}.tcard .recbar{flex-wrap:wrap}.tcard .recrow2{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .recrow2 .octctl{display:flex;align-items:center;gap:6px}.tcard .recrow2 .octbtn{width:36px;height:36px;min-height:0}.tcard .recbar>.replaybtn{min-height:38px;padding:0 14px;margin:0 0 0 auto}.tcard .recrow2{justify-content:center}.tcard .fchart-notes{display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .fchart-notes .octctl{display:flex;align-items:center;gap:4px;flex:0 0 auto}.tcard .fchart-notes .octbtn{width:34px;height:34px;min-height:0}.tcard .fchart-notes .octlbl{font-size:12px}.tcard{background:var(--card,#fff);border:1.5px solid var(--bd,rgba(0,0,0,.1));border-radius:22px;padding:10px 12px 12px;margin:8px 0;box-shadow:0 6px 18px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:8px}.tcard .fchart{margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;display:grid;grid-template-columns:72px 1fr;grid-template-areas:'h hd' 'h n';align-items:center;column-gap:12px}.tcard .fchart>svg,.tcard .fchart .fingerhand{grid-area:h;width:72px;height:auto}.tcard .fchart-head{grid-area:hd;display:flex;justify-content:space-between;gap:8px}.tcard .fchart-notes{grid-area:n;text-align:left!important;font-size:13px;opacity:.85}.tcard .recbar{margin:0!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12));justify-content:flex-start;gap:8px}.tcard .nowcard{margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12))!important}.octrow{display:flex;justify-content:center;margin:8px 0}.octsel{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.octsel select{min-height:44px;border-radius:999px;border:1.5px solid var(--bd3,rgba(0,0,0,.2));background:var(--card,#fff);color:var(--text);padding:0 14px;font-weight:800}"}</style>
+            <style>{OCTAVE_CSS + SCALE_CSS + ".sensei-scroll .sbrow{margin-bottom:-8px}.sensei-scroll .tstaff{margin:0 0 2px}.sensei-scroll .tcard{margin-top:-16px}.nowcard>.nowcard-act{margin:0 0 8px}.nowcard>.nowcard-s{display:block}.tcard .recbar{flex-wrap:wrap}.tcard .recrow2{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .recrow2 .octctl{display:flex;align-items:center;gap:6px}.tcard .recrow2 .octbtn{width:36px;height:36px;min-height:0}.tcard .recbar>.replaybtn{min-height:38px;padding:0 14px;margin:0 0 0 auto}.tcard .recrow2{justify-content:center}.tcard .fchart-notes{display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .fchart-notes .octctl{display:flex;align-items:center;gap:4px;flex:0 0 auto}.tcard .fchart-notes .octbtn{width:34px;height:34px;min-height:0}.tcard .fchart-notes .octlbl{font-size:12px}.tcard{background:var(--card,#fff);border:1.5px solid var(--bd,rgba(0,0,0,.1));border-radius:22px;padding:10px 12px 12px;margin:8px 0;box-shadow:0 6px 18px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:8px}.tcard .fchart{margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;display:grid;grid-template-columns:72px 1fr;grid-template-areas:'h hd' 'h n';align-items:center;column-gap:12px}.tcard .fchart>svg,.tcard .fchart .fingerhand{grid-area:h;width:72px;height:auto}.tcard .fchart-head{grid-area:hd;display:flex;justify-content:space-between;gap:8px}.tcard .fchart-notes{grid-area:n;text-align:left!important;font-size:13px;opacity:.85}.tcard .recbar{margin:0!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12));justify-content:flex-start;gap:8px}.tcard .nowcard{margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12))!important}.octrow{display:flex;justify-content:center;margin:8px 0}.octsel{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.octsel select{min-height:44px;border-radius:999px;border:1.5px solid var(--bd3,rgba(0,0,0,.2));background:var(--card,#fff);color:var(--text);padding:0 14px;font-weight:800}"}</style>
             {octaves > 1 && (
               <OctaveStage onPractice={(sq: any) => { setOctaves(1); startOctavePractice && startOctavePractice(sq); }} notes={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.notes : DEFAULT_SCALE} label={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.label : "C Major Scale"} octaves={octaves} setOctaves={setOctaves} hand={hand} setHand={setHand} lang={lang} onClose={() => setOctaves(1)} />
             )}
-            <div className="recbar">
+            {!toolsShown && (
+              <button type="button" className="sj-toolsbtn" data-more-tools="1" aria-expanded="false" onClick={() => { playUi("click"); logUsage("scale", "tools"); rememberFold(TEACHER_TOOLS_KEY); setToolsOpen(true); }}>
+                <span aria-hidden="true">🧰</span> <span>{pickT(lang, "เครื่องมือเพิ่มเติม", "More tools", "更多工具")}</span> <span aria-hidden="true">▾</span>
+              </button>
+            )}
+            {toolsShown && <div className="recbar">
               <button className={`recbtn${recording ? " on" : ""}`} onClick={toggleRecord}>
                 {recording ? `■ ${lc.recStop}` : `● ${lc.recRecord}`}
               </button>
@@ -195,7 +235,7 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
                 <span className="octlbl">C{pianoOct}–B{pianoOct + 1}</span>
                 <button className="octbtn" onClick={() => setPianoOct(o => Math.min(5, o + 1))} disabled={pianoOct >= 5} aria-label={xl(lang, "Octave up")}>▶</button>
               </div></div>}
-            </div>
+            </div>}
             {merged && nowEl}
             </div>
 
