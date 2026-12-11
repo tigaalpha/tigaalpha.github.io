@@ -20,7 +20,7 @@
      npm run build && node scripts/verify-pathway-doors.mjs
      metro    the app-wide metronome is the wood block, scheduled on the audio clock exactly one beat apart
 
-     ONLY=pure,lesson node scripts/verify-pathway-doors.mjs      # a subset: pure, lesson, drill, chords, metro
+     ONLY=pure,lesson node scripts/verify-pathway-doors.mjs      # a subset: pure, lesson, drill, chords, metro, skin
      LANGS=en,th OUT=/some/dir node scripts/verify-pathway-doors.mjs   # screenshots doors-<screen>-<lang>.png land in OUT
 
    Supabase is blocked, so nothing is written anywhere. Headless only: it cannot hear a sound or feel a phone. Part B exits 1
@@ -163,7 +163,7 @@ if (want("pure")) {
 }
 
 /* ═══════════════ PART B: the built app, as a fresh guest ═══════════════ */
-const BROWSER = ["lesson", "drill", "chords", "metro"].filter(want);
+const BROWSER = ["lesson", "drill", "chords", "metro", "skin"].filter(want);
 if (BROWSER.length) {
   let pwm = null;
   try { pwm = await import("playwright"); } catch (e) {
@@ -193,10 +193,11 @@ if (BROWSER.length) {
   /* A fresh guest: no profile, no progress. Seeded: the language this "device" used last (so the page is in the language under
      test), the two test doors that expose what was scheduled (tg_test_hook) and let a bot press keys (tg_pa_testhook), and a
      microphone / MIDI that refuse, as in every other harness. The guest's 3 free starts are NOT lifted: each flow fits in them. */
-  async function guest(lang) {
+  async function guest(lang, seed = {}) {
     const ctx = await b.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
     await ctx.route(/supabase\.co/, r => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
-    await ctx.addInitScript(({ lang }) => {
+    await ctx.addInitScript(({ lang, seed }) => {
+      for (const k of Object.keys(seed)) if (localStorage.getItem(k) == null) localStorage.setItem(k, seed[k]);
       if (!localStorage.getItem("tg_guest_profile")) localStorage.setItem("tg_guest_profile", JSON.stringify({ lang }));   // the one thing a guest has chosen: the language (same seed as smoke-guest-trial)
       localStorage.setItem("tg_test_hook", "1"); localStorage.setItem("tg_pa_testhook", "1");
       try { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("no mic")); } catch (e) {}
@@ -207,7 +208,7 @@ if (BROWSER.length) {
         const st = OscillatorNode.prototype.start;
         OscillatorNode.prototype.start = function (when) { try { window.__oscLog.push({ type: this.type, when: when || 0, now: this.context.currentTime }); } catch (e) {} return st.apply(this, arguments); };
       } catch (e) {}
-    }, { lang });
+    }, { lang, seed });
     const p = await ctx.newPage();
     const errs = []; p.on("pageerror", e => errs.push(String(e && e.message || e).slice(0, 200)));
     await p.goto(BASE, { waitUntil: "load" }); await p.waitForTimeout(2600);
@@ -455,6 +456,53 @@ if (BROWSER.length) {
       } catch (e) { rec(`[${lang}] chords flow ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "chords-FAILED").catch(() => {}); }
       await s.ctx.close();
     }
+  }
+  /* a key skin the player equipped keeps the lit key; the hand is the strip on the key's front edge and the finger badge
+     (owner's decision of 2026-12-10, revised 2026-12-11: a skin is nothing but its lit colour, so the hand's colour may not
+     paint over it). Two bought skins: one of the first nine, and one of the four that had no lit colour at all. */
+  if (want("skin")) {
+    const SKINS = { sunset: "255, 158, 0", void: "168, 107, 255" };
+    const read = (p, scope) => p.evaluate((scope) => {
+      const k = document.querySelector(scope + " .pk.lit"); if (!k) return null;
+      const cs = getComputedStyle(k), af = getComputedStyle(k, "::after"), f = k.querySelector(".finger"), kb = k.getBoundingClientRect();
+      return { skin: document.body.dataset.skin, bg: cs.backgroundImage, bgc: cs.backgroundColor, strip: af.content && af.content !== "none" ? af.backgroundColor : null, stripH: parseFloat(af.height) || 0, keyH: kb.height, badge: f ? getComputedStyle(f).backgroundColor : null };
+    }, scope);
+    const openLesson = async (p) => {
+      await p.click("#pcard-scale"); await p.waitForTimeout(500);
+      await (await p.$$(".keypanel button"))[0].click(); await p.waitForTimeout(400);
+      const keys = await p.$$(".keypanel button"); await keys[1].click(); await p.waitForTimeout(2600);
+      await clear(p);
+      await p.waitForSelector(".pw .pk.lit", { timeout: 8000 }).catch(() => {});
+    };
+    for (const skin of Object.keys(SKINS)) {
+      const s = await guest("en", { tg_skin: skin }), p = s.p;
+      try {
+        await openLesson(p);
+        const t = await read(p, ".pw");
+        rec(`skin ${skin}: the Teacher page's lit key keeps the skin's own colour`, !!t && t.skin === skin && t.bg.includes(SKINS[skin]) && !t.bg.includes(RH), t ? t.bg.slice(0, 110) : "no lit key");
+        rec(`skin ${skin}: the right hand is a blue strip on the key's front edge (not the whole key)`, !!t && !!t.strip && t.strip.includes(RH) && t.stripH >= 7 && t.stripH <= 12 && t.stripH < t.keyH / 3, t ? `${t.strip} · ${t.stripH}px of ${Math.round(t.keyH)}px` : "");
+        await shot(s, "skin-" + skin + "-teacher");
+        await clear(p);
+        await p.click(".nowcard-go"); await p.waitForSelector(".practiceov", { timeout: 8000 }); await p.waitForTimeout(700);
+        const r = await read(p, ".practiceov");
+        rec(`skin ${skin}: Practice, right hand: skin on the key, blue strip`, !!r && r.bg.includes(SKINS[skin]) && !!r.strip && r.strip.includes(RH), r ? `${r.bg.slice(0, 60)} · ${r.strip}` : "");
+        await shot(s, "skin-" + skin + "-practice");
+        await p.click(".practicehand .handtoggle"); await p.waitForTimeout(500);
+        const l = await read(p, ".practiceov");
+        rec(`skin ${skin}: Practice, left hand: skin on the key, orange strip`, !!l && l.bg.includes(SKINS[skin]) && !!l.strip && l.strip.includes(LH), l ? `${l.bg.slice(0, 60)} · ${l.strip}` : "");
+        await shot(s, "skin-" + skin + "-practice-left");
+        rec(`skin ${skin}: no page errors`, s.errs.length === 0, s.errs.join(" | "));
+      } catch (e) { rec(`skin ${skin}: the flow ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "skin-FAILED").catch(() => {}); }
+      await s.ctx.close();
+    }
+    // and the basic skin is untouched: the whole key in the hand's colour, no strip
+    const s0 = await guest("en"), p0 = s0.p;
+    try {
+      await openLesson(p0);
+      const t0 = await read(p0, ".pw");
+      rec("basic skin: the whole lit key is the hand's colour and there is no strip", !!t0 && t0.skin === "aqua" && (t0.bg + " " + t0.bgc).includes(RH) && !t0.strip, t0 ? `${t0.skin} · ${t0.bgc} · strip ${t0.strip}` : "");
+    } catch (e) { rec("basic skin: the flow ran to the end", false, String(e && e.message || e).slice(0, 200)); }
+    await s0.ctx.close();
   }
   await b.close(); server.close();
   console.log("screenshots: " + OUT);

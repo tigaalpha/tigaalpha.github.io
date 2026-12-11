@@ -2947,6 +2947,15 @@ body[data-skin="fire"] .pk.w.lit{background:linear-gradient(180deg,#ff6b35,#c112
 body[data-skin="fire"] .pk.b.lit{background:linear-gradient(180deg,#ff6b35,#6b0f16);box-shadow:0 0 14px #ff6b35}
 body[data-skin="galaxy"] .pk.w.lit{background:linear-gradient(180deg,#c084fc,#7c3aed 40%,#fff);box-shadow:0 0 16px #a855f7,0 0 40px #a855f766}
 body[data-skin="galaxy"] .pk.b.lit{background:linear-gradient(180deg,#a855f7,#4c1d95);box-shadow:0 0 14px #a855f7}
+/* 2026-12-11: four skins were on sale without a lit colour of their own (the key stayed the basic clay after the purchase) */
+body[data-skin="jade"] .pk.w.lit{background:linear-gradient(180deg,#3ddc84,#1fa860 40%,#fff);box-shadow:0 0 16px #3ddc84,0 0 40px #3ddc8466}
+body[data-skin="jade"] .pk.b.lit{background:linear-gradient(180deg,#3ddc84,#0d3a24);box-shadow:0 0 14px #3ddc84}
+body[data-skin="magma"] .pk.w.lit{background:linear-gradient(180deg,#ff5a1a,#d63a00 40%,#fff);box-shadow:0 0 16px #ff5a1a,0 0 40px #ff5a1a66}
+body[data-skin="magma"] .pk.b.lit{background:linear-gradient(180deg,#ff5a1a,#3a0d00);box-shadow:0 0 14px #ff5a1a}
+body[data-skin="keysakura"] .pk.w.lit{background:linear-gradient(180deg,#ff8fc0,#f06aa6 40%,#fff);box-shadow:0 0 16px #ff8fc0,0 0 40px #ff8fc066}
+body[data-skin="keysakura"] .pk.b.lit{background:linear-gradient(180deg,#ff8fc0,#5c1236);box-shadow:0 0 14px #ff8fc0}
+body[data-skin="void"] .pk.w.lit{background:linear-gradient(180deg,#a86bff,#6d3fd6 40%,#fff);box-shadow:0 0 16px #a86bff,0 0 40px #a86bff66}
+body[data-skin="void"] .pk.b.lit{background:linear-gradient(180deg,#a86bff,#0a0616);box-shadow:0 0 14px #a86bff}
 /* Prism is the one legendary skin allowed to keep a moving multi-hue gradient —
    unlike the app's own default styling, a purchased cosmetic's whole value is
    looking different/special, so this is exempt from the one-flat-pink rule. */
@@ -4376,12 +4385,16 @@ html[dir="rtl"] .pcardarrow{display:inline-flex;align-items:center;transform:sca
 html[dir="rtl"] .pcard:hover .pcardarrow{transform:scaleX(-1) translateX(4px)}
 
 /* ── Pathway doors round (2026-12-10) ──
-   Practice and the Teacher page: the lit key has the HAND's colour, the pair Play Along uses (music-engine HAND_HUE: right hand
-   cyan-blue 198, left hand orange 28; the Piano sets --lit / --lit-h). Five classes, so it also sits above a skin's own lit colour:
-   which hand plays is information, the skin still dresses every key that is not lit. */
-.kr.kr-hand .pk.w.lit,.kr.kr-hand .pk.b.lit{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),var(--lit,#d97757);background-size:auto;box-shadow:0 0 16px var(--lit,#d97757),0 0 38px hsla(var(--lit-h,14),100%,60%,.42)}
-.kr.kr-hand .pk.b.lit{box-shadow:0 0 14px var(--lit,#d97757),0 0 28px hsla(var(--lit-h,14),100%,60%,.5)}
-body[data-skin="prism"] .kr.kr-hand .pk.lit:not(.flash){animation:none}
+   Practice and the Teacher page: the lit key shows which HAND plays, in the pair Play Along uses (music-engine HAND_HUE: right hand
+   cyan-blue 198, left hand orange 28; the Piano sets --lit / --lit-h).
+   2026-12-11 (owner's decision, revised after reading the skins): a key skin IS its lit colour and nothing else, so with a skin the
+   player equipped the lit key keeps the skin and the hand moves to the key's front edge (a strip in the hand's colour) and to the
+   finger badge. With the basic skin the whole key takes the hand's colour, as before. */
+body[data-skin="aqua"] .kr.kr-hand .pk.w.lit,body[data-skin="aqua"] .kr.kr-hand .pk.b.lit,body:not([data-skin]) .kr.kr-hand .pk.w.lit,body:not([data-skin]) .kr.kr-hand .pk.b.lit{background:linear-gradient(180deg,rgba(255,255,255,.42),rgba(255,255,255,0) 62%),var(--lit,#d97757);background-size:auto;box-shadow:0 0 16px var(--lit,#d97757),0 0 38px hsla(var(--lit-h,14),100%,60%,.42)}
+body[data-skin="aqua"] .kr.kr-hand .pk.b.lit,body:not([data-skin]) .kr.kr-hand .pk.b.lit{box-shadow:0 0 14px var(--lit,#d97757),0 0 28px hsla(var(--lit-h,14),100%,60%,.5)}
+body[data-skin]:not([data-skin="aqua"]) .kr.kr-hand .pk.lit::after{content:"";position:absolute;left:-1px;right:-1px;bottom:-1px;height:10px;border-radius:0 0 4px 4px;background:var(--lit,#d97757);box-shadow:0 -1.5px 0 rgba(255,255,255,.9),0 0 10px var(--lit,#d97757);pointer-events:none}
+body[data-skin]:not([data-skin="aqua"]) .kr.kr-hand .pk.b.lit::after{height:8px}
+body[data-skin]:not([data-skin="aqua"]) .kr.kr-hand .pk.w.lit .kn{bottom:13px;color:rgba(0,0,0,.62)}
 .kr.kr-hand .finger{background:hsl(var(--lit-h,0),85%,34%);box-shadow:0 0 8px hsla(var(--lit-h,0),100%,50%,.6)}
 /* drill list (Play Along scales / chords): the stars of a key that has been played, a tick on it, one "start here" badge */
 .drillcard-start{display:inline-block;margin-inline-start:8px;padding:2px 9px;border-radius:999px;background:#d97757;color:#fff;font-family:var(--f-app);font-size:11px;font-weight:700;line-height:1.5;vertical-align:middle;white-space:nowrap}
