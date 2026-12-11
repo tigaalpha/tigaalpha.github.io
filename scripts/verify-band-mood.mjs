@@ -119,6 +119,28 @@ if (want("model")) {
   }
   check("no song downloads more than 4 MB of instruments, whatever its style and mood (the player's grand included)", worst <= 4 * 1024 * 1024 && !missing.length, `largest: ${(worst / 1048576).toFixed(2)} MB (${worstOf})${missing.length ? " MISSING " + [...new Set(missing)].join(",") : ""}`);
   check("a slow song gets no hand percussion (nothing hurries a 60-80 bpm pulse)", fx("E4", "A4", 64, 1).dev.perc.length === 0);
+  /* 2026-12-11 review: a dark band on a cheerful tune is the worst mistake this model can make, so it is pinned from four sides */
+  const DARKCH = ["melancholy", "tense", "dramatic", "mysterious"], isDark = (m) => DARKCH.includes(m.character);
+  const bright = ["oh_susanna", "he_whole_world", "surprise_h", "this_old_man", "blue_danube", "waltz_min", "wild_rose", "minuet_boc", "liebestraum", "twinkle", "mary_lamb", "happy_birthday", "old_macdonald", "yankee_doodle"].filter(byId);
+  const wrong = bright.filter((id) => isDark(moodOf(byId(id))));
+  check(`the well-known bright tunes are not given a dark band (${bright.length} of them, several stored in a way the key detector reads as minor)`, bright.length >= 9 && !wrong.length, wrong.join(", "));
+  const titled = (en, third = "E4", sixth = "A4", bpm = 96) => MOOD.songMood({ ...tune(third, sixth, 1), en, bpm }, { bpb: 4, genre: "romantic" });
+  const words = [["Waltz in A (Chopin)", "playful"], ["The Erlking", "triumphant"], ["To a Wild Rose", "tense"], ["Music for the Royal Fireworks", "tense"], ["I Have Told You", "nostalgic"], ["Heidenroslein", "tender"]];
+  const leaked = words.filter(([en, never]) => { const m = titled(en); return m.from === "title" || (never !== "tender" && m.character === never); });
+  check("a word inside another word, or the composer in brackets, never names the mood (hop in Chopin, king in Erlking, old in told)", !leaked.length, leaked.map((x) => x[0]).join(" · ") || words.map(([en]) => `${en}: ${titled(en).character}`).join(" · "));
+  const lull = titled("Cradle Song"), marchMinor = titled("Funeral March", "Eb4", "Ab4", 60);
+  check("a whole word in the title still does: a cradle song is tender, a funeral march in a minor key is dark and sure", lull.character === "tender" && isDark(marchMinor) && marchMinor.sure === true, `${lull.character} · ${marchMinor.character} sure ${marchMinor.sure}`);
+  /* the natural-minor fixture fits a major scale note for note: by the notes alone that is thin evidence for a folk tune, proven once the leading tone is there */
+  const thin = MOOD.songMood({ ...tune("Eb4", "Ab4", 2), bpm: 60 }, { bpb: 4, genre: "folk", key: { root: 0, minor: true } });
+  const seqLead = tune("Eb4", "Ab4", 2).seq.map(([n, d], i) => [i === 8 ? "B3" : n, d]);
+  const proven = MOOD.songMood({ id: "fixture_lead", seq: seqLead, bpm: 60 }, { bpb: 4, genre: "folk", key: { root: 0, minor: true } });
+  check("a dark character on thin evidence is marked not sure, and with the leading tone it is proven", isDark(thin) && thin.sure === false && thin.proof !== "proven" && isDark(proven) && proven.sure === true && proven.proof === "proven", `thin: ${thin.character} ${thin.proof} sure ${thin.sure} · with B natural: ${proven.character} ${proven.proof} sure ${proven.sure}`);
+  check("every profile says how the mode was proven and whether the band may trust a dark reading", all.every((m) => ["proven", "agreed", "open", "major"].includes(m.proof) && typeof m.sure === "boolean" && (m.sure || isDark(m))));
+  const everyday = SONGS.filter((s) => s.seq && s.bpm && ["kids", "folk", "carol", "gospel"].includes(SONG_GENRES[s.id] || s.sty || ""));
+  const darkEveryday = everyday.map((s) => [s, moodOf(s)]).filter(([, m]) => isDark(m) && m.sure && m.from !== "override" && m.proof !== "proven" && m.from !== "title");
+  check(`no children's song, folk tune, carol or gospel song gets a dark band on the key detector's word alone (${everyday.length} songs)`, everyday.length > 50 && !darkEveryday.length, darkEveryday.slice(0, 6).map(([s]) => s.id).join(", "));
+  const d1 = SONGS.filter((s) => s.seq && s.bpm && s.diff === 1), d1dark = d1.filter((s) => { const m = moodOf(s); return isDark(m) && m.sure; });
+  check(`among the ${d1.length} beginner songs fewer than three in ten get a dark band (it was 86 of 244 before the review)`, d1dark.length / d1.length < 0.3, `${d1dark.length} of ${d1.length}`);
 }
 
 /* ═══ devices: a fixture song that gives every device its chance ═══ */

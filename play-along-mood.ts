@@ -88,7 +88,14 @@ export type MoodProfile = {
   valence: number; arousal: number; character: MoodCharacter; dev: MoodDevices;
   minor: boolean; tonic: number; scale: number[];          // the key the band's added tones are taken from (pitch classes)
   why: string[];                                           // which levers decided, in words (the mood check and the history print it)
-  from: "override" | "features";
+  from: "override" | "title" | "features";
+  /** how the mode was read: "proven" (the tune has a note no major scale holds, e.g. the minor key's raised seventh), "agreed" (two
+      independent readings say minor), "open" (the notes fit a major key as well: the mode alone must not darken the band), "major" */
+  proof: "proven" | "agreed" | "open" | "major";
+  /** false when a DARK character (melancholy, tense, dramatic, mysterious) rests on the notes alone and the evidence is thin: the game
+      then plays the band as it was before the mood model (use-play-along.ts bandArr), because taking the drums away from a cheerful
+      tune is a worse mistake than leaving a sad one plain. Always true for the bright characters, a named piece and a title that says so. */
+  sure: boolean;
   /** the band style to use for a song that has none (a song the player wrote): every song gets an arrangement */
   style: string;
   feat: Record<string, number>;
@@ -107,18 +114,30 @@ export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
   mountain_king: "tense", winter_viv: "tense", flight_bumb: "tense",
   toccata_dm: "dramatic", symphony5: "dramatic", night_bald: "dramatic",
   sugar_plum: "mysterious",
+  /* 2026-12-11 review: well-known bright tunes whose stored notes the key detector reads as a minor key (no leading tone, last note off the tonic) */
+  oh_susanna: "joyful", surprise_h: "playful", he_whole_world: "joyful", blue_danube: "joyful", this_old_man: "playful",
+  mi_babbino: "tender", drink_to_me: "tender", polots_bor: "tender",
+  /* written in a major key, read as minor by both readings of the stored notes */
+  waltz_min: "playful", wild_rose: "tender", minuet_boc: "playful", liebestraum: "tender",
+  faure_dolly_suite_i_berceuse_op_56: "tender", tchaikovsky_morning_prayer_op_39_no_1: "tender",
+  habanera: "mysterious",
 };
-/* words in a title that say what the piece is (matched on the English title and the id) */
+/* words in a title that say what the piece is. Matched on the English TITLE only (not the id, not the composer in brackets) and as
+   whole words or word stems: 2026-12-11 review found /hop/ inside "Chopin", /king/ inside "Erlking", /old / inside "told", /ave/ inside
+   "have", and words that say nothing about the mood ("Wild Rose", "Fireworks", the "Hunt" quartet, "This Old Man", "O Holy Night"). */
 const HINTS: Array<[RegExp, number, number, MoodCharacter | null]> = [
-  [/lullab|cradle|berceuse|sleep|dream|nocturne|evening|prayer|ave\b|serenade|rêverie|reverie/i, 0.05, -0.3, "tender"],
-  [/funeral|requiem|lament|elegy|elegie|tears|sorrow|farewell|adieu|sad|triste|grave|lacrim/i, -0.45, -0.15, "melancholy"],
-  [/march|fanfare|triumph|victory|hymn of|glory|king|emperor|coronation/i, 0.2, 0.3, "triumphant"],
-  [/dance|polka|gigue|jig|reel|gavotte|bourr|tarantell|galop|can.?can|scherzo|rag\b|ragtime|hop|skip|joke|humoresque/i, 0.2, 0.25, "playful"],
-  [/joy|happy|merry|jingle|celebrat|spring|sunshine|party|birthday/i, 0.3, 0.1, "joyful"],
-  [/storm|tempest|battle|witch|ghost|demon|devil|hunt|chase|fire|fury|wild/i, -0.25, 0.35, "tense"],
-  [/night|moon|mist|shadow|secret|myster|spell|fairy|grotto|cave/i, -0.1, -0.15, "mysterious"],
-  [/home|long ago|old |memory|remembr|auld|yesterday|autumn/i, -0.05, -0.1, "nostalgic"],
+  [/\b(?:lullab(?:y|ies)|cradle|berceuse|sleep|asleep|dream|dreams|dreaming|nocturne|evening|prayer|ave|serenade|rêverie|reverie)\b/i, 0.05, -0.3, "tender"],
+  [/\b(?:funeral|requiem|lament|elegy|elegie|tears|sorrow|sorrows|farewell|adieu|sad|triste|lacrimosa)\b/i, -0.45, -0.15, "melancholy"],
+  [/\b(?:march|marche|marches|fanfare|triumph|triumphal|victory|glory|emperor|coronation)\b|\bhymn of\b/i, 0.2, 0.3, "triumphant"],
+  [/\b(?:dance|dances|polka|gigue|jig|reel|gavotte|bourr[ée]e|tarantella|tarantelle|galop|can.?can|scherzo|rag|ragtime|hop|skip|joke|humoresque)\b/i, 0.2, 0.25, "playful"],
+  [/\b(?:joy|joyful|happy|merry|jingle|celebration|spring|sunshine|party|birthday)\b/i, 0.3, 0.1, "joyful"],
+  [/\b(?:storm|tempest|battle|witch|witches|ghost|ghosts|demon|devil|fury)\b/i, -0.25, 0.35, "tense"],
+  [/\b(?:mist|shadow|shadows|secret|mystery|mysterious|spell|grotto|cave)\b/i, -0.1, -0.15, "mysterious"],
+  [/\b(?:long ago|memory|memories|remembrance|auld|yesterday|autumn)\b|\bhome\b/i, -0.05, -0.1, "nostalgic"],
 ];
+const DARK: Record<string, boolean> = { melancholy: true, tense: true, dramatic: true, mysterious: true };
+/* genres whose minor-key pieces are written to be dark (art music): there a second reading that agrees is enough */
+const ART: Record<string, boolean> = { classical: true, romantic: true, baroque: true, impressionism: true };
 /* what a genre says before the notes are read (a small prior, never the decision) */
 const GENRE_PRIOR: Record<string, [number, number]> = {
   kids: [0.2, 0.1], folk: [0.08, 0], carol: [0.1, -0.05], gospel: [0.12, 0.05], jazz: [0.05, 0.05], swing: [0.12, 0.12], bossa: [0.08, -0.08],
@@ -183,11 +202,19 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   const f = songFeatures(song, ctx.bpb || 4);
   const key = ctx.key && typeof ctx.key.root === "number" ? { root: ((ctx.key.root % 12) + 12) % 12, minor: !!ctx.key.minor } : keyOf(f.w);
   const genre = String(ctx.genre || "");
-  const title = String(ctx.title || (song && (song.en || song.title)) || "") + " " + String((song && song.id) || "").replace(/_/g, " ");
+  const title = String(ctx.title || (song && (song.en || song.title)) || "").replace(/\s*\([^)]*\)\s*$/, "");
   const why: string[] = [];
-  /* mode: the strongest single cue for valence */
-  let v = key.minor ? -0.42 : 0.4;
-  why.push(key.minor ? "mode: minor (valence down)" : "mode: major (valence up)");
+  /* mode: the strongest single cue for valence — when the notes PROVE it. The game's key detector decides a tune with no leading tone by
+     its last note, so "Oh! Susanna" (C D E F G A, ending on D) arrives here as D minor (2026-12-11 review: 116 of the 463 "minor" songs
+     had no note that proves it, and 92 of them got a dark band). A minor key is proven by a note no major scale holds together with the
+     rest of the tune (the raised seventh); failing that, a second reading of the same notes (Krumhansl & Kessler's profiles) must agree.
+     When it does not, the mode says little: tempo, register and genre decide. */
+  const tot = f.w.reduce((x, y) => x + y, 0) || 1;
+  const fitsMajor = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].some((r) => MAJ.reduce((x, st) => x + f.w[(r + st) % 12], 0) / tot > 0.97);
+  const proof: "proven" | "agreed" | "open" | "major" = !key.minor ? "major" : !fitsMajor ? "proven" : keyOf(f.w).minor ? "agreed" : "open";
+  const minorSure = proof === "proven" || proof === "agreed";
+  let v = !key.minor ? 0.4 : minorSure ? -0.42 : 0.1;
+  why.push(!key.minor ? "mode: major (valence up)" : minorSure ? `mode: minor, ${proof} (valence down)` : "mode: read as minor by the last note only, the notes fit a major key (not counted)");
   /* tempo: arousal above all, and a share of valence (fast + major reads happy, slow + minor sad) */
   const tA = clamp((f.bpm - 55) / 95, 0, 1), tV = clamp((f.bpm - 96) / 60, -1, 1);
   v += 0.2 * tV;
@@ -213,14 +240,20 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   let ch: MoodCharacter;
   if (v >= 0.2) ch = a >= 0.6 ? (marchLike ? "triumphant" : (f.shortShare >= 0.45 || genre === "kids") ? "playful" : "joyful")
     : a >= 0.36 ? ((genre === "kids" || f.shortShare >= 0.55) ? "playful" : "joyful") : "tender";
-  else if (v > -0.2) ch = a < 0.42 ? (key.minor && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : (key.minor ? "tense" : "playful");
+  else if (v > -0.2) ch = a < 0.42 ? (minorSure && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : (minorSure ? "tense" : "playful");
   else ch = a < 0.36 ? "melancholy" : a < 0.66 ? "tense" : "dramatic";
   /* a title that names the piece's character decides between neighbours (a lullaby in a major key is tender, not joyful) */
-  if (hint) { const [hv] = MOOD_CENTRE[hint], [cv] = MOOD_CENTRE[ch]; if (Math.sign(hv || 0.01) === Math.sign(cv || 0.01) || Math.abs(v) < 0.3) ch = hint; }
-  let from: "override" | "features" = "features";
+  /* (it chooses between neighbours on the same side only: a word in a title never turns a bright tune dark or a dark one bright) */
+  let hinted = false;
+  let from: "override" | "title" | "features" = "features";
+  if (hint) { const [hv] = MOOD_CENTRE[hint], [cv] = MOOD_CENTRE[ch]; if (Math.sign(hv || 0.01) === Math.sign(cv || 0.01)) { ch = hint; hinted = true; from = "title"; } }
   const ov = song && MOOD_OVERRIDES[song.id];
   if (ov) { ch = ov; from = "override"; why.push("a well-known piece: its character is named in MOOD_OVERRIDES"); }
-  if (from === "override" || hint) { const [cv, ca] = MOOD_CENTRE[ch]; v = clamp((v + cv) / 2, -1, 1); a = clamp((a + ca) / 2, 0, 1); }
+  if (from === "override" || hinted) { const [cv, ca] = MOOD_CENTRE[ch]; v = clamp((v + cv) / 2, -1, 1); a = clamp((a + ca) / 2, 0, 1); }
+  /* a dark band (no kit, a heartbeat, tremolo, a lament) is only played on good evidence: a named piece, a title that says so, a proven
+     minor key, or in art music a minor key two readings agree on. Otherwise the profile is still returned, marked not sure. */
+  const sure = !DARK[ch] || from === "override" || hinted || proof === "proven" || (proof === "agreed" && !!ART[genre]);
+  if (!sure) why.push("dark by the notes alone, on thin evidence: the game plays the band without the mood devices");
   const dev = { ...MOOD_DEVICES[ch], perc: MOOD_DEVICES[ch].perc.slice() };
   /* tempo entrainment: under 80 bpm nothing is added that would hurry the pulse; a very fast piece gets no extra hand percussion on the sixteenths */
   if (f.bpm < 72) dev.perc = [];
@@ -228,6 +261,6 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   const style = ch === "joyful" || ch === "playful" ? "folk" : ch === "triumphant" || ch === "dramatic" || ch === "tense" ? "classical" : ch === "mysterious" ? "impressionism" : "romantic";
   return {
     valence: +v.toFixed(3), arousal: +a.toFixed(3), character: ch, dev, minor: key.minor, tonic: key.root, scale: steps.map((s) => (key.root + s) % 12),
-    why, from, style, feat: { bpm: f.bpm, nps: +f.nps.toFixed(2), mean: +f.mean.toFixed(1), range: f.range, shortShare: +f.shortShare.toFixed(2), offShare: +f.offShare.toFixed(2), leap: +f.leap.toFixed(2) },
+    why, from, proof, sure, style, feat: { bpm: f.bpm, nps: +f.nps.toFixed(2), mean: +f.mean.toFixed(1), range: f.range, shortShare: +f.shortShare.toFixed(2), offShare: +f.offShare.toFixed(2), leap: +f.leap.toFixed(2) },
   };
 }

@@ -942,7 +942,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      names, so every song gets an arrangement; a song whose mood cannot be read plays the band as it was. */
   function bandArr(meta) {
     let mood = null;
-    try { if (meta && meta.seq && meta.bpm) mood = songMood(meta, { bpb: beatsPerBarOf(meta), genre: SONG_GENRES[meta.id] || meta.sty || "", key: detectSongKey(meta) }); } catch (e) { mood = null; }
+    /* 2026-12-11 review · two cases keep the band as it was before the mood model: a generated drill (scales, chords: "with the beat"
+       is the point, and a minor scale is not a sad song), and a dark character that rests on thin evidence (mood.sure false: the key
+       detector reads some cheerful tunes as minor, and a band without its drums on "Oh! Susanna" is the worse mistake). */
+    try { if (meta && meta.seq && meta.bpm && !meta.drill) mood = songMood(meta, { bpb: beatsPerBarOf(meta), genre: SONG_GENRES[meta.id] || meta.sty || "", key: detectSongKey(meta) }); } catch (e) { mood = null; }
+    if (mood && mood.sure === false) mood = null;
     return { mood, style: (meta && (SONG_GENRES[meta.id] || meta.sty)) || (mood ? mood.style : "") };
   }
   function makeBand(meta, data) {

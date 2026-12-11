@@ -87,6 +87,12 @@ for (const s of SONGS) {
   byGenre.set(g, arr);
 }
 const picks = [...byGenre.entries()].flatMap(([g, arr]) => arr.map((s) => ({ g, s })));
+/* 2026-12-11 · a dark band (the heartbeat, the pedal, tremolo, the lament bass) is only played on a named or a proven piece, so the first
+   four songs of a genre no longer happen to carry those roles: the pieces that do are picked by name */
+for (const id of ["mountain_king", "winter_viv", "flight_bumb", "toccata_dm", "symphony5", "night_bald", "sugar_plum", "moonlight", "lacrimosa"]) {
+  const s = SONGS.find((x) => x.id === id);
+  if (s && s.seq && s.bpm && !picks.some((p) => p.s.id === id)) picks.push({ g: SONG_GENRES[id] || "(none)", s });
+}
 
 let notes = 0, bad = 0, songsRun = 0, thrown = 0;
 const badList = [];
@@ -97,7 +103,8 @@ const perStyle = new Map();
 function drive(song, style, hand, plan, withMood = false) {
   const bpb = bpbOf(song.id);
   const pickup = typeof me.pickupBeatsOf === "function" ? (me.pickupBeatsOf(song.seq, bpb) || 0) : 0;
-  const mood = withMood ? moodMod.songMood(song, { bpb, genre: style, key: me.detectSongKey(song) }) : null;
+  let mood = withMood ? moodMod.songMood(song, { bpb, genre: style, key: me.detectSongKey(song) }) : null;
+  if (mood && mood.sure === false) mood = null;   // as the game does (bandArr): a dark reading on thin evidence is not played
   if (mood) { moodChars.add(mood.character); if (!style) style = mood.style; }
   const keySet = mood ? new Set(mood.scale) : null;
   let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...band.bandChordOpts(style, mood) });   // what the game hands the band: a styled band's chords may carry a seventh (2026-12-04)
