@@ -45,6 +45,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_skillsp: "objmax", tg_chat_know: "objmax", tg_sight_best_sprint: "objmax", tg_sight_best_streak: "objmax",
   tg_teacher_outcome_ts: "objmax", tg_adv_ship_car: "objmax",
   tg_note_miss_d: "nestmax", tg_pvp_weak: "nestmax",
+  tg_scale_prog: "nestmax", tg_scale_last: "lww",   // scale journey (scale-progress.ts): every leaf of the marks map is a number that only grows (lit, mem, ld, kept, paid), so neither a mark nor a paid first-time reward can regress on merge; the last round is one small record, newest wins
   tg_read_besttime: "objmin",
   tg_sight_total: "max", tg_eargym_ladder: "max", tg_proof_last: "max",
   tg_plan_tempo: "objmerge",
