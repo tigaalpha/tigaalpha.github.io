@@ -109,7 +109,7 @@ const AC = {
   createDelay: () => node({ delayTime: param(0) }),
   createWaveShaper: () => node({ curve: null, oversample: "none" }),
   createDynamicsCompressor: () => node({ threshold: param(-24), knee: param(30), ratio: param(12), attack: param(0.003), release: param(0.25) }),
-  createBufferSource() { return node({ buffer: null, loop: false, playbackRate: param(1), detune: param(0), start(t) { tr("n", t); }, stop(t) { tr("y", t); } }); },
+  createBufferSource() { return node({ buffer: null, loop: false, playbackRate: param(1), detune: param(0), start(t) { tr(this.loop ? "N" : "n", t); }, stop(t) { tr("y", t); } }); },      // (N: a looped noise, which is what a cymbal crash and a riser are made of)
   createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len), length: len, duration: len / 44100, sampleRate: 44100, numberOfChannels: 1 }; },
   createStereoPanner() { return node({ pan: param(0) }); },
 };
@@ -468,6 +468,24 @@ function grooveOf(runs) {
   for (const list of sigs.values()) for (let i = 1; i < list.length; i++) { o.pairs++; if (list[i] === list[i - 1]) o.same++; }
   return o;
 }
+/* the ending's percussion: in how many songs a cymbal crash (a looped noise, started within 5 ms of the ending) is struck with the
+   last chord. `noKit`: the songs whose band plays no drum kit (a style without one, or a mood that plays none); `kit`: the others. */
+function endingDrums(B = band) {
+  const o = { noKit: 0, noKitCrash: 0, kit: 0, kitCrash: 0 };
+  const songs = usable.filter((_, i) => i % 6 === 0);
+  for (const s of songs) {
+    const a = ARR.get(s.id), st = B.BAND_STYLES[a.style]; if (!st) continue;
+    let r = null; try { r = drive(a, { trace: true }, B); } catch (e) { r = null; }
+    if (!r) continue;
+    const end = r.entries.filter((e) => e.parts.includes("!")).pop(); if (!end) continue;
+    const hs = r.heard.filter((h) => h.e === end), t = hs.length ? Math.min(...hs.map((h) => h.when)) - r.late : end.when;
+    const crash = r.trace.some((x) => x[0] === "N" && Math.abs(+x.slice(2) - t) < 0.005 + r.late);
+    const dr = a.mood ? a.mood.dev.drums : "full", none = st.drums === "none" || dr === "none" || dr === "heart";
+    if (none) { o.noKit++; if (crash) o.noKitCrash++; } else { o.kit++; if (crash) o.kitCrash++; }
+  }
+  return o;
+}
+const endDrumLine = (o) => `the ending's percussion: a cymbal crash is struck with the last chord in ${o.noKitCrash} of ${o.noKit} songs whose band has no drum kit (a style without one, or a mood that plays none), and in ${o.kitCrash} of ${o.kit} songs whose band has one`;
 const grooveLine = (o) => `the human touch (the bass): ${o.down} notes on the first beat of a bar, ${o.downLate} of them off the grid; ${o.off} elsewhere, ${o.offLate} of them late (${(100 * o.offLate / Math.max(1, o.off)).toFixed(0)} %), by ${(o.max * 1000).toFixed(1)} ms at most, ${o.early} early; of ${o.pairs} pairs of songs next to each other in the same style and metre, ${o.same} have the same sequence`;
 const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar; of the ${o.endBars} bars the band ends a phrase in, the tune rests in ${o.endRest} (${(100 * o.endRest / Math.max(1, o.endBars)).toFixed(1)} %)`;
 
@@ -483,7 +501,7 @@ const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tu
    this tree's own (the older log wrote the last chord's two soundings down once, so the two logs cannot be compared; the sound can). If the SOUND digest moves and the ARRANGEMENT
    digest does not, a voice was changed (a drum, a synthesised instrument): re-take the pin on purpose, and run
    scripts/verify-playalong-mic-band.mjs. If the arrangement digest moves, the arranger changed what that player hears. ── */
-const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "91bd10dc90a041db9909ba07" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "8abbde31e6b7db521dccf955" } };
+const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "91bd10dc90a041db9909ba07" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "7f7271c1ffa3e15445bccfc9" } };
 function digest(B, over) {
   const set = new Set(), seen = new Set();
   for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
@@ -525,6 +543,7 @@ if (BANDREV) {
   deviceTable(runs);
   console.log("\n" + shapeLine(shapeOf(runs)));
   console.log(grooveLine(grooveOf(runs)));
+  console.log(endDrumLine(endingDrums()));
   { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine; arrangement digest ${p.arr}, sound digest ${p.snd}; with the song's mood the same drums in ${p.sameWithMood} of ${p.withMood}`); }
   { const p = defaultBand(); console.log(`the default band (no style, no mood, in full): ${p.n} runs, ${p.events} calls to the audio engine; arrangement digest ${p.arr}, sound digest ${p.snd}`); }
   console.log("\n" + modeLine());
@@ -780,6 +799,9 @@ check("...and style by style for the happy characters: the bounce and the hand p
   console.log(grooveLine(gr));
   check("the human touch is the song's own and the downbeat is firm: the bass is on the grid on the first beat of every bar, a few milliseconds late elsewhere (never early, 7 ms at most), and no two neighbouring songs of a style get the same sequence",
     gr.down > 1000 && gr.downLate === 0 && gr.early === 0 && gr.max <= 0.007 && gr.offLate > 0.5 * gr.off && gr.pairs > 50 && gr.same <= 0.02 * gr.pairs, `${gr.downLate} late downbeats, ${gr.same} of ${gr.pairs} pairs the same`);
+  const ed = endingDrums();
+  console.log(endDrumLine(ed));
+  check("the ending has the percussion its song has: no cymbal crash on the last chord of a song whose band plays no drum kit, and one for every band that has a kit", ed.noKit > 30 && ed.noKitCrash === 0 && ed.kit > 30 && ed.kitCrash === ed.kit, `${ed.noKitCrash} of ${ed.noKit} without a kit, ${ed.kitCrash} of ${ed.kit} with one`);
   /* what must not move */
   const pn = pianist(), db = defaultBand();
   check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls), with the song's mood or without it`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0 && pn.withMood > 50 && pn.sameWithMood === pn.withMood, `${pn.pitched} pitched, ${pn.moodLetters} mood letters, the same drums with the mood in ${pn.sameWithMood} of ${pn.withMood}`);

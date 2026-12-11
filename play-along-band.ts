@@ -1942,10 +1942,16 @@ export function createBand(opts) {
         endRing(when, c, beatSec, 0.7 * A, entry);
         entry.parts += "!";
       } else if (finale) {                                                     // the finale: everything at once
-        kick(when, 1); crash(when, 1);
+        /* 2026-12-11 · ...everything the song HAS. The kick, the cymbal and the low drum used to land on every last chord: under a
+           Baroque piece and a carol, which have no drums, and under a melancholy or a tense song, whose mood plays none. Now only a
+           band with a kit strikes them, as hard as its mood's kit is played (fv), and the last bass note follows the same number;
+           the others end on their chord, their bass and the style's own rolled chord. The default band and a styled song with
+           its full kit: exactly as before (fv 1). */
+        const fv = mood ? dv : 1;
+        if (kitdrums !== "none") { kick(when, fv); crash(when, fv); }
         const br = 12 * 3 + c.root, fit = bassRoom(br, kit ? 3 : 2, [br + ((c.pcs[2] - c.root + 12) % 12), br + ((c.pcs[1] - c.root + 12) % 12)]);
-        if (fit) { bass(when + fit[1] * beatSec, fit[0], fit[2] * beatSec, 0.26); note(entry, fit[0], "chord", fit[1], fit[2], "b"); }
-        tom(when, 90, 0.9);
+        if (fit) { bass(when + fit[1] * beatSec, fit[0], fit[2] * beatSec, 0.26 * fv); note(entry, fit[0], "chord", fit[1], fit[2], "b"); }
+        if (kitdrums !== "none") tom(when, 90, 0.9 * fv);
         if (kit) endRing(when, c, beatSec, A, entry);
         entry.parts += "!";
       }
