@@ -191,6 +191,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   // plan 28 · D5: the help given for a note (level 2 or 3) and whether the learner's next try at that note worked (written through the existing learning_* gate: signed-out learners write nothing)
   const helpIvRef = useRef(null);
   const practiceWrongByIdxRef = useRef(new Map()); // Practice v4 A1/A2: index เป้าหมาย → จำนวนครั้งที่พลาด (Map) — A2 ใช้ render ชิปสี, A1 ใช้หั่น spot drill ผ่าน buildSpotTarget/startSpotPractice
+  /* The miss map of the round that has just FINISHED. finishPractice hands the live map to the result and empties it, so the missed-notes drill, which is
+     started from that result, used to be cut from an empty map: buildSpotTarget found nothing and the "practise just these notes" button did nothing at all. */
+  const practiceLastWrongRef = useRef(new Map());
   const practiceIsSpotRef = useRef(false); // Practice v4 §2.2: รอบนี้เป็น Spot Drill (subset) — finishPractice ไม่นับ bumpWeekly("perfect") (ไม่ใช่รอบเต็ม), bumpWeekly("games") นับตามปกติ
   const practicePauseRef = useRef(0);  // gaps > 4 s between consecutive correct hits this drill — TIGA teaching-loop "hesitation" signal (see finishPractice)
   const practiceLastHitRef = useRef(0); // Date.now() of the previous correct hit, for the pause detection above
@@ -648,7 +651,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     practiceHitsRef.current = 0;
     practiceMissRef.current = 0;
     practiceNoteMissesRef.current = [];   // Auto-Teach แม่นยำ (แผนข้อ 3): เริ่มรอบใหม่ = จดใหม่
-    helpIvRef.current = null; practiceWrongByIdxRef.current = new Map(); // Practice v4 §2.3: per-index miss counts reset with every fresh drill (start)
+    helpIvRef.current = null; practiceWrongByIdxRef.current = new Map(); practiceLastWrongRef.current = new Map(); // Practice v4 §2.3: per-index miss counts reset with every fresh drill (start)
     // Derive from lastSeq.isSpot (same pattern as restartPractice below) rather
     // than trusting a pre-set flag: startSpotNote() sets the ref BEFORE calling
     // this function, and a plain `= false` here ran synchronously in the same
@@ -739,7 +742,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     practiceHitsRef.current = 0;
     practiceMissRef.current = 0;
     practiceNoteMissesRef.current = [];   // Auto-Teach แม่นยำ (แผนข้อ 3): เริ่มรอบใหม่ = จดใหม่
-    helpIvRef.current = null; practiceWrongByIdxRef.current = new Map(); // Practice v4 §2.3: per-index miss counts reset with every fresh drill (restart/Play Again)
+    helpIvRef.current = null; practiceWrongByIdxRef.current = new Map(); practiceLastWrongRef.current = new Map(); // Practice v4 §2.3: per-index miss counts reset with every fresh drill (restart/Play Again)
     practiceIsSpotRef.current = practiceTargetRef.current && (lastSeq.current || {}).isSpot ? true : practiceIsSpotRef.current; // a restart of a spot drill stays a spot run (lastSeq.isSpot set by startSpotPractice below)
     practicePauseRef.current = 0;   // TIGA loop signals reset with every fresh drill — same lifecycle as the counters above
     practiceLastHitRef.current = 0;
@@ -816,8 +819,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       mode: practiceModeRef.current,
       chordGroupSize: (seq.chordGroupSize) || 0,
       chordSizes: seq.chordSizes,
-      wrongByIdx: practiceWrongByIdxRef.current,
-      fallbackPcs: practiceNoteMissesRef.current,
+      // from the result screen the live map and list are already flushed: the finished round's own copies are what the drill is cut from
+      wrongByIdx: practiceWrongByIdxRef.current.size ? practiceWrongByIdxRef.current : practiceLastWrongRef.current,
+      fallbackPcs: practiceNoteMissesRef.current.length ? practiceNoteMissesRef.current : practiceMissSnapshotRef.current,
       label: practiceLabelRef.current || seq.label || "",
       bpm: (tgt.find(n => n && typeof n.bpm === "number" && n.bpm > 0) || {}).bpm ?? null,
       key: practiceKeyRef.current,
@@ -1021,6 +1025,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // above — the finish boundary is the only place both are consistent.
     let wrongByIdxSnap = {};
     try { wrongByIdxSnap = Object.fromEntries(practiceWrongByIdxRef.current); } catch (e) {}
+    practiceLastWrongRef.current = practiceWrongByIdxRef.current;   // kept for the missed-notes drill the result offers (startSpotPractice)
     practiceWrongByIdxRef.current = new Map();
 
     // Pathway completion — requires actually passing THIS stage's own drill,

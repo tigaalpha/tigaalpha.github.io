@@ -4568,4 +4568,6 @@ html[data-theme="dark"] .practiceoffer{color:#f0a184}
 .prscale-sub{font-family:var(--f-app);font-size:13.5px;color:var(--text2);margin:0 10px 4px;line-height:1.4}
 .prscale-rw{display:inline-block;margin:4px auto 0;padding:4px 12px;border-radius:99px;background:rgba(255,193,7,.16);border:1px solid rgba(217,154,26,.55);color:var(--text);font-family:var(--f-app);font-size:12.5px;font-weight:700;line-height:1.4}
 .prbig .prscale-offer{display:block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:0;opacity:.85}
+/* the result's buttons are flex items of a scrolling column and carry a fixed minimum height: without this a button with two lines is squeezed back to that minimum and its second line hangs out below it */
+.presultwrap .prbig{flex-shrink:0}
 `;
