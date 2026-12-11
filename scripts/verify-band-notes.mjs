@@ -203,7 +203,8 @@ function drive(a, o = {}, B = band) {
     if (lg.length) lastSeen = lg[lg.length - 1];
   }
   globalThis.__BAND_HEARD = null;
-  const r = { a, b, bars, mel, endBeat, mood, style, entries, heard, hand: o.hand || "right", unlogged: [] };
+  /* `late`: a laid-back song's pitched voices are booked a few milliseconds behind the beat (the mood's own number): known, so not an error */
+  const r = { a, b, bars, mel, endBeat, mood, style, entries, heard, hand: o.hand || "right", unlogged: [], late: mood && B.BAND_STYLES[style] ? Math.max(0, mood.dev.late || 0) / 1000 : 0 };
   attribute(r);
   return r;
 }
@@ -213,16 +214,36 @@ function drive(a, o = {}, B = band) {
    logged [pitch, role] only and not always in the order it played: there the role is looked up by pitch. */
 const MODERN = /\[m, role, entry\.beat/.test(SRC);
 function attribute(r) {
-  const byE = new Map();
+  const byE = new Map(), late = r.late;
   for (const h of r.heard) { if (!h.e) { r.unlogged.push(`a note (${h.midi}) sounded before any half-beat was booked`); continue; } (byE.get(h.e) || byE.set(h.e, []).get(h.e)).push(h); }
   for (const e of r.entries) {
     const hs = byE.get(e) || [], L = e.notes;
     if (MODERN) {
-      if (hs.length === L.length && hs.every((h, i) => h.midi === L[i][0])) hs.forEach((h, i) => { h.ln = L[i]; h.role = L[i][1]; h.vc = L[i][4]; });
-      else {
-        r.unlogged.push(`beat ${e.beat}: the voices were handed ${hs.map((h) => h.midi).join(" ") || "nothing"}, the log says ${L.map((n) => n[0] + "/" + n[1] + "/" + n[4]).join(" ") || "nothing"}`);
-        const used = new Set();
-        for (const h of hs) { const j = L.findIndex((n, k) => !used.has(k) && n[0] === h.midi); if (j >= 0) { used.add(j); h.ln = L[j]; h.role = L[j][1]; h.vc = L[j][4]; } }
+      /* the same pitches, each as often (the order may differ: a chord strummed upward is logged from its lowest note); each heard
+         note is paired with the log's note of that pitch that starts nearest to it */
+      const srt = (x) => x.slice().sort((p, q) => p - q).join(" ");
+      if (srt(hs.map((h) => h.midi)) !== srt(L.map((n) => n[0]))) r.unlogged.push(`beat ${e.beat}: the voices were handed ${hs.map((h) => h.midi).join(" ") || "nothing"}, the log says ${L.map((n) => n[0] + "/" + n[1] + "/" + n[4]).join(" ") || "nothing"}`);
+      /* (the same pitch may sound twice in a half-beat, in two voices or as the two halves of a suspension: of all the ways to pair
+         them, the one in which starts and lengths differ least in sum) */
+      const byM = new Map();
+      hs.forEach((h) => (byM.get(h.midi) || byM.set(h.midi, { h: [], l: [] }).get(h.midi)).h.push(h));
+      L.forEach((n) => { const g = byM.get(n[0]); if (g) g.l.push(n); });
+      const cost = (h, n) => Math.abs(n[2] * r.a.spb + late - h.when) + Math.abs(n[3] * r.a.spb - h.dur);
+      for (const g of byM.values()) {
+        const n = g.h.length;
+        if (!g.l.length) continue;
+        let best = null, bc = 1e9;
+        if (n === g.l.length && n <= 6) {
+          const pick = [], used = new Array(n).fill(false);
+          const walk = (i, sum) => {
+            if (sum >= bc) return;
+            if (i === n) { bc = sum; best = pick.slice(); return; }
+            for (let j = 0; j < n; j++) if (!used[j]) { used[j] = true; pick[i] = j; walk(i + 1, sum + cost(g.h[i], g.l[j])); used[j] = false; }
+          };
+          walk(0, 0);
+        }
+        if (!best) { best = []; const used = new Set(); g.h.forEach((h, i) => { let j = -1, bd = 1e9; g.l.forEach((x, q) => { if (!used.has(q) && cost(h, x) < bd) { bd = cost(h, x); j = q; } }); best[i] = j; if (j >= 0) used.add(j); }); }
+        best.forEach((j, i) => { if (j >= 0) { const x = g.l[j], h = g.h[i]; h.ln = x; h.role = x[1]; h.vc = x[4]; } });
       }
     } else {
       const used = new Set(), ans = e.ans && !(e.parts || "").includes("a") ? e.ans : [];
@@ -455,9 +476,9 @@ function checkRun(r, tally, label) {
     if (m.uni >= 0.12 - 1e-9) t.uni++;
     const where = `beat ${h.e.beat}: ${h.role}/${h.vc} ${h.midi} [${(h.when / spb).toFixed(2)}..${((h.when + h.dur) / spb).toFixed(2)}]`;
     if (h.ln) {
-      const ds = h.when - h.ln[2] * spb, dd = h.dur - h.ln[3] * spb, sp = (SPANS[h.vc] = SPANS[h.vc] || { n: 0, s0: 9, s1: -9, d0: 9, d1: -9 });
+      const ds = h.when - r.late - h.ln[2] * spb, dd = h.dur - h.ln[3] * spb, sp = (SPANS[h.vc] = SPANS[h.vc] || { n: 0, s0: 9, s1: -9, d0: 9, d1: -9 });
       sp.n++; sp.s0 = Math.min(sp.s0, ds); sp.s1 = Math.max(sp.s1, ds); sp.d0 = Math.min(sp.d0, dd); sp.d1 = Math.max(sp.d1, dd);
-      if (ds < -0.008 || ds > JIT + 0.005 || Math.abs(dd) > 0.02) fail("truth", `${where}: the log says it starts at beat ${h.ln[2]} for ${(+h.ln[3]).toFixed(3)} beats; the voice was handed ${(ds * 1000).toFixed(0)} ms later and ${(dd * 1000).toFixed(0)} ms longer than that`);
+      if (ds < -0.008 || ds > 0.016 || Math.abs(dd) > 0.008) fail("truth", `${where}: the log says it starts at beat ${h.ln[2]} for ${(+h.ln[3]).toFixed(3)} beats; the voice was handed ${(ds * 1000).toFixed(0)} ms later and ${(dd * 1000).toFixed(0)} ms longer than that`);
     }
     if (styled && m.worst > (added ? JIT : 0.5 * spb + JIT)) fail("tune:" + h.role, `${where}: together with the tune's ${m.who.midi} [${m.who.beat}..${m.who.beat + m.who.dur}] for ${(m.worst / spb).toFixed(2)} beats (${m.worst.toFixed(2)} s)`);
     if (h.role === "open" && m.uni > JIT) fail("tune:open", `${where}: on a pitch the tune is playing`);
@@ -528,7 +549,7 @@ show(belongs); show(kinds((k) => k === "threw"));
 const unl = kinds((k) => k === "unlogged"), truth = kinds((k) => k === "truth");
 check(`the log is the whole truth: every note handed to a voice is a note of the log and the other way round, in the same order (${notesAll} notes)`, unl.length === 0, unl.length ? `${unl.length} half-beats differ` : "");
 show(unl);
-check("...and each sounds when, and for as long as, the log says (to the band's own micro-timing: at most 40 ms late, never early, the length within 20 ms)", truth.length === 0, truth.length ? `${truth.length} do not` : "");
+check("...and each sounds when, and for as long as, the log says (the start within the band's own micro-timing, 8 ms early to 16 ms late once a laid-back song's lateness is taken off; the length within 8 ms)", truth.length === 0, truth.length ? `${truth.length} do not` : "");
 show(truth);
 const tuneH = kinds((k) => /^tune:(chord|next|scale|ant)$/.test(k)), tuneA = kinds((k) => /^tune:(color|sus|key|pedal|open|answer)$/.test(k));
 check("no tone of the harmony sounds with a note of the tune a semitone from it for longer than an eighth (chord, next, scale, ant)", tuneH.length === 0, tuneH.length ? `${tuneH.length} do` : "");

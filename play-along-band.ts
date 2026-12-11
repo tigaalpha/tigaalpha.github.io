@@ -249,6 +249,13 @@ export function createBand(opts) {
      `opts.deaf` names voices that do NOT listen (a test switch for scripts/verify-band-notes.mjs, which proves with it that its
      check fails when a clash is put back; the game never passes it). ── */
   const TOL = 0.5, DEAF = opts.deaf ? new Set([].concat(opts.deaf)) : null;
+  /* what a voice adds to the seconds it is handed; the arranger listens, books and logs with it, so that a note's span in the log is
+     the span it sounds for (scripts/verify-band-notes.mjs compares the two). A plucked or struck note rings on: pluck(), and keys()
+     when it plays a recording, blacklist RING seconds more for the microphone; a synthesised held voice adds nothing. keysMay: the most keys() can add with this instrument; keysDo: what it adds for these
+     notes (a chord outside the recording's range is synthesised). */
+  const RING = 0.3, EXACT = { ring: 0, roll: 0 };
+  const keysMay = (inst) => (kit && inst && sampleReady(inst) ? { ring: RING, roll: 0 } : EXACT);
+  const keysDo = (inst, ms) => (kit && inst && sampleReady(inst) && ms.every((m) => inReach(inst, m)) ? { ring: RING, roll: 0 } : EXACT);
   const TUNE = !!kit && melList.length > 0 && !(DEAF && DEAF.has("all"));
   const MELMAX = melList.reduce((a, n) => Math.max(a, n.dur || 0), 0);
   function tuneFrom(beat) {            // the first note of the tune that can still be sounding at `beat`
@@ -276,11 +283,11 @@ export function createBand(opts) {
     if (end - t >= min - 1e-6 && (!best || end - t > best[1] + 1e-6)) best = [t - at, end - t];
     return best;
   }
-  function hear(ms, at, len, tol = TOL, min = 0.75, who = "") {
+  function hear(ms, at, len, tol = TOL, min = 0.75, who = "", head = false) {
     if (!TUNE || !(len > tol)) return [[ms, 0, len]];
     const groups = [];
     for (const m of ms) {
-      const r = room(m, at, len, tol, Math.min(min, len), false, who);
+      const r = room(m, at, len, tol, Math.min(min, len), head, who);
       if (!r) continue;
       const g = groups.find((x) => Math.abs(x[1] - r[0]) < 1e-6 && Math.abs(x[2] - r[1]) < 1e-6);
       if (g) g[0].push(m); else groups.push([[m], r[0], r[1]]);
@@ -1241,11 +1248,20 @@ export function createBand(opts) {
   /* 2026-12-04 · the last chord in the style's own colour, rolled upward and left to ring: a harp for the styles that have one, a
      strummed guitar for the plucked ones, the electric piano; the harpsichord and the organ already play the last chord as the style's lead, and the strings styles let their pad speak. */
   function endRing(when, c, beatSec, A, entry) {
-    const at = entry.beat + (entry.off || 0), free = (ms, len) => ms.filter((m) => clean(m, at, len, TOL, "end"));      // (the notes the tune's last note leaves free: all of them, unless the tune ends on a note outside the chord)
-    const ex = kit.extra || [], up = free([...stack(c, 4), ...stack(c, 5).slice(1)], 3);
-    if (kit.lead === "epiano") { const ep = free(stack(c, 3).slice(1).concat(stack(c, 4).slice(0, 2)), 4); if (ep.length) keys(when, ep, beatSec * 4, 0.036 * A, "electric_piano_1", "l"); note(entry, ep, "chord", 0, 4, "!"); }
-    else if (ex.includes("harp")) { up.forEach((m, k) => pluck(when + k * 0.07, m, beatSec * 3, 0.04 * A * (0.8 + 0.04 * k), "h", "orchestral_harp")); note(entry, up, "chord", 0, 3, "!"); }
-    else if (kit.lead === "pluck") { const sm = free(stack(c, 4), 3); sm.forEach((m, k) => pluck(when + k * 0.03, m, beatSec * 3, 0.045 * A, "h", "acoustic_guitar_nylon")); note(entry, sm, "chord", 0, 3, "!"); }
+    /* (the notes the tune's last note leaves free: all of them, unless the tune ends on a note outside the chord; each is asked for
+       the whole of what it sounds for: its place in the roll, its length and its ring) */
+    const at = entry.beat + (entry.off || 0), ex = kit.extra || [];
+    const ring = (ms, beats, roll, play) => {
+      const span = beats + (RING + roll * Math.max(0, ms.length - 1)) / beatSec, ok = ms.filter((m) => clean(m, at, span, TOL, "end"));
+      ok.forEach((m, k) => { play(m, k); note(entry, m, "chord", k * roll / beatSec, beats + RING / beatSec, "!"); });
+    };
+    if (kit.lead === "epiano") {
+      const ep = stack(c, 3).slice(1).concat(stack(c, 4).slice(0, 2)), may = keysMay("electric_piano_1");
+      const ok = ep.filter((m) => clean(m, at, 4 + (may.ring + may.roll * (ep.length - 1)) / beatSec, TOL, "end"));
+      if (ok.length) { const did = keysDo("electric_piano_1", ok); keys(when, ok, beatSec * 4, 0.036 * A, "electric_piano_1", "l"); ok.forEach((m, k) => note(entry, m, "chord", k * did.roll / beatSec, 4 + did.ring / beatSec, "!")); }
+    }
+    else if (ex.includes("harp")) ring([...stack(c, 4), ...stack(c, 5).slice(1)], 3, 0.07, (m, k) => pluck(when + k * 0.07, m, beatSec * 3, 0.04 * A * (0.8 + 0.04 * k), "h", "orchestral_harp"));
+    else if (kit.lead === "pluck") ring(stack(c, 4), 3, 0.03, (m, k) => pluck(when + k * 0.03, m, beatSec * 3, 0.045 * A, "h", "acoustic_guitar_nylon"));
   }
 
   /* Book every half-beat from where we are up to LOOKAHEAD ahead.
@@ -1315,7 +1331,8 @@ export function createBand(opts) {
        early (a note booked in the past would be played at once, out of time). An off-beat eighth of a swung style is late by the swing. */
     pro = !!kit && full && MX.pro !== false;      // (opts.mix.pro = false: the offline lab renders a styled band with the old drum voices, to measure the new ones against)
     const hi = Math.round(beat * 2);
-    if (kit && SW > 0.5 && !onBeat) when += (SW - 0.5) * beatSec;
+    const sw = kit && SW > 0.5 && !onBeat ? SW - 0.5 : 0;      // how late (beats) this half-beat is played: the swing
+    if (sw) when += sw * beatSec;
     /* 2026-12-11 · the human touch belongs to the song, and the downbeat is firm. `hk`: the half-beat's number moved by the song's own
        (SEED), so the accents and the few milliseconds of lateness are this song's and no other's; on the first beat of a bar nothing is
        late and nothing is soft (hV 1.00-1.06, hT 0): the bar line is where the player takes the time from, and where the kick and the
@@ -1482,6 +1499,7 @@ export function createBand(opts) {
       }
     }
     const entry = { beat, when, drum, pos, parts: "", extras: "", notes: [], lvl, bar, mood: mt };   // parts: the pitched layers; extras: crash and toms; notes: [midi, role] of every pitched note; mood: the mood devices booked on this beat (one letter each)
+    if (sw) (entry as any).off = sw;                       // (the beats this entry's notes start after its own beat: the swing, and for the ending the tune's last note)
     log.push(entry);
     if (log.length > 400) log.shift();
     if (!full || !c) return;
@@ -1496,32 +1514,38 @@ export function createBand(opts) {
     const finale = FINH != null ? Math.abs(beat - FINH) < 1e-6 : chordStart && last && (L1 || !!kit) && bars.length > 1;
     const lastC = bars[bars.length - 1];
     /* the ending is struck on the tune's last note, which may fall a sixteenth after this half-beat: everything pitched on this beat IS the ending */
-    if (finale && FIN != null && FIN > FINH + 1e-6) { (entry as any).off = FIN - FINH; when += (FIN - FINH) * beatSec; }
+    if (finale && FIN != null && (sw || FIN > FINH + 1e-6)) { (entry as any).off = FIN - FINH; when += (FIN - FINH - sw) * beatSec; }      // (not the swung off-beat: the note itself)
     /* the beats of this chord the band plays: to the end of the song, and no further than the ending when that falls inside the chord */
     const clen = finale && FIN != null ? Math.max(1, Math.min(lastC.at + lastC.len, endBeat + 1) - FIN)
       : Math.min(FIN != null && FIN > c.at + 1e-6 && FIN < c.at + c.len - 1e-6 ? FIN - c.at : c.len, Math.max(1, endBeat - c.at + 1));
     /* ── the band listens (room / hear, above). at0: the beat this entry's notes start on.
        heard()     books a chord wanted for `secs` from `at` beats after it: `fn(notes, seconds later, seconds)` plays one group, and the
                    log takes each note with the span it really sounds for. A group the tune leaves alone is handed the caller's own
-                   numbers, untouched.
+                   numbers, untouched. What a voice adds to the seconds it is handed belongs to the note, and the tune is asked about
+                   all of it: `ring` (a plucked or struck note rings on: the 0.3 s the voice itself blacklists for the microphone)
+                   and `roll` (the seconds between the strings of a rolled or strummed chord; `up`: struck from the top). `head`: a
+                   note of a rhythm (a stab, a pluck) sounds on its own beat or not at all. A voice that may or may not be a
+                   recording says what it really did (`fn` returns { ring, roll }).
        bassRoom()  where a bass note may sound, [note, beats later, beats]: the note itself, cut off before the tune gets there when a
                    beat of it is left (so a root still lands on its own beat); else one of `alts` (the chord's fifth, its third) for the
                    whole span; else the note once the tune has moved on; else null: the bass rests. */
     const at0 = beat + ((entry as any).off || 0);
-    const heard = (ms, at, secs, role, vc, fn, tol = TOL, min = 0.75, who = "") => {
-      const len = secs / beatSec; let any = false;
-      for (const [g, off, ln] of hear(ms, at0 + at, len, tol, min, who)) {
-        const whole = off === 0 && ln === len;
-        fn(g, whole ? 0 : off * beatSec, whole ? secs : ln * beatSec);
-        for (const m of g) note(entry, m, typeof role === "function" ? role(m) : role, at + off, ln, vc);
+    const heard = (ms, at, secs, role, vc, fn, o: any = {}) => {
+      const ring = o.ring || 0, roll = o.roll || 0, more = (ring + roll * Math.max(0, ms.length - 1)) / beatSec, len = secs / beatSec + more;
+      let any = false;
+      for (const [g, off, ln] of hear(ms, at0 + at, len, o.tol == null ? TOL : o.tol, o.min == null ? 0.75 : o.min, o.who || "", !!o.head)) {
+        const whole = off === 0 && ln === len, nom = whole ? secs : (ln - more) * beatSec;
+        if (!(nom >= Math.min(secs, 0.08))) continue;                    // (too little of it is left to be a note)
+        const did = fn(g, whole ? 0 : off * beatSec, nom) || o, rg = did.ring || 0, rl = did.roll || 0;
+        g.forEach((m, j) => note(entry, m, typeof role === "function" ? role(m) : role, at + off + (o.up ? g.length - 1 - j : j) * rl / beatSec, (nom + rg) / beatSec, vc));
         any = true;
       }
       return any;
     };
     /* the timpani's note: the chord's root (F2 to E3), or its fifth where the tune would sit a semitone from the root (the two notes a
        pair of timpani is tuned to); null when neither is free: the stroke is then the unpitched drum */
-    const timpNote = () => {
-      const lenB = 1.5 / beatSec;
+    const timpNote = (strokes) => {
+      const lenB = (strokes > 1 ? 0.25 : 0) + 1.6 / beatSec;      // (a stroke is blacklisted for 1.6 s: the drum rings)
       for (const pc of [c.root, pcOf3(c)[2]]) { let tm = 36 + (((pc % 12) + 12) % 12); if (tm < 41) tm += 12; if (clean(tm, at0, lenB, TOL, "timp")) return tm; }
       return null;
     };
@@ -1590,12 +1614,11 @@ export function createBand(opts) {
         if (kd === "snare") { snare(when, (0.2 + 0.5 * pr) * A); snare(when + beatSec * 0.25, (0.26 + 0.5 * pr) * A); if (Math.abs(left - 2) < 1e-6 && 2 * beatSec >= 0.25) riser(when, 2 * beatSec, 0.07); }
         else if (kd === "clap") { if (onBeat || left <= 1 + 1e-6) clap(when, (0.55 + 0.3 * pr) * A); if (left <= 1 + 1e-6) clap(when + beatSec * 0.25, (0.6 + 0.3 * pr) * A); }
         else if (kd === "timp") {
-          const tm = timpNote();
+          const tm = timpNote(2);
           if (tm == null) { tom(when, 72, 0.75 * (0.3 + 0.6 * pr) * A); tom(when + beatSec * 0.25, 72, 0.75 * (0.36 + 0.6 * pr) * A); }
           else {
-            const real = timp(when, tm, (0.3 + 0.6 * pr) * A, Math.round(beat * 2));
-            timp(when + beatSec * 0.25, tm, (0.36 + 0.6 * pr) * A, Math.round(beat * 2) + 1);
-            if (real) note(entry, tm, "chord", 0, 1.5 / beatSec, "t");
+            if (timp(when, tm, (0.3 + 0.6 * pr) * A, Math.round(beat * 2))) note(entry, tm, "chord", 0, 1.6 / beatSec, "t");
+            if (timp(when + beatSec * 0.25, tm, (0.36 + 0.6 * pr) * A, Math.round(beat * 2) + 1)) note(entry, tm, "chord", 0.25, 1.6 / beatSec, "t");
           }
         }
         else if (kd === "swell" && Math.abs(left - 2) < 1e-6) sweep(when, 2 * beatSec, 0.045 * A, "highpass", 2500, 9000);
@@ -1606,7 +1629,7 @@ export function createBand(opts) {
       if (kitdrums !== "none") {
         if (!entry.extras.includes("k")) crash(when, mDr === "brush" ? 0.22 : 0.45);
         if (M.arousal >= 0.5) thump(when, "sine", 95, 36, 0.3, 0.2 * A, 0.55);
-      } else if (mood.build === "timp") { const tm = timpNote(); if (tm == null) tom(when, 72, 0.75 * A); else if (timp(when, tm, A, 0)) note(entry, tm, "chord", 0, 1.5 / beatSec, "t"); }
+      } else if (mood.build === "timp") { const tm = timpNote(1); if (tm == null) tom(when, 72, 0.75 * A); else if (timp(when, tm, A, 0)) note(entry, tm, "chord", 0, 1.6 / beatSec, "t"); }
       entry.mood += "X";
     }
     // ── bass. The default band: root, root, fifth, root on the beats (waltz: root, fifth, fifth), an octave bump on the off-beats in
@@ -1622,7 +1645,7 @@ export function createBand(opts) {
     const lamentStep = (lenB) => {
       const nr = 12 * 3 + nxC.root;
       let t = null; for (const d of [1, 2]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }
-      if (t == null || !clean(t, beat, lenB, 0, "lament")) return false;
+      if (t == null || !clean(t, at0, lenB, 0, "lament")) return false;
       bass(when, t, beatSec * lenB, 0.085 * A, true); entry.parts += "b"; note(entry, t, "key", 0, lenB, "b"); entry.mood += "L";
       if (lenB > 0.5) vl.lam = beat;
       return true;
@@ -1658,7 +1681,7 @@ export function createBand(opts) {
          beat no room, the step is taken here, half as long. */
       const approach = (durB, v) => {
         if (vl.lam != null && Math.abs(vl.lam - (beat - 0.5)) < 1e-6) return;
-        if (lamOK && Math.abs(nx.at - beat - 0.5) < 1e-6 && lamentStep(0.45)) return;
+        if (lamOK && Math.abs(nx.at - beat - 0.5) < 1e-6 && lamentStep(0.45 - sw)) return;
         put(apr, beatSec * durB, v, "next");
       };
       if (bk === "walk") {
@@ -1749,10 +1772,12 @@ export function createBand(opts) {
       if (kit && !finale && !L2 && !brk && on("q")) {
         const bn = voice(c, "q", low ? 48 : 60, low ? 64 : 76, melDuring(c));
         const ki = keysInstOf(kit);
-        heard(bn, 0, dur * 0.98, "chord", "q", (g, t, d) => {
-          if (ki && sampleReady(ki)) keys(when + t + hT(6, 8), g, d * (0.95 / 0.98), 0.011 * A, ki, "c");
-          else section(when + t, g, d, { sample: mood ? strSample() : padInst, v: (padInst ? 0.02 : 0.024) * A, type: "triangle", attack: 0.3, release: 0.5, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c", swell: !!(mood && mood.swell) });
-        });
+        const bedKeys = !!ki && sampleReady(ki);
+        heard(bn, 0, dur * (bedKeys ? 0.95 : 0.98), "chord", "q", (g, t, d) => {
+          if (bedKeys) { keys(when + t + hT(6, 8), g, d, 0.011 * A, ki, "c"); return keysDo(ki, g); }
+          section(when + t, g, d, { sample: mood ? strSample() : padInst, v: (padInst ? 0.02 : 0.024) * A, type: "triangle", attack: 0.3, release: 0.5, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c", swell: !!(mood && mood.swell) });
+          return EXACT;
+        }, bedKeys ? keysMay(ki) : EXACT);
         if (!L1 && hand === "right") {
           const br = 12 * 3 + c.root, bl = Math.min(dur, beatSec * 2) * 0.9 / beatSec;
           const fit = bassRoom(br, bl, [br + ((c.pcs[2] - c.root + 12) % 12), br + ((c.pcs[1] - c.root + 12) % 12)]);
@@ -1771,11 +1796,17 @@ export function createBand(opts) {
         const stepB = c.len >= 3 ? 1 : 0.5, nn = Math.min(fig.length, Math.max(1, Math.floor(c.len / stepB)));
         let played = 0;
         for (let k = 0; k < nn; k++) {
-          const ringS = dur - k * stepB * beatSec, ringB = Math.min(4.5, ringS) / beatSec;
-          const r = room(fig[k], at0 + k * stepB, ringB, TOL, Math.min(1, ringB), true, "piano");
+          /* what grand() sounds for: the recorded grand rings to the end of the chord (4.5 s at most) and 0.7 s on, its pedal down;
+             the synthesised note 3 s at most */
+          const left = dur - k * stepB * beatSec, rec = sampleReady("acoustic_grand_piano") && inReach("acoustic_grand_piano", fig[k]);
+          if (!(left > 0.2)) break;
+          const want = (rec ? Math.min(4.5, left) + 0.7 : Math.min(3, left)) / beatSec;
+          const r = room(fig[k], at0 + k * stepB, want, TOL, Math.min(1, want), true, "piano");
           if (!r) continue;
-          grand(when + k * stepB * beatSec + hT(9 + k, 10), fig[k], r[1] < ringB - 1e-6 ? r[1] * beatSec : ringS, 0.03 * A * (1 - 0.14 * k) * hV(9 + k));
-          note(entry, fig[k], "chord", k * stepB, r[1], "g"); played++;
+          const hand = r[1] < want - 1e-6 ? r[1] * beatSec - (rec ? 0.7 : 0) : left;
+          if (!(hand > 0.15)) continue;
+          grand(when + k * stepB * beatSec + hT(9 + k, 10), fig[k], hand, 0.03 * A * (1 - 0.14 * k) * hV(9 + k));
+          note(entry, fig[k], "chord", k * stepB, (rec ? Math.min(4.5, hand) + 0.7 : Math.min(3, hand)) / beatSec, "g"); played++;
         }
         if (played) { entry.parts += "g"; entry.mood += "P"; }
       }
@@ -1802,13 +1833,13 @@ export function createBand(opts) {
           : { v: 0.04, cutoff: 3100 };                                        // the band as it was before M2
         if (finale && !big) {
           /* a soft ending for a player who has not built a combo: the chord, held and let go, no hit */
-          heard(notes, 0, Math.max(dur * 1.4, beatSec * 3, 2.4) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * 0.6 * A, type: "sawtooth", attack: 0.12, release: 1.4, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.1]] }), TOL, 1);
+          heard(notes, 0, Math.max(dur * 1.4, beatSec * 3, 2.4) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * 0.6 * A, type: "sawtooth", attack: 0.12, release: 1.4, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.1]] }), { min: 1 });
         } else if (finale) {
           /* P13 · the hit, then the hall: the full chord strikes and lets go, and the swell blooms in under the echo after it —
              the pad ducks after the hit and breathes back, instead of one flat sustain */
           section(when, notes, beatSec * 0.5, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * A, type: "sawtooth", attack: 0.03, release: 0.25, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] });
           note(entry, notes, "chord", 0, 0.5, "c");
-          heard(notes, 0.2 / beatSec, Math.max(dur * 1.6, beatSec * 3, 3) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + 0.2 + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * A, type: "sawtooth", attack: 0.6, release: 1.6, q: 0.7, detune: 7, partials: 3, echo: 0.5, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] }), TOL, 1);
+          heard(notes, 0.2 / beatSec, Math.max(dur * 1.6, beatSec * 3, 3) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + 0.2 + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * A, type: "sawtooth", attack: 0.6, release: 1.6, q: 0.7, detune: 7, partials: 3, echo: 0.5, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] }), { min: 1 });
         } else {
           const pn = voice(c, "pad", low ? 48 : 60, low ? 65 : 77, melDuring(c));          // the triad voiced to move as little as possible from the last one, and away from the notes the player is about to play (measured: a plain voice-led pad up to F4 sat inside the tune and took the kids style to -11.1 dB under the player's note)
           const s7 = kit ? seventhNear(c, pn[2] + 2, low ? 48 : 60, low ? 67 : 79, melDuring(c)) : null;   // 2026-12-04 · the chord's seventh, when it has one and the tune leaves room
@@ -1838,7 +1869,7 @@ export function createBand(opts) {
         /* 2026-12-04 · the electric piano these styles are named for (until now `epiano` booked NO lead voice at all): a shell voicing
            (third, fifth and the seventh when the chord has one) under the tune, held for most of the chord */
         const ep = shell(c, "k", 52, 67, melDuring(c));
-        if (heard(ep, 0, Math.min(dur * 0.9, beatSec * 3), "chord", "l", (g, t, d) => keys(when + t + hT(6, 8), g, d, 0.03 * A * hV(6) * (melHere ? 0.8 : 1), "electric_piano_1", "l"))) entry.parts += "l";
+        if (heard(ep, 0, Math.min(dur * 0.9, beatSec * 3), "chord", "l", (g, t, d) => { keys(when + t + hT(6, 8), g, d, 0.03 * A * hV(6) * (melHere ? 0.8 : 1), "electric_piano_1", "l"); return keysDo("electric_piano_1", g); }, keysMay("electric_piano_1"))) entry.parts += "l";
       }
       if (kit && kit.lead !== "strings" && kit.lead !== "epiano" && (L1 || finale) && on("l") && !brk) {
         /* M7 · when the player's note is sounding, this voice drops an octave
@@ -1849,8 +1880,8 @@ export function createBand(opts) {
         let ok;
         if (kit.lead === "harpsichord") ok = heard(led, 0, ldur, "chord", "l", (g, t, d) => harpsichord(when + t, g, d, lv));
         else if (kit.lead === "organ") ok = heard(led, 0, ldur * 1.2, "chord", "l", (g, t, d) => organ(when + t, g, d, lv));
-        else if (kit.lead === "celesta") ok = heard([led[0] + 12, led[1] + 12], 0, ldur, "chord", "l", (g, t, d) => celesta(when + t, g, d, lv));
-        else ok = heard([led[2]], 0, ldur * 0.9, "chord", "l", (g, t, d) => pluck(when + t + hT(6, 6), g[0], d, lv * hV(6), "l", "acoustic_guitar_nylon"));   // folk / kids / cn: a guitar pluck
+        else if (kit.lead === "celesta") ok = heard([led[0] + 12, led[1] + 12].map((m) => (m > 103 ? m - 12 : m)), 0, ldur, "chord", "l", (g, t, d) => celesta(when + t, g, d, lv));      // (a celesta has no notes above the piano's top C: with the left hand the player's, the stack sat an octave over it)
+        else ok = heard([led[2]], 0, ldur * 0.9, "chord", "l", (g, t, d) => { pluck(when + t + hT(6, 6), g[0], d, lv * hV(6), "l", "acoustic_guitar_nylon"); }, { ring: RING, head: true, min: 0.5 });   // folk / kids / cn: a guitar pluck
         if (ok) entry.parts += "l";
       }
       if ((fever || (finale && big)) && on("x") && !brk) {                              // brass stabs on the chord changes
@@ -1898,9 +1929,9 @@ export function createBand(opts) {
         const n = bpb * 2, run = ladder.slice(-n), i = Math.round((bpb / 2 - toGo) * 2);
         if (run.length === n && 2 * i + 1 < n) {
           for (let j = 0; j < 2; j++) {
-            const r = room(run[2 * i + j], at0 + j * 0.25, 0.9, TOL, 0.25, true, "run");      // a note of the run the tune would fight is cut short, or left out
+            const rb = RING / beatSec, r = room(run[2 * i + j], at0 + j * 0.25, 0.9 + rb, TOL, 0.25 + rb, true, "run");      // a note of the run the tune would fight is cut short, or left out (its ring is part of it)
             if (!r) continue;
-            pluck(when + j * beatSec * 0.25, run[2 * i + j], beatSec * r[1], 0.04 * A * (melHere ? 0.7 : 1) * (0.75 + 0.25 * (2 * i + j) / (n - 1)), "h", "orchestral_harp");
+            pluck(when + j * beatSec * 0.25, run[2 * i + j], beatSec * (r[1] - rb), 0.04 * A * (melHere ? 0.7 : 1) * (0.75 + 0.25 * (2 * i + j) / (n - 1)), "h", "orchestral_harp");
             note(entry, run[2 * i + j], "ant", j * 0.25, r[1], "y");
           }
           entry.parts += "y";
@@ -1917,17 +1948,19 @@ export function createBand(opts) {
       if (pat.some((x) => Math.abs(x - pos) < 1e-6)) {
         const cn = shell(c, "k", 52, 69, melDuring(c)), ci = compInstOf(kit);
         const cv = 0.034 * A * (0.85 + 0.3 * hsh(hk, 11)) * (onBeat ? 1 : 0.86) * (melHere ? 0.8 : 1);
-        if (ci === "acoustic_guitar_nylon" && sampleReady(ci)) cn.forEach((m, k) => pluck(when + hT(7, 6) + k * 0.014, m, beatSec * 0.5, cv * 1.1, "c", ci));
-        else keys(when + hT(7, 8), cn, beatSec * (onBeat ? 0.5 : 0.36), cv, ci, "c", true);
-        entry.parts += "c"; note(entry, cn, "chord", 0, onBeat ? 0.5 : 0.36, "k");
+        let ok;
+        if (ci === "acoustic_guitar_nylon" && sampleReady(ci)) ok = heard(cn, 0, beatSec * 0.5, "chord", "k", (g, t, d) => { g.forEach((m, k) => pluck(when + t + hT(7, 6) + k * 0.014, m, d, cv * 1.1, "c", ci)); }, { ring: RING, roll: 0.014, head: true, min: 0.3, who: "comp" });
+        else ok = heard(cn, 0, beatSec * (onBeat ? 0.5 : 0.36), "chord", "k", (g, t, d) => { keys(when + t + hT(7, 8), g, d, cv, ci, "c", true); return keysDo(ci, g); }, { ...keysMay(ci), head: true, min: 0.3, who: "comp" });
+        if (ok) entry.parts += "c";
       }
     }
     /* ── 2026-12-04 · pizzicato: the classical style plucks two chord tones on the weak beats (the "pah-pah" of a waltz, 2 and 4 of a
        common-time bar), under the tune and off its pitches. Real pizzicato strings when they are loaded, the synthesised pluck otherwise. */
     if (kit && kit.pizz && L1 && onBeat && p !== 0 && !(bpb === 4 && p === 2) && !finale && !brk && on("p")) {
-      const pz = voice(c, "p", 55, 70, melDuring(c)).slice(0, 2);
-      pz.forEach((m, k) => pluck(when + hT(8, 5) + k * 0.004, m, beatSec * 0.45, 0.026 * A * hV(8), "m", "pizzicato_strings"));
-      entry.parts += "p"; note(entry, pz, "chord", 0, 0.45, "p");
+      /* (two of the three voiced notes: the lower two, or the third in place of one the tune would sit a semitone from while it rings) */
+      const pz = voice(c, "p", 55, 70, melDuring(c)).filter((m) => clean(m, at0, 0.45 + (RING + 0.004) / beatSec, TOL, "pizz")).slice(0, 2);
+      pz.forEach((m, k) => { pluck(when + hT(8, 5) + k * 0.004, m, beatSec * 0.45, 0.026 * A * hV(8), "m", "pizzicato_strings"); note(entry, m, "chord", k * 0.004 / beatSec, 0.45 + RING / beatSec, "p"); });
+      if (pz.length) entry.parts += "p";
     }
     // ── M5 · the strings stop being a pad: a line moves over the chord, a note
     //    or two above it, in the notes of the chord playing now. Only for the
@@ -1937,7 +1970,7 @@ export function createBand(opts) {
          only place a counter-line does not fight the tune. It steps from chord tone to chord tone (nearTone), so it follows the
          harmony and the voice leading instead of hopping to a new register every beat. */
       const mel = nearTone(c, "m", 64, 81);
-      if (mel != null && heard([mel], 0, beatSec * (waltz ? 0.8 : 0.9), "chord", "m", (g, t, d) => section(when + t, g, d, { v: 0.016 * A, type: "sawtooth", attack: 0.09, release: 0.22, cutoff: 2600, q: 0.6, detune: 9, partials: 3, echo: 0.12, pan: "m" }), TOL, 0.5)) entry.parts += "m";
+      if (mel != null && heard([mel], 0, beatSec * (waltz ? 0.8 : 0.9), "chord", "m", (g, t, d) => section(when + t, g, d, { v: 0.016 * A, type: "sawtooth", attack: 0.09, release: 0.22, cutoff: 2600, q: 0.6, detune: 9, partials: 3, echo: 0.12, pan: "m" }), { min: 0.5, head: true })) entry.parts += "m";
     }
     /* ── the style's other instruments. The first joins with the combo's first layer (3), the second with the strings (8). They
        leave the player alone the same way the string line does: a line only plays where the player's note is NOT sounding, and a
@@ -1965,14 +1998,14 @@ export function createBand(opts) {
         } else if (nm === "horn") {
           if (chordStart && on("e")) { const hn = stack(c, 3).slice(1, 3); if (heard(hn, 0, clen * beatSec * 0.96, "chord", "e", (g, t, d) => hornPad(when + t, g, d, 0.03 * A))) entry.parts += "e"; }
         } else if (nm === "harp") {
-          if (chordStart && on("h")) { const hp = stack7(c, melHere ? 4 : 5); if (heard(hp, 0, beatSec * 1.7, "chord", "h", (g, t, d) => harpRoll(when + t + hum(beat, i), g, d / 1.7, 0.04 * A), TOL, 0.5)) entry.parts += "h"; }      // (harpRoll rings each string 1.7 x the beat it is handed)
+          if (chordStart && on("h")) { const hp = stack7(c, melHere ? 4 : 5); if (heard(hp, 0, beatSec * 1.7, "chord", "h", (g, t, d) => harpRoll(when + t + hum(beat, i), g, d / 1.7, 0.04 * A), { min: 0.5, ring: RING, roll: 0.065, head: true })) entry.parts += "h"; }      // (harpRoll rings each string 1.7 x the beat it is handed, 0.065 s after the last)
         } else if (nm === "strum") {
-          if ((chordStart || (onBeat && p === Math.floor(bpb / 2) && bpb === 4)) && on("h")) { const sm = stack7(c, 4); if (heard(sm, 0, beatSec * 1.1, "chord", "h", (g, t, d) => strumChord(when + t + hum(beat, i), g, d / 1.1, 0.04 * A, !chordStart), TOL, 0.5)) entry.parts += "h"; }
+          if ((chordStart || (onBeat && p === Math.floor(bpb / 2) && bpb === 4)) && on("h")) { const sm = stack7(c, 4); if (heard(sm, 0, beatSec * 1.1, "chord", "h", (g, t, d) => strumChord(when + t + hum(beat, i), g, d / 1.1, 0.04 * A, !chordStart), { min: 0.5, ring: RING, roll: 0.024, up: !chordStart, head: true })) entry.parts += "h"; }
         } else if (nm === "vibes") {
           if (!melHere && !onBeat && (bar + Math.round(pos * 2)) % 2 === 0 && on("h")) {
             const pc = (c.pcs[(bar + Math.round(pos * 2)) % 3] - c.root + 12) % 12;
             const vm = 12 * 6 + c.root % 12 + pc;
-            if (heard([vm], 0, Math.min(beatSec * 1.2, 1.4), "chord", "h", (g, t, d) => vibesNote(when + t + hum(beat, i), g[0], d, 0.03 * A), TOL, 0.5)) entry.parts += "h";
+            if (heard([vm], 0, Math.min(beatSec * 1.2, 1.4), "chord", "h", (g, t, d) => vibesNote(when + t + hum(beat, i), g[0], d, 0.03 * A), { min: 0.5, head: true })) entry.parts += "h";
           }
         }
       }
@@ -2015,9 +2048,10 @@ export function createBand(opts) {
         for (let k = 0; k < fig.length; k++) {
           const m = fig[k], lastN = k === fig.length - 1;
           const lenB = mood.answer === "glock" ? (sampleReady("glockenspiel") ? 1.4 : 0.9) : mood.answer === "pizz" ? 0.4 : mood.answer === "horn" ? (lastN ? 1.1 : 0.55) : mood.answer === "cello" ? (lastN ? 1.5 : 0.62) : (lastN ? 1.2 : 0.6);
-          const r = room(m, at0 + k * 0.5, lenB, 0, 0.25, true, "answer");
+          const rb = mood.answer === "pizz" || (mood.answer === "glock" && sampleReady("glockenspiel")) ? RING / beatSec : 0;      // (a plucked or struck answer rings on)
+          const r = room(m, at0 + k * 0.5, lenB + rb, 0, 0.25 + rb, true, "answer");
           if (!r) break;
-          const t = when + k * 0.5 * beatSec + hT(14 + k, 8), av = 0.03 * A * (0.85 + 0.15 * k) * (hold ? 0.8 : 1), d = beatSec * r[1];
+          const t = when + k * 0.5 * beatSec + hT(14 + k, 8), av = 0.03 * A * (0.85 + 0.15 * k) * (hold ? 0.8 : 1), d = beatSec * (r[1] - rb);
           if (mood.answer === "glock") { if (sampleReady("glockenspiel")) pluck(t, m, d, av, "v", "glockenspiel"); else celesta(t, [m], d, av * 0.9); }
           else if (mood.answer === "pizz") pluck(t, m, d, av, "m", "pizzicato_strings");
           else if (mood.answer === "horn") hornPad(t, [m], d, av);
@@ -2032,9 +2066,9 @@ export function createBand(opts) {
     if (fever && !finale && !brk && !(melHere && !onBeat) && on("a")) {
       const k = Math.round((beat - c.at) * 2), pat = [0, 1, 2, 3, 2, 1], idx = pat[((k % 6) + 6) % 6];
       const off = idx === 3 ? 12 : (c.pcs[idx] - c.root + 12) % 12;            // root, third, fifth, octave
-      const am = 12 * (melHere ? 5 : 6) + c.root + off + (mega ? 12 : 0);
-      pluck(when, am, beatSec * 0.42, 0.06 * A, "a");   // C5 = 72
-      entry.parts += "a"; note(entry, am, "chord", 0, 0.42, "a");
+      const base = 12 * (melHere ? 5 : 6) + c.root + (mega ? 12 : 0), span = 0.42 + RING / beatSec;
+      const am = [off, ...[0, 1, 2].map((j) => (c.pcs[j] - c.root + 12) % 12)].map((x) => base + x).find((m) => clean(m, at0, span, TOL, "arp"));      // (the note of the pattern, else another note of the chord the tune leaves free, else a rest)
+      if (am != null) { pluck(when, am, beatSec * 0.42, 0.06 * A, "a"); entry.parts += "a"; note(entry, am, "chord", 0, span, "a"); }   // C5 = 72
     }
   }
   return {
