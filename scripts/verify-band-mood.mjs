@@ -8,8 +8,12 @@
    does not claim to. It measures what CAN be measured, with the real code (play-along-mood.ts, play-along-band.ts, songChordBars, the
    real songs of songs-data.ts, rendered by the offline lab scripts/band-audio-lab.mjs):
 
-     model     the mood profile: mode moves valence, tempo moves arousal, the named pieces get their named character, all nine characters
-               occur among the shipped songs, every song gets a finite profile, the same song always gets the same one
+     model     the mood profile: mode moves valence, tempo and motion move arousal, the named pieces get their named character, all ten
+               characters occur among the shipped songs, every song gets a finite profile, the same song always gets the same one; the
+               split of characters is printed (all songs, by difficulty, major against minor, the songs stored on the practice ceiling)
+               and every rule of 2026-12-11 has a check that was seen to FAIL with the rule taken out (the energy of a tune stored at
+               a slowed tempo, the composer's own word, the lively minor dance, the title that never crosses sides, the storm that
+               needs notes that move, the fugue, the five-note scale, the split evidence)
      devices   each character books the devices its table names (hand percussion, a heartbeat, the low piano, swells, tremolo, the
                suspended fourth, the lament bass, the pedal, the answering figure, the build and the release), on a fixture song that
                gives every device its chance; a pianist on the microphone gets none of them; no mood books none of them
@@ -30,7 +34,7 @@ import { loadBand, makeContext, render, appBus, renderMelodyRef, measure, spectr
 
 const ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
 const want = (k) => !ONLY.length || ONLY.includes(k);
-const OUT = "node_modules/.tmp-band-mood";
+const OUT = `node_modules/.tmp-band-mood-${process.pid}`;      // (its own folder: node_modules is shared by every worktree of this repository, and two runs at once deleted each other's bundles)
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 const band = await loadBand();
 execSync(`npx esbuild play-along-mood.ts --bundle --format=esm --platform=node --outfile=${OUT}/mood.js`, { stdio: "pipe" });
@@ -95,19 +99,23 @@ if (want("model")) {
   const majFast = fx("E4", "A4", 138, 0.5), majSlow = fx("E4", "A4", 62, 2), minSlow = fx("Eb4", "Ab4", 60, 2), minFast = fx("Eb4", "Ab4", 150, 0.5);
   check("mode: the same tune in minor has a lower valence than in major, at either tempo", minSlow.valence < majSlow.valence - 0.4 && minFast.valence < majFast.valence - 0.4, `slow ${majSlow.valence} -> ${minSlow.valence}, fast ${majFast.valence} -> ${minFast.valence}`);
   check("tempo: the same tune faster has a higher arousal, in either mode (entrainment: 60-80 calm, 120-140+ energetic)", majFast.arousal > majSlow.arousal + 0.3 && minFast.arousal > minSlow.arousal + 0.3, `major ${majSlow.arousal} -> ${majFast.arousal}, minor ${minSlow.arousal} -> ${minFast.arousal}`);
-  check("the four corners read as they should: fast major is joyful or playful, slow major tender, slow minor melancholy, fast minor tense or dramatic",
-    ["joyful", "playful"].includes(majFast.character) && majSlow.character === "tender" && minSlow.character === "melancholy" && ["tense", "dramatic"].includes(minFast.character),
-    `${majFast.character} · ${majSlow.character} · ${minSlow.character} · ${minFast.character}`);
+  const minFastArt = MOOD.songMood({ ...tune("Eb4", "Ab4", 0.5), bpm: 150 }, { bpb: 4, genre: "romantic" });
+  check("the four corners read as they should: fast major is joyful or playful, slow major tender, slow minor melancholy, fast minor a spirited dance (in a romantic piece tense or dramatic)",
+    ["joyful", "playful"].includes(majFast.character) && majSlow.character === "tender" && minSlow.character === "melancholy" && minFast.character === "spirited" && ["tense", "dramatic"].includes(minFastArt.character),
+    `${majFast.character} · ${majSlow.character} · ${minSlow.character} · ${minFast.character} (romantic: ${minFastArt.character})`);
   const all = SONGS.filter((s) => s.seq && s.bpm).map((s) => moodOf(s));
   const count = {}; for (const m of all) count[m.character] = (count[m.character] || 0) + 1;
   check(`every one of the ${all.length} shipped songs gets a finite profile and a device set`, all.every((m) => Number.isFinite(m.valence) && Number.isFinite(m.arousal) && m.valence >= -1 && m.valence <= 1 && m.arousal >= 0 && m.arousal <= 1 && m.dev && m.scale.length === 7 && band.BAND_STYLES[m.style]));
-  check("all nine characters occur among the shipped songs", Object.keys(MOOD.MOOD_DEVICES).every((c) => count[c] > 0), JSON.stringify(count));
+  check("all ten characters occur among the shipped songs", Object.keys(MOOD.MOOD_DEVICES).length === 10 && Object.keys(MOOD.MOOD_DEVICES).every((c) => count[c] > 0), JSON.stringify(count));
   check("the same song always gets the same profile", SONGS.slice(0, 60).every((s) => JSON.stringify(moodOf(s)) === JSON.stringify(moodOf(s))));
   const D = MOOD.MOOD_DEVICES;
   check("the device table: the happy characters are bright, tight and dry, with hand percussion", ["joyful", "playful", "triumphant"].every((c) => D[c].bright > 1 && D[c].late === 0 && D[c].hall <= 0.14 && D[c].perc.length > 0 && !D[c].trem && D[c].drums !== "none"));
   check("the device table: the sad and dark characters are dark, without hand percussion, in a longer hall", ["melancholy", "tense", "dramatic", "mysterious"].every((c) => D[c].bright < 1 && D[c].perc.length === 0 && D[c].tail >= 1.8));
   check("the device table: the calm characters sit behind the beat, legato, with swelling strings", ["tender", "nostalgic", "melancholy"].every((c) => D[c].late > 0 && D[c].stacc > 1 && D[c].swell && D[c].piano && D[c].hall >= 0.2));
   check("the device table: tension is a heartbeat, a pedal and tremolo; drama is tremolo, a lament and timpani", D.tense.drums === "heart" && D.tense.bass === "pedal" && D.tense.trem && D.dramatic.trem && D.dramatic.bass === "lament" && D.dramatic.build === "timp");
+  check("the device table: the spirited band (a lively minor dance) is tight and dry with a tambourine, and nothing in it names a mode: a bare fifth, a bouncing bass, no tremolo, no pedal, no lament, no swell",
+    D.spirited.color === "open" && D.spirited.bass === "bounce" && !D.spirited.trem && !D.spirited.swell && !D.spirited.piano && D.spirited.perc.join() === "tamb" && D.spirited.late === 0 && D.spirited.stacc < 1 && D.spirited.hall <= 0.14 && !["none", "heart"].includes(D.spirited.drums));
+  check("every device field of the ten characters is one the arranger knows (no field added, none missing)", Object.values(D).every((d) => Object.keys(d).sort().join() === Object.keys(D.joyful).sort().join()), Object.keys(D.joyful).sort().join(" "));
   /* the download: what one song fetches (its style's instruments and its mood's), from the shipped manifest */
   const mf = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
   let worst = 0, worstOf = "", missing = [];
@@ -141,6 +149,107 @@ if (want("model")) {
   check(`no children's song, folk tune, carol or gospel song gets a dark band on the key detector's word alone (${everyday.length} songs)`, everyday.length > 50 && !darkEveryday.length, darkEveryday.slice(0, 6).map(([s]) => s.id).join(", "));
   const d1 = SONGS.filter((s) => s.seq && s.bpm && s.diff === 1), d1dark = d1.filter((s) => { const m = moodOf(s); return isDark(m) && m.sure; });
   check(`among the ${d1.length} beginner songs fewer than three in ten get a dark band (it was 86 of 244 before the review)`, d1dark.length / d1.length < 0.3, `${d1dark.length} of ${d1.length}`);
+
+  /* ── 2026-12-11, lane M: review finding F8 (arousal read from the catalogue's slowed practice tempo) and what reading the beginner songs
+     line by line found. Every check from here to the end of the section was run once against the model with its rule taken out and seen
+     to FAIL; the comment names the mutation. ── */
+  const CALM = ["tender", "nostalgic", "melancholy", "mysterious"], isCalm = (m) => CALM.includes(m.character), isLively = (m) => !isCalm(m);
+  const DARKSIDE = [...DARKCH, "spirited"];
+  const seqOf = (notes, dur) => notes.map((n) => [n, dur]);
+  const lead = (s) => ({ ...s, seq: s.seq.map(([n, d], i) => [i === 8 ? "B3" : n, d]) });      // the C minor fixture with its raised seventh: a proven minor key
+  const cMin = { root: 0, minor: true };
+  const byTitle = (start) => SONGS.find((s) => (s.en || "").startsWith(start));
+  const rowsAll = SONGS.filter((s) => s.seq && s.bpm).map((s) => ({ s, m: moodOf(s), f: MOOD.songFeatures(s, bpbOf(s.id)) }));
+  /* the split, printed so that a drift is seen */
+  const ORDER = Object.keys(D);
+  const split = (label, G) => console.log("        " + label.padEnd(40) + String(G.length).padStart(5) + ORDER.map((c) => String(G.filter((r) => r.m.character === c).length).padStart(11)).join("") + String(G.filter((r) => isDark(r.m) && r.m.sure).length).padStart(11));
+  console.log("\n        " + "the split of characters".padEnd(40) + "songs" + ORDER.map((c) => c.padStart(11)).join("") + "  dark band");
+  split("all shipped songs", rowsAll);
+  for (const d of [1, 2, 3]) split("difficulty " + d, rowsAll.filter((r) => r.s.diff === d));
+  split("built-in (not the classical catalogue)", rowsAll.filter((r) => !sd.CLASSICAL_IDS.has(r.s.id)));
+  split("major key (as the game reads it)", rowsAll.filter((r) => !r.m.minor));
+  split("minor key", rowsAll.filter((r) => r.m.minor));
+  split("stored on the practice ceiling", rowsAll.filter((r) => r.f.capped));
+  const ceilMajor = rowsAll.filter((r) => r.f.capped && !r.m.minor);
+  split("...of them in a major key", ceilMajor);
+  console.log("");
+  /* F8 · a real tempo. Mutation: the pulse measured from 55 bpm instead of 45. */
+  const q = (bpm) => MOOD.songMood({ ...tune("E4", "A4", 1), bpm }, { bpb: 4 });
+  check("energy, a real tempo: the same plain tune in quarter notes is tender at 84 bpm and lively at 100 (it took about 110: half of arousal was the tempo counted from 55 bpm)", q(84).character === "tender" && isLively(q(100)) && q(100).arousal > q(84).arousal + 0.08, `84 bpm: ${q(84).character} (a ${q(84).arousal}) · 100 bpm: ${q(100).character} (a ${q(100).arousal})`);
+  /* F8 · a tempo on the practice ceiling: two tunes at 79 bpm with the same notes a second and the same shortest note; one RUNS in its
+     sixteenths, the other has them as the short half of a dotted pair. Mutation: the `capped ? 0.2 * runShare` term removed. */
+  const runs = { id: "fixture_runs", bpm: 79, seq: [].concat(...[0, 1, 2, 3, 4, 5, 6, 7].map(() => [...seqOf(["C5", "D5", "E5", "G5"], 0.25), ["G4", 1], ["E4", 2]])) };
+  const pairs = { id: "fixture_pairs", bpm: 79, seq: [].concat(...[0, 1, 2, 3, 4, 5, 6, 7].map(() => [["C5", 0.75], ["D5", 0.25], ["E5", 1], ["G4", 0.75], ["E4", 0.25], ["C5", 1]])) };
+  const cMaj = { root: 0, minor: false };
+  const mRuns = MOOD.songMood(runs, { bpb: 4, key: cMaj }), mPairs = MOOD.songMood(pairs, { bpb: 4, key: cMaj });
+  check("energy, a tempo on the practice ceiling: of two tunes stored at 79 bpm with the same notes a second, the one that runs in its sixteenths is lively and the one in dotted pairs is calm",
+    mRuns.feat.capped === 1 && mPairs.feat.capped === 1 && Math.abs(mRuns.feat.nps - mPairs.feat.nps) < 0.01 && isLively(mRuns) && mPairs.character === "tender", `runs: ${mRuns.character} (a ${mRuns.arousal}, ${Math.round(100 * mRuns.feat.runShare)} % of the tune runs) · dotted pairs: ${mPairs.character} (a ${mPairs.arousal})`);
+  /* Mutation: `tV = tV0` (a tempo on the ceiling counted against the tune's valence as if it were its own tempo). */
+  const at96 = MOOD.songMood({ ...runs, bpm: 96 }, { bpb: 4, key: cMaj });
+  check("a tempo on the practice ceiling is a floor, not a slow tempo: it takes nothing from the tune's valence (the same tune stored at 79 and at 96)", mRuns.valence === at96.valence && mRuns.feat.capped === 1 && at96.feat.capped === 1, `${mRuns.valence} and ${at96.valence}`);
+  check(`...and over the catalogue: of the ${ceilMajor.length} major-key songs stored on the ceiling more than 45 in 100 are lively (62 of 203 before, when the stored tempo alone was read)`, ceilMajor.length > 150 && ceilMajor.filter((r) => isLively(r.m)).length > 0.45 * ceilMajor.length, `${ceilMajor.filter((r) => isLively(r.m)).length} of ${ceilMajor.length}`);
+  /* F8 · the composer's own word: a tempo mark or a form in the title. Mutation: the PACE table not read (5 of the fast and 7 of the slow were wrong). */
+  const FASTW = /\b(?:presto|prestissimo|vivace|allegro|gigue|giga|jig|tarantella|tambourin|polka|galop|can.?can|rag|march|marche|bourr[ée]e|courante|corrente|toccata|badinerie|hornpipe|r[ée]jouissance)\b/i;
+  const SLOWW = /\b(?:adagio|largo|larghetto|lento|grave|andante|sarabande|siciliano|siciliana|sicilienne|lullab(?:y|ies)|cradle|berceuse|wiegenlied|schlummerlied|nocturne|notturno|prayer|gebet)\b/i;
+  const worded = rowsAll.filter((r) => !MOOD.MOOD_OVERRIDES[r.s.id]).map((r) => { const t = (r.s.en || "").replace(/\s*\([^)]*\)\s*$/, ""); return { ...r, fast: FASTW.test(t) && !/\bfuneral\b/i.test(t), slow: SLOWW.test(t) }; }).filter((r) => r.fast !== r.slow);
+  const fastCalm = worded.filter((r) => r.fast && isCalm(r.m)), slowLively = worded.filter((r) => r.slow && isLively(r.m));
+  check(`the composer's own word: every shipped piece whose title names a fast form or tempo mark is lively (${worded.filter((r) => r.fast).length}: a gigue, a tarantella, a march, a polka, a rag, an Allegro...) and every one that names a slow one is calm (${worded.filter((r) => r.slow).length}: a lullaby, a nocturne, a prayer, a sarabande, an Adagio...), none of them in the override table`,
+    worded.filter((r) => r.fast).length >= 40 && worded.filter((r) => r.slow).length >= 30 && !fastCalm.length && !slowLively.length, [...fastCalm, ...slowLively].slice(0, 6).map((r) => `${r.s.en}: ${r.m.character}`).join(" · "));
+  const dotted = MOOD.songMood({ ...pairs, en: "Sonata in C: I. Allegro" }, { bpb: 4, genre: "classical", key: cMaj }), florid = MOOD.songMood({ ...runs, en: "Sonata in C: II. Adagio" }, { bpb: 4, genre: "classical", key: cMaj });
+  check("...and on the two fixtures: marked Allegro, the tune in dotted pairs is lively; marked Adagio, the tune that runs is calm (nothing in the notes tells a florid Adagio from an Allegro)", isLively(dotted) && isCalm(florid) && dotted.from === "features" && florid.from === "features", `Allegro: ${dotted.character} · Adagio: ${florid.character}`);
+  /* F8 · pieces a musician knows, none of them in the override table: the notes alone (the title hidden) must put them on the right side */
+  const bare = (s) => MOOD.songMood(s, { bpb: bpbOf(s.id), genre: SONG_GENRES[s.id] || s.sty || "", key: me.detectSongKey(s), title: "Untitled" });
+  const knownLively = ["o_xmas_tree", "clementine", "go_tell_mnt", "sonatina_g", "kite_cn", "charlie_is"].map(byId).concat(["String Quartet No. 17 \"Hunt\", IV", "Das Wandern", "Die Forelle", "Wohin?", "Piano Sonata No. 7, I. Allegro con spirito", "Kinderszenen No. 5", "Die Rose, die Lilie", "Two-Part Invention No. 8", "Musette in D major"].map(byTitle)).filter(Boolean);
+  const knownCalm = ["first_noel", "down_valley", "beautiful_dreamer", "shenandoah", "deep_river", "old_hundredth", "air_g", "pathetique"].map(byId).concat(["Das Wirtshaus", "Die Nebensonnen", "An die Musik", "Mondnacht", "Am Meer", "Der Lindenbaum", "Süsser Freund", "Die Lotosblume", "Piano Sonata No. 11, I. Theme"].map(byTitle)).filter(Boolean);
+  const kWrong = [...knownLively.filter((s) => isCalm(bare(s))), ...knownCalm.filter((s) => isLively(bare(s)))], kNamed = [...knownLively, ...knownCalm].filter((s) => MOOD.MOOD_OVERRIDES[s.id] || bare(s).from !== "features");
+  check(`pieces a musician knows, read from their notes alone: ${knownLively.length} lively ones (O Christmas Tree, Clementine, Go Tell It on the Mountain and Beethoven's Sonatina in G read tender before; the finale of the "Hunt" quartet, Das Wandern and Die Forelle are stored at 79 bpm) and ${knownCalm.length} calm ones`,
+    knownLively.length >= 13 && knownCalm.length >= 15 && !kWrong.length && !kNamed.length, kWrong.map((s) => `${s.en || s.id}: ${bare(s).character}`).join(" · ") + (kNamed.length ? " NAMED " + kNamed.map((s) => s.id).join(",") : ""));
+  /* the lively minor piece. Mutation: `dance = false` (every lively dark tune tense or dramatic, as it was). The fixture is the C minor
+     tune with its leading tone in eighths at 104 bpm: dark by its notes (valence under -0.2) and lively. */
+  const fastMin = lead({ ...tune("Eb4", "Ab4", 0.5), bpm: 104 });
+  const sp0 = MOOD.songMood(fastMin, { bpb: 4, key: cMin }), spB = MOOD.songMood(fastMin, { bpb: 4, genre: "baroque", key: cMin }), spR = MOOD.songMood(fastMin, { bpb: 4, genre: "romantic", key: cMin });
+  const spT = MOOD.songMood({ ...fastMin, en: "Tarantella" }, { bpb: 4, genre: "romantic", key: cMin }), majT = MOOD.songMood({ ...tune("E4", "A4", 0.5), bpm: 150, en: "Tarantella" }, { bpb: 4, genre: "romantic" });
+  check("a lively piece in a proven minor key is a dance, not a threat: spirited by its notes (no genre, a baroque suite), tense or dramatic in a romantic piece unless its title names a dance; the same dance in a major key is playful",
+    sp0.character === "spirited" && sp0.valence <= -0.2 && sp0.from === "features" && spB.character === "spirited" && ["tense", "dramatic"].includes(spR.character) && spT.character === "spirited" && spT.from === "title" && majT.character === "playful" && [sp0, spB, spT].every((m) => m.sure === true),
+    `${sp0.character} · ${spB.character} · romantic: ${spR.character} · "Tarantella": ${spT.character} · in major: ${majT.character}`);
+  const dances = ["wild_horse_sch", "anitra_gr", "slavonic_dv"].map(byId).concat(["Tambourin (Rameau)", "Lute Suite, BWV 997: Gigue", "Cello Suite No. 5 in C Minor: Gigue", "Partita No. 6 in E minor: Gigue", "Flute Partita in A Minor: Bourrée Anglaise",
+    "Two-Part Invention No. 4 in D minor", "Sonata in C Minor, K. 11", "Les Sauvages", "Concerto for Two Violins, I. Vivace"].map(byTitle)).filter(Boolean);
+  const spAll = rowsAll.filter((r) => r.m.character === "spirited");
+  check(`...in the catalogue: the Wild Horseman, Anitra's Dance, Rameau's Tambourin, the minor-key gigues, a D minor invention and a Scarlatti sonata are spirited (they had the heartbeat and the tremolo), every one of the ${spAll.length} spirited songs is sure, and none of them is a fugue or a canon`,
+    dances.length >= 11 && dances.every((s) => moodOf(s).character === "spirited") && spAll.length >= 20 && spAll.every((r) => r.m.sure === true && !/\b(?:fugue|fuga|contrapunctus|ricercar|canon)\b/i.test(r.s.en || "")), dances.filter((s) => moodOf(s).character !== "spirited").map((s) => `${s.en}: ${moodOf(s).character}`).join(" · "));
+  /* Mutation: `learned = false`. */
+  const fug = MOOD.songMood({ ...fastMin, en: "Fugue in C Minor" }, { bpb: 4, genre: "baroque", key: cMin });
+  check("a fugue, a canon or a ricercar in a minor key is neither a dance nor a storm: the quiet dark band, whatever its pace", fug.character === "melancholy" && spB.character === "spirited" && fug.sure === true, `"Fugue in C Minor": ${fug.character} · the same notes untitled: ${spB.character}`);
+  /* Mutation: `moves = true` (the stored tempo alone makes a storm). */
+  const slowAt140 = MOOD.songMood({ ...lead(tune("Eb4", "Ab4", 1.5)), bpm: 140 }, { bpb: 3, genre: "romantic", key: cMin }), fastAt140 = MOOD.songMood({ ...lead(tune("Eb4", "Ab4", 0.5)), bpm: 140 }, { bpb: 3, genre: "romantic", key: cMin });
+  const vdf = byTitle("Vor dem Fenster");
+  check("the tense and the dramatic band need notes that move: a minor tune in long notes stored at 140 bpm (an imported 3/8 is stored in doubled values) is melancholy, the same tune in eighths is tense or dramatic; Brahms's Vor dem Fenster no longer gets the heartbeat",
+    slowAt140.character === "melancholy" && slowAt140.feat.nps < 2 && ["tense", "dramatic"].includes(fastAt140.character) && (!vdf || !["tense", "dramatic"].includes(moodOf(vdf).character)), `${slowAt140.feat.nps} notes a second: ${slowAt140.character} · ${fastAt140.feat.nps}: ${fastAt140.character}${vdf ? " · Vor dem Fenster: " + moodOf(vdf).character : ""}`);
+  /* the title never crosses sides. Mutation: the word's own valence added BEFORE the character is read from the notes (as it was). */
+  const crossed = rowsAll.filter((r) => r.m.from === "title").filter((r) => { const b = bare(r.s); return (b.valence <= -0.2 && !DARKSIDE.includes(r.m.character)) || (b.valence >= 0.2 && DARKSIDE.includes(r.m.character)); });
+  const lamentMajor = MOOD.songMood({ ...tune("E4", "A4", 2), en: "Lament", bpm: 62 }, { bpb: 4, genre: "romantic" }), joyMinor = MOOD.songMood({ ...lead(tune("Eb4", "Ab4", 1)), en: "Joyful Spring", bpm: 84 }, { bpb: 4, genre: "romantic", key: cMin });
+  check(`a word in a title never turns a bright tune dark or a dark one bright: "Lament" over a major-key tune stays on the bright side, "Joyful Spring" over a proven minor one stays dark, and none of the ${rowsAll.filter((r) => r.m.from === "title").length} shipped songs named by their title crossed`,
+    !isDark(lamentMajor) && lamentMajor.from === "features" && isDark(joyMinor) && joyMinor.sure === true && !crossed.length, `"Lament" in major: ${lamentMajor.character} · "Joyful Spring" in minor: ${joyMinor.character}${crossed.length ? " · CROSSED " + crossed.slice(0, 5).map((r) => r.s.id).join(", ") : ""}`);
+  /* Mutation: `fits` without the `a >= 0.36` (a word that names a lively character accepted on a calm tune). */
+  const joySlow = MOOD.songMood({ ...tune("E4", "A4", 2), bpm: 60, en: "Song of Joy" }, { bpb: 4, genre: "romantic" }), joyFast = MOOD.songMood({ ...tune("E4", "A4", 1), bpm: 112, en: "Song of Joy" }, { bpb: 4, genre: "romantic" }), glory = MOOD.songMood({ ...tune("E4", "A4", 2), bpm: 50, en: "All Glory on High" }, { bpb: 4, genre: "romantic" });
+  const jj = byId("jesu_joy"), sr = byId("spring_river_cn");
+  check("a word that names a lively character says the piece is bright, not that it is fast: \"Song of Joy\" at 60 bpm in long notes stays calm and is joyful at 112; a chorale at 50 bpm is not triumphant for the word Glory; Jesu, Joy of Man's Desiring and Spring River Flower Moon Night are calm",
+    isCalm(joySlow) && joySlow.from === "features" && joyFast.character === "joyful" && joyFast.from === "title" && isCalm(glory) && (!jj || isCalm(moodOf(jj))) && (!sr || isCalm(moodOf(sr))), `${joySlow.character} · ${joyFast.character} · ${glory.character}${jj ? " · Jesu Joy: " + moodOf(jj).character : ""}${sr ? " · Spring River: " + moodOf(sr).character : ""}`);
+  /* Mutation: `against = false` (in art music a second reading that agrees was enough for a dark band whatever the title said). */
+  const agreedPlain = MOOD.songMood({ ...tune("Eb4", "Ab4", 2), bpm: 60 }, { bpb: 4, genre: "romantic", key: cMin }), agreedCradle = MOOD.songMood({ ...tune("Eb4", "Ab4", 2), bpm: 60, en: "Cradle Song" }, { bpb: 4, genre: "romantic", key: cMin });
+  check("split evidence: a minor key that two readings agree on (not proven) gives a romantic piece its dark band, but not when the title names a bright character (a \"Cradle Song\"): the band is then left plain",
+    agreedPlain.proof === "agreed" && isDark(agreedPlain) && agreedPlain.sure === true && isDark(agreedCradle) && agreedCradle.sure === false, `untitled: ${agreedPlain.character} sure ${agreedPlain.sure} · "Cradle Song": ${agreedCradle.character} sure ${agreedCradle.sure}`);
+  /* Mutation: `pentatonic = false`. */
+  const penta = { id: "fixture_penta", bpm: 76, seq: [["A4", 2], ["C5", 1], ["A4", 1], ["G4", 1], ["E4", 1], ["A4", 2], ["D5", 1], ["C5", 1], ["A4", 2], ["E4", 1], ["G4", 1], ["A4", 4], ["C5", 1], ["D5", 1], ["E5", 2], ["D5", 1], ["C5", 1], ["A4", 4]] };
+  const pentaM = MOOD.songMood(penta, { bpb: 4, genre: "romantic", key: { root: 9, minor: true } }), heptaM = MOOD.songMood({ ...penta, seq: penta.seq.map(([n, d], i) => [i === 3 ? "F4" : i === 9 ? "B4" : i === 15 ? "F5" : n, d]) }, { bpb: 4, genre: "romantic", key: { root: 9, minor: true } });
+  const lc = byId("lullaby_cn");
+  check("a five-note scale with no semitone proves no mode: read as A minor by its last note it is left open and gets no dark band; with the scale's two other notes the second reading counts again" + (lc ? "; the Chinese Lullaby is tender" : ""),
+    pentaM.proof === "open" && !isDark(pentaM) && heptaM.proof === "agreed" && isDark(heptaM) && (!lc || moodOf(lc).character === "tender"), `five notes: ${pentaM.proof}, ${pentaM.character} · seven: ${heptaM.proof}, ${heptaM.character}`);
+  /* Mutation: `f.bpb === 2 ||` put back into marchLike. */
+  const in24 = MOOD.songMood({ ...tune("E4", "A4", 0.5), bpm: 140 }, { bpb: 2 }), dottedMarch = MOOD.songMood({ id: "fixture_march", bpm: 132, seq: [].concat(...[0, 1, 2, 3, 4, 5].map(() => [["C4", 0.75], ["C4", 0.25], ["E4", 0.75], ["E4", 0.25], ["G4", 0.5], ["G4", 0.5], ["C5", 1]])) }, { bpb: 4 });
+  check("a lively major tune in 2/4 is not a march for its metre alone (a polka, a galop): playful or joyful; dotted rhythms make it triumphant", ["playful", "joyful"].includes(in24.character) && dottedMarch.character === "triumphant", `2/4: ${in24.character} · dotted: ${dottedMarch.character}`);
+  const gone = Object.keys(MOOD.MOOD_OVERRIDES).filter((id) => !byId(id));
+  check(`every one of the ${Object.keys(MOOD.MOOD_OVERRIDES).length} named pieces is a shipped song and gets the character it is named with (no misspelt id, no name the code overrules)`, !gone.length && Object.entries(MOOD.MOOD_OVERRIDES).every(([id, ch]) => { const m = moodOf(byId(id)); return m.character === ch && m.from === "override" && m.sure === true; }), gone.join(", "));
 }
 
 /* ═══ devices: a fixture song that gives every device its chance ═══ */
@@ -149,7 +258,7 @@ const KEYS = {
   minor: { tonic: 9, minor: true, scale: [9, 11, 0, 2, 4, 5, 7], prog: [[9, [9, 0, 4]], [2, [2, 5, 9]], [4, [4, 7, 11]], [5, [5, 9, 0]]] },
 };
 function fixture(ch, style, nBars = 20, bpm = 100) {
-  const K = ["melancholy", "tense", "dramatic", "mysterious"].includes(ch) ? KEYS.minor : KEYS.major;
+  const K = ["melancholy", "tense", "dramatic", "mysterious", "spirited"].includes(ch) ? KEYS.minor : KEYS.major;
   const bars = [], mel = [];
   for (let i = 0; i < nBars; i++) {
     const [root, pcs] = K.prog[i % 4];
@@ -160,15 +269,15 @@ function fixture(ch, style, nBars = 20, bpm = 100) {
   const mood = { valence: v, arousal: a, character: ch, dev: { ...MOOD.MOOD_DEVICES[ch] }, minor: K.minor, tonic: K.tonic, scale: K.scale, why: [], from: "features", style };
   return { bars, mel, bpb: 4, bpm, style, mood };
 }
-const FIX = { joyful: "folk", playful: "folk", triumphant: "folk", tender: "romantic", nostalgic: "romantic", melancholy: "romantic", tense: "impressionism", dramatic: "classical", mysterious: "impressionism" };
+const FIX = { joyful: "folk", playful: "folk", triumphant: "folk", spirited: "folk", tender: "romantic", nostalgic: "romantic", melancholy: "romantic", tense: "impressionism", dramatic: "classical", mysterious: "impressionism" };
 /* the letters play-along-band.ts writes into log[].mood: T tambourine · S shaker · C clap · H heartbeat · B brush · P the low piano · W swell · R tremolo
    K the added ninth / sixth · V the suspended fourth · O the bass bounce · L the lament step · D the pedal · A an answer · U the build · X the release */
 const EXPECT = {
-  joyful: ["T", "K", "O", "A", "U", "X"], playful: ["S", "K", "O", "A", "U", "X"], triumphant: ["T", "A", "U", "X"],
+  joyful: ["T", "K", "O", "A", "U", "X"], playful: ["S", "K", "O", "A", "U", "X"], triumphant: ["T", "A", "U", "X"], spirited: ["T", "O", "A", "U", "X"],
   tender: ["B", "P", "W", "K", "A", "U", "X"], nostalgic: ["B", "P", "W", "V", "A", "U", "X"], melancholy: ["P", "W", "V", "L", "A", "U", "X"],
   tense: ["H", "D", "R", "U", "X"], dramatic: ["R", "L", "A", "U", "X"], mysterious: ["D", "R", "V", "A", "U", "X"],
 };
-const NEVER = { joyful: ["H", "P", "R", "L", "D"], playful: ["H", "P", "R", "W"], triumphant: ["H", "P", "W", "K", "V"], tender: ["T", "S", "C", "H", "R"], nostalgic: ["T", "S", "C", "H", "R"], melancholy: ["T", "S", "C", "H", "B"], tense: ["T", "S", "C", "P", "A", "K"], dramatic: ["T", "S", "C", "P", "H"], mysterious: ["T", "S", "C", "H", "P", "B"] };
+const NEVER = { joyful: ["H", "P", "R", "L", "D"], playful: ["H", "P", "R", "W"], triumphant: ["H", "P", "W", "K", "V"], spirited: ["H", "P", "R", "W", "K", "V", "L", "D", "S", "B"], tender: ["T", "S", "C", "H", "R"], nostalgic: ["T", "S", "C", "H", "R"], melancholy: ["T", "S", "C", "H", "B"], tense: ["T", "S", "C", "P", "A", "K"], dramatic: ["T", "S", "C", "P", "H"], mysterious: ["T", "S", "C", "H", "P", "B"] };
 if (want("devices")) {
   console.log("\n── each character books its own devices (a fixture song, 20 bars, a combo of 12) ──");
   for (const ch of Object.keys(MOOD.MOOD_DEVICES)) {
@@ -244,6 +353,8 @@ if (want("audio") || want("safe")) {
   const JOY2 = "lehmann_dawning_love", SAD2 = "wagner_der_engel_the_angel";
   const ids = ["ode", "jingle", "william_tell", "amazing_grace", "greensleeves", "moonlight", "mountain_king", "symphony5", "sugar_plum", JOY2, SAD2].filter(byId);
   for (const id of ids) { const a = analyse(id); if (a) rows.push(a); process.stdout.write("."); }
+  /* 2026-12-11 · the spirited band is a new set of devices: one shipped song that gets it (a lively minor piece), held to the same hard rules */
+  if (byId("wild_horse_sch")) { const a = analyse("wild_horse_sch"); if (a) rows.push(a); process.stdout.write("."); }
   const plain = { ode: analyse("ode", false), moonlight: analyse("moonlight", false), [JOY2]: byId(JOY2) ? analyse(JOY2, false) : null, [SAD2]: byId(SAD2) ? analyse(SAD2, false) : null };
   console.log("");
   const pad = (x, n) => String(x).padEnd(n);

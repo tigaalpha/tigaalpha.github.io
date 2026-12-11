@@ -161,8 +161,8 @@ const HINTS: Array<[RegExp, number, number, MoodCharacter | null, MoodCharacter?
    a piece marked Allegro is not left calm by its long notes, and one marked Adagio is not made lively by its ornaments. */
 const LEARNED = /\b(?:fugue|fuga|fughetta|contrapunctus|ricercar|ricercare|canon)\b/i;      // strict counterpoint: serious, never a dance
 const PACE: Array<[RegExp, number, number]> = [
-  [/\b(?:presto|prestissimo|vivace|vivo|allegro|toccata|r[ée]jouissance|perpetuum|furiant)\b/i, 0.2, 0.46],
-  [/\b(?:allegretto|rondo|rondeau|courante|corrente|waltz|valse|walzer|capriccio|caprice|[ée]tude|study|invention|spinning)\b/i, 0.1, 0],
+  [/\b(?:presto|prestissimo|vivace|vivo|allegro|toccata|courante|corrente|r[ée]jouissance|perpetuum|furiant)\b/i, 0.2, 0.46],
+  [/\b(?:allegretto|rondo|rondeau|waltz|valse|walzer|capriccio|caprice|[ée]tude|study|invention|spinning)\b/i, 0.1, 0],
   [/\b(?:pastorale|barcarolle|barcarole|gondola|gondellied|romance|romanze|air|arioso|meditation|consolation)\b/i, -0.1, 0],
   [LEARNED, -0.12, 0],
   [/\b(?:adagio|largo|larghetto|lento|grave|andante|andantino|sarabande|siciliano|siciliana|sicilienne|pavane)\b/i, -0.2, -0.32],
@@ -313,7 +313,7 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   let ch: MoodCharacter;
   if (v >= 0.2) ch = a >= 0.6 ? (marchLike ? "triumphant" : (f.shortShare >= 0.45 || genre === "kids") ? "playful" : "joyful")
     : a >= 0.36 ? ((genre === "kids" || f.shortShare >= 0.55) ? "playful" : "joyful") : "tender";
-  else if (v > -0.2) ch = a < 0.42 ? (minorSure && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : (minorSure ? "spirited" : "playful");
+  else if (v > -0.2) ch = a < 0.42 ? (minorSure && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : !minorSure ? "playful" : learned ? "melancholy" : "spirited";
   else ch = a < 0.42 || learned || !moves ? "melancholy" : dance ? "spirited" : a < 0.68 ? "tense" : "dramatic";
   /* a title that names the piece's character decides between neighbours (a lullaby in a major key is tender, not joyful). It chooses
      between neighbours on the same side only: `ch` above was read from the notes, without the word's own valence, so a word in a title
