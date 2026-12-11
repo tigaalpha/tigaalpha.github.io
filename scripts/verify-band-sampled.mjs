@@ -354,6 +354,7 @@ window.__voices = async function (songs) {
     const ev = list[Math.floor((list.length - 1) / 2)], c = songs[ev.song];
     const row = { key, n: list.length, songs: new Set(list.map((e) => e.song)).size, from: c.id, style: c.style, mood: c.mood ? c.mood.character : "", fn: ev.fn, dur: ev.dur, durP10: list[Math.floor((list.length - 1) * 0.1)].dur, durP90: list[Math.floor((list.length - 1) * 0.9)].dur, midis: [...new Set(ev.A.flatMap(midisOf))], standIn: !ev.B ? "none" : ev.B === ev.A || ev.B[0] === ev.A[0] ? "same call" : ev.B[0].fn };
     const vs = list.map((e) => vOf(e.A[0])).sort((p, q) => p - q);
+    if (ev.fn === "section") { const o = ev.A[0].args[3]; row.att = o.attack || 0.02; row.swell = !!o.swell; }
     row.v = vOf(ev.A[0]); row.vP10 = vs[Math.floor((vs.length - 1) * 0.1)]; row.vMed = vs[Math.floor((vs.length - 1) / 2)]; row.vP90 = vs[Math.floor((vs.length - 1) * 0.9)];
     row.rec = await playEvent(ev, c, true, 1);
     row.syn = ev.B ? await playEvent(ev, c, false, 1) : null;
@@ -516,23 +517,42 @@ if (want("voices")) {
   const res = await page.evaluate((songs) => window.__voices(songs), [...K.picks, ...K.cover]);
   ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs and ${K.cover.length} more arrangements)`);
   const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
-  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("K-wtd", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
-  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid) }));
-  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.dK), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("K-wtd", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
+  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid), trk: r.hard.level - r.soft.level }));
+  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.dK), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.rec.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
   if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
   const named = (list) => list.map((r) => r.key).join(", ");
   const withSyn = rows.filter((r) => r.syn);
-  ok(rows.length >= 20 && rows.every((r) => Object.keys(r.rec.by).length > 0), `${rows.length} recorded voices are measured, each really played from its recording`);
-  const offLevel = withSyn.filter((r) => Math.abs(r.d) > 2);
+  ok(rows.length >= 30 && rows.every((r) => Object.keys(r.rec.by).length > 0) && withSyn.length === rows.length, `${rows.length} uses of a recorded voice are measured, each really played from its recording and each with the synthesised voice that sounds in its place`);
+  /* nothing the pack ships goes unmeasured: every instrument of the manifest, and every drum of the kit */
+  const MF = JSON.parse(fs.readFileSync(path.join(PUB, "band-samples/manifest.json"), "utf8")).instruments;
+  const wantRows = Object.keys(MF).flatMap((nm) => (MF[nm].unpitched ? MF[nm].notes.map((k) => nm + " " + k) : [nm]));
+  const unseen = wantRows.filter((w) => !rows.some((r) => r.key === w || r.key.split(" · ")[0].split(" + ").includes(w)));
+  ok(!unseen.length, `every instrument of the manifest and every drum of the kit is in the table (${wantRows.length} of them)` + (unseen.length ? "   NOT MEASURED: " + unseen.join(", ") : ""));
+  const offLevel = withSyn.filter((r) => !(Math.abs(r.d) <= 2));
   ok(!offLevel.length, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...withSyn.map((r) => Math.abs(r.d))))} dB)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
-  const late = rows.filter((r) => r.rec.onMs == null || r.rec.onMs > 25);
-  ok(!late.length, `speaks: every recorded voice is heard within 25 ms of the time it is booked for (latest ${num(Math.max(...rows.map((r) => r.rec.onMs == null ? 9999 : r.rec.onMs)), 0)} ms)` + (late.length ? "   LATE: " + late.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
+  /* loudness is level: the same note booked half as loud is 6 dB quieter (the tone shelf must not eat it) */
+  const offTrack = rows.filter((r) => !(Math.abs(r.rec.level - r.soft.level - 6.02) <= 1.5));
+  ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.rec.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.rec.level - r.soft.level)}`).join(" · ") : ""));
+  /* speaks on its beat. An ENTRANCE the arrangement wrote (an attack over 0.2 s with no swell: the strings that fade in under a stab)
+     is not a late note: it is held to the synthesised voice's own onset instead, which plays the same fade. */
+  const entrance = (r) => r.att > 0.2 && !r.swell;
+  const late = rows.filter((r) => r.rec.onMs == null || (entrance(r) ? r.rec.onMs > r.syn.onMs + 25 : r.rec.onMs > 25));
+  const beat = rows.filter((r) => !entrance(r));
+  ok(!late.length && beat.length >= 30, `speaks: every recorded voice is heard within 25 ms of the time it is booked for (latest ${num(Math.max(...beat.map((r) => r.rec.onMs == null ? 9999 : r.rec.onMs)), 0)} ms over ${beat.length} uses); the ${rows.length - beat.length} written entrances (an attack over 0.2 s) come in with the synthesised voice's own fade, never more than 25 ms after it (${rows.filter(entrance).map((r) => `${num(r.rec.onMs, 0)} / ${num(r.syn.onMs, 0)}`).join(", ")} ms)` + (late.length ? "   LATE: " + late.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
   const early = rows.filter((r) => r.rec.onMs != null && r.rec.onMs < -25);
   ok(!early.length, `...and none more than 25 ms before it` + (early.length ? "   EARLY: " + early.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
-  const dull = rows.filter((r) => !(r.bright >= 1.03));
-  ok(!dull.length, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...rows.map((r) => r.bright)) - 1)).toFixed(1)} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
+  /* a harder note is a brighter one. NO_PARTIALS: recordings that have next to nothing above their first partial at the band bus (a
+     bass under its 420 Hz filter with a sine as its weight, the two low toms, the font's flute and harp, which are close to a pure
+     tone): there is nothing for a shelf to take, their centroid sits on their fundamental, and all that is asked is that a harder
+     note is not a DARKER one. They are named here so that the list cannot grow unseen. */
+  const NO_PARTIALS = ["acoustic_bass", "electric_bass_finger", "drum_kit 45", "drum_kit 48", "flute", "orchestral_harp", "pizzicato_strings"];
+  const plain = (r) => NO_PARTIALS.includes(r.key.split(" · ")[0]);
+  const dull = rows.filter((r) => (plain(r) ? !(r.bright >= 0.99) : !(r.bright >= 1.03)));
+  const judged = rows.filter((r) => !plain(r));
+  ok(!dull.length && judged.length >= 30, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...judged.map((r) => r.bright)) - 1)).toFixed(1)} %, median ${(100 * (judged.map((r) => r.bright).sort((p, q) => p - q)[Math.floor(judged.length / 2)] - 1)).toFixed(0)} % over ${judged.length} uses); the ${rows.length - judged.length} recordings with nothing above their first partial (${NO_PARTIALS.join(", ")}) are at least not darker (${rows.filter(plain).map((r) => (100 * (r.bright - 1)).toFixed(1)).join(", ")} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
   const clicks = rows.filter((r) => r.rec.clickDb > 3);
-  ok(!clicks.length, `release: no recorded voice clicks where its note ends (the waveform's largest jump there is never more than 3 dB over its largest while the note sounds)` + (clicks.length ? "   CLICK: " + clicks.map((r) => `${r.key} ${f1(r.rec.clickDb)} dB`).join(" · ") : ""));
+  ok(!clicks.length, `release: no recorded voice clicks where its note ends (the waveform's largest jump there is never more than 3 dB over its largest while the note sounds; highest ${f1(Math.max(...rows.map((r) => r.rec.clickDb)))} dB)` + (clicks.length ? "   CLICK: " + clicks.map((r) => `${r.key} ${f1(r.rec.clickDb)} dB`).join(" · ") : ""));
   const cut = withSyn.filter((r) => r.rec.relMs != null && r.syn.relMs != null && r.rec.relMs < 15 && r.syn.relMs > 40);
   ok(!cut.length, `release: no recorded voice is chopped where the synthesised one rings on` + (cut.length ? "   CUT: " + named(cut) : ""));
 }
