@@ -280,11 +280,21 @@ function eventsOf(A, Bk, c, songIx) {
   /* calls only the sampled band makes: the notes of one strummed or rolled chord are one event */
   loose.sort((x, y) => x.e.args[0] - y.e.args[0]);
   const groups = [];
-  for (const l of loose) { const g = groups.find((q) => q.label === l.label && q.fn === l.e.fn && l.e.args[0] - q.t0 < 0.08 && l.e.args[0] >= q.t0); if (g) g.A.push(l.e); else groups.push({ label: l.label, fn: l.e.fn, t0: l.e.args[0], A: [l.e] }); }
+  /* (a section() call is a whole chord already and is never joined to another: since 2026-12-11 the arranger books a cello answer on
+     the beat a cello pedal starts on, and two flute notes 5 ms apart, and joined they were "a chord" no synthesised call matched) */
+  for (const l of loose) { const g = l.e.fn === "section" ? null : groups.find((q) => q.label === l.label && q.fn === l.e.fn && l.e.args[0] - q.t0 < 0.08 && l.e.args[0] >= q.t0); if (g) g.A.push(l.e); else groups.push({ label: l.label, fn: l.e.fn, t0: l.e.args[0], A: [l.e] }); }
+  const taken = new Set();
   for (const g of groups) {
     const want = JSON.stringify([...new Set(g.A.flatMap(midisOf))].sort((a, b) => a - b));
-    const alt = bOnly.find((b) => Math.abs(b.args[0] - g.t0) < 0.03 && JSON.stringify(midisOf(b)) === want);
-    ev.push({ label: g.label, fn: g.fn, A: g.A, B: alt ? [alt] : null, dur: Math.max(...g.A.map((e) => e.args[0] - g.t0 + durOf(e))), song: songIx });
+    /* the call booked at the same moment for the same notes; of several (a pad and a bed on the same chord), the one written the same
+       way (waveform, attack, length), and no call stands in for two */
+    const e0 = g.A[0], o0 = e0.fn === "section" ? e0.args[3] : null;
+    const far = (b) => (b.fn !== e0.fn ? 4 : 0) + (o0 && b.fn === "section" ? ((b.args[3].type || "sawtooth") !== (o0.type || "sawtooth") ? 2 : 0) + (Math.abs((b.args[3].attack || 0.02) - (o0.attack || 0.02)) > 1e-6 ? 1 : 0) + (!!b.args[3].swell !== !!o0.swell ? 1 : 0) + (!!b.args[3].trem !== !!o0.trem ? 1 : 0) : 0) + Math.min(0.9, Math.abs(durOf(b) - durOf(e0)));
+    const cand = bOnly.filter((b) => !taken.has(b) && Math.abs(b.args[0] - g.t0) < 0.03 && JSON.stringify(midisOf(b)) === want).sort((p, q) => far(p) - far(q));
+    const alt = cand[0] || null; if (alt) taken.add(alt);
+    /* (no stand-in found: what the synthesised band books around that moment is kept, so the table can say what it found instead) */
+    const near = alt ? null : Bk.filter((b) => Math.abs(b.args[0] - g.t0) < 0.3 && b.fn !== "shot" && b.fn !== "bass").map((b) => b.fn + " " + (1000 * (b.args[0] - g.t0)).toFixed(0) + "ms [" + midisOf(b).join(" ") + "]" + (b.fn === "section" ? " " + (b.args[3].type || "saw").slice(0, 3) + " att " + Math.round(1000 * (b.args[3].attack || 0.02)) + " " + durOf(b).toFixed(2) + "s" : ""));
+    ev.push({ label: g.label, fn: g.fn, A: g.A, B: alt ? [alt] : null, near, wantMidis: want, dur: Math.max(...g.A.map((e) => e.args[0] - g.t0 + durOf(e))), song: songIx });
   }
   return ev;
 }
@@ -358,6 +368,7 @@ window.__voices = async function (songs) {
     const vs = list.map((e) => vOf(e.A[0])).sort((p, q) => p - q);
     if (ev.fn === "section") { const o = ev.A[0].args[3]; row.att = o.attack || 0.02; row.swell = !!o.swell; }
     row.v = vOf(ev.A[0]); row.vP10 = vs[Math.floor((vs.length - 1) * 0.1)]; row.vMed = vs[Math.floor((vs.length - 1) / 2)]; row.vP90 = vs[Math.floor((vs.length - 1) * 0.9)];
+    row.noStandIn = list.filter((e) => !e.B).length; if (!ev.B) row.near = { want: ev.wantMidis, t: ev.A.map((e) => e.args[0].toFixed(3) + " " + durOf(e).toFixed(2) + "s"), near: ev.near };
     /* rec / syn: the note as it is heard (a drum with the bus exciter). own / soft / hard: the voice by itself, at its booked loudness,
        at half and at twice it (how its level follows its loudness, and whether a harder note is a brighter one) */
     const drum = ev.fn === "shot";
@@ -537,7 +548,8 @@ if (want("voices")) {
   const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
   console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("alone", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
   const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid), trk: r.hard.level - r.soft.level }));
-  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.own.level - r.synOwn.level), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.own.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(r.synOwn ? f1(r.own.level - r.synOwn.level) : "n/a", 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.own.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  for (const r of rows) if (r.near) console.log(`   no stand-in for ${r.key} (${r.noStandIn} of its ${r.n} events have none): wanted [${r.near.want}] at ${r.near.t.join(", ")}; the synthesised band books there: ${r.near.near.join(" · ") || "nothing"}`);
   if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
   const named = (list) => list.map((r) => r.key).join(", ");
   const withSyn = rows.filter((r) => r.syn);
