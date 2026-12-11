@@ -38,6 +38,14 @@ const APP_URL = "/";
 /* The static song pages (/songs/<lang>/) exist in th, en and zh only (scripts/build-song-pages.mjs), so every other
    language's "All songs" link goes to the English index instead of to a page that is not there. */
 const SONG_PAGE_LANGS = ["th", "en", "zh"];
+/* The three guide pages (public/learn-piano-online, piano-course-online, piano-teaching-online) exist in Thai (no suffix), /en/ and /zh/. A visible, crawlable footer link to each (SEO, owner 2026-12-11):
+   Thai and Chinese visitors get their own page set, every other language gets the English one. The labels match the static fallback block in landing/index.template.html and scripts/landing-locales.mjs. */
+const GUIDE_LINKS: Record<string, { dir: string; names: [string, string, string] }> = {
+  th: { dir: "", names: ["เรียนเปียโนออนไลน์", "คอร์สเรียนเปียโนออนไลน์", "สอนเปียโนออนไลน์"] },
+  zh: { dir: "zh/", names: ["在线学钢琴", "在线钢琴课程", "在线钢琴老师"] },
+  en: { dir: "en/", names: ["Learn piano online", "Online piano course", "Online piano teacher"] },
+};
+const GUIDE_SLUGS = ["learn-piano-online", "piano-course-online", "piano-teaching-online"];
 
 /* How many real AI answers a stranger gets before being asked for an account.
    Three is enough to prove the thing works on THEIR question — which is the
@@ -890,6 +898,11 @@ export default function LandingPage1() {
       <p className="lp-foot">
         {t.footTag}<br />
         <a href={APP_URL}>{t.enterApp}</a> · <a href={"/songs/" + (SONG_PAGE_LANGS.includes(lang) ? lang : "en") + "/"}>{t.allSongs}</a> · <a href="/privacy-policy.html">{t.privacy}</a>
+      </p>
+      <p className="lp-foot" style={{ marginTop: 6 }} lang={lang === "th" || lang === "zh" ? undefined : "en"}>
+        {(() => { const g = GUIDE_LINKS[lang] || GUIDE_LINKS.en; return GUIDE_SLUGS.map((slug, i) => (
+          <Fragment key={slug}>{i ? " · " : ""}<a href={"/" + slug + "/" + g.dir}>{g.names[i]}</a></Fragment>
+        )); })()}
       </p>
 
       {sticky && !signup && !gate && !returningUser && (
