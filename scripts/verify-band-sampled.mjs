@@ -211,7 +211,7 @@ const STATE = { combo: 12, fever: false, mega: false, pitched: true, soft: false
 window.__song = async function (c) {
   const lead = 0.6, tail = 3, spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len, seconds = lead + endBeat * spb + tail;
   const names = B.bandSampleNames(c.style, c.mood);
-  await useSamples(c.samples === false ? [] : names);
+  await useSamples(c.samples === false ? [] : names.filter((nm) => !(c.drop || []).includes(nm)));   // (c.drop: SONG_DROP, a diagnosis)
   const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
   ME.__setContext(ck.ac);
   const band = B.createBand(bandOpts(c, lead));
@@ -498,7 +498,10 @@ async function songKit() {
   const add = (why, x, forceStyle = "") => { if (!x) return false; const c = cfgOf(x.s, 16, forceStyle); if (!c || !c.mood) return false; picks.push({ ...c, why, key: x.s.id + "|" + (forceStyle || "") }); seen.add(x.s.id); return true; };
   const styles = Object.keys(BANDN.BAND_STYLES), chars = Object.keys(MOOD.MOOD_DEVICES);
   const loan = ranked(usable.filter((x) => x.a.style === "folk" && x.a.mood && bpbOf(x.s.id) === 4));
-  for (const st of styles) { const x = best(usable.filter((y) => y.a.style === st && y.a.mood)); if (x) { add("style " + st, x); continue; } for (const y of loan) if (!seen.has(y.s.id) && add("style " + st + " (on a folk tune)", y, st)) break; }
+  /* (2026-12-11: there are six such folk tunes and seven styles that need one, and the folk style's own song is one of the six, so
+     soul and neosoul were never rendered. A tune is lent again once none is left unused: the one lent least so far, unused first.) */
+  const lent = new Map(), cost = (y) => (lent.get(y.s.id) || 0) + (seen.has(y.s.id) ? 0.5 : 0);
+  for (const st of styles) { const x = best(usable.filter((y) => y.a.style === st && y.a.mood)); if (x) { add("style " + st, x); continue; } for (const y of loan.slice().sort((p, q) => cost(p) - cost(q))) if (add("style " + st + " (on a folk tune)", y, st)) { lent.set(y.s.id, (lent.get(y.s.id) || 0) + 1); break; } }
   for (const ch of chars) add("mood " + ch, best(usable.filter((y) => y.a.mood && y.a.mood.character === ch && !seen.has(y.s.id))) || best(usable.filter((y) => y.a.mood && y.a.mood.character === ch)));
   /* for the voice table only: what the picks above do not book. The same songs with no mood (the band of a song whose mood the model
      is not sure of: the soundfont strings and flute), and a plain progression in C in every style and in every mood character. */
@@ -512,7 +515,16 @@ async function songKit() {
   const cover = picks.map((c) => ({ ...c, mood: null, id: c.id, why: "coverage (no mood)" }));
   for (const st of styles) cover.push(plain(st, null));
   for (const ch of chars) for (const st of ["kids", "romantic", "classical", "impressionism", "soul"]) cover.push(plain(st, ch));
-  SONGLIST = { picks, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
+  /* the 12 dB rule once more, where it is closest. The three characters that play the recorded sections and the band's own grand under
+     a slow tune (tender, nostalgic, melancholy): the three SLOWEST songs of each that are not picked above (the longest pads). And
+     four songs whose mood the model is not sure of: the game gives those the plain band of their style (the soundfont strings, flute
+     and brass), which no pick above plays against a real tune. Only the rule and the clipping are asked of these. */
+  const stress = [];
+  const addS = (why, x) => { if (!x || seen.has(x.s.id)) return false; const c = cfgOf(x.s, 16); if (!c) return false; stress.push({ ...c, why, key: x.s.id + "|" }); seen.add(x.s.id); return true; };
+  const slowest = (list) => list.slice().sort((p, q) => p.s.bpm - q.s.bpm || (p.s.id < q.s.id ? -1 : 1));
+  for (const ch of ["tender", "nostalgic", "melancholy"]) { let k = 0; for (const y of slowest(usable.filter((u) => u.a.mood && u.a.mood.character === ch))) { if (k >= 3) break; if (addS("stress " + ch, y)) k++; } }
+  { let k = 0; for (const y of slowest(usable.filter((u) => !u.a.mood && BANDN.BAND_STYLES[u.a.style]))) { if (k >= 4) break; if (addS("stress (no mood)", y)) k++; } }
+  SONGLIST = { picks, stress, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
   return SONGLIST;
 }
 
@@ -535,8 +547,17 @@ if (want("voices")) {
   const wantRows = Object.keys(MF).flatMap((nm) => (MF[nm].unpitched ? MF[nm].notes.map((k) => nm + " " + k) : [nm]));
   const unseen = wantRows.filter((w) => !rows.some((r) => r.key === w || r.key.split(" · ")[0].split(" + ").includes(w)));
   ok(!unseen.length, `every instrument of the manifest and every drum of the kit is in the table (${wantRows.length} of them)` + (unseen.length ? "   NOT MEASURED: " + unseen.join(", ") : ""));
-  const offLevel = withSyn.filter((r) => !(Math.abs(r.d) <= 2));
-  ok(!offLevel.length, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...withSyn.map((r) => Math.abs(r.d))))} dB)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
+  /* TUNE_VOICES: the recorded voices that play on the tune's own pitches. At its stand-in's level such a recording carries 2-7 dB more
+     between 250 and 1000 Hz than two saws or the synthesised keys do, and a real song broke the 12 dB rule (`songs` below; SONG_DROP
+     shows which recording does it). They are levelled halfway (play-along-band.ts SAMPLE_K): never over the stand-in, at most 4 dB
+     under it, and in 250-1000 Hz at most 5 dB over it. Named here so that the list cannot grow unseen. */
+  const TUNE_VOICES = ["cello_section", "violin_section", "acoustic_grand_piano"];
+  const onTune = (r) => r.key.split(" · ")[0].split(" + ").every((nm) => TUNE_VOICES.includes(nm));
+  const others = withSyn.filter((r) => !onTune(r)), tuneRows = withSyn.filter(onTune);
+  const offLevel = others.filter((r) => !(Math.abs(r.d) <= 2));
+  ok(!offLevel.length && others.length >= 25, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...others.map((r) => Math.abs(r.d))))} dB over ${others.length} uses; the ${tuneRows.length} uses of ${TUNE_VOICES.join(", ")} are held by the next line)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
+  const offTune = tuneRows.filter((r) => !(r.d <= 0 && r.d >= -4 && r.dMid <= 5));
+  ok(!offTune.length && tuneRows.length >= 10, `level: the voices on the tune's own pitches (${TUNE_VOICES.join(", ")}) are never over their stand-in and at most 4 dB under it (${f1(Math.min(...tuneRows.map((r) => r.d)))} to ${f1(Math.max(...tuneRows.map((r) => r.d)))} dB over ${tuneRows.length} uses), and between 250 and 1000 Hz, where the tune is, at most 5 dB over it (${f1(Math.min(...tuneRows.map((r) => r.dMid)))} to ${f1(Math.max(...tuneRows.map((r) => r.dMid)))} dB)` + (offTune.length ? "   OUTSIDE: " + offTune.map((r) => `${r.key} ${f1(r.d)} (250-1k ${f1(r.dMid)})`).join(" · ") : ""));
   /* loudness is level: the same note booked half as loud is 6 dB quieter (the tone shelf must not eat it) */
   const offTrack = rows.filter((r) => !(Math.abs(r.own.level - r.soft.level - 6.02) <= 1.5));
   ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.own.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.own.level - r.soft.level)}`).join(" · ") : ""));
@@ -626,12 +647,17 @@ if (want("songs")) {
   /* SONGS=<id,id>: only these picks (to look at one song again). COMPARE=1 (or SONGS_JSON): each song is also rendered with the
      synthesised band, for the "synth p90" column; it doubles the time and no check needs it. */
   const onlySongs = (process.env.SONGS || "").split(",").filter(Boolean), compare = !!(process.env.COMPARE || process.env.SONGS_JSON);
-  for (const c of K.picks) {
-    if (onlySongs.length && !onlySongs.includes(c.id)) continue;
-    const r = await page.evaluate((cfg) => window.__song(cfg), c);
-    const s = compare ? await page.evaluate((cfg) => window.__song(cfg), { ...c, samples: false, grand: false }) : null;
+  /* SONG_DROP=<inst+inst,inst,...> (a diagnosis, with SONGS): each song is rendered again with those recorded instruments left out,
+     so that their voices play synthesised: which recording moves the mask, and by how much. */
+  const drops = (process.env.SONG_DROP || "").split(",").filter(Boolean).map((d) => d.split("+"));
+  const isStress = (c) => c.why.startsWith("stress");
+  for (const c of [...K.picks, ...K.stress]) {
+    if (onlySongs.length && !onlySongs.includes(c.id) && !onlySongs.some((o) => c.why.startsWith(o))) continue;
+    const r = await page.evaluate((cfg) => window.__song(cfg), isStress(c) ? { ...c, grand: false } : c);
+    const s = compare && !isStress(c) ? await page.evaluate((cfg) => window.__song(cfg), { ...c, samples: false, grand: false }) : null;
     out.push({ c, r, s });
-    console.log(pad(c.id.slice(0, 32), 34) + pad(c.why.slice(0, 28), 30) + pad(c.style, 14) + pad(c.mood ? c.mood.character : "(none)", 12) + pad(c.bpm, 5) + pad(`${f1(r.mask.p90)} / ${f1(r.maskGrand.p90)}`, 24) + pad(f1(r.mask.median), 8) + pad(s ? f1(s.mask.p90) : "-", 11) + pad(r.peakDb.toFixed(1), 11) + pad(r.clip, 6) + pad(`${r.lufsBand.toFixed(1)} / ${r.lufsNote.toFixed(1)} / ${r.lufsMix.toFixed(1)}`, 27) + JSON.stringify(r.by));
+    console.log(pad(c.id.slice(0, 32), 34) + pad(c.why.slice(0, 28), 30) + pad(c.style, 14) + pad(c.mood ? c.mood.character : "(none)", 12) + pad(c.bpm, 5) + pad(`${f1(r.mask.p90)} / ${r.maskGrand ? f1(r.maskGrand.p90) : "-"}`, 24) + pad(f1(r.mask.median), 8) + pad(s ? f1(s.mask.p90) : "-", 11) + pad(r.peakDb.toFixed(1), 11) + pad(r.clip, 6) + pad(`${r.lufsBand.toFixed(1)} / ${r.lufsNote.toFixed(1)} / ${r.lufsMix.toFixed(1)}`, 27) + JSON.stringify(r.by));
+    for (const d of drops) { const x = await page.evaluate((cfg) => window.__song(cfg), { ...c, drop: d }); console.log("      without the recorded " + d.join(" + ") + ": mask p90 model / grand " + f1(x.mask.p90) + " / " + (x.maskGrand ? f1(x.maskGrand.p90) : "-") + "   median " + f1(x.mask.median) + "   band " + x.lufsBand.toFixed(1) + " LUFS"); }
   }
   if (onlySongs.length) { console.log("   (SONGS: a subset was rendered; the checks below need the whole list and are not run)"); }
   else {
