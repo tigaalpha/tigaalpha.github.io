@@ -124,6 +124,19 @@ export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
   waltz_min: "playful", wild_rose: "tender", minuet_boc: "playful", liebestraum: "tender",
   faure_dolly_suite_i_berceuse_op_56: "tender", tchaikovsky_morning_prayer_op_39_no_1: "tender",
   habanera: "mysterious",
+  /* 2026-12-11, lane M: the songs a new learner meets first (every built-in song and every difficulty-1 piece was read line by line;
+     the stored notes of each of these were looked at before it was named). Built-in songs: */
+  prelude_c: "tender", autumn_viv: "joyful", toreador: "triumphant", burgmuller_ar: "spirited", believe_me: "tender",
+  barbara_allen: "nostalgic", flower_moon_cn: "joyful", o_come: "joyful", simple_gifts: "joyful", songbie: "nostalgic", swing_low: "tender",
+  spring_song_men: "playful",
+  /* imported pieces of difficulty 1, and five better-known ones of difficulty 2 and 3 that no musician would let pass */
+  bach_sinfonia_no_7_in_e_minor_bwv_793: "nostalgic", brahms_ich_schell_mein_horn_ins_jam_4487: "nostalgic", chausson_hebe_op_2: "tender",
+  chopin_ballade_no_4_in_f_minor_op_52: "nostalgic", mahler_ging_heut_morgen_ubers_feld_3a50: "joyful",
+  schubert_das_rosenband_rose_ribbon_280: "tender", schubert_gretchen_am_spinnrade_gret_4f56: "melancholy",
+  schubert_im_dorfe_in_the_village: "nostalgic", schumann_ich_grolle_nicht_i_bear_gr_de60: "dramatic",
+  schubert_fruhlingssehnsucht_longing_f743: "joyful",
+  schubert_der_erlkonig_d_328_the_erlking: "dramatic", schubert_du_bist_die_ruh_you_are_re_cf3c: "tender",
+  schubert_ungeduld_impatience: "joyful", chopin_etude_c_10_12_revolutionary: "dramatic", schumann_fruhlingsnacht_spring_nigh_6372: "joyful",
 };
 /* words in a title that NAME a character. Matched on the English TITLE only (not the id, not the composer in brackets) and as
    whole words or word stems: 2026-12-11 review found /hop/ inside "Chopin", /king/ inside "Erlking", /old / inside "told", /ave/ inside
@@ -137,7 +150,7 @@ const HINTS: Array<[RegExp, number, number, MoodCharacter | null, MoodCharacter?
   [/\b(?:funeral|requiem|lament|klage|elegy|elegie|[ée]l[ée]gie|tears|sorrow|sorrows|farewell|adieu|sad|triste|lacrimosa)\b/i, -0.45, -0.15, "melancholy"],
   [/\b(?:march|marche|marches|fanfare|triumph|triumphal|victory|glory|coronation)\b|\bhymn of\b/i, 0.2, 0.3, "triumphant"],
   [/\b(?:dance|dances|polka|gigue|giga|jig|reel|gavotte|bourr[ée]e|tarantella|tarantelle|tambourin|saltarello|cz[áa]rd[áa]s|cs[áa]rd[áa]s|galop|can.?can|badinerie|hornpipe|rigaudon|passepied|[ée]cossaise|contredanse|scherzo|rag|ragtime|hop|skip|joke|humoresque|horseman)\b/i, 0.2, 0.25, "playful", "spirited"],
-  [/\b(?:joy|joyful|happy|merry|jingle|celebration|spring|sunshine|party|birthday)\b/i, 0.3, 0.1, "joyful"],
+  [/\b(?:joy|joyful|happy|merry|jingle|celebration|spring|sunshine|party|birthday)\b/i, 0.3, 0.05, "joyful"],
   [/\b(?:storm|stormy|tempest|battle|witch|witches|ghost|ghosts|demon|devil|fury)\b/i, -0.25, 0.35, "tense"],
   [/\b(?:mist|shadow|shadows|secret|mystery|mysterious|spell|grotto|cave)\b/i, -0.1, -0.15, "mysterious"],
   [/\b(?:long ago|memory|memories|remembrance|auld|yesterday|autumn)\b|\bhome\b/i, -0.05, -0.1, "nostalgic"],
@@ -292,32 +305,39 @@ export function songMood(song: any, ctx: any = {}): MoodProfile {
   /* a march: dotted rhythms, or the title says so (a lively piece in 2/4 alone is a polka or a galop as often as a march) */
   const marchLike = f.dottedShare > 0.18 || /\b(?:march|marche|fanfare)\b/i.test(title);
   /* a lively piece on the dark side is a dance (spirited) unless it comes from a genre whose fast minor pieces are stormy; there it is
-     tense, or dramatic at the top of the scale, unless the title names a dance. A fugue, a canon or a ricercar in a minor key is
-     neither: outside the stormy genres it gets the quiet dark band, whatever its pace (no tambourine under the Art of Fugue). */
-  const learned = LEARNED.test(title), dance = hintDark === "spirited" || (!STORMY[genre] && !learned);
+     tense, or dramatic at the top of the scale, unless the title names a dance. Two things are neither, and get the quiet dark band:
+     a fugue, a canon or a ricercar (no tambourine under the Art of Fugue), and a tune that does not MOVE: fewer than two notes a
+     second. The stored tempo alone does not make a storm: an imported piece in 3/8 or alla breve is stored in doubled note values at
+     up to 140 bpm, and Brahms's folk-like "Vor dem Fenster" got the heartbeat and the tremolo that way. */
+  const learned = LEARNED.test(title), moves = f.nps >= 2, dance = hintDark === "spirited" || (!STORMY[genre] && !learned);
   let ch: MoodCharacter;
   if (v >= 0.2) ch = a >= 0.6 ? (marchLike ? "triumphant" : (f.shortShare >= 0.45 || genre === "kids") ? "playful" : "joyful")
     : a >= 0.36 ? ((genre === "kids" || f.shortShare >= 0.55) ? "playful" : "joyful") : "tender";
   else if (v > -0.2) ch = a < 0.42 ? (minorSure && (genre === "impressionism" || f.mean < 62) ? "mysterious" : "nostalgic") : (minorSure ? "spirited" : "playful");
-  else ch = a < 0.42 || (learned && !STORMY[genre]) ? "melancholy" : dance ? "spirited" : a < 0.68 ? "tense" : "dramatic";
+  else ch = a < 0.42 || learned || !moves ? "melancholy" : dance ? "spirited" : a < 0.68 ? "tense" : "dramatic";
   /* a title that names the piece's character decides between neighbours (a lullaby in a major key is tender, not joyful). It chooses
      between neighbours on the same side only: `ch` above was read from the notes, without the word's own valence, so a word in a title
      never turns a dark tune bright or a bright one dark ("Spring River Flower Moon Night" was made joyful by its first word). */
-  let hinted = false;
+  let hinted = false, against = false;
   let from: "override" | "title" | "features" = "features";
   if (hint) {
     const side = (c: MoodCharacter) => Math.sign(MOOD_CENTRE[c][0] || 0.01);
-    if (side(hint) === side(ch)) { ch = hint; hinted = true; }
-    else if (hintDark && side(hintDark) === side(ch)) { ch = hintDark; hinted = true; }
+    /* a word that names a lively character ("Joy", "Spring", "Glory") says the piece is bright, not that it is fast: on a tune the
+       notes leave calm ("Jesu, Joy of Man's Desiring", "Spring River Flower Moon Night", a chorale at 50 bpm) the calm reading stays */
+    const fits = (c: MoodCharacter) => side(c) === side(ch) && (MOOD_CENTRE[c][1] < 0.5 || a >= 0.36);
+    if (fits(hint)) { ch = hint; hinted = true; }
+    else if (hintDark && fits(hintDark)) { ch = hintDark; hinted = true; }
+    else against = side(hint) > 0 && side(ch) < 0;
     if (hinted) { from = "title"; v = clamp(v + hintDv, -1, 1); }
   }
   const ov = song && MOOD_OVERRIDES[song.id];
   if (ov) { ch = ov; from = "override"; why.push("a well-known piece: its character is named in MOOD_OVERRIDES"); }
   if (from === "override" || hinted) { const [cv, ca] = MOOD_CENTRE[ch]; v = clamp((v + cv) / 2, -1, 1); a = clamp((a + ca) / 2, 0, 1); }
   /* a dark band (no kit, the "heart" pulse, tremolo, a lament) is only played on good evidence: a named piece, a title that says so, a
-     proven minor key, or in art music a minor key two readings agree on. Otherwise the profile is still returned, marked not sure. (The
-     spirited band is not a dark band: nothing in it names a mode, so it is played on the same evidence as any lively band.) */
-  const sure = !DARK[ch] || from === "override" || hinted || proof === "proven" || (proof === "agreed" && !!ART[genre]);
+     proven minor key, or in art music a minor key two readings agree on, unless the title names a bright character (a "Lullaby", a
+     "Spring" song that two readings call minor: the evidence is split). Otherwise the profile is still returned, marked not sure.
+     (The spirited band is not a dark band: nothing in it names a mode, so it is played on the same evidence as any lively band.) */
+  const sure = !DARK[ch] || from === "override" || hinted || proof === "proven" || (proof === "agreed" && !!ART[genre] && !against);
   if (!sure) why.push("dark by the notes alone, on thin evidence: the game plays the band without the mood devices");
   const dev = { ...MOOD_DEVICES[ch], perc: MOOD_DEVICES[ch].perc.slice() };
   /* the pulse the learner actually plays to: under 72 bpm nothing is added that would hurry it */
