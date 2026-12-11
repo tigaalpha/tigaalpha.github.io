@@ -2163,7 +2163,7 @@ export function createBand(opts) {
         if (!bn.length) { /* nothing of the chord is free: the bass alone holds the bar */ }
         else if (ki && sampleReady(ki)) keys(when, bn, dur * 0.95, 0.0095, ki, "c");
         else section(when, bn, dur * 0.98, { sample: padInst, v: padInst ? 0.017 : 0.02, type: "triangle", attack: 0.3, release: 0.6, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c" });
-        note(entry, bn, "chord", 0, dur * 0.98 / spb, "v");
+        note(entry, bn, "chord", 0, (ki && sampleReady(ki) ? dur * 0.95 + keysDo(ki, bn).ring : dur * 0.98) / spb, "v");      // (the span the voice really gets, as everywhere in the log)
         if (low) { const r0 = 12 * 3 + c.root, br = okv(r0) ? r0 : r0 + ((c.pcs[2] - c.root + 12) % 12); if (okv(br)) { bass(when, br, Math.min(dur, 1.8) * 0.9, 0.042, true); note(entry, br, "chord", 0, Math.min(dur, 1.8) * 0.9 / spb, "v"); } }
         log.push(entry);
         return true;

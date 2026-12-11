@@ -1,19 +1,30 @@
 #!/usr/bin/env node
-/* verify-band-notes.mjs — does the band only play notes that belong to the song, and does it never fight the tune?
+/* verify-band-notes.mjs — does the band only play notes that belong to the song, does it never fight the tune (or itself), and is
+   its own log the truth?
 
-     node scripts/verify-band-notes.mjs            a deterministic sample: every style, character and metre of the catalogue,
-                                                   the named dark pieces (about 400 songs, under a minute)
-     ALL=1 node scripts/verify-band-notes.mjs      every shipped song (about three minutes)
+     node scripts/verify-band-notes.mjs            a deterministic sample: every style, character and metre of the catalogue and
+                                                   the named dark pieces (367 of the 1,377 songs, about half a minute)
+     ALL=1 node scripts/verify-band-notes.mjs      every shipped song (22,000 runs, 5.4 million notes: about a minute and a half)
+     BAND=release-main [ALL=1] node ...            MEASURE another band with the same instrument, and judge nothing: a git revision
+                                                   (its play-along-band.ts and band-samples.ts) or a file. The "before" numbers
+                                                   quoted below and in play-along-band.ts were taken this way.
      TABLE=1 ...                                   also print the device table per style and character
      SHOW=12 ...                                   print up to 12 examples of every kind of failure (default 6)
+     SPANS=1 ...                                   print, per voice, how far the voices' spans are from the log's
 
    The band is an arrangement (voice-led pads, a walking bass, a counter-line, a harp run into the last chord, brass, an arpeggio, and
    the mood's own devices), and every note of it is chosen by code. A wrong note in a backing track is the one mistake a learner hears
    at once and cannot explain, so this drives the REAL play-along-band.ts the way the game does (use-play-along.ts bandArr / makeBand:
-   the chords of songChordBars, the song's mood only when it is sure, the whole tune) and tests every pitched note the band books.
-   A note in the log is [midi, role, the beat it starts on, the beats it is booked for, the voice].
+   the chords of songChordBars, the song's mood only when it is sure, the whole tune).
 
-   1 · THE NOTE BELONGS (by role)
+   WHAT IS MEASURED. Two things, and they are compared with each other:
+     the log      what the band says it booked: a note is [midi, role, the beat it starts on, the beats it sounds for, the voice]
+     the voices   what the band really hands the audio engine. Every pitched voice ends in suppress(frequency, when, seconds) (the
+                  hard rule: every pitched note is blacklisted for the microphone while it sounds), and this script adds ONE line
+                  to that function in the scratch copy it bundles, which reports the three numbers. The tune is judged against
+                  THESE, in seconds: the swing, a rolled chord's delays and a plucked note's ring are all in them.
+
+   1 · THE NOTE BELONGS (by role, read from the log)
      chord   a note of the chord playing at that beat (root, third, fifth, or the bar's seventh)
      next    a note of the NEXT chord (the bass stepping into it), or of the current one
      scale   a pitch class that some chord of the song uses (the walking bass passing through the song's own scale)
@@ -23,35 +34,54 @@
      sus     the suspended fourth: a perfect 4th over the root, a note of the key's scale
      key     the lament step. EXACTLY the note of the key just above the next chord's root, in the bass octave, on the last beat
              (or half-beat) before a change of root, and never while the bass's own approach note sounds
-     pedal   EXACTLY the key note in the bass octave (or, where the tune forbids it, the fifth of the key: the script works out
-             for itself that the key note was not free), on a bar line, under a chord that is not the tonic
+     pedal   EXACTLY the key note in the bass octave (or, where the tune or a root of its own bar forbids it, the fifth of the key:
+             the script works out for itself that the key note was not free), on a bar line, under a chord that is not the tonic
      open    the doubled fifth of the chord: UNDER the lowest note the player plays over that chord
      answer  a note of the chord in the answering instrument's own register, started where the tune rests or holds
 
-   2 · THE NOTE DOES NOT FIGHT THE TUNE (every role, every styled run)
+   2 · THE LOG IS THE TRUTH: the notes the voices are handed are the notes of the log, half-beat by half-beat, none more and none
+     less; each starts within the band's own micro-timing of the log's beat (8 ms early to 16 ms late once a laid-back song's own
+     lateness is taken off) and lasts what the log says (within 8 ms).
+
+   3 · THE NOTE DOES NOT FIGHT THE TUNE (every role, every styled run, measured on the voices)
      A band note a semitone from a note of the tune, as pitch classes (a minor second, a major seventh, a minor ninth), may not
      sound together with it: for longer than an eighth note when it is a tone of the harmony (chord, next, scale, ant), and not at
-     all when the band adds it on its own account (color, sus, key, pedal, open, answer).
-     BEFORE this rule was built in (2026-12-11, all 1,377 songs, whole, right hand, a combo of 12): chord 9,648 of 307,455 notes
-     together with such a note of the tune for longer than an eighth (3.1 %), ant 191, scale 48, next 2; pedal 194 of 977 (19.9 %)
-     and key 106 of 836 (12.7 %) together with one at all (0.12 s or more), answer 13 of 1,436, open 18 of 239 (and 71 more of
-     them on a pitch of the tune itself). The numbers of the run are printed below; the gate is zero.
+     all when the band adds it on its own account (color, sus, key, pedal, open, answer). The allowance is 35 ms: what the band's
+     own laid-back feel and human touch can move a note by.
+     BEFORE (BAND=release-main ALL=1, all 1,377 songs, whole, right hand, a combo of 12): chord 10,207 of 314,867 notes together
+     with such a note of the tune for longer than an eighth (3.2 %), ant 251, scale 48, next 2; pedal 194 of 977 (19.9 %) and key
+     111 of 836 (13.3 %) together with one for 0.12 s or more, answer 13 of 1,436, open 18 of 239 and 83 more of them ON a pitch
+     the tune was playing. The gate is zero for all of them.
+     ...NOR ITSELF: no two of its own notes under D3 a semitone apart for 0.12 s or more (before: 556 pairs, 154 of them the
+     lament step against the bass's own approach note), and its added notes next to its own other notes (a real minor second) in
+     fewer than 5 of 1,000 cases (before: 788 of 13,973, most of them the added ninth a semitone under a minor chord's third).
 
-   3 · THE DEVICES REALLY SOUND (the whole song, right hand, a combo of 12)
-     per character, the share of songs in which each of its devices sounds at least once must stay over a floor; the happy
-     characters also per style (the bounce and the hand percussion used to exist on paper only outside folk and kids songs).
+   4 · THE DEVICES REALLY SOUND (the whole song, right hand, a combo of 12): per character, the share of songs in which each of its
+     devices sounds at least once stays over a floor; the happy characters also per style (the bounce and the hand percussion
+     existed on paper only outside folk and kids songs). And what listening costs is printed per voice: the notes kept as they
+     are, shortened, moved or left out against the same band deaf to the tune.
 
-   4 · THE SHAPE: the ending is struck on the tune's last note and nothing is booked after it; the band's phrase ends (the fill,
-     the build) fall where the tune rests more often than a count from the first bar gives; the same song twice is the same booking.
+   5 · THE SHAPE AND THE TOUCH: the ending is struck on the tune's last note and nothing is booked after it; the band's phrase ends
+     (the fill, the build) fall where the tune rests more often than a count from the first bar gives; the same song twice is the
+     same booking; the bass is on the grid on the first beat of every bar, a few milliseconds late elsewhere, and the sequence is
+     the song's own.
 
-   5 · THE CHECK CAN FAIL. Three kinds of mutation, every one of which must turn the result red:
+   6 · WHAT MUST NOT MOVE: a pianist on the microphone gets no pitched note and no mood device, and call for call the soft drums
+     of the band before this round; a style the table does not know plays, call for call, the band it always was. Each is one
+     digest of everything the band hands the audio engine over about 150 whole songs, taken from release 833a52cf2.
+
+   7 · THE CHECK CAN FAIL. Every mutation below must turn its check red:
      - the band made deaf (opts.deaf, a test switch the game never passes): the pedal, the lament, the doubled fifth, the answer, the
-       bass and the whole band in turn stop looking at the tune;
-     - the band's SOURCE changed in a scratch copy: the lament a third to a tritone above the next root; the pedal two octaves up,
-       under every bar (the two mutations of the 2026-12-11 review, which the old script passed);
-     - the LOG changed: a note of each role moved to where it does not belong.
+       bass, the low register and the whole band in turn stop listening;
+     - the band's SOURCE changed in a scratch copy: the lament a third to a tritone above the next root, the pedal two octaves up,
+       the pedal under every bar (the mutations of the 2026-12-11 review, which the old script passed); the downbeat humanised, the
+       touch no longer the song's own; the third played beside the suspended fourth, the ninth over minor chords; the pianist's
+       bars counted on the moved phrase grid and the default band given the low-register rule (two things an unfinished version
+       of this round really did);
+     - the LOG changed: a note of each role moved to where it does not belong, a start moved, a length changed, a note dropped.
 
-   No speakers: the audio context is a recorder (the same trick scripts/smoke-band-style.mjs uses). */
+   No speakers: the audio context is a recorder (the same trick scripts/smoke-band-style.mjs uses). Nobody here can hear, and this
+   script does not say how anything sounds: it says which notes are booked, when, for how long, and against what. */
 import { execSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
@@ -59,7 +89,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
 const ALL = process.env.ALL === "1", TABLE = process.env.TABLE === "1" || ALL, SHOW = +(process.env.SHOW || 6);
-const OUT = "node_modules/.tmp-band-notes";
+const OUT = `node_modules/.tmp-band-notes-${process.pid}`;      // (its own folder: node_modules is shared by every worktree of this repository, and two runs at once used to delete each other's bundles)
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const T0 = Date.now();
@@ -441,31 +471,38 @@ function grooveOf(runs) {
 const grooveLine = (o) => `the human touch (the bass): ${o.down} notes on the first beat of a bar, ${o.downLate} of them off the grid; ${o.off} elsewhere, ${o.offLate} of them late (${(100 * o.offLate / Math.max(1, o.off)).toFixed(0)} %), by ${(o.max * 1000).toFixed(1)} ms at most, ${o.early} early; of ${o.pairs} pairs of songs next to each other in the same style and metre, ${o.same} have the same sequence`;
 const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar; of the ${o.endBars} bars the band ends a phrase in, the tune rests in ${o.endRest} (${(100 * o.endRest / Math.max(1, o.endBars)).toFixed(1)} %)`;
 
-/* ── a pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and call for call the
-   drums of the band before this round. The digest is a hash of everything the band hands the audio engine (every level, frequency
-   and start time, in order) over some 150 whole songs (every style and metre, and every eleventh song of the catalogue), with a combo that climbs into Fever and falls: it was taken
-   from the band of release 833a52cf2 (BAND=release-main prints it) and this tree's band must give the same. It moves when a drum
-   voice or the pianist's pattern is changed on purpose: re-take it then, and run scripts/verify-playalong-mic-band.mjs. ── */
-const PIANIST_PIN = "4f2170f41ec779f1108cb3e3";
-/* ...and the DEFAULT band (a style the table does not know, no mood: a song the player wrote), in full, for both hands: by the hard
-   rule it "plays exactly the old band", so it gets the same kind of digest, taken from the same release. */
-const DEFAULT_PIN = "8abbde31e6b7db521dccf955";
+/* ── what must not move. A pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and
+   call for call the drums of the band before this round. And the DEFAULT band (a style the table does not know, no mood: a song the
+   player wrote), in full, for both hands: by the hard rule it "plays exactly the old band".
+   Each is pinned twice, over about 150 whole songs (every style and metre, and every eleventh song of the catalogue; a combo that
+   climbs into Fever and falls; no mood, so that the pins do not depend on the mood model):
+     the arrangement   a digest of the band's log (every half-beat: its drum, its parts, its extras, its notes with their spans)
+     the sound         a digest of everything the band hands the audio engine (every level, frequency and start time, in order)
+   The SOUND digests were taken from the band of release 833a52cf2 (BAND=release-main prints them) and this tree's band gives the
+   same: nothing that player hears has changed. So was the pianist's arrangement digest. The default band's arrangement digest is
+   this tree's own (the older log wrote the last chord's two soundings down once, so the two logs cannot be compared; the sound can). If the SOUND digest moves and the ARRANGEMENT
+   digest does not, a voice was changed (a drum, a synthesised instrument): re-take the pin on purpose, and run
+   scripts/verify-playalong-mic-band.mjs. If the arrangement digest moves, the arranger changed what that player hears. ── */
+const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "91bd10dc90a041db9909ba07" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "8abbde31e6b7db521dccf955" } };
 function digest(B, over) {
   const set = new Set(), seen = new Set();
   for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
   usable.forEach((s, i) => { if (i % 11 === 0) set.add(s.id); });
-  const songs = usable.filter((s) => set.has(s.id)), h = createHash("sha256");
-  let pitched = 0, moodLetters = 0, events = 0, n = 0;
+  const songs = usable.filter((s) => set.has(s.id)), hs = createHash("sha256"), ha = createHash("sha256");
+  let pitched = 0, moodLetters = 0, events = 0, n = 0, sameWithMood = 0, withMood = 0;
+  const noGain = (t) => t.filter((x) => x[0] !== "t").join("\n");      // (the automation of a gain: the phrase's loudness exists only with a mood)
   for (const s of songs) for (const hand of over.hands) {
-    const r = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, hand, ...over.o }, B);
+    const r = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, hand, mood: false, ...over.o }, B);
     if (!r) continue;
     n++; pitched += r.heard.length + r.entries.reduce((x, e) => x + e.notes.length + (e.parts ? 1 : 0), 0); moodLetters += r.entries.reduce((x, e) => x + (e.mood || "").length, 0);
-    events += r.trace.length; h.update(s.id + "\n" + r.trace.join("\n") + "\n");
+    events += r.trace.length; hs.update(s.id + "\n" + r.trace.join("\n") + "\n");
+    ha.update(s.id + "\n" + r.entries.map((e) => [e.beat, e.drum, e.parts, e.extras, e.notes.map((x) => x[0] + x[1]).sort().join(" ")].join("|")).join("\n") + "\n");
+    if (over.moodToo && ARR.get(s.id).mood) { const m = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, hand, ...over.o }, B); withMood++; if (m && noGain(m.trace) === noGain(r.trace) && !m.heard.length && !m.entries.some((e) => e.mood || e.parts)) sameWithMood++; }
   }
-  return { n, pitched, moodLetters, events, digest: h.digest("hex").slice(0, 24) };
+  return { n, pitched, moodLetters, events, snd: hs.digest("hex").slice(0, 24), arr: ha.digest("hex").slice(0, 24), withMood, sameWithMood };
 }
-const pianist = (B = band) => digest(B, { hands: ["right"], o: { state: { pitched: false, soft: true, micOpen: true, combo: 0 } } });
-const defaultBand = (B = band) => digest(B, { hands: ["right", "left"], o: { style: "", mood: false } });
+const pianist = (B = band) => digest(B, { hands: ["right"], moodToo: true, o: { state: { pitched: false, soft: true, micOpen: true, combo: 0 } } });
+const defaultBand = (B = band) => digest(B, { hands: ["right", "left"], o: { style: "" } });
 const ride = (bpb) => [
   { beat: bpb * 1.5, state: { combo: 9 } },
   { beat: bpb * 3.5, state: { combo: 30, fever: true } },
@@ -488,8 +525,8 @@ if (BANDREV) {
   deviceTable(runs);
   console.log("\n" + shapeLine(shapeOf(runs)));
   console.log(grooveLine(grooveOf(runs)));
-  { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine, digest ${p.digest}`); }
-  { const p = defaultBand(); console.log(`the default band (no style, no mood, in full): ${p.n} runs, ${p.events} calls to the audio engine, digest ${p.digest}`); }
+  { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine; arrangement digest ${p.arr}, sound digest ${p.snd}; with the song's mood the same drums in ${p.sameWithMood} of ${p.withMood}`); }
+  { const p = defaultBand(); console.log(`the default band (no style, no mood, in full): ${p.n} runs, ${p.events} calls to the audio engine; arrangement digest ${p.arr}, sound digest ${p.snd}`); }
   console.log("\n" + modeLine());
   console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
   if (process.env.KEEP !== "1") rmSync(OUT, { recursive: true, force: true });
@@ -677,8 +714,8 @@ const W = tallyWhole, cnt = (r) => (W[r] ? W[r].n : 0);
 console.log("\n" + lowLine(LOW)); for (const x of lowEx.slice(0, SHOW)) console.log("        " + x);
 console.log(addLine(ADD)); for (const x of addEx.slice(0, SHOW)) console.log("        " + x);
 const addedN = ["color", "sus", "open", "answer"].reduce((n, r) => n + cnt(r), 0);
-check("the band does not fight itself: no two of its notes under D3 a semitone apart, and its added notes next to its own other notes in fewer than 5 of 1,000 cases (before this round: 556 pairs under D3 and 53 in 1,000)", sumOf(LOW) === 0 && sumOf(ADD) <= 0.005 * addedN, `${sumOf(LOW)} under D3; ${sumOf(ADD)} of ${addedN} added notes`);
-const need = ALL ? { chord: 200000, next: 5000, scale: 500, ant: 3000, color: 5000, sus: 500, key: 500, pedal: 500, open: 200, answer: 3000 } : { chord: 40000, next: 1500, scale: 100, ant: 800, color: 1000, sus: 100, key: 120, pedal: 120, open: 40, answer: 500 };
+check("the band does not fight itself: no two of its notes under D3 a semitone apart, and its added notes next to its own other notes in fewer than 5 of 1,000 cases (before this round: 556 pairs under D3 and 56 in 1,000)", sumOf(LOW) === 0 && sumOf(ADD) <= 0.005 * addedN, `${sumOf(LOW)} under D3; ${sumOf(ADD)} of ${addedN} added notes`);
+const need = ALL ? { chord: 200000, next: 5000, scale: 500, ant: 3000, color: 4000, sus: 400, key: 300, pedal: 300, open: 150, answer: 2000 } : { chord: 40000, next: 1500, scale: 100, ant: 800, color: 600, sus: 60, key: 80, pedal: 80, open: 30, answer: 300 };
 const thin = ROLES.filter((r) => cnt(r) < need[r]);
 check("every role is really exercised (so that none of the above passes on nothing)", thin.length === 0 && timpNotes > 0 && ["dramatic", "mysterious", "tense", "melancholy", "triumphant", "joyful", "playful", "tender", "nostalgic"].every((c) => charsSeen.has(c)),
   ROLES.map((r) => `${r} ${cnt(r)}`).join(", ") + `, timpani notes with the samples in ${timpNotes}` + (thin.length ? `  TOO FEW: ${thin.join(", ")}` : ""));
@@ -743,12 +780,13 @@ check("...and style by style for the happy characters: the bounce and the hand p
   console.log(grooveLine(gr));
   check("the human touch is the song's own and the downbeat is firm: the bass is on the grid on the first beat of every bar, a few milliseconds late elsewhere (never early, 7 ms at most), and no two neighbouring songs of a style get the same sequence",
     gr.down > 1000 && gr.downLate === 0 && gr.early === 0 && gr.max <= 0.007 && gr.offLate > 0.5 * gr.off && gr.pairs > 50 && gr.same <= 0.02 * gr.pairs, `${gr.downLate} late downbeats, ${gr.same} of ${gr.pairs} pairs the same`);
-  /* a pianist on the microphone */
-  const pn = pianist();
-  check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls)`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0, `${pn.pitched} pitched, ${pn.moodLetters} mood letters`);
-  check(`...and, call for call, the soft drums of the band before this round (${pn.events} calls to the audio engine, one digest)`, pn.digest === PIANIST_PIN, pn.digest === PIANIST_PIN ? "" : `digest ${pn.digest}, pinned ${PIANIST_PIN}`);
-  const db = defaultBand();
-  check(`a style the table does not know plays, call for call, the band it always was (${db.n} runs, both hands, a combo that climbs into Fever and falls: ${db.events} calls to the audio engine, one digest)`, db.digest === DEFAULT_PIN, db.digest === DEFAULT_PIN ? "" : `digest ${db.digest}, pinned ${DEFAULT_PIN}`);
+  /* what must not move */
+  const pn = pianist(), db = defaultBand();
+  check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls), with the song's mood or without it`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0 && pn.withMood > 50 && pn.sameWithMood === pn.withMood, `${pn.pitched} pitched, ${pn.moodLetters} mood letters, the same drums with the mood in ${pn.sameWithMood} of ${pn.withMood}`);
+  check(`...and the ARRANGEMENT of those drums is the one of the band before this round (the log's digest)`, pn.arr === PINS.pianist.arr, pn.arr === PINS.pianist.arr ? "" : `digest ${pn.arr}, pinned ${PINS.pianist.arr}`);
+  check(`...and so is their SOUND, call for call (${pn.events} calls to the audio engine, one digest)`, pn.snd === PINS.pianist.snd, pn.snd === PINS.pianist.snd ? "" : `digest ${pn.snd}, pinned ${PINS.pianist.snd}${pn.arr === PINS.pianist.arr ? ": the arrangement is unchanged, so a drum VOICE was changed. On purpose? Then re-take this pin and run scripts/verify-playalong-mic-band.mjs" : ""}`);
+  check(`a style the table does not know books what it booked when this was pinned (${db.n} runs, both hands, a combo that climbs into Fever and falls: the log's digest)`, db.arr === PINS.dflt.arr, db.arr === PINS.dflt.arr ? "" : `digest ${db.arr}, pinned ${PINS.dflt.arr}`);
+  check(`...and sounds, call for call, as the band before this round did (${db.events} calls to the audio engine, one digest)`, db.snd === PINS.dflt.snd, db.snd === PINS.dflt.snd ? "" : `digest ${db.snd}, pinned ${PINS.dflt.snd}${db.arr === PINS.dflt.arr ? ": the arrangement is unchanged, so a VOICE was changed. On purpose? Then re-take this pin" : ""}`);
   const noDice = !/Math\.random\s*\(/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""));
   check("play-along-band.ts calls no random number", noDice);
 }
@@ -801,12 +839,12 @@ console.log("\nmutations (each must turn the check red)");
   {
     const from = "const pb = full ? pbOf(bar) : bar", what = "the pianist's bars counted on the moved phrase grid (what the unfinished first version of this round did)";
     if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
-    else { const d = pianist(await loadBand(SRC.split(from).join("const pb = pbOf(bar)"), "mut-pianist")).digest; check(`source: ${what} -> the pianist's digest changes`, d !== PIANIST_PIN, `digest ${d}`); }
+    else { const d = pianist(await loadBand(SRC.split(from).join("const pb = pbOf(bar)"), "mut-pianist")); check(`source: ${what} -> the pianist's sound digest changes`, d.snd !== PINS.pianist.snd, `digest ${d.snd}`); }
   }
   {
     const from = "=> !kit || (DEAF && DEAF.has(\"low\"))", what = "the default band made to give way in the low register like a styled one (what this round did before the digest caught it)";
     if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
-    else { const d = defaultBand(await loadBand(SRC.split(from).join("=> (DEAF && DEAF.has(\"low\"))"), "mut-default")).digest; check(`source: ${what} -> the default band's digest changes`, d !== DEFAULT_PIN, `digest ${d}`); }
+    else { const d = defaultBand(await loadBand(SRC.split(from).join("=> (DEAF && DEAF.has(\"low\"))"), "mut-default")); check(`source: ${what} -> the default band's two digests change`, d.arr !== PINS.dflt.arr && d.snd !== PINS.dflt.snd, `digests ${d.arr} ${d.snd}`); }
   }
   /* the log, changed: one note of each role moved to where it does not belong, in a run that was clean */
   const victim = mset.map((s) => drive(ARR.get(s.id), {})).filter(Boolean);

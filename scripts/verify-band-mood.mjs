@@ -223,7 +223,7 @@ function analyse(id, moodOn = true) {
   /* PH: the band's phrase length for this song (4 bars in a short one, 8 in a long one). The build is bar PH (counting from 1), the
      release the first beat of bar PH + 1; they are compared with the bar two before the release. */
   const bar = s.bpb * r.spb, lv = (t0, t1) => windowDb(r.dry, SR, t0, t1), PH = r.band.phrase;
-  const curve = barCurve(r.dry, SR, r.spb, s.bpb).slice(1, 2 * PH + 1);
+  const curve = barCurve(r.dry, SR, r.spb, s.bpb).slice(1, Math.min(2 * PH + 1, nBars));      // (2026-12-11 · the song's own bars only: for a song of exactly two phrases, Ode to Joy, the window took in the bar AFTER the song, and "how far the phrase moves" was mostly how fast the last chord dies away: 5.0 dB with no mood, of which 2.1 are the song's)
   const lastC = s.bars[s.bars.length - 1], tEnd = (lastC.at + lastC.len) * r.spb;
   const ref = renderMelodyRef(s.mel, r.spb, { lead: 0 });
   const mk = melodyMask(r.wet, s.mel, ref), ms = measure(r.wet);

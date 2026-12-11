@@ -32,7 +32,7 @@ import { mkdirSync, rmSync, writeFileSync as ioSync, readFileSync } from "node:f
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const OUT = "node_modules/.tmp-band";
+const OUT = `node_modules/.tmp-band-style-${process.pid}`;      // (its own folder: node_modules is shared by every worktree of this repository, and "node_modules/.tmp-band" is also where scripts/band-audio-lab.mjs keeps its bundle: two runs at once deleted each other's)
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(`${OUT}/p4`, { recursive: true });
 
@@ -600,4 +600,5 @@ const extrasOf = (es) => es.map((e) => e.extras).join("");
 }
 
 console.log(`\n${pass}/${pass + fail} passed${fail ? ` — ${fail} FAILED` : ""}`);
+rmSync(OUT, { recursive: true, force: true });
 process.exit(fail ? 1 : 0);
