@@ -52,6 +52,7 @@
 
    No speakers: the audio context is a recorder (the same trick scripts/smoke-band-style.mjs uses). */
 import { execSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -64,18 +65,20 @@ const T0 = Date.now();
 
 const STUB = `
 export let _sfxMuted = false, _micSafe = false;
-function param(v) { return { value: v, setValueAtTime() { return this; }, exponentialRampToValueAtTime() { return this; }, linearRampToValueAtTime() { return this; }, setTargetAtTime() { return this; }, cancelScheduledValues() { return this; } }; }
+/* (globalThis.__BAND_TRACE, when a run sets it: every level, frequency and start time the band hands the audio engine, in order) */
+const tr = (k, a, b, c) => { const t = globalThis.__BAND_TRACE; if (t) t.push(k + (a == null ? "" : " " + (+a).toFixed(5)) + (b == null ? "" : " " + (+b).toFixed(5)) + (c == null ? "" : " " + (+c).toFixed(5))); };
+function param(v) { return { value: v, setValueAtTime(a, b) { tr("s", a, b); return this; }, exponentialRampToValueAtTime(a, b) { tr("e", a, b); return this; }, linearRampToValueAtTime(a, b) { tr("l", a, b); return this; }, setTargetAtTime(a, b, c) { tr("t", a, b, c); return this; }, cancelScheduledValues(a) { tr("c", a); return this; } }; }
 function node(extra) { return Object.assign({ connect() {}, disconnect() {} }, extra); }
 const AC = {
   get currentTime() { return globalThis.__BAND_NOW || 0; },
   sampleRate: 44100, destination: node({}),
   createGain: () => node({ gain: param(1) }),
-  createOscillator() { return node({ type: "sine", frequency: param(440), detune: param(0), start() {}, stop() {} }); },
+  createOscillator() { return node({ type: "sine", frequency: param(440), detune: param(0), start(t) { tr("o", t); }, stop(t) { tr("x", t); } }); },
   createBiquadFilter: () => node({ type: "lowpass", frequency: param(350), Q: param(1), gain: param(0), detune: param(0) }),
   createDelay: () => node({ delayTime: param(0) }),
   createWaveShaper: () => node({ curve: null, oversample: "none" }),
   createDynamicsCompressor: () => node({ threshold: param(-24), knee: param(30), ratio: param(12), attack: param(0.003), release: param(0.25) }),
-  createBufferSource() { return node({ buffer: null, loop: false, playbackRate: param(1), detune: param(0), start() {}, stop() {} }); },
+  createBufferSource() { return node({ buffer: null, loop: false, playbackRate: param(1), detune: param(0), start(t) { tr("n", t); }, stop(t) { tr("y", t); } }); },
   createBuffer(ch, len) { return { getChannelData: () => new Float32Array(len), length: len, duration: len / 44100, sampleRate: 44100, numberOfChannels: 1 }; },
   createStereoPanner() { return node({ pan: param(0) }); },
 };
@@ -195,6 +198,7 @@ function drive(a, o = {}, B = band) {
     heard.push(h);
   };
   const end = (endBeat + 2) * a.spb + 1, step = o.step || 0.25;
+  const trace = o.trace ? (globalThis.__BAND_TRACE = []) : null;
   for (let clock = 0, i = 0; i < 400000 && clock < end; i++, clock += step) {
     while (todo.length && todo[0].beat * a.spb <= clock) b.setState(todo.shift().state);
     globalThis.__BAND_NOW = clock; globalThis.__BAND_OPEN = null; b.pump(clock, (t) => t, 1);
@@ -202,9 +206,9 @@ function drive(a, o = {}, B = band) {
     for (let k = j + 1; k < lg.length; k++) entries.push(lg[k]);
     if (lg.length) lastSeen = lg[lg.length - 1];
   }
-  globalThis.__BAND_HEARD = null;
+  globalThis.__BAND_HEARD = null; globalThis.__BAND_TRACE = null;
   /* `late`: a laid-back song's pitched voices are booked a few milliseconds behind the beat (the mood's own number): known, so not an error */
-  const r = { a, b, bars, mel, endBeat, mood, style, entries, heard, hand: o.hand || "right", unlogged: [], late: mood && B.BAND_STYLES[style] ? Math.max(0, mood.dev.late || 0) / 1000 : 0 };
+  const r = { a, b, bars, mel, endBeat, mood, style, entries, heard, trace, hand: o.hand || "right", unlogged: [], late: mood && B.BAND_STYLES[style] ? Math.max(0, mood.dev.late || 0) / 1000 : 0 };
   attribute(r);
   return r;
 }
@@ -364,6 +368,35 @@ function shapeOf(runs) {
 }
 const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar`;
 
+/* ── a pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and call for call the
+   drums of the band before this round. The digest is a hash of everything the band hands the audio engine (every level, frequency
+   and start time, in order) over some 150 whole songs (every style and metre, and every eleventh song of the catalogue), with a combo that climbs into Fever and falls: it was taken
+   from the band of release 833a52cf2 (BAND=release-main prints it) and this tree's band must give the same. It moves when a drum
+   voice or the pianist's pattern is changed on purpose: re-take it then, and run scripts/verify-playalong-mic-band.mjs. ── */
+const PIANIST_PIN = "4f2170f41ec779f1108cb3e3";
+function pianist(B = band) {
+  const set = new Set(), seen = new Set();
+  for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
+  usable.forEach((s, i) => { if (i % 11 === 0) set.add(s.id); });
+  const songs = usable.filter((s) => set.has(s.id)), h = createHash("sha256");
+  let pitched = 0, moodLetters = 0, events = 0, n = 0;
+  for (const s of songs) {
+    const r = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, state: { pitched: false, soft: true, micOpen: true, combo: 0 } }, B);
+    if (!r) continue;
+    n++; pitched += r.heard.length + r.entries.reduce((x, e) => x + e.notes.length + (e.parts ? 1 : 0), 0); moodLetters += r.entries.reduce((x, e) => x + (e.mood || "").length, 0);
+    events += r.trace.length; h.update(s.id + "\n" + r.trace.join("\n") + "\n");
+  }
+  return { n, pitched, moodLetters, events, digest: h.digest("hex").slice(0, 24) };
+}
+const ride = (bpb) => [
+  { beat: bpb * 1.5, state: { combo: 9 } },
+  { beat: bpb * 3.5, state: { combo: 30, fever: true } },
+  { beat: bpb * 6.5, state: { combo: 60, mega: true } },
+  { beat: bpb * 9.2, state: { combo: 0, fever: false, mega: false, recent: 0.6 } },
+  { beat: bpb * 11.5, state: { combo: 12, recent: 0.9 } },
+  { beat: bpb * 14.5, state: { combo: 40, fever: true, mega: true, recent: 1 } },
+];
+
 if (BANDREV) {
   /* measure-only: the band named by BAND=, driven like the game drives it (the whole song, right hand, a combo of 12) */
   const T = {}, runs = [];
@@ -373,6 +406,7 @@ if (BANDREV) {
   printHeard(T, "\nwhat the voices were handed (suppress), against the tune");
   deviceTable(runs);
   console.log("\n" + shapeLine(shapeOf(runs)));
+  { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine, digest ${p.digest}`); }
   console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
   rmSync(OUT, { recursive: true, force: true });
   process.exit(0);
@@ -487,14 +521,6 @@ function checkRun(r, tally, label) {
 }
 
 /* ── 1 + 2 + 3 · every run of every picked song ── */
-const ride = (bpb) => [
-  { beat: bpb * 1.5, state: { combo: 9 } },
-  { beat: bpb * 3.5, state: { combo: 30, fever: true } },
-  { beat: bpb * 6.5, state: { combo: 60, mega: true } },
-  { beat: bpb * 9.2, state: { combo: 0, fever: false, mega: false, recent: 0.6 } },
-  { beat: bpb * 11.5, state: { combo: 12, recent: 0.9 } },
-  { beat: bpb * 14.5, state: { combo: 40, fever: true, mega: true, recent: 1 } },
-];
 const hot = () => [{ beat: 0, state: { combo: 40, fever: true, mega: true } }];
 const failures = [], tally = {}, tallyDefault = {}, tallyWhole = {};
 let runs = 0, thrown = 0, notesAll = 0;
@@ -592,6 +618,10 @@ check("...and style by style for the happy characters: the bounce and the hand p
   const sig = (r) => JSON.stringify([r.entries.map((e) => [e.beat, +e.when.toFixed(6), e.drum, e.parts, e.extras, e.mood, e.notes]), r.heard.map((h) => [h.midi, +h.when.toFixed(6), +h.dur.toFixed(6)])]);
   const again = picks.filter((_, i) => i % 5 === 0), diff = again.filter((s) => { const r = whole.get(s.id); return r && sig(r) !== sig(drive(ARR.get(s.id), {})); });
   check(`the same song driven twice books the identical schedule (${again.length} songs, every time and note compared, the log and what the voices were handed)`, diff.length === 0, diff.slice(0, 5).map((s) => s.id).join(", "));
+  /* a pianist on the microphone */
+  const pn = pianist();
+  check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls)`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0, `${pn.pitched} pitched, ${pn.moodLetters} mood letters`);
+  check(`...and, call for call, the soft drums of the band before this round (${pn.events} calls to the audio engine, one digest)`, pn.digest === PIANIST_PIN, pn.digest === PIANIST_PIN ? "" : `digest ${pn.digest}, pinned ${PIANIST_PIN}`);
   const noDice = !/Math\.random\s*\(/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""));
   check("play-along-band.ts calls no random number", noDice);
 }
@@ -619,6 +649,11 @@ console.log("\nmutations (each must turn the check red)");
     check(`source: ${what} -> the check fails`, n > 0, `${n} failures of that kind (${fl.length} in all)`);
   };
   for (const [tag, from, to, what, re] of MUTANTS) await mutate(tag, from, to, what, re);
+  {
+    const from = "const pb = full ? pbOf(bar) : bar", what = "the pianist's bars counted on the moved phrase grid (what the unfinished first version of this round did)";
+    if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
+    else { const d = pianist(await loadBand(SRC.split(from).join("const pb = pbOf(bar)"), "mut-pianist")).digest; check(`source: ${what} -> the pianist's digest changes`, d !== PIANIST_PIN, `digest ${d}`); }
+  }
   /* the log, changed: one note of each role moved to where it does not belong, in a run that was clean */
   const victim = mset.map((s) => drive(ARR.get(s.id), {})).filter(Boolean);
   const logMut = (what, role, edit, re) => {

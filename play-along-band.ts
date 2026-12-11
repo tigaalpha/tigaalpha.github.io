@@ -133,7 +133,7 @@ export const BAND_STYLES = {
 /** The options songChordBars() should be called with for this style's band (the left-hand part never passes them). A style the table does
     not know gets none: its chords are the triads they always were. */
 /* 2026-12-10 · `mood`: a calm, dark song (melancholy, nostalgic, mysterious) changes chord once a bar instead of twice: a slower harmonic
-   rhythm is part of what makes music read as calm (tempo entrainment works on the harmony as well as on the pulse). */
+   rhythm is part of what makes music read as calm (docs/music-and-emotion-principles.md, rule 3: to calm a track, slow and thin it). */
 export function bandChordOpts(style, mood = null) {
   const k = BAND_STYLES[style]; if (!k) return {};
   const o: any = { sevenths: k.sev || "cadence" };
@@ -325,12 +325,12 @@ export function createBand(opts) {
     : bpb === 2 ? [0.55, 1]
     : bpb === 6 ? [0.45, 0.95, 0.5, 1, 0.6, 0.55]
     : [0.7, 0.86, 0.78, 1];
-  function arcAt(bar, p, onBeat) {
-    const lift = LIFT[((pbOf(bar) % LIFT.length) + LIFT.length) % LIFT.length];
+  function arcAt(bar, p, onBeat, pb = bar) {
+    const lift = LIFT[((pb % LIFT.length) + LIFT.length) % LIFT.length];
     const intro = bar < 2 ? 0.72 : 1;
     const coda = bar >= lastBar - 1 ? 1.12 : 1;
     const beat = p === 0 ? 1.18 : (onBeat ? 0.92 : 0.76);
-    const form = Math.floor(pbOf(bar) / 8) % 2 === 1 ? 1 : 0.95;      // P10 · the chorus (bars 8–15, 24–31 …) is a little fuller than the verse
+    const form = Math.floor(pb / 8) % 2 === 1 ? 1 : 0.95;      // P10 · the chorus (bars 8–15, 24–31 …) is a little fuller than the verse
     return lift * intro * coda * beat * form;
   }
   /* ── 2026-12-10 · the phrase breathes (levers: loudness, expectation). Over a phrase (PH bars, below) the band grows by `dyn` dB, a crescendo
@@ -1340,7 +1340,9 @@ export function createBand(opts) {
     const hk = full ? hi + SEED : hi, firm = full && onBeat && p === 0;
     const hV = (k) => (kit ? (firm ? 1 + 0.06 * hsh(hk, k) : 0.9 + 0.2 * hsh(hk, k)) : 1);
     const hT = (k, ms) => (kit && !firm ? ms * 0.001 * hsh(hk, k + 40) : 0);
-    const pb = pbOf(bar), pb2 = ((pb % 2) + 2) % 2;                // the bar's number on the band's phrase grid (PO), and its place in a two-bar pattern
+    /* the bar's number on the band's phrase grid (PO), and its place in a two-bar pattern. A pianist on the microphone keeps the count
+       from the first bar: nothing of this round changes the soft drums that player hears (scripts/verify-band-notes.mjs pins them). */
+    const pb = full ? pbOf(bar) : bar, pb2 = ((pb % 2) + 2) % 2;
     /* ── P02 · P08 · which layers play. The combo says which layer the player has earned (3: bass and chords, 8: strings), but the
        band does not switch on in the middle of a bar: a layer waits for the next bar line, and the last two beats before it carry a
        riser and a pickup, so the new layer lands on the downbeat like a produced build. Leaving is the other way round: a miss is
@@ -1397,7 +1399,7 @@ export function createBand(opts) {
     /* M7 · the shape of the song, applied to every voice — and whether the
        player's own note is sounding here, which decides how high the band is
        allowed to reach. */
-    const A = arcAt(bar, p, onBeat);
+    const A = arcAt(bar, p, onBeat, pb);
     /* 2026-12-10 · the phrase's loudness for this half-beat, on the gain after the compressor: it glides there (a crescendo is a line, not
        steps), and the downbeat a build lands on arrives at once (the release is sudden on purpose: lever "loudness and sudden change") */
     if (MD) {
@@ -1458,7 +1460,7 @@ export function createBand(opts) {
     /* a ghost note (2026-12-04): a very soft snare on the last sixteenth of some beats of a soul / gospel groove, chosen by the half-beat's number */
     if (on("drums") && kit && kit.back === "rim" && L2 && !dropout && !waltz && !march && !onBeat && hsh(hk, 9) > 0.62) snare(when + beatSec * 0.25, 0.16 * A);
     /* ── 2026-12-10 · the mood's own percussion (unpitched, so the pitch detector rejects all of it) ──
-       heart   a low "lub-dub" on the strong beats instead of a kit: the pulse of a tense piece (lever: tempo entrainment, register)
+       heart   a low "lub-dub" on the strong beats instead of a kit: the pulse of a tense piece (lever: a steady low pulse, register)
        brush   a brushed stroke on the weak beats of the soft kit (lever: articulation, loudness)
        tamb / shaker / clap   hand percussion once the first layer is earned, more of it in the chorus and the last section
                (lever: groove: a steady pulse with a moderate amount of off-beat accent) */
