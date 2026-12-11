@@ -159,7 +159,15 @@ const PLUCK_K = { acoustic_guitar_nylon: 8.4, orchestral_harp: 9, pizzicato_stri
 const STAB_K = 2;   // a short comping chord of sampled keys against the synthesised stab (its stand-in rings on at full level; the sample decays)
 /* the drum kit: General MIDI key -> gain of the one-shot against the synthesised drum it replaces (scripts/verify-band-sampled.mjs) */
 const DK = "drum_kit";
-const DRUM_K = { 36: 0.48, 37: 0.045, 38: 0.24, 39: 0.046, 41: 0.28, 45: 0.41, 48: 0.41, 42: 0.137, 46: 0.55, 49: 0.35, 51: 0.285, 54: 0.125 };
+const DRUM_K = { 36: 0.48, 37: 0.017, 38: 0.2, 39: 0.032, 41: 0.24, 45: 0.41, 48: 0.41, 42: 0.143, 46: 0.75, 49: 0.41, 51: 0.31, 54: 0.126 };
+/* the recorded cymbals, hats and tambourine (2026-12-11). A recorded cymbal has a body between 1 and 3 kHz that the synthesised one
+   (noise from 7 kHz up) never had. That is the band the bus exciter listens to, and the exciter gives back the same hash whatever it
+   is fed: measured alone, a recorded open hat at the level of the synthesised one read 10 dB over it at the bus, most of it hash,
+   and a recorded ride left the whole jazz band 3.3 dB brighter above 2.5 kHz than the band every gate was measured on. It is also
+   the range the microphone's pitch detector reads (up to 2.6 kHz), where a ride's ping is close to a pitch. So these five are
+   (1) played from DRUM_HP up, and (2) sent to the mix PAST the exciter's tap (node(): `top`), as the synthesised cymbals in effect
+   always were: they keep their own top and add no hash of their own. */
+const DRUM_HP = { 42: 3000, 46: 3000, 49: 3000, 51: 3000, 54: 3000 };
 /* ── a harder note is a brighter one, a softer one darker (2026-12-11) ──
    A recorded note played quieter is only the same recording turned down; a player who plays softer also loses upper partials. So a
    recorded note gets a high shelf that turns down what lies above its first partials by 6 dB for every halving of its loudness under
@@ -174,8 +182,16 @@ const TONE = {
   flute: [1.6, 0.03, 0.1], flute_vib: [1.6, 0.03, 0.1],
   acoustic_guitar_nylon: [1.5, 0.05, 0.34], orchestral_harp: [1.2, 0.05, 0.2], pizzicato_strings: [1.2, 0.03, 0.25], glockenspiel: [1.5, 0.04, 0.55],
   electric_piano_1: [1.5, 0.04, 0.35], acoustic_grand_piano: [2.5, 0.03, 0.12], timpani: [2.5, 0.8, 0.06], timpani_rr: [2.5, 0.8, 0.06],
-  acoustic_bass: [2.5, 0.12, 0], electric_bass_finger: [2.5, 0.12, 0],
+  acoustic_bass: [1.3, 0.09, 0], electric_bass_finger: [1.6, 0.09, 0],
 };
+/* the recorded bass's GROWL (2026-12-11). A sine carries the weight of a sampled bass note (SAMPLE_SINE) and the recording lies 17-24 dB
+   under it, so what reached the bus was a sine with a trace of a bass: 10-14 dB less than the synthesised bass between 250 and
+   1000 Hz, and a style whose band is little more than the bass (impressionism) had a hole there. The recording's partials from the
+   second up are lifted by this many dB (a shelf just over the pitch; the velocity shelf of TONE is added to it), which brings the
+   electric bass to within 5 dB of the saw there. The upright bass of the font has almost nothing above its third partial (-20 dB and
+   less in the files), so it stays a round bass: no shelf makes a saw of it. The fundamental, and with it the level and the evenness
+   of the line, stays the sine's. */
+const BASS_GROWL = { acoustic_bass: 16, electric_bass_finger: 9 };
 const DRUM_TONE = { 36: [170, 0], 41: [120, 0], 45: [135, 0], 48: [175, 0], 37: [2600, 0.45], 38: [2400, 0], 39: [2600, 0.32], 42: [6000, 0.65], 46: [5000, 0.39], 49: [5000, 0.41], 51: [5000, 0.58], 54: [6000, 0.64] };
 const toneDb = (v, ref) => Math.max(-12, Math.min(0, 6 * Math.log2(Math.max(1e-6, v) / ref)));
 /* what playSample() is given for one note: its shelf, and `mk`, the factor that gives its level back */
@@ -503,6 +519,8 @@ export function createBand(opts) {
     master.gain.value = BAND_LEVELS[level] * MASTER;
     if (sat) { mix.connect(air); air.connect(sat); sat.connect(comp); }
     else mix.connect(comp);
+    /* 2026-12-11 · `top`: a second way into the same chain that the exciter does not listen to (the recorded cymbals: DRUM_HP) */
+    const top = ac.createGain(); top.gain.value = 1; top.connect(sat ? air : comp);
     /* 2026-12-10 · mdG: the phrase's loudness (moodDb), after the compressor. Only built for a song with a mood: without one the chain is
        the one it always was. */
     const mdG = MD ? ac.createGain() : null;
@@ -578,7 +596,7 @@ export function createBand(opts) {
       exSat.connect(exHp2); exHp2.connect(exLp2); exLp2.connect(exOut); exOut.connect(comp);
       ex = { exOut, f: 0.2 };
     }
-    chain = { mix, master, send, delay, pans: {}, ac, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null, mdG };
+    chain = { mix, top, master, send, delay, pans: {}, ac, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null, mdG };
     return chain;
   }
   /* ── M8 · where each voice SITS. The band used to arrive as one point in the
@@ -595,9 +613,9 @@ export function createBand(opts) {
 
      Falls back to the plain mix on any browser without StereoPannerNode, so
      this can never be the thing that breaks the band. */
-  const PAN = { drums: 0.1, b: 0, n: 0.3, c: -0.4, l: 0.45, x: -0.15, m: 0.35, a: -0.45, w: 0.5, e: -0.35, h: -0.25, v: 0.25 };
+  const PAN = { drums: 0.1, cym: 0.1, b: 0, n: 0.3, c: -0.4, l: 0.45, x: -0.15, m: 0.35, a: -0.45, w: 0.5, e: -0.35, h: -0.25, v: 0.25 };
   function panTo(kind) {
-    const c = node(), p = PAN[kind] || 0, dst = kind === "drums" ? c.mix : c.pit;
+    const c = node(), p = PAN[kind] || 0, dst = kind === "drums" ? c.mix : kind === "cym" ? c.top : c.pit;
     if (!p) return dst;
     let n = c.pans[kind];
     if (n === undefined) {
@@ -666,9 +684,9 @@ export function createBand(opts) {
     if (!sampleReady(DK)) return false;
     const { ac } = audioBus();
     const dt = DRUM_TONE[key] || [3000, 0.3], tdb = toneDb(v, 0.8);
-    const o: any = { attack: 0.001, release: Math.min(0.12, dur * 0.4), trim: true, rate, shelf: [dt[0], tdb] };
+    const o: any = { attack: 0.001, release: Math.min(0.12, dur * 0.4), trim: true, rate, shelf: [dt[0], tdb], hp: DRUM_HP[key] || 0 };
     if (MD) { shotN++; if (!rate) o.rate = 1 + (hsh(shotN, key) - 0.5) * 0.03; }
-    return !!playSample(ac, panTo("drums"), DK, key, when, dur, Math.max(0.0002, v * (DRUM_K[key] || 0.5) * Math.pow(10, (-tdb * dt[1]) / 20)), o);
+    return !!playSample(ac, panTo(DRUM_HP[key] ? "cym" : "drums"), DK, key, when, dur, Math.max(0.0002, v * (DRUM_K[key] || 0.5) * Math.pow(10, (-tdb * dt[1]) / 20)), o);
   }
   /* an oscillator with a pitch that falls and a level that dies: the body of every synthesised drum */
   function thump(when, type, f0, f1, tf, v, dur) {
@@ -1019,7 +1037,7 @@ export function createBand(opts) {
     const a = ac.createOscillator(), b = ac.createOscillator(), bg = ac.createGain();
     a.type = sing ? "triangle" : "sawtooth"; a.frequency.value = fr; b.type = "sine"; b.frequency.value = fr; bg.gain.value = (sing ? 1.2 : 0.75) * (MX.bassEnh ? MX.fund : 1) * (smp ? SAMPLE_SINE : 1);   // the saw's own fundamental is gone, the sine takes its weight
     if (!smp) a.connect(f); b.connect(bg); bg.connect(f); f.connect(g); g.connect(panTo("b"));
-    if (smp) playSample(ac, f, bassInst, m, when, dur + 0.03, (SAMPLE_K[bassInst] || 1) * Math.sqrt(tb), { attack: 0.004, release: 0.02, trim: true, shelf: toneOf(bassInst, fr, v).shelf });   // through the same closing low-pass and envelope as the saw it replaces
+    if (smp) playSample(ac, f, bassInst, m, when, dur + 0.03, SAMPLE_K[bassInst] || 1, { attack: 0.004, release: 0.02, trim: true, shelf: [fr * TONE[bassInst][0], (BASS_GROWL[bassInst] || 0) + toneDb(v, TONE[bassInst][1])] });   // through the same closing low-pass and envelope as the saw it replaces
     else a.start(when);
     b.start(when); if (!smp) a.stop(when + dur + 0.03); b.stop(when + dur + 0.03);   // an oscillator that never started cannot be stopped
     /* P18 · a psychoacoustic bass: the 2nd and 3rd harmonic of the note as sines of their own (past the low-pass, under the note's

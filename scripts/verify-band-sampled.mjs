@@ -303,17 +303,19 @@ function replayCall(V, e, shift, vk) {
   }
 }
 /* one event, alone, through the band's own chain */
-async function playEvent(ev, c, sampled, vk) {
+async function playEvent(ev, c, sampled, vk, exciter = false) {
   const calls = sampled ? ev.A : ev.B;
   await useSamples(sampled ? B.bandSampleNames(c.style, c.mood) : []);
   const T0 = 0.5, heard = Math.max(0.12, Math.min(6, ev.dur)), seconds = T0 + heard + 2.5;
   const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
   ME.__setContext(ck.ac);
   const lab = {};
-  /* the bus exciter is off for these single notes: it is driven by the whole mix (the drums above all), it hands back about the same
-     harmonics whatever it is fed, and under ONE quiet note its hash is most of what a meter reads (a low piano note measured a
-     spectral centroid of 1.6 kHz with it and 0.26 kHz without). Everything else of the band's chain is as the game builds it. */
-  const band = B.createBand(bandOpts(c, 0.6, { lab, mix: { exciter: false } })); band.setState(STATE);
+  /* the bus exciter is off for a single note unless asked for: it is driven by the whole mix, it hands back about the same harmonics
+     whatever it is fed, and under one quiet note its hash is most of what a meter reads (a low piano note measured a spectral
+     centroid of 1.6 kHz with it and 0.26 kHz without; a rim shot half as loud measured 4.3 dB quieter, not 6). The LEVEL of a drum
+     is measured with it all the same (window.__voices): the exciter was built on the drums (play-along-band.ts, P14) and is a good
+     part of what a cymbal sounds like in this band. Everything else of the chain is as the game builds it. */
+  const band = B.createBand(bandOpts(c, 0.6, { lab, ...(exciter ? {} : { mix: { exciter: false } }) })); band.setState(STATE);
   const t00 = Math.min(...ev.A.map((e) => e.args[0]));
   for (const e of calls) replayCall(lab.voices, e, T0 - t00, vk);
   const buf = await real.startRendering();
@@ -356,9 +358,13 @@ window.__voices = async function (songs) {
     const vs = list.map((e) => vOf(e.A[0])).sort((p, q) => p - q);
     if (ev.fn === "section") { const o = ev.A[0].args[3]; row.att = o.attack || 0.02; row.swell = !!o.swell; }
     row.v = vOf(ev.A[0]); row.vP10 = vs[Math.floor((vs.length - 1) * 0.1)]; row.vMed = vs[Math.floor((vs.length - 1) / 2)]; row.vP90 = vs[Math.floor((vs.length - 1) * 0.9)];
-    row.rec = await playEvent(ev, c, true, 1);
-    row.syn = ev.B ? await playEvent(ev, c, false, 1) : null;
-    row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);   // brighter when harder: the same note at half and at twice its booked loudness
+    /* rec / syn: the note as it is heard (a drum with the bus exciter). own / soft / hard: the voice by itself, at its booked loudness,
+       at half and at twice it (how its level follows its loudness, and whether a harder note is a brighter one) */
+    const drum = ev.fn === "shot";
+    row.rec = await playEvent(ev, c, true, 1, drum);
+    row.syn = ev.B ? await playEvent(ev, c, false, 1, drum) : null;
+    row.own = drum ? await playEvent(ev, c, true, 1) : row.rec; row.synOwn = drum && ev.B ? await playEvent(ev, c, false, 1) : row.syn;
+    row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);
     out.push(row);
   }
   return { loaded: st.ok, rows: out, events: all.length };
@@ -517,9 +523,9 @@ if (want("voices")) {
   const res = await page.evaluate((songs) => window.__voices(songs), [...K.picks, ...K.cover]);
   ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs and ${K.cover.length} more arrangements)`);
   const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
-  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("K-wtd", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
+  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("alone", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
   const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid), trk: r.hard.level - r.soft.level }));
-  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.dK), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.rec.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(f1(r.own.level - r.synOwn.level), 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.own.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
   if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
   const named = (list) => list.map((r) => r.key).join(", ");
   const withSyn = rows.filter((r) => r.syn);
@@ -532,8 +538,8 @@ if (want("voices")) {
   const offLevel = withSyn.filter((r) => !(Math.abs(r.d) <= 2));
   ok(!offLevel.length, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...withSyn.map((r) => Math.abs(r.d))))} dB)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
   /* loudness is level: the same note booked half as loud is 6 dB quieter (the tone shelf must not eat it) */
-  const offTrack = rows.filter((r) => !(Math.abs(r.rec.level - r.soft.level - 6.02) <= 1.5));
-  ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.rec.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.rec.level - r.soft.level)}`).join(" · ") : ""));
+  const offTrack = rows.filter((r) => !(Math.abs(r.own.level - r.soft.level - 6.02) <= 1.5));
+  ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.own.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.own.level - r.soft.level)}`).join(" · ") : ""));
   /* speaks on its beat. An ENTRANCE the arrangement wrote (an attack over 0.2 s with no swell: the strings that fade in under a stab)
      is not a late note: it is held to the synthesised voice's own onset instead, which plays the same fade. */
   const entrance = (r) => r.att > 0.2 && !r.swell;
