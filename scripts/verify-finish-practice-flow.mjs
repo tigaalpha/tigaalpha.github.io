@@ -27,6 +27,8 @@
      - the usage rows of kind "scale"
    What it cannot see: a real phone, a real piano through the microphone, and PianoApp's own guestStart (the browser
    smoke scripts/smoke-guest-trial.mjs plays that part in Chromium).
+   Network: the real teaching-loop modules READ the public app_settings table when a network is there (a GET, as the
+   app does for a signed-out learner); nothing is written anywhere, and the run is the same with the network closed.
 */
 import { execSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
