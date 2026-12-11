@@ -19,7 +19,7 @@ import { queuedUntilTiga } from "./tiga-gateway";   // tigamodel loads lazy (pla
 import { recordNoteMisses, recordTipOutcome, weightedStruggles } from "./use-autoteach";
 import { sb } from "./supabase-client";
 import { learningIntervene, learningPractice } from "./learning-data";
-import { xl, modelLang } from "./lang-extra";
+import { xl, modelLang, pickT } from "./lang-extra";
 import { jevTask, jevChoice } from "./jev"; // practice-next: Jev picks the result screen's next-step nudge (admin-toggleable)
 import { scaleId, scaleLevel, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
 import { readScaleMap, saveScaleRound, claimScaleReward, scaleOnScreen } from "./scale-progress-store";
@@ -117,6 +117,15 @@ function scaleFingers(key, mode, up, total, hand) {
   let pf = fingersForNotes(key, mode, up, hand);
   if (pf && mode === "scale" && total > up.length) pf = pf.concat(pf.slice(0, -1).reverse()).slice(0, total);
   return pf;
+}
+/* buildSpotTarget (practice-spot.ts) tags the drill it cuts with the Thai words " · จุดพลาด". The tag is read in the practice header and kept with the drill's
+   records, so it is said in the learner's language, once (a drill cut from a cut drill does not carry it twice). */
+const SPOT_TAG = " · จุดพลาด";
+function spotLabel(label, lang) {
+  const tag = " · " + pickT(lang, "จุดพลาด", "missed notes", "错音");
+  let base = String(label || "");
+  if (base.endsWith(SPOT_TAG)) base = base.slice(0, -SPOT_TAG.length);
+  return base.endsWith(tag) ? base : base + tag;
 }
 /* A missed-notes drill is a handful of notes cut out of a scale. Each one keeps the finger it has IN that scale (looked up by
    note name), for the hand in use: the table read by position would hand F and B of C major the fingers of C and D. */
@@ -830,7 +839,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // cut from a scale (or from a drill that was itself cut from one): the notes keep the fingers they have in that scale, for whichever hand is in use
     const spotSrc = practiceSpotSrcRef.current
       || (practiceModeRef.current === "scale" && practiceKeyRef.current ? { key: practiceKeyRef.current, mode: "scale", up: (practiceUpRef.current.length ? practiceUpRef.current : practiceAscRef.current).slice(), target: tgt.slice() } : null);
-    lastSeq.current = { notes: spot.notes, mode: spot.mode, key: spot.key, label: spot.label, chordGroupSize: spot.chordGroupSize || null, chordSizes: spot.chordSizes, fingers: null, isSpot: true, spotBpm: spot.bpm, spotCap: SPOT_CAP_NOTES, ...(spotSrc ? { spotSrc } : {}) };
+    lastSeq.current = { notes: spot.notes, mode: spot.mode, key: spot.key, label: spotLabel(spot.label, lang), chordGroupSize: spot.chordGroupSize || null, chordSizes: spot.chordSizes, fingers: null, isSpot: true, spotBpm: spot.bpm, spotCap: SPOT_CAP_NOTES, ...(spotSrc ? { spotSrc } : {}) };
     startSpotNote();
     return spot;
   }

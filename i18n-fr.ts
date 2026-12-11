@@ -5001,6 +5001,7 @@ const cat: Record<string, string> = {
   "minor": "mineur",
   "minor 7th": "7e mineure",
   "miss rate high — practice": "beaucoup d'erreurs — entraîne-toi",
+  "missed notes": "notes ratées",
   "missed {0} of {1} notes": "{0} notes ratées sur {1}",
   "missions {0}": "missions {0}",
   "mo": "mois",

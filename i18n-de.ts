@@ -4983,6 +4983,7 @@ const cat: Record<string, string> = {
   "minor": "Moll",
   "minor 7th": "Moll-Septakkord",
   "miss rate high — practice": "hohe Fehlerquote – üben",
+  "missed notes": "verpasste Noten",
   "missed {0} of {1} notes": "{0} von {1} Noten verpasst",
   "missions {0}": "Missionen {0}",
   "mo": "Mon.",

@@ -48981,6 +48981,16 @@
     "ar": "نسبة الأخطاء مرتفعة — تدرّب",
     "de": "hohe Fehlerquote – üben"
   },
+  "missed notes": {
+    "ja": "ミスした音",
+    "ko": "틀린 음",
+    "ru": "ноты с ошибками",
+    "hi": "छूटे हुए नोट",
+    "es": "notas falladas",
+    "fr": "notes ratées",
+    "ar": "النوتات الخاطئة",
+    "de": "verpasste Noten"
+  },
   "missions {0}": {
     "ja": "ミッション {0}",
     "ko": "미션 {0}",

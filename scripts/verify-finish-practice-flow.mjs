@@ -1013,6 +1013,7 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     ok("the missed-notes drill starts from that result with exactly the missed notes (F4 and B4)", !!spot && eq(h.api.practiceTargetRef.current, ["F4", "B4"]), JSON.stringify(h.api.practiceTargetRef.current));
     ok("each of them keeps the finger it has in the scale (F is 1, B is 4), not the table's first two", eq(h.api.practiceFingers, [1, 4]), JSON.stringify(h.api.practiceFingers));
     ok("a missed-notes drill always shows its lights", h.api.practiceGuide === "full");
+    ok('its label is the scale\'s label with "missed notes" in the learner\'s language (not the builder\'s Thai tag)', h.api.practiceLabelRef.current === "Major Scale · C · missed notes", h.api.practiceLabelRef.current);
     r = await playRound(h, { 0: 1 });
     ok("missed-notes round: practiceResult.scale is null and both keys are untouched", !!r && r.scale === null && r.spotUsed === true && store.tg_scale_prog === keysBefore[0] && store.tg_scale_last === keysBefore[1]);
     ok("its result offers the way back (scaleBack)", r.scaleBack === true);
@@ -1271,7 +1272,18 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
       ok(`${name}: the lights-off hint and the turn line`, re.test(live.q(".practicetip").textContent) && re.test((live.q(".practiceturn") || {}).textContent || ""), live.q(".practicetip").textContent.slice(0, 30));
       live.unmount();
     }
-    const KEYS = ["{0} of {1} first try. Slow is fine.", "{0} of {1} from memory.", "{0} of {1} from memory. Lights off can wait for another day.", "↻ Once more with lights", "+{0} 🪙 the first time",
+    {   // the missed-notes drill's label in Thai carries the tag once, also when it is cut from a cut drill
+      const ht = await mountHook({ lang: "th" });
+      ht.seq.current = scaleSeq("major"); ht.api.startPractice();
+      await playRound(ht, { 3: 1, 6: 1 });
+      ht.api.startSpotPractice(); await sleep(40);
+      const first = ht.api.practiceLabelRef.current;
+      await playRound(ht, { 1: 1 });
+      ht.api.startSpotPractice(); await sleep(40);
+      ok("Thai: a missed-notes drill is tagged จุดพลาด once, and a drill cut from it is not tagged twice", first === "Major Scale · C · จุดพลาด" && ht.api.practiceLabelRef.current === first && eq(ht.api.practiceTargetRef.current, ["B4"]), first + " -> " + ht.api.practiceLabelRef.current);
+      ht.unmount();
+    }
+    const KEYS = ["missed notes", "{0} of {1} first try. Slow is fine.", "{0} of {1} from memory.", "{0} of {1} from memory. Lights off can wait for another day.", "↻ Once more with lights", "+{0} 🪙 the first time",
       "☀️ Still there after {0} days. You can play {1} from memory, left hand.", "☀️ Still there after {0} days. You can play {1} from memory, right hand.",
       "☀️ Still there after 1 day. You can play {0} from memory, left hand.", "☀️ Still there after 1 day. You can play {0} from memory, right hand.",
       "🌙 From memory again: {0} of {1} first try.", "🌙 Now lights off", "🌙 You played {0} from memory, left hand: {1} of {2} first try.", "🌙 You played {0} from memory, right hand: {1} of {2} first try.",
@@ -1283,9 +1295,9 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     const bad = [];
     for (const k of KEYS) for (const lg of LANGS) { const t = cat[k] && cat[k][lg]; if (!t || holes(t) !== holes(k)) bad.push(lg + ": " + k); }
     ok(`all ${KEYS.length} new strings have an entry in all eight languages of i18n-src/catalog.json, with their {n} holes`, bad.length === 0, bad.slice(0, 4).join(" | "));
-    const src = readFileSync("PracticeOverlay.tsx", "utf8");
+    const src = readFileSync("PracticeOverlay.tsx", "utf8") + readFileSync("use-practice-mode.ts", "utf8");
     const used = KEYS.filter(k => { const lit = k.replace(/\{\d+\}/g, "\u0000").split("\u0000").filter(p => p.trim().length > 3); return lit.every(p => src.includes(p)); });
-    ok("and every one of them is a string PracticeOverlay.tsx really shows", used.length === KEYS.length, KEYS.filter(k => !used.includes(k)).join(" | "));
+    ok("and every one of them is a string PracticeOverlay.tsx or the practice engine really shows", used.length === KEYS.length, KEYS.filter(k => !used.includes(k)).join(" | "));
     let current = true;
     try { execSync("node scripts/build-i18n-catalogs.mjs --check", { stdio: "pipe" }); } catch (e) { current = false; }
     ok("the generated catalogs (i18n-*.ts) are current", current);
