@@ -239,8 +239,9 @@ export function createBand(opts) {
      note may PASS the tune, as a passing note does, but may not sound WITH it: not for longer than an eighth note when it is a tone
      of the bar's chord (TOL), and not at all when the band adds it on its own account (the pedal, the lament step, the doubled
      fifth, an answer: a tolerance of 0). Before this the pedal and the lament never looked at the tune (measured over the 1,377
-     shipped songs: 20 % of pedal bars and 13 % of lament steps sat a semitone from a note the player was holding), and neither did
-     any held chord tone (3 % of them, 9,648 notes, for longer than an eighth).
+     shipped songs, BAND=release-main ALL=1 node scripts/verify-band-notes.mjs: 194 of 977 pedal notes and 111 of 836 lament steps
+     sat a semitone from a note the player was holding for 0.12 s or more), and neither did any chord tone (10,207 of 314,867,
+     3.2 %, for longer than an eighth).
        room()   the part of a note's span the tune leaves free: all of it nearly every time; otherwise the note waits until the tune
                 has moved on, or leaves before the tune arrives; null when there is too little room to be worth a note
        hear()   the same for a chord: its notes grouped by the span each may sound for, so the chord thins for a moment where the
@@ -347,9 +348,9 @@ export function createBand(opts) {
      eight-bar phrase would give them one build or none */
   const PH = lastBar + 1 >= 20 ? 8 : 4;
   /* ── 2026-12-11 · the band's phrases are the TUNE's ("a fill where a phrase ends"). The fill, the build and the downbeat they lead to
-     were counted in fours from the first bar, whatever the tune did: measured over the shipped songs of eight bars and more, only
-     36 % of the bars in which the tune comes to rest (its last note of the bar held, or a rest, for two beats or more) were bars
-     the band ends a phrase in; a fill is meant for exactly those bars, where the tune leaves room. PO moves the band's whole phrase
+     were counted in fours from the first bar, whatever the tune did: measured over the shipped songs, 1,151 of the 3,333 bars in
+     which the tune comes to rest (its last note of the bar held, or a rest, for two beats or more) were bars the band ends a
+     phrase in (34.5 %; 1,494 now); a fill is meant for exactly those bars, where the tune leaves room. PO moves the band's whole phrase
      grid (fills, builds and releases, the crash on a new phrase, verse and chorus, the break, the two-bar patterns) by the number of
      bars that puts most of the tune's resting bars on the last bar of a band phrase. It moves only on evidence: the best position
      must hold at least two more resting bars than the one it has. 0 for a song whose tune the band does not know, and for the
@@ -422,10 +423,10 @@ export function createBand(opts) {
   const songPcs = new Set();           // every pitch class any chord of this song uses (the scale the band may pass through)
   for (const b of bars) for (let i = 0; i < Math.min(3, (b.pcs || []).length); i++) songPcs.add(((b.pcs[i] % 12) + 12) % 12);
   const pcOf3 = (c) => [0, 1, 2].map((i) => (((c.pcs[i] == null ? c.root : c.pcs[i]) % 12) + 12) % 12);
-  /* ── 2026-12-11 · the ending lands with the tune's last note. It used to be struck on the first beat of the last CHORD, and the tune's
-     last note begins there in only 558 of the 1,377 shipped songs: in 590 the tune still had one to three beats to play when the
-     cymbal, the bass and the last chord came (and the bass and the drums then went on under them), and in 229 the last note was
-     already sounding. FIN is the beat the ending is struck on: the onset of the tune's last note when that lies in the last chord, or
+  /* ── 2026-12-11 · the ending lands with the tune's last note. It used to be struck on the first beat of the last CHORD: measured over
+     the 1,377 shipped songs that was the half-beat of the tune's last note in 541 of them; in the others the cymbal, the bass and
+     the last chord came while the tune still had notes to play, or after its last note had begun, and the drums and the bass then
+     went on under it. FIN is the beat the ending is struck on: the onset of the tune's last note when that lies in the last chord, or
      (the harmony not moving under it) in the chord before; FINH is the half-beat that books it. After it nothing is booked: the last
      chord rings. A song whose tune the band does not know, and the default band, end on the last chord as they always did (null). ── */
   const FIN = (() => {
@@ -489,10 +490,11 @@ export function createBand(opts) {
      and the band has voices that add such notes on their own account: the bass's approach note and its walking steps, the lament
      step, the pedal, a cello answering. `lows` remembers the band's own notes in that register with their spans (note() fills it), and
      lowFree() says whether a new one would sound next to one of them for longer than `tol` beats. Measured over the 1,377 songs
-     before this: 555 such pairs (0.12 s or more), 154 of them the lament step against the bass's own approach note. `only`: look
-     at notes of that role alone (a chord tone of the bass gives way to the pedal, and to nothing else). ── */
+     before this: 556 such pairs under D3 (0.12 s or more), 154 of them the lament step against the bass's own approach note. `only`: look
+     at notes of that role alone (a chord tone of the bass gives way to the pedal, and to nothing else). A styled song only: the
+     default band books what it always did. ── */
   const lows = [];
-  const lowFree = (m, at, len, tol, only = "") => (DEAF && DEAF.has("low")) || !lows.some((x) => Math.abs(x[0] - m) === 1 && (!only || x[3] === only) && Math.min(x[2], at + len) - Math.max(x[1], at) > tol);
+  const lowFree = (m, at, len, tol, only = "") => !kit || (DEAF && DEAF.has("low")) || !lows.some((x) => Math.abs(x[0] - m) === 1 && (!only || x[3] === only) && Math.min(x[2], at + len) - Math.max(x[1], at) > tol);
   let lastAns = -99;                  // 2026-12-10 · the beat the last answering figure started on
   const resetArr = () => { lows.length = 0; vl.sus = null; lastAns = -99; shotN = 0; lvl = -1; pendBar = -1; feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1; vl.pad = vl.x = vl.m = vl.w0 = vl.w1 = vl.q = vl.k = vl.p = vl.lam = null; vl.dir = {}; vl.n = {}; };
   /* the chord's seventh (2026-12-04): the pitch nearest `near` inside [lo, hi] that is the bar's fourth pitch class and not within a semitone
@@ -543,8 +545,8 @@ export function createBand(opts) {
     else if (MD.color === "six") out.color = third === 4 ? place(9) : null;
     else if (MD.color === "open") {
       /* 2026-12-11 · the doubled fifth goes where the tune is not. It used to be put above the pad without a look at the tune: over the
-         triumphant and dramatic songs every one of them sat above the voicing, three in ten on a pitch the player plays over that
-         chord. Now it is the fifth just above the voicing only when that is UNDER the lowest note the player plays over the chord, else
+         triumphant and dramatic songs every one of the 239 sat above the voicing, 83 of them on a pitch the tune was playing at
+         that moment and 18 a semitone from one. Now it is the fifth just above the voicing only when that is UNDER the lowest note the player plays over the chord, else
          the fifth under the voicing (the cellos doubling from below); and, like the added ninth, never a pitch class a semitone from a
          note of the tune over the chord. No room: no doubling. `opts.deaf` "open" is the test switch that puts the old note back. */
       if (DEAF && DEAF.has("open")) { for (let m = top + 7; m > top; m--) if (m % 12 === pcs[2]) { out.open = m; break; } return out; }
@@ -1503,7 +1505,7 @@ export function createBand(opts) {
         if (mood.perc.includes("clap") && lvl >= 2 && busy && onBeat && bpb === 4 && (p === 1 || p === 3) && kit.drums !== "clap") { clap(when + 0.006, 0.55 * A); mt += "C"; }
       } else if (!hasKit && lvl >= 1 && !dropout && mood.perc.length) {
         /* 2026-12-11 · the styles with no drum kit (Baroque, carols and impressionism: none; classical: timpani) had no hand percussion at
-           all, so their joyful and playful songs, more than half of all the happy songs there are, were the old band with one note
+           all, so their joyful, playful and triumphant songs, 147 of the 369 there are, were the old band with one note
            more in the pad. They get the percussion their own music has: a tambourine on the weak beats (the tambourin of a Baroque
            dance, the jingles of a carol, the "Turkish" percussion of a classical march or rondo), lighter than beside a kit and
            never on the off-beats; and, where a kit style shakes a shaker, a triangle: one stroke on the last beat of the bar and,
@@ -1555,7 +1557,7 @@ export function createBand(opts) {
                    whole span; else the note once the tune has moved on; else null: the bass rests. */
     const at0 = beat + ((entry as any).off || 0);
     /* 2026-12-11 · a suspension is a fourth that sounds INSTEAD of the third. The pad held the fourth while the horn, the pizzicato and
-       an answering instrument played the third beside it (102 such pairs in the shipped songs): a cluster, not a suspension. susOut:
+       an answering instrument played the third beside it (90 such pairs in the shipped songs): a cluster, not a suspension. susOut:
        is this note the third the pad is holding back right now? */
     const susOut = (m, at = 0) => !!(vl.sus && at0 + at < vl.sus.until - 1e-6 && ((m % 12) + 12) % 12 === vl.sus.pc);
     const heard = (ms, at, secs, role, vc, fn, o: any = {}) => {
@@ -1759,8 +1761,8 @@ export function createBand(opts) {
          pedal   the key note held low on the cellos under a bar whose chord is not the tonic: the harmony moves, the floor does not */
     if (mood && L1 && hand === "right" && !finale && !brk && !hushNow && on("b")) {
       const root = 12 * 3 + c.root, had = entry.parts.includes("b"), bk0 = kit.bass || "";
-      /* 2026-12-11 · the bounce in every style and metre (it used to need a folk or kids bass and 4/4 or 3/4, so it never sounded in 126 of
-         134 joyful songs): the octave above the root on the off-beat after a strong beat, wherever the style's own line rests there. Over
+      /* 2026-12-11 · the bounce in every style and metre (it used to need a folk or kids bass and 4/4 or 3/4, so it sounded in 10 of the 147
+         joyful songs and 14 of the 201 playful ones): the octave above the root on the off-beat after a strong beat, wherever the style's own line rests there. Over
          a walking line (Baroque, jazz) that is the broken-octave bass; over a held root (classical, romantic, carol) the bass in
          broken octaves; over a boom-chick or a soul line an octave pop. The bossa pattern is left alone: it has its own syncopation. */
       const offStrong = !onBeat && (bpb === 4 ? (Math.abs(pos - 0.5) < 1e-6 || Math.abs(pos - 2.5) < 1e-6) : bpb === 3 ? Math.abs(pos - 1.5) < 1e-6 : bpb === 2 ? Math.abs(pos - 0.5) < 1e-6 : false);

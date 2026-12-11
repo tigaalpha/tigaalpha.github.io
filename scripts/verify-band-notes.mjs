@@ -447,20 +447,25 @@ const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tu
    from the band of release 833a52cf2 (BAND=release-main prints it) and this tree's band must give the same. It moves when a drum
    voice or the pianist's pattern is changed on purpose: re-take it then, and run scripts/verify-playalong-mic-band.mjs. ── */
 const PIANIST_PIN = "4f2170f41ec779f1108cb3e3";
-function pianist(B = band) {
+/* ...and the DEFAULT band (a style the table does not know, no mood: a song the player wrote), in full, for both hands: by the hard
+   rule it "plays exactly the old band", so it gets the same kind of digest, taken from the same release. */
+const DEFAULT_PIN = "8abbde31e6b7db521dccf955";
+function digest(B, over) {
   const set = new Set(), seen = new Set();
   for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
   usable.forEach((s, i) => { if (i % 11 === 0) set.add(s.id); });
   const songs = usable.filter((s) => set.has(s.id)), h = createHash("sha256");
   let pitched = 0, moodLetters = 0, events = 0, n = 0;
-  for (const s of songs) {
-    const r = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, state: { pitched: false, soft: true, micOpen: true, combo: 0 } }, B);
+  for (const s of songs) for (const hand of over.hands) {
+    const r = drive(ARR.get(s.id), { plan: ride, step: 0.06, trace: true, hand, ...over.o }, B);
     if (!r) continue;
     n++; pitched += r.heard.length + r.entries.reduce((x, e) => x + e.notes.length + (e.parts ? 1 : 0), 0); moodLetters += r.entries.reduce((x, e) => x + (e.mood || "").length, 0);
     events += r.trace.length; h.update(s.id + "\n" + r.trace.join("\n") + "\n");
   }
   return { n, pitched, moodLetters, events, digest: h.digest("hex").slice(0, 24) };
 }
+const pianist = (B = band) => digest(B, { hands: ["right"], o: { state: { pitched: false, soft: true, micOpen: true, combo: 0 } } });
+const defaultBand = (B = band) => digest(B, { hands: ["right", "left"], o: { style: "", mood: false } });
 const ride = (bpb) => [
   { beat: bpb * 1.5, state: { combo: 9 } },
   { beat: bpb * 3.5, state: { combo: 30, fever: true } },
@@ -484,6 +489,7 @@ if (BANDREV) {
   console.log("\n" + shapeLine(shapeOf(runs)));
   console.log(grooveLine(grooveOf(runs)));
   { const p = pianist(); console.log(`\na pianist on the microphone: ${p.n} songs, ${p.pitched} pitched notes or parts, ${p.moodLetters} mood devices, ${p.events} calls to the audio engine, digest ${p.digest}`); }
+  { const p = defaultBand(); console.log(`the default band (no style, no mood, in full): ${p.n} runs, ${p.events} calls to the audio engine, digest ${p.digest}`); }
   console.log("\n" + modeLine());
   console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
   if (process.env.KEEP !== "1") rmSync(OUT, { recursive: true, force: true });
@@ -741,6 +747,8 @@ check("...and style by style for the happy characters: the bounce and the hand p
   const pn = pianist();
   check(`a pianist on the microphone gets no pitched note, no part and no mood device (${pn.n} whole songs, every style and metre, a combo that climbs into Fever and falls)`, pn.n >= 100 && pn.pitched === 0 && pn.moodLetters === 0, `${pn.pitched} pitched, ${pn.moodLetters} mood letters`);
   check(`...and, call for call, the soft drums of the band before this round (${pn.events} calls to the audio engine, one digest)`, pn.digest === PIANIST_PIN, pn.digest === PIANIST_PIN ? "" : `digest ${pn.digest}, pinned ${PIANIST_PIN}`);
+  const db = defaultBand();
+  check(`a style the table does not know plays, call for call, the band it always was (${db.n} runs, both hands, a combo that climbs into Fever and falls: ${db.events} calls to the audio engine, one digest)`, db.digest === DEFAULT_PIN, db.digest === DEFAULT_PIN ? "" : `digest ${db.digest}, pinned ${DEFAULT_PIN}`);
   const noDice = !/Math\.random\s*\(/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""));
   check("play-along-band.ts calls no random number", noDice);
 }
@@ -778,9 +786,27 @@ console.log("\nmutations (each must turn the check red)");
     check(`source: ${what} -> the check fails`, test(g), grooveLine(g));
   }
   {
+    /* the band against itself: the suspension and the added ninth */
+    const withColor = (col) => usable.filter((s) => { const a = ARR.get(s.id); return a.mood && a.mood.dev.color === col; }).filter((_, i, l) => i % Math.max(1, Math.floor(l.length / 160)) === 0);
+    const addOf = (B, re, songs) => { const T = {}; for (const s of songs) { try { const r = drive(ARR.get(s.id), {}, B); if (r) addedClash(r, T); } catch (e) { /* counted elsewhere */ } } return Object.entries(T).filter(([k]) => re.test(k)).reduce((n, [, v]) => n + v, 0); };
+    for (const [tag, from, to, what, re, col] of [
+      ["mut-sus", "const susOut = (m, at = 0) => !!(vl.sus &&", "const susOut = (m, at = 0) => false && !!(vl.sus &&", "the horn, the pizzicato and the answer play the third beside the pad's suspended fourth again", /^(sus × |answer × sus)/, "sus"],
+      ["mut-ninth", "out.color = third === 4 ? place(2) : place(10);", "out.color = place(2);", "the added ninth over minor chords again (a semitone under their third)", /^color × chord/, "add9"],
+    ]) {
+      if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); continue; }
+      const songs = withColor(col), was = addOf(band, re, songs), now = addOf(await loadBand(SRC.split(from).join(to), tag), re, songs);
+      check(`source: ${what} -> such pairs appear`, now >= was + 5, `${was} pairs in the band as it is, ${now} in the mutant`);
+    }
+  }
+  {
     const from = "const pb = full ? pbOf(bar) : bar", what = "the pianist's bars counted on the moved phrase grid (what the unfinished first version of this round did)";
     if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
     else { const d = pianist(await loadBand(SRC.split(from).join("const pb = pbOf(bar)"), "mut-pianist")).digest; check(`source: ${what} -> the pianist's digest changes`, d !== PIANIST_PIN, `digest ${d}`); }
+  }
+  {
+    const from = "=> !kit || (DEAF && DEAF.has(\"low\"))", what = "the default band made to give way in the low register like a styled one (what this round did before the digest caught it)";
+    if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
+    else { const d = defaultBand(await loadBand(SRC.split(from).join("=> (DEAF && DEAF.has(\"low\"))"), "mut-default")).digest; check(`source: ${what} -> the default band's digest changes`, d !== DEFAULT_PIN, `digest ${d}`); }
   }
   /* the log, changed: one note of each role moved to where it does not belong, in a run that was clean */
   const victim = mset.map((s) => drive(ARR.get(s.id), {})).filter(Boolean);

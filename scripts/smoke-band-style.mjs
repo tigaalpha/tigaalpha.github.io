@@ -484,5 +484,120 @@ const extrasOf = (es) => es.map((e) => e.extras).join("");
   check("a combo that climbs, fevers and slips books cleanly in every style and metre (including 6/8)", thrown === 0, `${thrown} failures`);
 }
 
+/* ── 12 · 2026-12-11 · the band listens (the arranger's round). Small fixtures with a tune and a mood, so that each rule is seen in one
+   bar; scripts/verify-band-notes.mjs checks the same rules on every shipped song, on what the voices are handed.
+   A note in the log is [midi, role, the beat it starts on, the beats it sounds for, the voice]. ── */
+{
+  const DEV = { drums: "full", perc: [], color: "none", bass: "plain", answer: "none", piano: false, swell: false, trem: false, build: "swell", release: 1.5, dyn: 3, late: 0, hall: 0, tail: 1.5, bright: 1, stacc: 1 };
+  const moodOf = (character, tonic, minor, dev) => ({ character, valence: minor ? -0.5 : 0.5, arousal: 0.6, sure: true, minor, tonic, scale: (minor ? [0, 2, 3, 5, 7, 8, 10] : [0, 2, 4, 5, 7, 9, 11]).map((x) => (tonic + x) % 12), dev: { ...DEV, ...dev } });
+  const TRI = { Am: [9, [9, 0, 4]], Dm: [2, [2, 5, 9]], E: [4, [4, 8, 11]], G: [7, [7, 11, 2]], F: [5, [5, 9, 0]], C: [0, [0, 4, 7]] };
+  const chords = (names, bpb) => names.map((nm, i) => ({ root: TRI[nm][0], pcs: TRI[nm][1], at: i * bpb, len: bpb }));
+  function fx({ names, bpb = 4, style, mood, mel, bpm = 100, combo = 12, state = {}, deaf = null, endBeat = null }) {
+    const spb = 60 / bpm, bs = chords(names, bpb), end = endBeat == null ? names.length * bpb : endBeat;
+    const b = band.createBand({ bars: bs, beatsPerBar: bpb, pickup: 0, spb, lead: 0, endBeat: end, hand: "right", level: 2, bpm, style, mel, mood, deaf });
+    b.setState({ combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...state });
+    const entries = []; let last = null;
+    for (let clock = 0, i = 0; i < 6000 && clock < (end + 2) * spb; i++, clock += 0.06) {
+      globalThis.__BAND_NOW = clock; b.pump(clock, (t) => t, 1);
+      const lg = b.log; let j = lg.length - 1; while (j >= 0 && lg[j] !== last) j--;
+      for (let k = j + 1; k < lg.length; k++) entries.push(lg[k]);
+      if (lg.length) last = lg[lg.length - 1];
+    }
+    return { b, entries, notes: entries.flatMap((e) => e.notes.map((n) => ({ m: n[0], role: n[1], at: n[2], len: n[3], vc: n[4], beat: e.beat }))) };
+  }
+  const semi = (a, b) => [1, 11].includes((((a - b) % 12) + 12) % 12);
+  const fill = (from, to, midi = 60) => { const o = []; for (let t = from; t < to; t++) o.push({ beat: t, dur: 1, midi }); return o; };
+
+  // the pedal (a tense song in A minor: Am | Dm | E | Am, the key note A held under the bars that are not the tonic's)
+  const tense = moodOf("tense", 9, true, { drums: "heart", bass: "pedal", trem: true, build: "timp" });
+  {
+    const plain = fx({ names: ["Am", "Dm", "E", "Am", "Dm", "E", "Am", "Am"], style: "romantic", mood: tense, mel: fill(0, 32, 64) });
+    const ped = plain.notes.filter((n) => n.role === "pedal");
+    check("the pedal is the key note, low, on the bar lines of the bars that are not the tonic's (a tune that leaves it alone)", ped.length === 4 && ped.every((n) => n.m === 45 && n.at % 4 === 0 && [4, 8, 16, 20].includes(n.at)), JSON.stringify(ped.map((n) => [n.m, n.at])));
+    /* the tune holds G sharp, the leading tone, through bar 2: the key note would sit a semitone under it */
+    const lead = fx({ names: ["Am", "Dm", "E", "Am", "Dm", "E", "Am", "Am"], style: "romantic", mood: tense, mel: [...fill(0, 8, 64), { beat: 8, dur: 4, midi: 68 }, ...fill(12, 32, 64)] });
+    const p2 = lead.notes.filter((n) => n.role === "pedal" && n.at === 8);
+    check("...where the tune holds the leading tone the pedal is the fifth of the key instead (never a semitone from the tune)", p2.length === 1 && p2[0].m === 40, JSON.stringify(p2));
+    /* ...and with a note a semitone from that fifth as well, there is no pedal in that bar */
+    const none = fx({ names: ["Am", "Dm", "E", "Am", "Dm", "E", "Am", "Am"], style: "romantic", mood: tense, mel: [...fill(0, 8, 64), { beat: 8, dur: 2, midi: 68 }, { beat: 10, dur: 2, midi: 65 }, ...fill(12, 32, 64)] });
+    check("...and no pedal at all in a bar where the tune leaves neither free", none.notes.filter((n) => n.role === "pedal" && n.at === 8).length === 0 && none.notes.filter((n) => n.role === "pedal").length === 3);
+    const deaf = fx({ names: ["Am", "Dm", "E", "Am", "Dm", "E", "Am", "Am"], style: "romantic", mood: tense, deaf: ["pedal"], mel: [...fill(0, 8, 64), { beat: 8, dur: 4, midi: 68 }, ...fill(12, 32, 64)] });
+    check("   (the test switch that makes the pedal deaf puts the clash back: this check can fail)", deaf.notes.some((n) => n.role === "pedal" && n.at === 8 && n.m === 45));
+  }
+  // the lament step (a melancholy song: on the way into a new root the bass steps down into it from the note of the key above)
+  const sad = moodOf("melancholy", 9, true, { drums: "none", bass: "lament", color: "sus", piano: true, swell: true, build: "hush", late: 18 });
+  {
+    const plain = fx({ names: ["Am", "G", "F", "E", "Am", "G", "F", "E"], style: "romantic", mood: sad, mel: fill(0, 32, 64) });
+    const lam = plain.notes.filter((n) => n.role === "key");
+    check("the lament step is the note of the key just above the next root, on the last beat before the change", lam.length >= 4 && lam.every((n) => n.at % 4 === 3) && lam.filter((n) => n.at === 3).every((n) => n.m === 45), JSON.stringify(lam.map((n) => [n.m, n.at])));
+    /* the tune holds B flat over the last beat of bar 0: the step (A) would sit a semitone under it */
+    const clash = fx({ names: ["Am", "G", "F", "E", "Am", "G", "F", "E"], style: "romantic", mood: sad, mel: [...fill(0, 3, 64), { beat: 3, dur: 1, midi: 70 }, ...fill(4, 32, 64)] });
+    check("...and it is not played where the tune holds a note a semitone from it", !clash.notes.some((n) => n.role === "key" && n.at >= 3 && n.at < 4) && clash.notes.some((n) => n.role === "key"));
+    const steps = plain.notes.filter((n) => n.role === "key").map((n) => [n.at, n.at + n.len]);
+    check("...nor together with the bass's own approach note", !plain.notes.some((n) => n.vc === "b" && (n.role === "next" || n.role === "scale") && steps.some(([a, z]) => n.at >= a - 1e-6 && n.at < z - 1e-6)));
+  }
+  // the doubled fifth (a triumphant song in C; the tune sits on the G above the pad)
+  const grand = moodOf("triumphant", 0, false, { color: "open", build: "timp" });
+  {
+    const r = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "romantic", mood: grand, mel: fill(0, 32, 67) });
+    const op = r.notes.filter((n) => n.role === "open");
+    check("the doubled fifth is under the tune, never on its pitch or a semitone from it", op.length >= 4 && op.every((n) => n.m < 67 && !semi(n.m, 67)), JSON.stringify(op.map((n) => n.m)));
+    const old = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "romantic", mood: grand, deaf: ["open"], mel: fill(0, 32, 67) });
+    check("   (the test switch puts it back on the tune's own G: this check can fail)", old.notes.some((n) => n.role === "open" && n.m === 67));
+  }
+  // every voice: a chord tone gives way where the tune holds a note a semitone from it for longer than an eighth
+  {
+    /* over the C chord of bars 0 and 4 the tune holds F for the whole bar: the band's E (the third) may not sound under it */
+    const mel = [{ beat: 0, dur: 4, midi: 65 }, ...fill(4, 16, 67), { beat: 16, dur: 4, midi: 65 }, ...fill(20, 32, 67)];
+    for (const style of ["classical", "romantic", "folk", "jazz", "baroque", "carol", "soul", "bossa"]) {
+      const r = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style, mel });
+      const bad = r.notes.filter((n) => n.m % 12 === 4 && n.at < 4 - 1e-6 && Math.min(n.at + n.len, 4) - Math.max(n.at, 0) > 0.5 + 0.035 * 100 / 60);
+      const d = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style, mel, deaf: ["all"] });
+      const was = d.notes.filter((n) => n.m % 12 === 4 && n.at < 4 - 1e-6 && Math.min(n.at + n.len, 4) - Math.max(n.at, 0) > 0.5 + 0.035 * 100 / 60);
+      check(`${style}: no E of the band sounds under the tune's held F for longer than an eighth (the deaf band books ${was.length})`, bad.length === 0 && was.length > 0, JSON.stringify(bad.slice(0, 3)));
+    }
+  }
+  // the suspension stays a suspension: while the pad holds the fourth, no voice plays the third beside it
+  {
+    const nost = moodOf("nostalgic", 0, false, { drums: "brush", color: "sus", answer: "cello", piano: true, swell: true, late: 12 });
+    const r = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "romantic", mood: nost, mel: fill(0, 32, 79) });
+    const sus = r.notes.filter((n) => n.role === "sus");
+    const beside = sus.flatMap((sn) => r.notes.filter((n) => n.role !== "sus" && Math.abs(n.m - sn.m) === 1 && Math.min(n.at + n.len, sn.at + sn.len) - Math.max(n.at, sn.at) > 0.12));
+    check("while the pad suspends the third, no voice of the band plays that third beside the fourth", sus.length >= 2 && beside.length === 0, `${sus.length} suspensions, ${beside.length} thirds beside them: ${JSON.stringify(beside.slice(0, 3))}`);
+  }
+  // the ending is struck with the tune's last note
+  {
+    /* the tune's last note begins on the third beat of the last bar */
+    const mel = [...fill(0, 30, 64), { beat: 30, dur: 2, midi: 60 }];
+    const r = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "folk", mel });
+    const ends = r.entries.filter((e) => e.parts.includes("!")), after = r.entries.filter((e) => e.beat > 30 + 1e-6 && (e.drum || e.notes.length || e.parts || e.extras));
+    check("the ending is struck on the tune's last note (not on the first beat of the last chord), and nothing is booked after it", r.b.ending === 30 && ends.length === 1 && ends[0].beat === 30 && after.length === 0, `ending ${r.b.ending}, struck at ${ends.map((e) => e.beat)}, ${after.length} half-beats after`);
+    const pn = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "folk", mel, state: { pitched: false, soft: true } });
+    check("...a pianist on the microphone keeps the soft drums to the end of the song, and no pitched note", pn.entries.some((e) => e.beat > 30.4 && e.drum) && pn.notes.length === 0);
+    const dflt = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "", mel });
+    check("...and the default band ends on the first beat of its last chord, as it always did", dflt.b.ending == null && dflt.entries.filter((e) => e.parts.includes("!")).map((e) => e.beat).join() === "28");
+  }
+  // the happy devices in the styles that had them on paper only
+  {
+    const joy = moodOf("joyful", 0, false, { perc: ["tamb", "clap"], color: "add9", bass: "bounce", answer: "glock", build: "snare", release: 2.5, dyn: 4 });
+    const play = moodOf("playful", 0, false, { drums: "light", perc: ["shaker", "clap"], color: "six", bass: "bounce", answer: "pizz", build: "clap", release: 2, stacc: 0.65 });
+    for (const [style, bpb] of [["baroque", 4], ["baroque", 3], ["classical", 4], ["classical", 3], ["romantic", 3], ["carol", 4], ["impressionism", 3], ["jazz", 4], ["gospel", 4], ["folk", 2]]) {
+      const names = ["C", "F", "G", "C", "C", "F", "G", "C"];
+      const a = fx({ names, bpb, style, mood: joy, mel: fill(0, 8 * bpb, 72), bpm: 110 }), b2 = fx({ names, bpb, style, mood: play, mel: fill(0, 8 * bpb, 72), bpm: 110 });
+      const la = a.entries.map((e) => e.mood || "").join(""), lb = b2.entries.map((e) => e.mood || "").join("");
+      check(`${style} ${bpb}/4: a joyful song gets its tambourine and its bouncing bass, a playful one its shaker or triangle and the bounce`, la.includes("T") && la.includes("O") && lb.includes("S") && lb.includes("O"), `joyful ${[...new Set(la)].sort().join("")}, playful ${[...new Set(lb)].sort().join("")}`);
+    }
+    const kitless = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "baroque", mood: joy, mel: fill(0, 32, 72), bpm: 110 });
+    check("a style with no drum kit gets no hand claps and no kick or snare with its tambourine", !kitless.entries.some((e) => (e.mood || "").includes("C") || ["kick", "snare", "clap"].includes(e.drum)));
+    const mic = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "baroque", mood: joy, mel: fill(0, 32, 72), state: { pitched: false, soft: true } });
+    check("...and a pianist on the microphone gets none of it", !mic.entries.some((e) => e.mood) && mic.notes.length === 0);
+  }
+  // the log itself
+  {
+    const r = fx({ names: ["C", "F", "G", "C", "C", "F", "G", "C"], style: "romantic", mood: grand, mel: fill(0, 32, 67) });
+    check("every note of the log carries the beat it starts on, the beats it sounds for and its voice", r.notes.length > 100 && r.notes.every((n) => Number.isFinite(n.at) && n.len > 0 && typeof n.vc === "string" && n.vc.length === 1));
+  }
+}
+
 console.log(`\n${pass}/${pass + fail} passed${fail ? ` — ${fail} FAILED` : ""}`);
 process.exit(fail ? 1 : 0);
