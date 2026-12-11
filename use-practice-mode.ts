@@ -864,7 +864,10 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     if (practiceActiveRef.current && scaleCellRef.current) { try { logUsage("scale", "exit:" + practiceGuideRef.current); } catch (e) {} }
     practicePaidRef.current = false;
     practiceActiveRef.current = false;
-    // the scale session ends with the screen: nothing can be resumed, and a guest's next start is a counted start again
+    /* The scale session ends with the screen: nothing can be resumed, and a guest's next start is a counted start again.
+       Leaving from a missed-notes drill that was cut from the scale puts the scale's own sequence back first, so the lesson page's Practice button
+       starts the whole scale the page is about, not the handful of notes last drilled (lastSeq.isSpot is otherwise never cleared). */
+    if (scaleFullSeqRef.current && (lastSeq.current || {}).isSpot) lastSeq.current = { ...scaleFullSeqRef.current };
     scaleSessRef.current = ""; scaleFullSeqRef.current = null; scaleContRef.current = false; scaleCellRef.current = null; scaleOffFailsRef.current = 0;
     stopPracticeListeners();
     clearTimeout(practiceHeardTimer.current);
@@ -1080,7 +1083,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       try {
         const up = wayUp(tgtNow);
         const chord = up.length >= 5 ? [up[0], up[2], up[4]] : [up[0]];
-        setTimeout(() => { try { chord.forEach(n => playPianoNote(n, 1.5, 0.3)); } catch (e) {} }, 140);
+        // one second and soft: playPianoNote keeps its pitches out of the microphone's detector while they sound, and the scale's first note is one of them,
+        // so the chord must be over before a learner can have read the result, tapped a button and played that note again
+        setTimeout(() => { try { chord.forEach(n => playPianoNote(n, 1, 0.3)); } catch (e) {} }, 140);
       } catch (e) {}
     } else playUi(cue);
 

@@ -11267,6 +11267,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const isGuest = !session; // no Supabase session at all — synthetic local profile, see loadGuestProfile()
   /* the free preview of a guest (guestStart below): the drill that follows a counted lesson is part of that use, and one tap that reaches the guard twice counts once */
   const practiceCreditRef = useRef(false);
+  /* the scale session a guest's counted use is open for ("major/C|right": one scale, one hand), or "" (owner decision 3, 2026-12-11): see guestStart */
+  const scaleRideRef = useRef("");
   const lastGuestStartRef = useRef({ kind: "", t: 0 });
   try { window.__tigaProfile = profile || null; } catch (e) {}   // plan v3 2.1: the W adapter reads the age band from here (single writer, always current)
 
@@ -11981,17 +11983,26 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      Rules: the lesson and the drill that follows it are ONE use (a counted lesson pays for one drill: practiceCreditRef); the same kind within 0.9 s is the same tap; a replay of a chosen song
      (retry, restart, loop, a Family Battle's second player) and a play-again / restart of the drill on screen are free (they are not starts: startSongPlay counts once per chosen song, restartPractice
      does not call this); a Drill Deck replay is a new drill. The full-screen games (Adventure, Alien Hunt, PvP, Robot Adventure) are not counted: Game Power already limits them. The number lives in
-     guest-uses.ts (GUEST_FREE_USES), the count in this browser (tg_guest_uses); tg_guest_unlimited is the test door for scripts that are not about the preview. */
-  function guestStart(kind = "activity") {
+     guest-uses.ts (GUEST_FREE_USES), the count in this browser (tg_guest_uses); tg_guest_unlimited is the test door for scripts that are not about the preview.
+     One scale session (owner decision 3, 2026-12-11): ONE counted use opens one scale session, that is one scale with one hand on the practice screen, and inside it the follow-up steps ride on
+     that use: the missed-notes drill started from the scale's result and the return from it to the whole scale (the free restart, lights off included, never came here). It is a credit this
+     function keeps and checks, like the lesson's credit, never a way around it: every such start still calls guestStart("practice", { scale, ride }). `scale` names the session the start belongs
+     to ("major/C|right"); `ride` is true only for a follow-up step of the session still open on the practice screen (use-practice-mode.ts sets it for those two steps alone, and never after the
+     screen was left). The start rides free only when the credit is open for that very session. Any other counted or credited start (another scale, the other hand, another drill, another card)
+     replaces the credit, so the next start is a counted use again. The credit lives in a ref: a reload ends it. A drill that is not a scale of the scale card sends no `scale` and is counted as before. */
+  function guestStart(kind = "activity", opts = null) {
     if (!isGuest) return true;
     const now = Date.now(), last = lastGuestStartRef.current;
     if (last.kind === kind && now - last.t < 900) return true;
     lastGuestStartRef.current = { kind, t: now };
-    if (kind === "practice" && practiceCreditRef.current) { practiceCreditRef.current = false; return true; }
+    const scale = kind === "practice" && opts && typeof opts.scale === "string" ? opts.scale : "";
+    if (scale && opts.ride === true && scaleRideRef.current === scale) return true;   // a follow-up step inside the scale session this guest's use opened
+    if (kind === "practice" && practiceCreditRef.current) { practiceCreditRef.current = false; scaleRideRef.current = scale; return true; }
     if (guestUsesLeft() <= 0) { lastGuestStartRef.current = { kind: "", t: 0 }; markGuestRefusal(); raiseGate("trial"); return false; }
     addGuestUse();
     trackEvent("guest_activity_start", { activity: String(kind).slice(0, 20), left: guestUsesLeft() });   // GA4: a counted free use (left = free uses still unspent)
     practiceCreditRef.current = kind === "lesson";   // only a lesson has a drill of its own; a chapter (reading) pays for nothing after it
+    scaleRideRef.current = scale;                    // "" for every start that is not a scale of the scale card: the session, if one was open, is over
     return true;
   }
   /* the same question without spending a use: for a start that calls a counted start a moment later (reviewStage / startBossChallenge play a demo first, then startPractice) */
