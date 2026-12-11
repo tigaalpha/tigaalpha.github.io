@@ -597,5 +597,698 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
   globalThis.window = savedWindow; globalThis.document = savedDoc;
 }
 
+/* ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════
+   Scale journey, round 2 (2026-12-11): sections 6 to 15.
+   Everything below runs the real hook in a real React root (jsdom), plays rounds through handlePlayedNote exactly as
+   a tap on the screen does, and renders the real PracticeOverlay with the real Piano.
+   ═══════════════════════════════════════════════════════════════════════════════════════════════════════════════ */
+{
+  const { JSDOM } = await import("jsdom");
+  const dom = new JSDOM("<!doctype html><body></body>", { url: "https://x/", pretendToBeVisual: true });
+  globalThis.window = dom.window; globalThis.document = dom.window.document;
+  try { globalThis.navigator = dom.window.navigator; } catch (e) {}
+  const { createRoot } = await import("react-dom/client");
+  const real = await import(pathToFileURL(`${OUT}/ovroot/real.js`).href);
+  const { PracticeOverlay: OverlayReal } = await import(pathToFileURL(`${OUT}/ovroot/PracticeOverlayReal.js`).href);
+  const OverlayBase = baseOverlaySrc ? (await import(pathToFileURL(`${OUT}/ovroot/PracticeOverlayBase.js`).href)).PracticeOverlay : null;
+  const { PATHWAY, ME, SP } = real;
+
+  const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+  const resetRec = () => { globalThis.__rec = { logPractice: 0, activity: [], usage: [], chat: 0, jev: 0, track: [], notes: [], ui: [] }; return globalThis.__rec; };
+  const clearStore = () => { for (const k of Object.keys(store)) delete store[k]; };
+  const readJSON = (k) => { try { return JSON.parse(store[k] || "null"); } catch (e) { return null; } };
+  const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const usageOf = (kind) => globalThis.__rec.usage.filter(u => u[0] === kind).map(u => u[1]);
+  const tracked = (name) => globalThis.__rec.track.filter(t => t[0] === name).map(t => t[1]);
+
+  /* the hook in a real root; every function it is handed is a recorder */
+  async function mountHook({ isGuest = false, hand0 = "right", lang = "en", guestImpl = null } = {}) {
+    const calls = { earn: [], exp: [], log: [], weekly: [], guest: [], gem: 0, results: 0 };
+    const h = { api: null, seq: { current: null }, calls, setHand: null, hand: hand0, had: false };
+    /* what was paid for a MARK: an earnCoins(n) followed at once by gainExp(n, { reason: "scalemark" }), read from the order of the calls,
+       so a session reward that happens to be 10, 20 or 40 coins is never taken for one */
+    h.markPays = () => { const out = { coins: [], exp: [] }; calls.log.forEach((e, i) => { if (e[0] === "exp" && e[2].reason === "scalemark") { out.exp.push(e[1]); const p = calls.log[i - 1]; if (p && p[0] === "earn") out.coins.push(p[1]); } }); return out; };
+    function Probe() {
+      const [hand, setHand] = React.useState(hand0);
+      const [chordStyle, setChordStyle] = React.useState("broken");
+      h.setHand = setHand; h.hand = hand;
+      h.api = hookMod.usePracticeMode({
+        hand, chordStyle, setChordStyle, lastSeq: h.seq, clearSeq: () => {},
+        earnCoins: (n) => { calls.earn.push(n); calls.log.push(["earn", n]); }, gainExp: (n, o) => { calls.exp.push([n, o || {}]); calls.log.push(["exp", n, o || {}]); }, grantPracticeGem: () => { calls.gem += 1; },
+        isGuest, lang, bumpWeekly: (k, n) => calls.weekly.push([k, n]),
+        guestStart: (kind, opts) => { calls.guest.push([kind, opts || null]); return guestImpl ? guestImpl(kind, opts) : true; },
+      });
+      const has = !!h.api.practiceResult;
+      if (has && !h.had) calls.results += 1;   // a result came up (the AI text arriving later replaces the object, it is not a new result)
+      h.had = has;
+      return null;
+    }
+    const el = document.createElement("div"); document.body.appendChild(el);
+    const root = createRoot(el);
+    root.render(React.createElement(Probe));
+    await sleep(50);
+    h.unmount = () => { root.unmount(); el.remove(); };
+    return h;
+  }
+  const NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+  const wrongFor = (n) => { const m = /^([A-G]#?)(-?\d+)$/.exec(n); return NAMES[(NAMES.indexOf(m[1]) + 6) % 12] + m[2]; };   // a tritone away: never the wanted note
+  /* one round, played like taps: `wrong` = { index: how many wrong presses before the right one }. Resolves with the result once it is on screen. */
+  async function playRound(h, wrong = {}) {
+    await sleep(30);                                   // let a start / restart render (the old result is gone)
+    const tg = h.api.practiceTargetRef.current.slice();
+    for (let i = 0; i < tg.length; i++) {
+      for (let k = 0; k < (wrong[i] || 0); k++) h.api.handlePlayedNote({ note: wrongFor(tg[i]), freq: null, source: "screen" });
+      h.api.handlePlayedNote({ note: tg[i], freq: null, source: "screen" });
+    }
+    for (let i = 0; i < 120 && !h.api.practiceResult; i++) await sleep(25);
+    await sleep(40);
+    return h.api.practiceResult;
+  }
+  /* m wrong presses spread over the first m notes: 15 notes and m misses give 15 / (15 + m) */
+  const misses = (m) => Object.fromEntries(Array.from({ length: m }, (_, i) => [i + 1, 1]));
+
+  /* the Pathway's own scale lessons, built the way buildStageDemoSeq (App.tsx) builds them */
+  const SCALE_STAGE = PATHWAY.find(s => s.id === "scale");
+  function scaleSeq(typeId, keyId = "C", hand = "right", extra = {}) {
+    const type = SCALE_STAGE.types.find(t => t.id === typeId);
+    const notes = ME.transposeNotes(type.demo, 0);
+    const scaleKey = keyId.toLowerCase() + (typeId.indexOf("minor") >= 0 ? " minor scale" : " major scale");
+    const fk = (hand === "left" ? ME.FINGERINGS_LH : ME.FINGERINGS_RH)[scaleKey];
+    const fingers = fk ? (notes.length > fk.length ? fk.concat(fk.slice().reverse().slice(1)).slice(0, notes.length) : fk.slice(0, notes.length)) : null;
+    return { notes, mode: "scale", fingers, label: `${type.label.en} Scale · ${keyId}`, key: fk ? scaleKey : null, stageId: "scale", scaleType: type.scaleType, keyId, keyLabel: keyId, ...extra };
+  }
+  const octaveRun = () => ({ notes: ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5", "E5", "F5", "G5", "A5", "B5", "C6"], fingers: [1, 2, 3, 1, 2, 3, 4, 1, 2, 3, 1, 2, 3, 4, 5], mode: "scale", key: null, label: "C Major Scale · 2 octaves" });
+  const chordDrill = () => ({ notes: ["C4", "E4", "G4"], mode: "chord", fingers: [1, 3, 5], label: "Major Triad · C", key: null, stageId: "triad", keyId: "C" });
+
+  /* the overlay in a real root */
+  async function mountOverlay(Overlay, props) {
+    const el = document.createElement("div"); document.body.appendChild(el);
+    const root = createRoot(el);
+    root.render(React.createElement(Overlay, props));
+    await sleep(60);
+    return { el, q: (s) => el.querySelector(s), qa: (s) => [...el.querySelectorAll(s)], text: () => el.textContent, rerender: async (p) => { root.render(React.createElement(Overlay, p)); await sleep(60); }, unmount: () => { root.unmount(); el.remove(); } };
+  }
+  const click = (node) => node.dispatchEvent(new dom.window.MouseEvent("click", { bubbles: true }));
+  const TARGET15 = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "B4", "A4", "G4", "F4", "E4", "D4", "C4"];
+  const FINGERS15 = [1, 2, 3, 1, 2, 3, 4, 5, 4, 3, 2, 1, 3, 2, 1];
+  function overlayProps(extra = {}) {
+    return {
+      practiceModeRef: { current: "scale" }, chordStyle: "broken", practiceTarget: TARGET15, practiceHitIdxs: [], practiceFingers: FINGERS15, lang: "en",
+      practiceLabel: "Major Scale · C", exitPractice: () => {}, practiceSrc: null, practiceTune: null, hand: "right", setHand: () => {}, practiceIdx: 0,
+      practiceHeard: null, practiceMiss: 0, practiceStreak: 0, practiceResult: null, restartPractice: () => {}, practiceHandlerRef: { current: () => {} },
+      practiceWrongByIdxRef: { current: new Map() }, switchPracticeChordStyle: () => {}, startSpotPractice: () => {}, chordGroupSize: 0,
+      metroBpm: 0, onSetTempo: null, onTipUpdate: () => {}, onKeepGoing: () => {}, showKeepGoing: false, ...extra,
+    };
+  }
+  /* one result row of the spec's table: the sentence(s), ONE [data-prgo="scale"] that is quiet exactly when the owner's "Next" button is there, no suggestion buttons */
+  async function checkRow(name, result, { lines, button, extra = {}, reward = null, offer = null }) {
+    const NEXT = { id: "songs", label: "Next: Song Practice", go: () => {} };
+    for (const withNext of [false, true]) {
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: result, nextStep: withNext ? NEXT : null, ...extra }));
+      const tag = `${name}${withNext ? ' (with the "Next" card)' : ""}`;
+      const txt = ov.text();
+      ok(`${tag}: the sentence`, lines.every(l => txt.includes(l)), lines.filter(l => !txt.includes(l)).join(" | ") + " … got: " + (ov.q(".presultmsg") || {}).textContent);
+      const sb = ov.qa('[data-prgo="scale"]'), nb = ov.qa('[data-prgo="next"]');
+      ok(`${tag}: exactly one [data-prgo="scale"], reading "${button}"`, sb.length === 1 && sb[0].textContent.includes(button), sb.map(b => b.textContent).join(" | "));
+      ok(`${tag}: it is quiet exactly when [data-prgo="next"] is rendered`, sb.length === 1 && nb.length === (withNext ? 1 : 0) && sb[0].classList.contains("prquiet") === withNext && sb[0].classList.contains("prbig"), sb.length ? sb[0].className : "");
+      ok(`${tag}: no .presultnext suggestion buttons`, ov.qa(".presultnext").length === 0);
+      if (!withNext) {
+        const rw = ov.q(".prscale-rw");
+        ok(`${tag}: first-time reward line ${reward ? '"' + reward + '"' : "absent"}`, reward ? !!rw && rw.textContent === reward : !rw, rw ? rw.textContent : "none");
+        const of = ov.q('[data-prgo="scale"] .prscale-offer');
+        ok(`${tag}: the step button ${offer ? 'says "' + offer + '" before the round' : "promises no first-time amount"}`, offer ? !!of && of.textContent === offer : !of, of ? of.textContent : "none");
+      }
+      ov.unmount();
+    }
+  }
+
+  /* ── 6. a "play again" round is a round: recorded, shown, and the session's reward is paid once per startPractice ── */
+  console.log("\n6. one startPractice and two restartPractice rounds (the replay bug) + the once-per-session calls");
+  for (const isGuest of [false, true]) {
+    clearStore(); const rec = resetRec();
+    const h = await mountHook({ isGuest });
+    const who = isGuest ? "guest" : "member";
+    h.seq.current = { notes: ["G3", "A3", "B3", "C4", "D4", "E4", "F#4", "G4"], mode: "scale", fingers: [1, 2, 3, 1, 2, 3, 4, 5], label: "G major (stage test)", key: "G", stageId: "stage-test", bossGroup: null };
+    h.api.startPractice();
+    const r1 = await playRound(h);
+    h.api.restartPractice();
+    const r2 = await playRound(h, { 3: 1 });
+    h.api.restartPractice(new dom.window.MouseEvent("click"));   // the button hands its click event over
+    const r3 = await playRound(h);
+    ok(`${who}: three finished rounds set practiceResult three times`, h.calls.results === 3 && !!r1 && !!r2 && !!r3 && r1 !== r2 && r2 !== r3, "results " + h.calls.results);
+    ok(`${who}: the second round's result is its own (one wrong press: 94%)`, !!r2 && r2.accuracy === 94 && r2.replay === true && r1.replay === false, r2 && r2.accuracy + "% replay " + r2.replay);
+    ok(`${who}: earnCoins once in the three rounds`, h.calls.earn.length === 1, JSON.stringify(h.calls.earn));
+    ok(`${who}: the practice gainExp (quest) once`, h.calls.exp.filter(e => e[1].quest).length === 1 && h.calls.exp.length === 1, JSON.stringify(h.calls.exp));
+    ok(`${who}: logPractice once`, rec.logPractice === 1, String(rec.logPractice));
+    ok(`${who}: bumpWeekly("games") once`, h.calls.weekly.filter(w => w[0] === "games").length === 1, JSON.stringify(h.calls.weekly));
+    ok(`${who}: the gem request once`, h.calls.gem === 1, String(h.calls.gem));
+    const drillRows = rec.activity.filter(a => a[0] === "drill" && a[5] === undefined);
+    ok(`${who}: logActivity("drill", ...) three times, one per round`, drillRows.length === 3 && drillRows[1][3] === 1 && drillRows[0][3] === 0, drillRows.map(a => a[2] + "/" + a[3]).join(" "));
+    if (isGuest) {
+      ok("guest: fetchChatCompletion never, jevTask never", rec.chat === 0 && rec.jev === 0, `chat ${rec.chat} jev ${rec.jev}`);
+      ok("guest: no result waits for an AI line (aiLoading false)", r1.aiLoading === false && r2.aiLoading === false && r3.aiLoading === false);
+    } else {
+      ok("member: fetchChatCompletion once and jevTask once in the three-round session", rec.chat === 1 && rec.jev === 1, `chat ${rec.chat} jev ${rec.jev}`);
+      ok("member: the replay rounds do not wait for an AI line", r2.aiLoading === false && r3.aiLoading === false);
+    }
+    const lc = tracked("lesson_complete");
+    ok(`${who}: lesson_complete tracked once, with first: true (nothing was ever finished on this device)`, lc.length === 1 && lc[0].first === true && lc[0].kind === "drill" && lc[0].guest === isGuest, JSON.stringify(lc));
+    // a second session on the same device: tracked again, and no longer the first
+    h.api.exitPractice(); await sleep(30);
+    h.seq.current = chordDrill();
+    h.api.startPractice();
+    await playRound(h);
+    const lc2 = tracked("lesson_complete");
+    ok(`${who}: the next session is tracked once more, without first`, lc2.length === 2 && !("first" in lc2[1]), JSON.stringify(lc2));
+    ok(`${who}: and it is paid like a session (earnCoins twice in all)`, h.calls.earn.length === 2, JSON.stringify(h.calls.earn));
+    h.unmount();
+  }
+
+  /* ── 7. the melodic-minor lesson is the 15 notes it teaches, with every finger, for both hands and after a hand switch ── */
+  console.log("\n7. melodic minor: 15 notes (not 29), 15 fingers; a major scale is still 15");
+  {
+    clearStore(); resetRec();
+    const mel = scaleSeq("melodic_minor", "C", "right");
+    ok("the lesson's own sequence: 15 notes ending on its first note", mel.notes.length === 15 && mel.notes[0] === mel.notes[14], mel.notes.join(" "));
+    const RH = [1, 2, 3, 1, 2, 3, 4, 5, 4, 3, 2, 1, 3, 2, 1], LH = [5, 4, 3, 2, 1, 3, 2, 1, 2, 3, 1, 2, 3, 4, 5];
+    const h = await mountHook({ hand0: "right" });
+    h.seq.current = mel; h.api.startPractice(); await sleep(40);
+    ok("right hand: the target is those 15 notes, not mirrored into 29", eq(h.api.practiceTargetRef.current, mel.notes), "length " + h.api.practiceTargetRef.current.length);
+    ok("right hand: 15 fingers, none missing (1 2 3 1 2 3 4 5 4 3 2 1 3 2 1)", eq(h.api.practiceFingers, RH), JSON.stringify(h.api.practiceFingers));
+    h.setHand("left"); await sleep(50);
+    ok("after a switch to the left hand: 15 fingers of the left hand's table", eq(h.api.practiceFingers, LH), JSON.stringify(h.api.practiceFingers));
+    h.setHand("right"); await sleep(50);
+    ok("and back to the right hand", eq(h.api.practiceFingers, RH), JSON.stringify(h.api.practiceFingers));
+    const res = await playRound(h);
+    ok("the round ends after 15 notes with a result", !!res && res.total === 15 && res.accuracy === 100, res && res.total + " notes");
+    h.unmount();
+    const hl = await mountHook({ hand0: "left" });
+    hl.seq.current = scaleSeq("melodic_minor", "C", "left"); hl.api.startPractice(); await sleep(40);
+    ok("started with the left hand: 15 notes and the left hand's 15 fingers", hl.api.practiceTargetRef.current.length === 15 && eq(hl.api.practiceFingers, LH), JSON.stringify(hl.api.practiceFingers));
+    hl.unmount();
+    for (const [typeId, want] of [["major", 15], ["natural_minor", 15], ["harmonic_minor", 15]]) {
+      const hm = await mountHook();
+      hm.seq.current = scaleSeq(typeId); hm.api.startPractice(); await sleep(40);
+      const t = hm.api.practiceTargetRef.current;
+      ok(`${typeId}: 8 notes up are still drilled up and back (${want} notes), 15 fingers`, t.length === want && t[0] === t[14] && eq(hm.api.practiceFingers, RH), t.length + " notes " + JSON.stringify(hm.api.practiceFingers));
+      hm.unmount();
+    }
+    // a saved melodic-minor drill replayed from the Drill Deck is the same 15 notes
+    const hd = await mountHook();
+    hd.seq.current = mel; hd.api.startPractice(); await playRound(hd);
+    const saved = hookMod.readPracticeBests()[mel.label];
+    hd.api.exitPractice(); await sleep(30);
+    hd.api.replayDrill(saved); await sleep(40);
+    ok("Drill Deck replay of the melodic minor: 15 notes again, and the same scale (type and key kept)", hd.api.practiceTargetRef.current.length === 15 && saved.scaleType === "melodic_minor" && saved.keyId === "C", hd.api.practiceTargetRef.current.length + " " + saved.scaleType);
+    hd.unmount();
+  }
+
+  /* ── 8. the guide: startPractice reads lastSeq.guide, restartPractice({ guide }) changes it, nothing else does ── */
+  console.log("\n8. the guide (lights on / lights off)");
+  {
+    clearStore(); resetRec();
+    const h = await mountHook();
+    h.seq.current = scaleSeq("major"); h.api.startPractice(); await sleep(40);
+    ok('startPractice: the guide is "full" unless the sequence asks otherwise', h.api.practiceGuide === "full");
+    h.api.restartPractice({ guide: "off" }); await sleep(40);
+    ok('restartPractice({ guide: "off" }) makes practiceGuide "off"', h.api.practiceGuide === "off");
+    h.api.restartPractice(new dom.window.MouseEvent("click")); await sleep(40);
+    ok("restartPractice(aMouseEvent) leaves the guide as it was (off)", h.api.practiceGuide === "off");
+    h.api.restartPractice("block"); await sleep(40);
+    ok('restartPractice("block") leaves the guide as it was (off)', h.api.practiceGuide === "off");
+    h.api.restartPractice(); await sleep(40);
+    ok("restartPractice() leaves the guide as it was (off)", h.api.practiceGuide === "off");
+    h.api.restartPractice({ guide: "full" }); await sleep(40);
+    h.api.restartPractice({ guide: "dim" }); await sleep(40);
+    ok('restartPractice({ guide: "full" }) turns the lights back on; an unknown guide changes nothing', h.api.practiceGuide === "full");
+    ok('going back to the lights is logged once as kind "scale", "stepdown"', usageOf("scale").filter(u => u === "stepdown").length === 1, usageOf("scale").join(","));
+    h.api.exitPractice(); await sleep(30);
+    h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice(); await sleep(40);
+    ok('startPractice reads lastSeq.current.guide: "off" starts with the lights off', h.api.practiceGuide === "off");
+    h.api.exitPractice(); await sleep(30);
+    h.seq.current = { ...chordDrill(), guide: "off" }; h.api.startPractice(); await sleep(40);
+    ok("a chord drill never starts with the lights off", h.api.practiceGuide === "full");
+    h.api.restartPractice({ guide: "off" }); await sleep(40);
+    ok("and restartPractice({ guide: \"off\" }) does not turn a chord drill's lights off", h.api.practiceGuide === "full");
+    h.unmount();
+  }
+
+  /* ── 9. marks: only a full scale round of the scale card writes them; the result table; the first-time reward ── */
+  console.log("\n9. a full scale round writes the marks; the result rows (en); the first-time reward 10 / 20 / 40");
+  const today = SP.scaleDay(Date.now());
+  {
+    clearStore(); const rec = resetRec();
+    const h = await mountHook();
+    const pays = () => h.markPays();
+    h.seq.current = scaleSeq("major"); h.api.startPractice();
+
+    // lights on, 71%: no mark, nothing written to the map, nothing paid
+    let r = await playRound(h, misses(6));
+    ok("lights on 71%: no mark; tg_scale_prog is not written, tg_scale_last is", r.accuracy === 71 && !("tg_scale_prog" in store) && readJSON("tg_scale_last").accuracy === 71 && r.scale.event === "none" && r.scale.level === 0, JSON.stringify(r.scale));
+    ok("firstTry = total minus the notes that drew a wrong press (15 - 6 = 9), not worked back from the percentage", r.scale.firstTry === 9 && r.scale.total === 15 && Object.keys(r.wrongByIdx).length === 6);
+    ok("under the pass mark nothing is paid for a mark", pays().coins.length === 0 && pays().exp.length === 0 && r.scale.reward === 0, JSON.stringify(pays()));
+    await checkRow("lights on, under 75% (member)", r, { lines: ["9 of 15 first try. Slow is fine."], button: "Practise just these 6 notes", offer: null });
+    {   // a member's step IS the missed-notes drill; a guest keeps the free restart as the step, with the drill as the quiet button beside it
+      let spot = 0, restart = [];
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, startSpotPractice: () => { spot += 1; }, restartPractice: (a) => restart.push(a) }));
+      click(ov.q('[data-prgo="scale"]'));
+      ok("member, lights on under 75: the step button starts the missed-notes drill", spot === 1 && restart.length === 0 && ov.qa('[data-prgo="spot"]').length === 0);
+      ov.unmount();
+      spot = 0; restart = [];
+      const og = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, guestSave: () => {}, startSpotPractice: () => { spot += 1; }, restartPractice: (a) => restart.push(a) }));
+      const gb = og.qa('[data-prgo="scale"]');
+      ok('guest, lights on under 75: ONE [data-prgo="scale"], "Once more with lights"', gb.length === 1 && gb[0].textContent.includes("Once more with lights"), gb.map(b => b.textContent).join("|"));
+      click(gb[0]);
+      ok("guest: a click on it calls restartPractice({ guide: \"full\" }) and never startSpotPractice", spot === 0 && restart.length === 1 && restart[0] && restart[0].guide === "full", JSON.stringify(restart));
+      const qs = og.qa('[data-prgo="spot"]');
+      ok("guest: the missed-notes drill is the quiet button beside it (it rides on the same use)", qs.length === 1 && qs[0].classList.contains("prquiet") && qs[0].textContent.includes("Practise just these 6 notes"), qs.map(b => b.className).join("|"));
+      og.unmount();
+    }
+
+    // lights on, 79%: the first 🔦, paid 10 once
+    h.api.restartPractice();
+    r = await playRound(h, misses(4));
+    ok("lights on 79%: 🔦 (level 1, event lit), written for the right hand", r.accuracy === 79 && r.scale.event === "lit" && r.scale.level === 1 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 79, paid: 1 } } }), store.tg_scale_prog);
+    ok("tg_scale_last names the scale, the hand and the guide of this round", (() => { const l = readJSON("tg_scale_last"); return l.id === "major/C" && l.typeId === "major" && l.keyId === "C" && l.hand === "right" && l.guide === "full" && l.firstTry === 11 && l.total === 15; })(), store.tg_scale_last);
+    ok("the first 🔦 pays exactly 10 coins and 10 EXP, through earnCoins / gainExp", eq(pays(), { coins: [10], exp: [10] }) && r.scale.reward === 10, JSON.stringify(pays()));
+    ok("that round is a replay of the session: the session's own reward was not paid again", h.calls.earn.length === 2 && h.calls.exp.filter(e => e[1].quest).length === 1, JSON.stringify(h.calls.earn));
+    await checkRow("lights on, 75-84%", r, { lines: ["🔦 You followed the lights: 11 of 15 first try."], button: "Once more with lights", reward: "+10 🪙 · +10 EXP · first time with the lights", offer: null });
+
+    // lights on, 94%: nothing new to earn with the lights; the step is lights off, and it says what that would pay
+    h.api.restartPractice();
+    r = await playRound(h, { 5: 1 });
+    ok("lights on 94% again: best kept (lit 94), event none, nothing paid", r.scale.event === "none" && readJSON("tg_scale_prog")["major/C"].r.lit === 94 && eq(pays(), { coins: [10], exp: [10] }) && r.scale.reward === 0, store.tg_scale_prog);
+    await checkRow("lights on, 85%+", r, { lines: ["🔦 You followed the lights: 14 of 15 first try."], button: "Now lights off", reward: null, offer: "+20 🪙 the first time" });
+    {
+      const restart = [];
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, restartPractice: (a) => restart.push(a) }));
+      click(ov.q('[data-prgo="scale"]'));
+      ok('"Now lights off" calls restartPractice({ guide: "off" })', restart.length === 1 && restart[0].guide === "off", JSON.stringify(restart));
+      ov.unmount();
+    }
+
+    // lights off, 83%: nothing; twice in the session: "Done for today"
+    h.api.restartPractice({ guide: "off" });
+    r = await playRound(h, misses(3));
+    ok("lights off 83%: not from memory (level stays 1), offFails 1, nothing paid", r.accuracy === 83 && r.scale.guide === "off" && r.scale.level === 1 && r.scale.offFails === 1 && readJSON("tg_scale_prog")["major/C"].r.mem === undefined && pays().coins.length === 1, JSON.stringify(r.scale));
+    await checkRow("lights off, under 85%", r, { lines: ["12 of 15 from memory."], button: "One more look with the lights", offer: null });
+    {
+      const restart = [];
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, restartPractice: (a) => restart.push(a) }));
+      ok('the sentence stops at "from memory." (no "another day" yet)', !ov.text().includes("another day"));
+      click(ov.q('[data-prgo="scale"]'));
+      ok('"One more look with the lights" calls restartPractice({ guide: "full" })', restart.length === 1 && restart[0].guide === "full", JSON.stringify(restart));
+      ov.unmount();
+    }
+    h.api.restartPractice();
+    r = await playRound(h, misses(3));
+    ok("a second lights-off round under 85 in the session: offFails 2", r.scale.offFails === 2 && r.scale.guide === "off", JSON.stringify(r.scale));
+    {
+      let exits = 0;
+      await checkRow("lights off, under 85% twice", r, { lines: ["12 of 15 from memory. Lights off can wait for another day."], button: "Done for today", offer: null });
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, exitPractice: () => { exits += 1; } }));
+      click(ov.q('[data-prgo="scale"]'));
+      ok('"Done for today" calls exitPractice', exits === 1);
+      ov.unmount();
+    }
+
+    // lights off, 88%: the first 🌙, paid 20 once
+    h.api.restartPractice();
+    r = await playRound(h, misses(2));
+    ok("lights off 88%: 🌙 (level 2, event mem), mem 88 and today's day written", r.accuracy === 88 && r.scale.event === "mem" && r.scale.level === 2 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 94, paid: 2, mem: 88, ld: today } } }), store.tg_scale_prog);
+    ok("the first 🌙 pays exactly 20 coins and 20 EXP", eq(pays(), { coins: [10, 20], exp: [10, 20] }) && r.scale.reward === 20, JSON.stringify(pays()));
+    const NEXTSCALE = { label: "Next scale: G Major", go: () => {} };
+    await checkRow("lights off, 85%+, first time", r, { lines: ["🌙 You played C Major from memory, right hand: 13 of 15 first try.", "Play it again on a later day to see it is still there."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: "+20 🪙 · +20 EXP · first time lights off" });
+    {
+      let exits = 0, went = 0;
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, scaleNext: null, exitPractice: () => { exits += 1; } }));
+      const b = ov.q('[data-prgo="scale"]');
+      ok('with scaleNext null after a 🌙 result the step button reads "Done for today"', !!b && b.textContent.trim() === "Done for today", b && b.textContent);
+      click(b);
+      ok("and it calls exitPractice", exits === 1);
+      ov.unmount();
+      const on = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, scaleNext: { label: "Next scale: G Major", go: () => { went += 1; } } }));
+      click(on.q('[data-prgo="scale"]'));
+      ok("with scaleNext given the button calls its go()", went === 1);
+      on.unmount();
+      const og = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, guestSave: () => {}, scaleNext: NEXTSCALE }));
+      ok('guest, 🌙 result: "Saved on this device. Log in to keep it." (and not the later-day line)', og.text().includes("Saved on this device. Log in to keep it.") && !og.text().includes("Play it again on a later day"), (og.q(".prscale-sub") || {}).textContent);
+      og.unmount();
+    }
+
+    // lights off again the same day: no new mark, nothing paid
+    h.api.restartPractice();
+    r = await playRound(h);
+    ok("lights off 100% the same day: event none, best mem kept (100), nothing paid", r.scale.event === "none" && r.scale.level === 2 && readJSON("tg_scale_prog")["major/C"].r.mem === 100 && eq(pays(), { coins: [10, 20], exp: [10, 20] }), store.tg_scale_prog);
+    await checkRow("lights off, 85%+, same day again", r, { lines: ["🌙 From memory again: 15 of 15 first try."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
+
+    // a later day (the last lights-off pass is moved to yesterday): ☀️, paid 40 once
+    { const m = readJSON("tg_scale_prog"); m["major/C"].r.ld = today - 1; store.tg_scale_prog = JSON.stringify(m); }
+    {   // before the round the live screen says what it would pay: ☀️ +40
+      const ov = await mountOverlay(OverlayReal, overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" } }));
+      const of = ov.q(".practiceoffer");
+      ok('before a later-day round the practice screen shows "☀️ +40 🪙 the first time"', !!of && of.textContent === "☀️ +40 🪙 the first time", of && of.textContent);
+      await ov.rerender(overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" }, practiceIdx: 1 }));
+      ok("and it leaves the screen once the first key is played", !ov.q(".practiceoffer"));
+      ov.unmount();
+    }
+    h.api.restartPractice();
+    r = await playRound(h, { 9: 1 });
+    ok("lights off on a later day: ☀️ (level 3, event kept, gapDays 1)", r.scale.event === "kept" && r.scale.level === 3 && r.scale.gapDays === 1 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 94, paid: 3, mem: 100, ld: today, kept: 1 } } }), store.tg_scale_prog);
+    ok("the first ☀️ pays exactly 40 coins and 40 EXP", eq(pays(), { coins: [10, 20, 40], exp: [10, 20, 40] }) && r.scale.reward === 40, JSON.stringify(pays()));
+    await checkRow("lights off, 85%+, a later day", r, { lines: ["☀️ Still there after 1 day. You can play C Major from memory, right hand.", "Play it for someone at home."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: "+40 🪙 · +40 EXP · first time still there on a later day" });
+
+    // three days later again: "kept" comes back, the reward does not
+    { const m = readJSON("tg_scale_prog"); m["major/C"].r.ld = today - 3; store.tg_scale_prog = JSON.stringify(m); }
+    h.api.restartPractice();
+    r = await playRound(h);
+    ok("the next later-day pass: event kept again (kept 2, gapDays 3) and nothing is paid", r.scale.event === "kept" && r.scale.gapDays === 3 && readJSON("tg_scale_prog")["major/C"].r.kept === 2 && eq(pays(), { coins: [10, 20, 40], exp: [10, 20, 40] }) && r.scale.reward === 0, store.tg_scale_prog);
+    await checkRow("lights off, 85%+, three days later", r, { lines: ["☀️ Still there after 3 days. You can play C Major from memory, right hand."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
+    ok("in that whole session the session's own reward was paid once and the three marks once each: 4 earnCoins calls", h.calls.earn.length === 4 && h.calls.exp.length === 4, JSON.stringify(h.calls.earn));
+    ok('GA4: scale_mark for levels 1, 2, 3 and scale_kept with the gap, numbers only', eq(tracked("scale_mark").map(p => p.level), [1, 2, 3]) && eq(tracked("scale_kept").map(p => p.gap_days), [1, 3]), JSON.stringify(rec.track.filter(t => /^scale_/.test(t[0]))));
+    h.unmount();
+
+    // the left hand has its own record and its own rewards
+    const hl = await mountHook({ hand0: "left" });
+    hl.seq.current = scaleSeq("major", "C", "left"); hl.api.startPractice();
+    r = await playRound(hl, { 2: 1 });
+    ok("the left hand is recorded under l, with its own first 🔦 (+10)", r.scale.hand === "left" && r.scale.event === "lit" && readJSON("tg_scale_prog")["major/C"].l.lit === 94 && readJSON("tg_scale_prog")["major/C"].r.paid === 3 && eq(hl.markPays(), { coins: [10], exp: [10] }), store.tg_scale_prog);
+    hl.unmount();
+
+    // a learner who starts with the lights off: 🌙 at once, 20 (the skipped 🔦 is closed with it)
+    clearStore(); resetRec();
+    const ho = await mountHook();
+    ho.seq.current = scaleSeq("major", "G", "right", { guide: "off" }); ho.api.startPractice();
+    r = await playRound(ho);
+    ok('"I know this one": lights off first gives 🌙 and 20, and no 10 for the skipped 🔦', r.scale.event === "mem" && r.scale.level === 2 && eq(ho.markPays(), { coins: [20], exp: [20] }) && eq(readJSON("tg_scale_prog"), { "major/G": { r: { mem: 100, ld: today, paid: 2 } } }), store.tg_scale_prog);
+    ho.api.restartPractice({ guide: "full" });
+    r = await playRound(ho);
+    ok("then with the lights: no 🔦 payment afterwards", r.scale.event === "none" && eq(ho.markPays(), { coins: [20], exp: [20] }), JSON.stringify(ho.markPays()));
+    ho.unmount();
+
+    // two devices: the marks arrive by merge already paid for; this device pays nothing for them again
+    clearStore(); resetRec();
+    store.tg_scale_prog = JSON.stringify({ "major/C": { r: { lit: 90, mem: 90, ld: today, paid: 2 } } });   // what the nestmax merge leaves after the other device earned and was paid for 🔦 and 🌙
+    const hm = await mountHook();
+    hm.seq.current = scaleSeq("major"); hm.api.startPractice();
+    await playRound(hm);
+    hm.api.restartPractice({ guide: "off" });
+    await playRound(hm);
+    ok("after a merge from another device that was paid for 🔦 and 🌙: playing both here pays nothing for a mark", eq(hm.markPays(), { coins: [], exp: [] }) && hm.calls.earn.length === 1, JSON.stringify(hm.calls.earn));
+    hm.unmount();
+  }
+
+  /* ── 10. what never touches a mark: a missed-notes drill, an octave run, a chord drill ── */
+  console.log("\n10. a missed-notes round, an octave run and a chord drill leave tg_scale_prog and tg_scale_last untouched");
+  {
+    clearStore(); resetRec();
+    const h = await mountHook();
+    h.seq.current = scaleSeq("major"); h.api.startPractice();
+    let r = await playRound(h, { 3: 2, 6: 1 });
+    const keysBefore = [store.tg_scale_prog, store.tg_scale_last];
+    ok("a full round first (83%, F and B missed): both keys written", !!keysBefore[0] && !!keysBefore[1] && r.accuracy === 83, store.tg_scale_prog);
+    const spot = h.api.startSpotPractice(); await sleep(40);
+    ok("the missed-notes drill starts from that result with exactly the missed notes (F4 and B4)", !!spot && eq(h.api.practiceTargetRef.current, ["F4", "B4"]), JSON.stringify(h.api.practiceTargetRef.current));
+    ok("each of them keeps the finger it has in the scale (F is 1, B is 4), not the table's first two", eq(h.api.practiceFingers, [1, 4]), JSON.stringify(h.api.practiceFingers));
+    ok("a missed-notes drill always shows its lights", h.api.practiceGuide === "full");
+    r = await playRound(h, { 0: 1 });
+    ok("missed-notes round: practiceResult.scale is null and both keys are untouched", !!r && r.scale === null && r.spotUsed === true && store.tg_scale_prog === keysBefore[0] && store.tg_scale_last === keysBefore[1]);
+    ok("its result offers the way back (scaleBack)", r.scaleBack === true);
+    {
+      let back = 0;
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, practiceTarget: ["F4", "B4"], resumeScale: () => { back += 1; return true; } }));
+      const b = ov.qa('[data-prgo="scale"]');
+      ok('after a missed-notes round: today\'s line and ONE step "Back to the whole scale"', b.length === 1 && b[0].textContent.includes("Back to the whole scale") && !!ov.q(".presultmsg") && ov.qa(".presultnext").length === 0 && ov.qa('[data-prgo="spot"]').length === 0, b.map(x => x.textContent).join("|"));
+      click(b[0]);
+      ok("it calls resumeScale", back === 1);
+      ov.unmount();
+    }
+    h.api.exitPractice(); await sleep(30);
+    ok("leaving from a missed-notes drill puts the scale's own sequence back on lastSeq (the lesson page's Practice button starts the scale)", !h.seq.current.isSpot && h.seq.current.notes.length === 8 && h.seq.current.stageId === "scale", JSON.stringify(h.seq.current.notes));
+
+    h.seq.current = octaveRun(); h.api.startPractice();
+    r = await playRound(h);
+    ok("octave run (29 notes, no stage): scale null, keys untouched", !!r && r.total === 29 && r.scale === null && store.tg_scale_prog === keysBefore[0] && store.tg_scale_last === keysBefore[1], r && String(r.total));
+    h.api.exitPractice(); await sleep(30);
+    h.seq.current = chordDrill(); h.api.startPractice();
+    r = await playRound(h, { 1: 1 });
+    ok("chord drill: scale null, keys untouched", !!r && r.scale === null && store.tg_scale_prog === keysBefore[0] && store.tg_scale_last === keysBefore[1]);
+    const chordResult = r;
+    h.api.exitPractice(); await sleep(30);
+    // a boss run that happens to be a scale, and a scale without its type and key, are not rounds of the scale card either
+    h.seq.current = { ...scaleSeq("major"), bossGroup: "foundation" }; h.api.startPractice();
+    r = await playRound(h);
+    ok("a boss run of the scale: scale null", r.scale === null && store.tg_scale_last === keysBefore[1]);
+    h.api.exitPractice(); await sleep(30);
+    h.seq.current = { ...scaleSeq("major"), scaleType: undefined }; h.api.startPractice();
+    r = await playRound(h);
+    ok("a scale sequence that does not say which scale it is: scale null", r.scale === null && store.tg_scale_last === keysBefore[1]);
+    h.unmount();
+
+    /* the result of a drill that is not a scale is drawn exactly as before round 2 */
+    const props = (extra = {}) => overlayProps({ practiceModeRef: { current: "chord" }, practiceTarget: ["C4", "E4", "G4"], practiceFingers: [1, 3, 5], practiceLabel: chordResult.label, practiceResult: chordResult, ...extra });
+    const variants = [["plain", {}], ["with the Next card", { nextStep: { id: "x", label: "Next: Song Practice", go: () => {} } }], ["a guest", { guestSave: () => {} }],
+      ["two weak rounds in a row", { practiceResult: { ...chordResult, accuracy: 50, wrongByIdx: {}, prevBest: { accuracy: 50, bestStreak: 1, hist: [50] } } }],
+      ["three clean rounds, metronome on", { practiceResult: { ...chordResult, accuracy: 100, wrongByIdx: {}, prevBest: { accuracy: 100, bestStreak: 3, hist: [100, 100] } }, metroBpm: 80, onSetTempo: () => {} }]];
+    let same = 0, structure = 0;
+    for (const [name, extra] of variants) {
+      const now = await mountOverlay(OverlayReal, props(extra));
+      const html = now.el.innerHTML;
+      if (!now.q('[data-prgo="scale"]') && !now.q(".prscalebox") && !!now.q(".presultmsg")) structure++;
+      now.unmount();
+      if (OverlayBase) {
+        const stub = await mountOverlay((await import(pathToFileURL(`${OUT}/ovroot/PracticeOverlay.js`).href)).PracticeOverlay, props(extra));
+        const cur = stub.el.innerHTML; stub.unmount();
+        const was = await mountOverlay(OverlayBase, props(extra));
+        const old = was.el.innerHTML; was.unmount();
+        if (cur === old && cur.length > 500) same++; else console.log("    (differs: " + name + ")");
+      }
+      void html;
+    }
+    ok("chord drill result: no scale sentence, no scale step, its own message (5 variants)", structure === variants.length, structure + " of " + variants.length);
+    if (OverlayBase) ok("chord drill result: the markup is byte for byte what the overlay drew before round 2 (5 variants, incl. the three .presultnext suggestions)", same === variants.length, same + " of " + variants.length);
+    else console.log("  (skipped: the pre-round-2 overlay could not be read from git commit " + BASE_COMMIT.slice(0, 9) + ", so the byte comparison did not run)");
+    {
+      const weak = await mountOverlay(OverlayReal, props(variants[3][1]));
+      const clean = await mountOverlay(OverlayReal, props(variants[4][1]));
+      ok("other drills keep their .presultnext suggestions (drill the missed notes; 10% faster and the other hand)", weak.qa(".presultnext").length === 1 && clean.qa(".presultnext").length === 2, weak.qa(".presultnext").length + " / " + clean.qa(".presultnext").length);
+      weak.unmount(); clean.unmount();
+    }
+  }
+
+  /* ── 11. one scale session: offFails, resumeScale, and what the hook tells guestStart (owner decision 3) ── */
+  console.log("\n11. the scale session: offFails resets with startPractice, resumeScale, the guest's free follow-up steps");
+  {
+    clearStore(); resetRec();
+    const h = await mountHook({ isGuest: true });
+    h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice();
+    let r = await playRound(h, misses(3));
+    h.api.restartPractice();
+    r = await playRound(h, misses(3));
+    ok("two lights-off rounds under 85 in one session: offFails 2", r.scale.offFails === 2);
+    h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice();
+    r = await playRound(h, misses(3));
+    ok("a new startPractice resets it: offFails 1", r.scale.offFails === 1, String(r.scale.offFails));
+    h.unmount();
+
+    clearStore(); resetRec();
+    const g = await mountHook({ isGuest: true });
+    const SID = "major/C|right";
+    g.seq.current = scaleSeq("major"); g.api.startPractice();
+    ok('the scale\'s own start goes through guestStart("practice", { scale: "major/C|right", ride: false })', eq(g.calls.guest, [["practice", { scale: SID, ride: false }]]), JSON.stringify(g.calls.guest));
+    r = await playRound(g, { 3: 1, 6: 1 });
+    g.api.restartPractice(); await sleep(30);
+    ok("the free restart does not call guestStart at all", g.calls.guest.length === 1);
+    r = await playRound(g, { 3: 1, 6: 1 });
+    g.calls.guest.length = 0;
+    g.api.startSpotPractice(); await sleep(40);
+    ok("the missed-notes drill of that scale: guestStart once, as a follow-up step of the same session (ride: true)", eq(g.calls.guest, [["practice", { scale: SID, ride: true }]]) && eq(g.api.practiceTargetRef.current, ["F4", "B4"]), JSON.stringify(g.calls.guest));
+    r = await playRound(g);
+    g.calls.guest.length = 0;
+    const went = g.api.resumeScale("full"); await sleep(40);
+    ok('resumeScale("full") after a missed-notes round restores the 15-note target, lights on', went === true && g.api.practiceTargetRef.current.length === 15 && eq(g.api.practiceTargetRef.current, TARGET15) && g.api.practiceGuide === "full", g.api.practiceTargetRef.current.length + " notes");
+    ok('and calls guestStart("practice") exactly once, as a follow-up step (ride: true)', g.calls.guest.length === 1 && g.calls.guest[0][0] === "practice" && eq(g.calls.guest[0][1], { scale: SID, ride: true }), JSON.stringify(g.calls.guest));
+    r = await playRound(g);
+    ok("the round after the way back is a full scale round again (marks, 100%)", !!r.scale && r.scale.accuracy === 100 && r.scale.guide === "full");
+    g.calls.guest.length = 0;
+    g.api.restartPractice({ guide: "off" }); await sleep(30);
+    ok("lights off right after lights on is the same round restarted: no guestStart", g.calls.guest.length === 0 && g.api.practiceGuide === "off");
+    r = await playRound(g, { 2: 1, 7: 1 });
+    g.api.startSpotPractice(); await sleep(40);
+    r = await playRound(g);
+    g.calls.guest.length = 0;
+    g.api.resumeScale(); await sleep(40);
+    ok("resumeScale() with no guide goes back to the scale as it was last played (lights off)", g.api.practiceGuide === "off" && g.api.practiceTargetRef.current.length === 15);
+    // the other hand is another session
+    g.setHand("left"); await sleep(50);
+    await playRound(g, { 4: 1 });
+    g.calls.guest.length = 0;
+    g.api.startSpotPractice(); await sleep(40);
+    ok("after a switch to the other hand the missed-notes drill is NOT a follow-up of the session (ride: false)", g.calls.guest.length === 1 && eq(g.calls.guest[0][1], { scale: "major/C|left", ride: false }), JSON.stringify(g.calls.guest));
+    // leaving the practice screen ends the session
+    g.api.exitPractice(); await sleep(30);
+    ok("after exitPractice there is no scale to go back to (resumeScale returns false, no guestStart)", (g.calls.guest.length = 0, g.api.resumeScale()) === false && g.calls.guest.length === 0);
+    g.seq.current = scaleSeq("major"); g.api.startPractice(); await sleep(30);
+    ok("and the next start of the same scale is an ordinary start (ride: false)", eq(g.calls.guest, [["practice", { scale: "major/C|left", ride: false }]]), JSON.stringify(g.calls.guest));
+    // another scale: its own session
+    g.api.exitPractice(); await sleep(30); g.setHand("right"); await sleep(40);
+    g.calls.guest.length = 0;
+    g.seq.current = scaleSeq("major", "G"); g.api.startPractice(); await sleep(30);
+    ok("another scale names another session", eq(g.calls.guest, [["practice", { scale: "major/G|right", ride: false }]]), JSON.stringify(g.calls.guest));
+    g.api.exitPractice(); await sleep(30);
+    // a drill that is not a scale of the scale card is counted as before: no session, no ride
+    g.calls.guest.length = 0;
+    g.seq.current = octaveRun(); g.api.startPractice();
+    await playRound(g, { 3: 1 });
+    g.api.startSpotPractice(); await sleep(40);
+    ok('an octave run and its missed-notes drill: guestStart("practice") twice, with no session (counted as before)', eq(g.calls.guest, [["practice", null], ["practice", null]]), JSON.stringify(g.calls.guest));
+    g.api.exitPractice(); await sleep(30);
+    // a start the preview refuses opens nothing
+    g.unmount();
+    const refused = await mountHook({ isGuest: true, guestImpl: () => false });
+    refused.seq.current = scaleSeq("major"); refused.api.startPractice(); await sleep(40);
+    ok("a start guestStart refuses opens no practice and no session", refused.api.practiceOpen === false && refused.api.practiceActiveRef.current === false);
+    refused.unmount();
+  }
+
+  /* ── 12. usage rows of kind "scale" ── */
+  console.log("\n12. usage rows (kind \"scale\")");
+  {
+    clearStore(); resetRec();
+    const h = await mountHook();
+    h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice();
+    await playRound(h, { 4: 1 });
+    const rows = usageOf("scale");
+    ok('a passed lights-off round sends "round:off:pass" and "mark:2:r"', rows.includes("round:off:pass") && rows.includes("mark:2:r"), rows.join(", "));
+    ok('and "relit:1" for the one note whose light came back', rows.includes("relit:1"), rows.join(", "));
+    resetRec();
+    h.api.restartPractice(); await sleep(30);
+    for (const n of TARGET15.slice(0, 5)) h.api.handlePlayedNote({ note: n, freq: null, source: "screen" });
+    h.api.exitPractice(); await sleep(30);
+    ok('leaving a lights-off round midway sends "exit:off"', eq(usageOf("scale"), ["exit:off"]), usageOf("scale").join(", "));
+    resetRec();
+    h.seq.current = scaleSeq("major", "C", "left"); h.api.startPractice();
+    await playRound(h, misses(6));
+    ok('a lit round under 75 sends "round:full:retry" and no mark', eq(usageOf("scale"), ["round:full:retry"]), usageOf("scale").join(", "));
+    h.api.exitPractice(); await sleep(30);
+    ok("leaving from a result screen is not an exit midway", eq(usageOf("scale"), ["round:full:retry"]), usageOf("scale").join(", "));
+    resetRec();
+    h.seq.current = chordDrill(); h.api.startPractice(); await sleep(30);
+    h.api.handlePlayedNote({ note: "C4", freq: null, source: "screen" });
+    h.api.exitPractice(); await sleep(30);
+    ok('a chord drill left midway sends no "scale" row', usageOf("scale").length === 0, usageOf("scale").join(", "));
+    h.unmount();
+  }
+
+  /* ── 13. the last note of a whole scale: its tonic chord, soft, instead of the UI blip ── */
+  console.log("\n13. a whole scale ends on its tonic chord");
+  {
+    clearStore(); let rec = resetRec();
+    const h = await mountHook();
+    h.seq.current = { ...scaleSeq("natural_minor", "C"), stageId: undefined }; h.api.startPractice();   // no stage: nothing is unlocked by this round
+    await playRound(h); await sleep(260);
+    const soft = rec.notes.filter(n => n[2] === 0.3);
+    ok("C natural minor: C, E flat and G, soft (0.3) and no longer than a second", eq(soft.map(n => n[0]), ["C4", "D#4", "G4"]) && soft.every(n => n[1] <= 1), JSON.stringify(soft));
+    ok("no click / reward blip on top of it", !rec.ui.includes("click") && !rec.ui.includes("reward"), rec.ui.join(","));
+    h.api.exitPractice(); await sleep(30);
+    rec = resetRec();
+    h.seq.current = chordDrill(); h.api.startPractice();
+    await playRound(h); await sleep(260);
+    ok("a chord drill keeps the UI cue and gets no chord", rec.notes.filter(n => n[2] === 0.3).length === 0 && rec.ui.some(k => k === "click" || k === "reward" || k === "levelup"), rec.ui.join(","));
+    h.api.exitPractice(); await sleep(30);
+    rec = resetRec();
+    h.seq.current = scaleSeq("major"); h.api.startPractice();   // in this harness every pass of a stage is its first: the stage-unlocked celebration
+    await playRound(h); await sleep(260);
+    ok("a round that unlocks its stage keeps the fanfare, and the chord stays out of its way", rec.ui.includes("levelup") && rec.notes.filter(n => n[2] === 0.3).length === 0, rec.ui.join(","));
+    h.api.restartPractice();
+    rec = resetRec();
+    await playRound(h, { 3: 1, 9: 1 }); await sleep(260);
+    ok("a missed-notes drill cut from it ends without the chord", (h.api.startSpotPractice(), true) && (await playRound(h), await sleep(260), true) && rec.notes.filter(n => n[2] === 0.3).length === 0, JSON.stringify(rec.notes.filter(n => n[2] === 0.3)));
+    h.unmount();
+  }
+
+  /* ── 14. lights off on the practice screen (the real Piano) ── */
+  console.log("\n14. the practice screen with the lights off");
+  {
+    clearStore(); resetRec();
+    const lit = await mountOverlay(OverlayReal, overlayProps({ guide: "full" }));
+    ok("lights on (control): one key has class lit, the name box reads C, the finger hand is drawn", lit.qa(".pk.lit").length === 1 && lit.q(".practicenow-note.target").textContent === "C" && !!lit.q(".fhand") && lit.q(".practicenow").getAttribute("data-guide") === "full");
+    lit.unmount();
+    const off = await mountOverlay(OverlayReal, overlayProps({ guide: "off" }));
+    ok("lights off: no key has class lit", off.qa(".pk").length > 10 && off.qa(".pk.lit").length === 0, off.qa(".pk.lit").length + " lit of " + off.qa(".pk").length);
+    ok('the name box reads "?"', off.q(".practicenow-note.target").textContent === "?");
+    ok("there is no finger drawing, no finger number on a key and no sung name", !off.q(".fhand") && !off.q(".pk .finger") && !off.q(".practicenow-sol"));
+    const chips = off.qa(".pchip").map(c => c.textContent);
+    ok('all 15 unplayed chips read "•" (and so do their tooltips)', chips.length === 15 && chips.every(c => c === "•") && off.qa(".pchip").every(c => c.getAttribute("title") === "•"), chips.join(""));
+    ok('the hint reads "Play it from memory 🌙"', off.q(".practicetip").textContent.includes("Play it from memory 🌙") && off.q(".practicetip").classList.contains("mem"));
+    // one miss recorded for the current note: its light and its name come back
+    await off.rerender(overlayProps({ guide: "off", practiceMiss: 1, practiceWrongByIdxRef: { current: new Map([[0, 1]]) } }));
+    ok("after one miss on the current note its key is lit", off.qa(".pk.lit").length === 1 && off.q(".pk.lit .kn").textContent === "C", off.qa(".pk.lit").length + " lit");
+    ok("and its note name, finger and chip are shown; the notes after it stay hidden", off.q(".practicenow-note.target").textContent === "C" && !!off.q(".fhand") && off.qa(".pchip")[0].textContent === "C" && off.qa(".pchip").slice(1).every(c => c.textContent === "•"), off.qa(".pchip").map(c => c.textContent).join(""));
+    // the next note is hidden again, the notes already played show their names
+    await off.rerender(overlayProps({ guide: "off", practiceIdx: 1, practiceMiss: 1, practiceWrongByIdxRef: { current: new Map([[0, 1]]) } }));
+    ok('the next note is hidden again ("?"), the played one keeps its name', off.qa(".pk.lit").length === 0 && off.q(".practicenow-note.target").textContent === "?" && off.qa(".pchip")[0].textContent === "C" && off.qa(".pchip")[1].textContent === "•");
+    off.unmount();
+    // "Now come down" at the top note, for one second
+    const turn = await mountOverlay(OverlayReal, overlayProps({ practiceIdx: 7 }));
+    ok('no "Now come down" before the top note is played', !turn.q(".practiceturn"));
+    await turn.rerender(overlayProps({ practiceIdx: 8 }));
+    ok('"Now come down ⬇" right after the top note', !!turn.q(".practiceturn") && turn.q(".practiceturn").textContent === "Now come down ⬇", turn.q(".practiceturn") && turn.q(".practiceturn").textContent);
+    await sleep(1100);
+    ok("it is gone a second later", !turn.q(".practiceturn"));
+    turn.unmount();
+    // what the round would pay, before the first key
+    const first = await mountOverlay(OverlayReal, overlayProps({ scaleCell: { typeId: "major", keyId: "C" } }));
+    ok('a first lit round shows "🔦 +10 🪙 the first time" beside the note count', !!first.q(".practiceoffer") && first.q(".practiceoffer").textContent === "🔦 +10 🪙 the first time", first.q(".practiceoffer") && first.q(".practiceoffer").textContent);
+    await first.rerender(overlayProps({ scaleCell: { typeId: "major", keyId: "C" }, guide: "off" }));
+    ok('lights off on a fresh scale: "🌙 +20 🪙 the first time"', !!first.q(".practiceoffer") && first.q(".practiceoffer").textContent === "🌙 +20 🪙 the first time", first.q(".practiceoffer") && first.q(".practiceoffer").textContent);
+    first.unmount();
+    store.tg_scale_prog = JSON.stringify({ "major/C": { r: { lit: 90, paid: 1 } } });
+    const held = await mountOverlay(OverlayReal, overlayProps({ scaleCell: { typeId: "major", keyId: "C" } }));
+    ok("once 🔦 is paid a lit round promises nothing", !held.q(".practiceoffer"));
+    held.unmount();
+    const other = await mountOverlay(OverlayReal, overlayProps({}));
+    ok("a drill that is not a scale of the scale card promises nothing", !other.q(".practiceoffer"));
+    other.unmount();
+  }
+
+  /* ── 15. words: Thai and Chinese in the source, the eight other languages in the catalogue ── */
+  console.log("\n15. languages");
+  {
+    clearStore(); resetRec();
+    const h = await mountHook();
+    h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice();
+    const r = await playRound(h);
+    h.unmount();
+    for (const [lang, re, name] of [["th", /[ก-๙]/, "Thai"], ["zh", /[一-龥]/, "Chinese"]]) {
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r, lang, scaleNext: null }));
+      const l1 = (ov.q('[data-scale-line="1"]') || {}).textContent || "", l2 = (ov.q('[data-scale-line="2"]') || {}).textContent || "", b = (ov.q('[data-prgo="scale"]') || {}).textContent || "", rw = (ov.q(".prscale-rw") || {}).textContent || "";
+      ok(`${name}: the 🌙 sentence, its second line, the reward line and the step button are in ${name}`, [l1, l2, b, rw].every(t => re.test(t)) && !/first try|from memory|Done for today|first time/.test(l1 + l2 + b + rw), [l1, l2, b, rw].join(" / "));
+      ov.unmount();
+      const live = await mountOverlay(OverlayReal, overlayProps({ lang, guide: "off", practiceIdx: 8, scaleCell: { typeId: "major", keyId: "G" } }));
+      ok(`${name}: the lights-off hint and the turn line`, re.test(live.q(".practicetip").textContent) && re.test((live.q(".practiceturn") || {}).textContent || ""), live.q(".practicetip").textContent.slice(0, 30));
+      live.unmount();
+    }
+    const KEYS = ["{0} of {1} first try. Slow is fine.", "{0} of {1} from memory.", "{0} of {1} from memory. Lights off can wait for another day.", "↻ Once more with lights", "+{0} 🪙 the first time",
+      "☀️ Still there after {0} days. You can play {1} from memory, left hand.", "☀️ Still there after {0} days. You can play {1} from memory, right hand.",
+      "☀️ Still there after 1 day. You can play {0} from memory, left hand.", "☀️ Still there after 1 day. You can play {0} from memory, right hand.",
+      "🌙 From memory again: {0} of {1} first try.", "🌙 Now lights off", "🌙 You played {0} from memory, left hand: {1} of {2} first try.", "🌙 You played {0} from memory, right hand: {1} of {2} first try.",
+      "🔦 One more look with the lights", "🔦 You followed the lights: {0} of {1} first try.", "Back to the whole scale", "Done for today", "first time lights off", "first time still there on a later day",
+      "first time with the lights", "Now come down ⬇", "Play it again on a later day to see it is still there.", "Play it for someone at home.", "Play it from memory 🌙", "Saved on this device. Log in to keep it."];
+    const cat = JSON.parse(readFileSync("i18n-src/catalog.json", "utf8"));
+    const LANGS = ["ja", "ko", "ru", "hi", "es", "fr", "ar", "de"];
+    const holes = (t) => (t.match(/\{\d+\}/g) || []).sort().join();
+    const bad = [];
+    for (const k of KEYS) for (const lg of LANGS) { const t = cat[k] && cat[k][lg]; if (!t || holes(t) !== holes(k)) bad.push(lg + ": " + k); }
+    ok(`all ${KEYS.length} new strings have an entry in all eight languages of i18n-src/catalog.json, with their {n} holes`, bad.length === 0, bad.slice(0, 4).join(" | "));
+    const src = readFileSync("PracticeOverlay.tsx", "utf8");
+    const used = KEYS.filter(k => { const lit = k.replace(/\{\d+\}/g, "\u0000").split("\u0000").filter(p => p.trim().length > 3); return lit.every(p => src.includes(p)); });
+    ok("and every one of them is a string PracticeOverlay.tsx really shows", used.length === KEYS.length, KEYS.filter(k => !used.includes(k)).join(" | "));
+    let current = true;
+    try { execSync("node scripts/build-i18n-catalogs.mjs --check", { stdio: "pipe" }); } catch (e) { current = false; }
+    ok("the generated catalogs (i18n-*.ts) are current", current);
+  }
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
