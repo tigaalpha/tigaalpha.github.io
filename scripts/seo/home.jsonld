@@ -11,7 +11,7 @@
         "url": "https://www.tigaalpha.com/og-card.png"
       },
       "image": "https://www.tigaalpha.com/og-card.png",
-      "description": "TIGA ALPHA is a Thai high-tech AI education company that makes an AI piano teaching app teaching in 10 languages: Thai, English, Mandarin, Arabic, Japanese, Russian and 4 more.",
+      "description": "TIGA ALPHA is a Thai high-tech AI education company that makes an AI piano teaching app teaching in 11 languages: Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more.",
       "foundingLocation": {
         "@type": "Place",
         "name": "Thailand"
@@ -27,7 +27,8 @@
         "es",
         "fr",
         "hi",
-        "ko"
+        "ko",
+        "de"
       ],
       "founder": {
         "@id": "https://www.tigaalpha.com/#teacher-aum"
@@ -51,7 +52,8 @@
         "es",
         "fr",
         "hi",
-        "ko"
+        "ko",
+        "de"
       ],
       "publisher": {
         "@id": "https://www.tigaalpha.com/#org"
@@ -80,17 +82,18 @@
         "es",
         "fr",
         "hi",
-        "ko"
+        "ko",
+        "de"
       ],
       "countryOfOrigin": {
         "@type": "Country",
         "name": "Thailand"
       },
-      "description": "TIGA ALPHA is an AI piano teaching app made in Thailand: learn piano online with an AI teacher in 10 languages (Thai, English, Mandarin, Arabic, Japanese, Russian and 4 more). Founded by Teacher Aum, a piano teacher with 20 years of experience.",
+      "description": "TIGA ALPHA is an AI piano teaching app made in Thailand: learn piano online with an AI teacher in 11 languages (Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more). Founded by Teacher Aum, a piano teacher with 20 years of experience.",
       "keywords": "piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course",
       "featureList": [
         "AI piano teacher that explains and plays the answer on the keyboard",
-        "Teaches in 10 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi and Korean",
+        "Teaches in 11 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German",
         "Play-along songs, scales, chords and a learning pathway",
         "Sight-reading and ear training",
         "Works with on-screen keys, a real piano via microphone, or a MIDI piano"
@@ -201,8 +204,8 @@
       "@type": "WebPage",
       "@id": "https://www.tigaalpha.com/#webpage",
       "url": "https://www.tigaalpha.com/",
-      "name": "TIGA ALPHA — AI piano teaching app in 10 languages",
-      "inLanguage": "en",
+      "name": "TIGA ALPHA — แอปสอนเปียโน AI เรียนเปียโนออนไลน์ 11 ภาษา",
+      "inLanguage": "th",
       "isPartOf": {
         "@id": "https://www.tigaalpha.com/#site"
       },

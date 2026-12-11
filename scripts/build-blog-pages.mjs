@@ -9,7 +9,7 @@
 import { toStaticCovers } from "./blog-cover-urls.mjs";
 const siteCovers = (p) => (p && (typeof p.cover_url === "string" || typeof p.body === "string") ? { ...p, cover_url: toStaticCovers(p.cover_url), body: toStaticCovers(p.body) } : p);
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange } from "./blog-paths.mjs";
+import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange, isFictionalSlug, NOINDEX_FOLLOW_META } from "./blog-paths.mjs";
 import { blog2Config, mergeBlogRows } from "./blog-sources.mjs";
 import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
 import { ctaHref } from "./blog-cta-map.mjs";
@@ -273,7 +273,7 @@ export function articleHtml(p, set, related = []) {
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = String(p.cover_alt || "").trim() || p.title;
-  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? `<img src="${safeUrl(p.cover_url)}" alt="${esc(coverAlt)}">` : ""}${g.html}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
+  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? `<img src="${safeUrl(p.cover_url)}" alt="${esc(coverAlt)}">` : ""}${g.html}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
 }
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
@@ -310,7 +310,7 @@ function staticSitemapXml(posts, bySlug, groupKey) {
   const xl = (l, h) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`;
   const lines = [];
   for (const p of posts) {
-    if (!STATIC_LANGS.includes(p.lang)) continue;
+    if (!STATIC_LANGS.includes(p.lang) || isFictionalSlug(p.slug)) continue;   // invented articles are noindex and stay out of every sitemap
     const set = bySlug[groupKey(p)] || { [p.lang]: p }, href = (l) => `${SITE}/blog/${l}/${encodeURIComponent((set[l] && set[l].slug) || p.slug)}.html`;
     lines.push(`<url><loc>${href(p.lang)}</loc><lastmod>${new Date(day(p)).toISOString().slice(0, 10)}</lastmod>${Object.keys(set).map(l => xl(LG[l].html, href(l))).join("")}${xl("x-default", href(set.en ? "en" : p.lang))}</url>`);
   }
@@ -462,7 +462,7 @@ for (const p of posts) {
   fs.mkdirSync(path.join(OUT, p.lang), { recursive: true });
   fs.writeFileSync(path.join(OUT, p.lang, p.slug + ".html"), articleHtml(p, set, relatedPosts(posts, p)));
   emitted.add(p.lang + "/" + p.slug);
-  urls.push([canon, Object.keys(set).map(l => [LG[l].html, `${SITE}/blog/${l}/${encodeURIComponent(set[l].slug || p.slug)}.html`]), d]);
+  if (!isFictionalSlug(p.slug)) urls.push([canon, Object.keys(set).map(l => [LG[l].html, `${SITE}/blog/${l}/${encodeURIComponent(set[l].slug || p.slug)}.html`]), d]);   // a noindex (fictional) page is written but not listed
 }
 for (const lang of Object.keys(LG)) {
   const list = posts.filter(p => p.lang === lang && p.slug);
@@ -484,7 +484,7 @@ if (!fetched) {
     for (const f of fs.readdirSync(dir)) {
       if (!f.endsWith(".html") || f === "index.html") continue;
       if (emitted.has(lang + "/" + f.slice(0, -5))) continue;   // written a moment ago from a source file: already current
-      urls.push([`${SITE}/blog/${lang}/${encodeURIComponent(f.slice(0, -5))}.html`, [], null]);
+      if (!isFictionalSlug(f.slice(0, -5))) urls.push([`${SITE}/blog/${lang}/${encodeURIComponent(f.slice(0, -5))}.html`, [], null]);
       // the pages kept from an earlier build are brought up to the current reader script (gate after 5 s, view count) in place
       const fp = path.join(dir, f), h0 = fs.readFileSync(fp, "utf8");
       if (h0.includes("</body>")) {
@@ -494,6 +494,7 @@ if (!fetched) {
         h1 = setLd(pa.html, za >= 0 && zz > za ? faqLd(pa.html.slice(za, zz)) : null); kept[pa.state] = (kept[pa.state] || 0) + 1;
         if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
         h1 = addAlternates(h1, f.slice(0, -5), bySlug[baseSlug(f.slice(0, -5), lang)] || bySlug[f.slice(0, -5)]);   // a translation added after this page was rendered: link to it (and it links back, see the pages written from blog-src)
+        if (isFictionalSlug(f.slice(0, -5)) && !h1.includes(NOINDEX_FOLLOW_META)) h1 = h1.replace(/(<link rel="canonical"[^>]*>)/, (m) => m + "\n" + NOINDEX_FOLLOW_META);   // a kept page of an invented article gets the noindex tag in place (idempotent)
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }

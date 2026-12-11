@@ -10,6 +10,11 @@ export const STATIC_BLOG_LANGS = ["ja", "ko", "ru", "hi", "es", "fr", "ar"];
 const LANG_ALT = BLOG_LANGS.join("|");
 const FEED_RE = new RegExp(`^/blog/(${LANG_ALT})/feed\\.xml$`), PAGED_RE = new RegExp(`^/blog/(${LANG_ALT})/page/(\\d+)$`), HINT_RE = new RegExp(`-(${LANG_ALT})$`);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+/* Invented ("fictional") case-study / example articles: the slug carries the word "fictional" as a whole hyphen-separated part (-fictional-studio, fictional-case-*, fictional-example-*, ...-fictional-ar).
+   They are marked <meta name="robots" content="noindex, follow"> by articleHtml (build-blog-pages.mjs, which the live function uses too) and are NOT listed in any blog sitemap (sitemapLangBuild below,
+   staticSitemapXml / the root sitemap.xml appends in build-blog-pages.mjs). The pages stay readable and keep their links. SEO request, owner 2026-12-11. */
+export const isFictionalSlug = (slug) => /(^|-)fictional(-|$)/.test(String(slug || ""));
+export const NOINDEX_FOLLOW_META = '<meta name="robots" content="noindex, follow">';
 
 export function parseBlogPath(raw) {
   let path = String(raw || "").split("?")[0];
@@ -130,7 +135,7 @@ export function sitemapLangBuild(posts, site, lang, limits) {
   const maxUrls = (limits && limits.maxUrls) || SITEMAP_MAX_URLS, maxBytes = (limits && limits.maxBytes) || SITEMAP_MAX_BYTES;
   const seen = new Set(), list = [];
   if (LANGS.has(lang)) for (const p of posts || []) {
-    if (!p || p.published === false || p.lang !== lang || !SLUG.test(p.slug || "") || seen.has(p.slug)) continue;
+    if (!p || p.published === false || p.lang !== lang || !SLUG.test(p.slug || "") || seen.has(p.slug) || isFictionalSlug(p.slug)) continue;
     seen.add(p.slug); list.push(p);
   }
   const newest = list.map(dayOf).filter(validDay).sort().pop();
