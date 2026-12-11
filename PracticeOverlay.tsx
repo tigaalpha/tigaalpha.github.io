@@ -1,5 +1,5 @@
 import { pctOf } from "./learn-plan";
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { logUsage } from "./shared-infra";
 import { L } from "./i18n";
@@ -14,7 +14,7 @@ import { selfReportFromTranscript } from "./tiga-gateway";   // via the lazy gat
 import { usePracticeCoach } from "./use-practice-coach";
 import { SPOT_CAP_NOTES } from "./practice-spot";
 import { pickT, localeOf, xl, by, modelLang } from "./lang-extra";
-import { scaleRewardOffer, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
+import { scaleRewardOffer, SCALE_GLYPH, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
 import { readScaleMap, scaleName } from "./scale-progress-store";
 /* ── PracticeOverlay ──
    The active practice-session full-screen overlay (practiceOpen), extracted
@@ -161,7 +161,10 @@ function TomorrowBridge({ lang, restartPractice }) {
                  under   "n of 15 from memory"                -> One more look with the lights; the second time in a session: Done for today
    "First try" is the round's own count (notes that drew no wrong press). "From memory" is said only with the lights off at 85%, "you can
    play" only after a pass on a later day. The first-time reward of a mark (10 / 20 / 40 coins and EXP, paid once ever by the practice
-   engine) is one small line under the sentence, and the reward a step could still earn is shown under its button BEFORE the round. */
+   engine: owner decision 1 of 2026-12-11) is one small line under the sentence, and what the step's round would pay for the first time
+   is written on the step button itself, BEFORE that round (a known goal ahead of the effort; firstTimeLine below). */
+/* "+20 🪙 the first time": what a passed round would pay once, shown before it (on the result's step button and beside the note count until the first key) */
+function firstTimeLine(lang, amount) { return pickT(lang, `+${amount} 🪙 ในครั้งแรก`, `+${amount} 🪙 the first time`, `第一次 +${amount} 🪙`); }
 function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, startSpotPractice, exitPractice, scaleNext }) {
   const sc = r.scale;
   const T3 = (th, en, zh) => pickT(lang, th, en, zh);
@@ -171,13 +174,13 @@ function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, sta
   const again = (guide) => () => restartPractice({ guide });
   // what a PASSED round with that guide would pay for the first time (0 when the mark is held or settled): asked from the same functions the claim uses
   const offer = (guide) => { try { return scaleRewardOffer(readScaleMap(), { typeId: sc.typeId, keyId: sc.keyId, hand: sc.hand, guide }, Date.now()).amount || 0; } catch (e) { return 0; } };
-  const withLights = () => ({ key: "full", label: T3("↻ อีกรอบแบบมีไฟ", "↻ Once more with lights", "↻ 再来一遍，开着灯"), go: again("full"), offer: offer("full"), offerGuide: "full" });
+  const withLights = () => ({ key: "full", label: T3("↻ อีกรอบแบบมีไฟ", "↻ Once more with lights", "↻ 再来一遍，开着灯"), go: again("full"), offer: offer("full") });
   const done = () => ({ key: "done", label: T3("พอแค่นี้สำหรับวันนี้", "Done for today", "今天就到这里"), go: exitPractice });
   if (sc.guide !== "off") {
     lines.push(acc >= SCALE_LIT_PASS
       ? T3(`🔦 เล่นตามไฟได้แล้ว: ${f} จาก ${t} โน้ต ถูกตั้งแต่ครั้งแรก`, `🔦 You followed the lights: ${f} of ${t} first try.`, `🔦 你跟着灯弹下来了：${t} 个音里有 ${f} 个一次弹对。`)
       : T3(`${f} จาก ${t} โน้ต ถูกตั้งแต่ครั้งแรก ช้า ๆ ก็ได้นะ`, `${f} of ${t} first try. Slow is fine.`, `${t} 个音里有 ${f} 个一次弹对。慢一点没关系。`));
-    if (acc >= SCALE_MEM_PASS) step = { key: "off", label: T3("🌙 ทีนี้ลองปิดไฟ", "🌙 Now lights off", "🌙 现在关灯试试"), arrow: true, go: again("off"), offer: offer("off"), offerGuide: "off" };
+    if (acc >= SCALE_MEM_PASS) step = { key: "off", label: T3("🌙 ทีนี้ลองปิดไฟ", "🌙 Now lights off", "🌙 现在关灯试试"), arrow: true, go: again("off"), offer: offer("off") };
     else if (acc >= SCALE_LIT_PASS) step = withLights();
     // under the pass mark the step is the missed-notes drill; a guest keeps the free restart as the step (the drill stays beside it, quiet)
     else if (!guest && canSpot) step = { key: "spot", label: "🎯 " + (lang === "th" ? `ซ้อมแค่ ${spotN} โน้ตนี้` : lang === "zh" ? `只练这 ${spotN} 个音` : xl(lang, `Practise just these ${spotN} notes`)), go: startSpotPractice };
@@ -208,18 +211,13 @@ function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, sta
     step = done();
   } else {
     lines.push(T3(`เล่นจากความจำได้ ${f} จาก ${t} โน้ต`, `${f} of ${t} from memory.`, `凭记忆弹对了 ${t} 个音里的 ${f} 个。`));
-    step = { key: "relit", label: T3("🔦 ดูไฟอีกสักรอบ", "🔦 One more look with the lights", "🔦 再开灯看一遍"), go: again("full"), offer: offer("full"), offerGuide: "full" };
+    step = { key: "relit", label: T3("🔦 ดูไฟอีกสักรอบ", "🔦 One more look with the lights", "🔦 再开灯看一遍"), go: again("full"), offer: offer("full") };
   }
   const paid = Number(sc.reward) || 0;
   const reward = paid > 0 ? `+${paid} 🪙 · +${paid} EXP · ` + (sc.event === "kept"
     ? T3("ครั้งแรกที่ยังจำได้ในวันหลัง", "first time still there on a later day", "第一次隔天还记得")
     : sc.event === "mem" ? T3("ครั้งแรกที่เล่นแบบปิดไฟ", "first time lights off", "第一次关灯弹") : T3("ครั้งแรกที่เล่นตามไฟ", "first time with the lights", "第一次跟着灯弹")) : null;
-  const offerLine = step && step.offer > 0
-    ? (step.offerGuide === "off"
-        ? T3(`ปิดไฟ: +${step.offer} 🪙 ในครั้งแรก`, `Lights off: +${step.offer} 🪙 the first time`, `关灯：第一次 +${step.offer} 🪙`)
-        : T3(`มีไฟ: +${step.offer} 🪙 ในครั้งแรก`, `With the lights: +${step.offer} 🪙 the first time`, `开着灯：第一次 +${step.offer} 🪙`))
-    : null;
-  return { lines, reward, paid, step, offerLine };
+  return { lines, reward, paid, step };
 }
 
 function PracticeResultView({ nextStep = null, guestSave = null, kid = false, practiceResult, lang, lc, restartPractice, exitPractice, onKeepGoing, showKeepGoing, practiceTarget, metroBpm, onSetTempo, onTipUpdate, startSpotPractice, hand = "right", setHand = null, scaleNext = null, resumeScale = null }) {
@@ -327,11 +325,13 @@ function PracticeResultView({ nextStep = null, guestSave = null, kid = false, pr
           : acc < 60 ? T3("ไม่เป็นไร ค่อย ๆ เล่นช้า ๆ เริ่มจากโน้ตที่พลาดก่อนนะ", "That is okay. Go slowly and start with the notes you missed.", "没关系，慢慢来，先练弹错的音。")
           : T3("ดีมาก! ลองอีกรอบให้แม่นขึ้นอีกนิด", "Nice! One more round to get even cleaner.", "很好！再来一轮会更准。");
         const steady = ((acc >= 90 && prev != null && prev >= 90) || clean3) && setHand;
-        if (scaleRes) return <>
-          <div className={`presultmsg prscale${kid ? " kid" : ""}`} data-scale-line="1">{scaleRes.lines[0]}</div>
-          {scaleRes.lines[1] && <div className="prscale-sub" data-scale-line="2">{scaleRes.lines[1]}</div>}
-          {scaleRes.reward && <div className="prscale-rw" data-scale-reward={scaleRes.paid}>{scaleRes.reward}</div>}
-        </>;
+        if (scaleRes) return (
+          <div className="prscalebox" data-scale-result={r.scale.guide + ":" + r.scale.event}>
+            <div className={`presultmsg prscale${kid ? " kid" : ""}`} data-scale-line="1">{scaleRes.lines[0]}</div>
+            {scaleRes.lines[1] && <div className="prscale-sub" data-scale-line="2">{scaleRes.lines[1]}</div>}
+            {scaleRes.reward && <div className="prscale-rw" data-scale-reward={scaleRes.paid}>{scaleRes.reward}</div>}
+          </div>
+        );
         // a missed-notes round of a scale session: today's line, and the one step below is the way back
         if (backStep) return <div className={`presultmsg${kid ? " kid" : ""}`}>{msg}</div>;
         return <>
@@ -365,9 +365,9 @@ function PracticeResultView({ nextStep = null, guestSave = null, kid = false, pr
         <button className={"atpopup-ok " + (hasNextCard ? "prbig prquiet" : "prbig")} data-prgo="scale" data-scale-step={scaleStep.key}
           onClick={() => { try { logUsage("practice", "next:scale-" + scaleStep.key); } catch (e) {} scaleStep.go(); }}>
           {scaleStep.label}{scaleStep.arrow ? <> <span className="rtlflip" aria-hidden="true">▶</span></> : null}
+          {scaleStep.offer > 0 && <small className="prscale-offer" data-scale-offer={scaleStep.offer}>{firstTimeLine(lang, scaleStep.offer)}</small>}
         </button>
       )}
-      {scaleRes && scaleRes.offerLine && <div className="prscale-offer" data-scale-offer={scaleStep.offer}>{scaleRes.offerLine}</div>}
       {showSpotBtn ? (
         <button className={"atpopup-ok " + (hasNextCard || scaleStep ? "prbig prquiet" : "prbig")} data-prgo="spot" onClick={startSpotPractice}>
           🎯 {lang === "th" ? `ซ้อมแค่ ${spotN} โน้ตนี้` : lang === "zh" ? `只练这 ${spotN} 个音` : xl(lang, `Practise just these ${spotN} notes`)}
@@ -459,6 +459,15 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
   const engineScale = (practiceModeRef && (practiceModeRef as any).scale) || null;
   const guideNow = guide === "off" || guide === "full" ? guide : (engineScale && engineScale.guide === "off" ? "off" : "full");
   const resumeFn = typeof resumeScale === "function" ? resumeScale : (engineScale && typeof engineScale.resumeScale === "function" ? engineScale.resumeScale : null);
+  /* What THIS round would pay for the first time if it is passed (owner decision 1: 10 / 20 / 40 coins, once ever per mark of one scale and hand), for the small line beside the
+     note count that is shown until the first key is pressed. Only a full scale round of the scale card has a cell; asked from the same functions the claim uses, so it never
+     promises what the claim would then refuse. */
+  const scaleCell = engineScale && engineScale.cell && engineScale.cell.typeId && engineScale.cell.keyId ? engineScale.cell : null;
+  const cellType = scaleCell ? scaleCell.typeId : "", cellKey = scaleCell ? scaleCell.keyId : "";
+  const offerNow = useMemo(() => {
+    if (!cellType || !cellKey || practiceResult) return null;
+    try { const o = scaleRewardOffer(readScaleMap(), { typeId: cellType, keyId: cellKey, hand: hand === "left" ? "left" : "right", guide: guideNow }, Date.now()); return o && o.amount > 0 ? o : null; } catch (e) { return null; }
+  }, [cellType, cellKey, hand, guideNow, !!practiceResult]);
   // plan 28 · C3: a light tap when the right key lands (nothing on a miss; the phone buzzes only if it can)
   const prevIdxRef = useRef(practiceIdx);
   useEffect(() => { if (practiceIdx > prevIdxRef.current) { try { haptic(6); } catch (e) {} } prevIdxRef.current = practiceIdx; }, [practiceIdx]);
@@ -645,6 +654,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
               {!kid && <span>{lc.practiceAcc}: <b>{(practiceIdx + practiceMiss) >= 3 ? pctOf(practiceIdx, practiceIdx + practiceMiss) + "%" : "–"}</b></span>}
               {detail && <span>{lang === "th" ? "พลาด" : lang === "zh" ? "错误" : xl(lang, "Misses")}: <b>{practiceMiss}</b></span>}
               <span>✓ <b>{practiceIdx}</b> / {practiceTarget.length}</span>
+              {offerNow && practiceIdx === 0 && practiceMiss === 0 && <span className="practiceoffer" data-scale-offer={offerNow.amount}>{SCALE_GLYPH[offerNow.event === "kept" ? 3 : offerNow.event === "mem" ? 2 : 1]} {firstTimeLine(lang, offerNow.amount)}</span>}
               {comboBadge(practiceStreak) && <span key={practiceStreak} className="sightstreak practicecombo">{comboBadge(practiceStreak)}</span>}
             </div>
 

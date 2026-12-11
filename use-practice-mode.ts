@@ -1244,7 +1244,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     }
   }
   /* PracticeOverlay takes the guide and the way back to the whole scale as props (`guide`, `resumeScale`). Until the glue in PianoApp passes them it
-     finds the same two here, on the ref it already receives, so lights off never depends on a prop somebody still has to wire. */
-  (practiceModeRef as any).scale = { guide: practiceGuide, resumeScale };
+     finds the same two here, on the ref it already receives, so lights off never depends on a prop somebody still has to wire. `cell` is the scale
+     of the round on screen ({ typeId, keyId }, null for any other drill): the overlay shows what that round would pay for the first time. */
+  (practiceModeRef as any).scale = { guide: practiceGuide, resumeScale, cell: scaleCellRef.current };
   return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
 }

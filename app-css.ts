@@ -4552,4 +4552,20 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial):is(:hover,:active){transform:none}
 }
 /* PW2-END */
+/* ── SCALE-A: scale journey, round 2 (2026-12-11) ──
+   The practice screen with the lights off, the turn at the top note, and the scale result's sentence, first-time reward and step.
+   Nothing here moves an existing box: the turn pill floats over the small "play" label for one second, and the result's sentence
+   stands where the three suggestion buttons stood. */
+.practicenow{position:relative}
+.practiceturn{position:absolute;left:50%;top:-8px;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:5px 14px;border-radius:99px;background:var(--card,#fffdfa);border:1.5px solid #d97757;color:var(--clay-ink,#b5532f);font-family:var(--f-app);font-size:14px;font-weight:800;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.16);pointer-events:none;animation:fadein .15s}
+html[data-theme="dark"] .practiceturn{color:#f0a184}
+.practicetip.mem{font-family:var(--f-app);font-size:13px;font-weight:700;color:var(--text2)}
+@media (max-height:640px){.practicetip.mem{display:block}.practicetip.mem .practicetip-more{display:none}}
+.practiceoffer{font-family:var(--f-app);font-size:12px;font-weight:700;color:var(--clay-ink,#b5532f);white-space:nowrap}
+html[data-theme="dark"] .practiceoffer{color:#f0a184}
+.prscalebox{margin:2px 0 0}
+.prscalebox .presultmsg{margin:0 8px 4px}
+.prscale-sub{font-family:var(--f-app);font-size:13.5px;color:var(--text2);margin:0 10px 4px;line-height:1.4}
+.prscale-rw{display:inline-block;margin:4px auto 0;padding:4px 12px;border-radius:99px;background:rgba(255,193,7,.16);border:1px solid rgba(217,154,26,.55);color:var(--text);font-family:var(--f-app);font-size:12.5px;font-weight:700;line-height:1.4}
+.prbig .prscale-offer{display:block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:0;opacity:.85}
 `;
