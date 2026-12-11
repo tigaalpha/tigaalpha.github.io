@@ -580,7 +580,11 @@ if (want("styles")) {
     ok(bd[2] <= 1.0, `${name}: no more energy in the player's octave (800-2500 Hz): ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB against the synthesised band`);
     ok(bd[3] <= 1.5, `${name}: no more air above 2.5 kHz: ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB`);
     ok(Math.abs(bd[0]) <= 1.5, `${name}: the bass keeps its weight (below 250 Hz): ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB`);
-    ok(Math.abs(bd[1]) <= 3, `${name}: 250-800 Hz, where the tune and the pads are, is within 3 dB of the synthesised band: ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB`);
+    /* (two-sided, and not the same on both sides: more than 3 dB over would be a pad on top of the tune. Under it the floor is 5 dB:
+       the synthesised bass is a saw whose 4th to 8th partials lie here, the upright bass of the font has none (DIAG=impressionism:
+       the bass alone takes 2.5 dB out of this band and nothing else more than 0.5 dB), and every voice by itself is held within
+       2 dB of its stand-in by `voices`.) */
+    ok(bd[1] <= 3 && bd[1] >= -5, `${name}: 250-800 Hz, where the tune and the pads are: not more than 3 dB over the synthesised band and not more than 5 dB under it: ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB`);
     const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: true });
     const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: false });
     ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${name}: the mic blacklist marks every sampled note too: ${mic.marks.length} marks (synth ${micS.marks.length}), all <= 1.8 kHz`);
@@ -601,7 +605,7 @@ if (want("moods")) {
     ok(smp.loaded === true && need.every((n) => smp.by[n] > 0), `${mood} mood (${cfg.style}): the recorded instruments load and are played: ${JSON.stringify(smp.by)}`);
     ok(smp.clip === 0 && db(smp.peak) <= -2, `${mood} mood: no clipping with the recorded instruments: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
     ok(Math.abs(d) <= 2.5, `${mood} mood: level within 2.5 dB of the synthesised mood band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
-    ok(bd[2] <= 1.5 && Math.abs(bd[0]) <= 1.5 && Math.abs(bd[1]) <= 3, `${mood} mood: the player's octave (800-2500 Hz) ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB, 250-800 Hz ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB (within 3), under 250 Hz ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB, above 2.5 kHz ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB against the synthesised mood band`);
+    ok(bd[2] <= 1.5 && Math.abs(bd[0]) <= 1.5 && bd[1] <= 3 && bd[1] >= -5, `${mood} mood: the player's octave (800-2500 Hz) ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB, 250-800 Hz ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB (-5 to +3), under 250 Hz ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB, above 2.5 kHz ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB against the synthesised mood band`);
     const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: true });
     const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: false });
     ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${mood} mood: the mic blacklist marks every recorded note too: ${mic.marks.length} marks (synth ${micS.marks.length})`);
@@ -619,12 +623,18 @@ if (want("songs")) {
   const K = await songKit();
   const pad = (s, n) => String(s).padEnd(n), out = [];
   console.log(pad("song", 34) + pad("picked for", 30) + pad("style", 14) + pad("mood", 12) + pad("bpm", 5) + pad("mask p90 model / grand", 24) + pad("median", 8) + pad("synth p90", 11) + pad("peak dBFS", 11) + pad("clip", 6) + pad("LUFS band / player / mix", 27) + "recorded notes");
+  /* SONGS=<id,id>: only these picks (to look at one song again). COMPARE=1 (or SONGS_JSON): each song is also rendered with the
+     synthesised band, for the "synth p90" column; it doubles the time and no check needs it. */
+  const onlySongs = (process.env.SONGS || "").split(",").filter(Boolean), compare = !!(process.env.COMPARE || process.env.SONGS_JSON);
   for (const c of K.picks) {
+    if (onlySongs.length && !onlySongs.includes(c.id)) continue;
     const r = await page.evaluate((cfg) => window.__song(cfg), c);
-    const s = await page.evaluate((cfg) => window.__song(cfg), { ...c, samples: false, grand: false });
+    const s = compare ? await page.evaluate((cfg) => window.__song(cfg), { ...c, samples: false, grand: false }) : null;
     out.push({ c, r, s });
-    console.log(pad(c.id.slice(0, 32), 34) + pad(c.why, 30) + pad(c.style, 14) + pad(c.mood ? c.mood.character : "(none)", 12) + pad(c.bpm, 5) + pad(`${f1(r.mask.p90)} / ${f1(r.maskGrand.p90)}`, 24) + pad(f1(r.mask.median), 8) + pad(f1(s.mask.p90), 11) + pad(r.peakDb.toFixed(1), 11) + pad(r.clip, 6) + pad(`${r.lufsBand.toFixed(1)} / ${r.lufsNote.toFixed(1)} / ${r.lufsMix.toFixed(1)}`, 27) + JSON.stringify(r.by));
+    console.log(pad(c.id.slice(0, 32), 34) + pad(c.why.slice(0, 28), 30) + pad(c.style, 14) + pad(c.mood ? c.mood.character : "(none)", 12) + pad(c.bpm, 5) + pad(`${f1(r.mask.p90)} / ${f1(r.maskGrand.p90)}`, 24) + pad(f1(r.mask.median), 8) + pad(s ? f1(s.mask.p90) : "-", 11) + pad(r.peakDb.toFixed(1), 11) + pad(r.clip, 6) + pad(`${r.lufsBand.toFixed(1)} / ${r.lufsNote.toFixed(1)} / ${r.lufsMix.toFixed(1)}`, 27) + JSON.stringify(r.by));
   }
+  if (onlySongs.length) { console.log("   (SONGS: a subset was rendered; the checks below need the whole list and are not run)"); }
+  else {
   const styleRows = out.filter((o) => o.c.why.startsWith("style ")), moodRows = out.filter((o) => o.c.why.startsWith("mood "));
   ok(styleRows.length === K.styles.length && new Set(styleRows.map((o) => o.c.style)).size === K.styles.length, `a real song is rendered for every style of the band (${styleRows.length} of ${K.styles.length})`);
   ok(K.chars.every((ch) => moodRows.some((o) => o.c.mood && o.c.mood.character === ch)), `...and for every mood character (${moodRows.length} of ${K.chars.length}: ${K.chars.join(", ")})`);
@@ -639,8 +649,9 @@ if (want("songs")) {
   const lm = out.map((o) => o.r.lufsMix), spread = Math.max(...lm) - Math.min(...lm);
   ok(out.length >= 12 && spread <= 2, `the whole mix (the band and the player's part) has the same loudness from song to song: ${Math.min(...lm).toFixed(1)} to ${Math.max(...lm).toFixed(1)} LUFS, ${spread.toFixed(1)} LU apart over ${out.length} songs (2 LU allowed)`);
   const lb = out.map((o) => o.r.lufsBand);
-  console.log(`   info: the band alone ${Math.min(...lb).toFixed(1)} to ${Math.max(...lb).toFixed(1)} LUFS (the mood decides how full it plays); recorded against synthesised mask p90: ${out.map((o) => f1(o.r.mask.p90 - o.s.mask.p90)).join(" ")}`);
-  if (process.env.SONGS_JSON) fs.writeFileSync(process.env.SONGS_JSON, JSON.stringify(out.map((o) => ({ id: o.c.id, why: o.c.why, style: o.c.style, mood: o.c.mood ? o.c.mood.character : null, bpm: o.c.bpm, rec: { ...o.r }, syn: { ...o.s } })), null, 1));
+  console.log(`   info: the band alone ${Math.min(...lb).toFixed(1)} to ${Math.max(...lb).toFixed(1)} LUFS (the mood decides how full it plays)` + (compare ? `; recorded against synthesised mask p90: ${out.map((o) => f1(o.r.mask.p90 - o.s.mask.p90)).join(" ")}` : ""));
+  }
+  if (process.env.SONGS_JSON) fs.writeFileSync(process.env.SONGS_JSON, JSON.stringify(out.map((o) => ({ id: o.c.id, why: o.c.why, style: o.c.style, mood: o.c.mood ? o.c.mood.character : null, bpm: o.c.bpm, rec: { ...o.r }, syn: o.s ? { ...o.s } : null })), null, 1));
 }
 ok(pageErrors.length === 0, "no page errors" + (pageErrors.length ? ": " + pageErrors.slice(0, 2).join(" | ") : ""));
 await browser.close(); server.close();

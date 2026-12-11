@@ -182,16 +182,16 @@ const TONE = {
   flute: [1.6, 0.03, 0.1], flute_vib: [1.6, 0.03, 0.1],
   acoustic_guitar_nylon: [1.5, 0.05, 0.34], orchestral_harp: [1.2, 0.05, 0.2], pizzicato_strings: [1.2, 0.03, 0.25], glockenspiel: [1.5, 0.04, 0.55],
   electric_piano_1: [1.5, 0.04, 0.35], acoustic_grand_piano: [2.5, 0.03, 0.12], timpani: [2.5, 0.8, 0.06], timpani_rr: [2.5, 0.8, 0.06],
-  acoustic_bass: [1.3, 0.09, 0], electric_bass_finger: [1.6, 0.09, 0],
+  acoustic_bass: [1.6, 0.09, 0], electric_bass_finger: [1.6, 0.09, 0],
 };
 /* the recorded bass's GROWL (2026-12-11). A sine carries the weight of a sampled bass note (SAMPLE_SINE) and the recording lies 17-24 dB
    under it, so what reached the bus was a sine with a trace of a bass: 10-14 dB less than the synthesised bass between 250 and
    1000 Hz, and a style whose band is little more than the bass (impressionism) had a hole there. The recording's partials from the
-   second up are lifted by this many dB (a shelf just over the pitch; the velocity shelf of TONE is added to it), which brings the
+   second up are lifted by this many dB (a shelf at 1.6 times the pitch; the velocity shelf of TONE is added to it), which brings the
    electric bass to within 5 dB of the saw there. The upright bass of the font has almost nothing above its third partial (-20 dB and
-   less in the files), so it stays a round bass: no shelf makes a saw of it. The fundamental, and with it the level and the evenness
-   of the line, stays the sine's. */
-const BASS_GROWL = { acoustic_bass: 16, electric_bass_finger: 9 };
+   less in the files; 16 dB of shelf moved the band's 250-800 Hz by nothing), so it stays a round bass: no shelf makes a saw of it.
+   The fundamental, and with it the level and the evenness of the line, stays the sine's. */
+const BASS_GROWL = { acoustic_bass: 9, electric_bass_finger: 9 };
 const DRUM_TONE = { 36: [170, 0], 41: [120, 0], 45: [135, 0], 48: [175, 0], 37: [2600, 0.45], 38: [2400, 0], 39: [2600, 0.32], 42: [6000, 0.65], 46: [5000, 0.39], 49: [5000, 0.41], 51: [5000, 0.58], 54: [6000, 0.64] };
 const toneDb = (v, ref) => Math.max(-12, Math.min(0, 6 * Math.log2(Math.max(1e-6, v) / ref)));
 /* what playSample() is given for one note: its shelf, and `mk`, the factor that gives its level back */
