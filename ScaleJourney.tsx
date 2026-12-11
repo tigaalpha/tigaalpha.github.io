@@ -29,11 +29,12 @@ export function foldOpened(key: string): boolean { try { return localStorage.get
 export function rememberFold(key: string): void { try { localStorage.setItem(key, "1"); } catch (e) {} }
 
 /* the length of a scale drill as Practice plays it: the lesson's notes up and back down (8 notes -> 15); a lesson that
-   already comes back by itself (melodic minor: 15 notes, first = last) is played as written */
-export function scaleDrillLen(notes: any): number {
+   already comes back by itself (melodic minor: 15 notes, first = last) is played as written. `mirrorAll`: a build whose
+   practice hook still mirrors every scale lesson (the one before this round's practice engine), where that round is 29. */
+export function scaleDrillLen(notes: any, mirrorAll = false): number {
   const n = Array.isArray(notes) ? notes.length : 0;
   if (n < 2) return n;
-  return n > 2 && notes[0] === notes[n - 1] ? n : n * 2 - 1;
+  return !mirrorAll && n > 2 && notes[0] === notes[n - 1] ? n : n * 2 - 1;
 }
 
 /* the black keys of a scale, in the order they are met and as the lesson spells them ("F♯", "B♭"): the notes of the
@@ -78,9 +79,15 @@ export const SCALE_CSS = `
 .keybtn.sj-more:hover::after{opacity:0}
 .sj-marks{position:absolute;top:2px;left:3px;right:3px;display:flex;justify-content:space-between;align-items:flex-start;direction:ltr;pointer-events:none;line-height:1;z-index:1}
 .sj-slot{min-width:16px;height:15px;display:flex;align-items:center;justify-content:center}
-.sj-mark{display:block;font-size:10px;line-height:1;padding:1px 2px 3px;border-radius:5px}
+.sj-mark{display:block;font-size:11px;line-height:1;padding:1px 2px 3px;border-radius:5px}
 .sj-slot[data-scale-slot="l"] .sj-mark{background:hsla(28,100%,60%,.22);box-shadow:inset 0 -2px 0 hsl(28,100%,55%)}
 .sj-slot[data-scale-slot="r"] .sj-mark{background:hsla(198,100%,60%,.22);box-shadow:inset 0 -2px 0 hsl(198,100%,50%)}
+.sj-legend{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:3px 8px;direction:ltr;margin:0 0 8px;font-family:var(--f-app);font-size:9.5px;font-weight:700;line-height:1.3;color:var(--muted)}
+.sj-legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.sj-legend-w{flex:1 0 100%;justify-content:center;white-space:normal!important;text-align:center;font-weight:600}
+.sj-sw{display:inline-block;width:12px;height:9px;border-radius:3px}
+.sj-sw[data-scale-slot="l"]{background:hsla(28,100%,60%,.22);box-shadow:inset 0 -2px 0 hsl(28,100%,55%)}
+.sj-sw[data-scale-slot="r"]{background:hsla(198,100%,60%,.22);box-shadow:inset 0 -2px 0 hsl(198,100%,50%)}
 .sj-dot{position:absolute;bottom:4px;right:5px;width:4px;height:4px;border-radius:50%;background:var(--clay-ink,#b5532f);opacity:.38;pointer-events:none}
 .sj-pips{display:flex;flex-wrap:wrap;gap:5px;margin:4px 0 3px}
 .sj-pip{display:inline-flex;align-items:center;gap:4px;font-family:var(--f-app);font-size:11px;font-weight:700;line-height:1.3;color:var(--muted);border:1px solid var(--bd4);border-radius:999px;padding:3px 9px;white-space:nowrap}
@@ -131,6 +138,18 @@ export function ScaleKeyMarks({ map, typeId, keyId, lang }: { map: ScaleMap; typ
     </span>
   );
   return <span className="sj-marks" data-scale-marks={keyId}>{slot("l", l)}{slot("r", r)}</span>;
+}
+
+/* What the marks on the key tiles mean, one small line under them, drawn only while the chosen type shows a mark: which corner is
+   which hand, and the three marks in the words the rest of the journey uses. Left to right in every language, like the tiles. */
+export function ScaleMarksLegend({ lang }: { lang: string }) {
+  return (
+    <div className="sj-legend" data-scale-legend="1">
+      <span><i className="sj-sw" data-scale-slot="l" aria-hidden="true" /> {handWord("left", lang)}</span>
+      <span>{handWord("right", lang)} <i className="sj-sw" data-scale-slot="r" aria-hidden="true" /></span>
+      <span className="sj-legend-w">{[1, 2, 3].map(l => SCALE_GLYPH[l] + " " + markWord(l as Lvl, lang)).join(" · ")}</span>
+    </div>
+  );
 }
 
 /* "1 Listen  2 Lights on  3 Lights off" for the scale and hand on the Teacher page. Listening is never measured, so its

@@ -639,7 +639,7 @@ const SIGHT_ROUND = 10; // notes per sight-reading round
 /* the scale journey of card 01 (round 2, 2026-12-11): the marks and the next step come from scale-progress.ts, the surfaces from ScaleJourney.tsx */
 import { SCALE_PATH, scaleLevel, scaleNext, scaleCounts, scaleRewardOffer } from "./scale-progress";
 import { readScaleMap, scaleName } from "./scale-progress-store";
-import { ScaleStartTile, ScaleKeyMarks, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord } from "./ScaleJourney";
+import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord } from "./ScaleJourney";
 /* The cards of one group in the order they are shown and numbered: its lessons
    (stages) and its Play Along doors, lessons first unless PATHWAY_ORDER names a
    different order for the group (foundation puts the song door second). */
@@ -653,7 +653,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: the first-time reward of a mark is really paid by this build, so its amount may be shown   // top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -748,6 +748,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
      row, full width. */
   function renderStagePanel(openStage) {
     const isScale = openStage.id === "scale";
+    const typeHasMark = isScale && !!selectedType && KEYS_12.some(k => scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "left" }) > 0 || scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "right" }) > 0);
     return (
     <div className="keypanel" style={{
       "--ac": openStage.color,
@@ -842,6 +843,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               );
             })}
           </div>
+          {typeHasMark && <ScaleMarksLegend lang={lang} />}
           {!selectedType && (
             <div style={{ textAlign: "center", fontSize: "9.5px", color: "var(--muted)", fontFamily: "var(--f-num, monospace)", lineHeight: 1.5 }}>{lc.pickKeyHint}</div>
           )}
@@ -860,7 +862,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     return (
       <Fragment>
         {scaleStep && (
-          <ScaleStartTile step={scaleStep} lang={lang} fresh={scaleN.lit === 0} notes={scaleDrillLen(type && type.demo)}
+          <ScaleStartTile step={scaleStep} lang={lang} fresh={scaleN.lit === 0} notes={scaleDrillLen(type && type.demo, !rewardOn)}
             reward={rewardOn ? scaleRewardOffer(scaleMap, scaleStep, Date.now()).amount : 0} onGo={goScaleStep} />
         )}
         {scaleFolded ? (

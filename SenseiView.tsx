@@ -64,7 +64,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
               const scLevel = sc ? scaleLevel(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand }) : 0;
               const scMain = sc && guideReady && scLevel >= 1 ? "off" : "full";
               const scAlt = scMain === "off" ? "full" : "off";
-              const scLen = sc ? scaleDrillLen(sc.notes) : 0;
+              const scLen = sc ? scaleDrillLen(sc.notes, !guideReady) : 0;
               const scBlack = sc ? scaleBlackKeys(sc.notes, sc.spelled) : [];
               const scOffer = sc && guideReady ? scaleRewardOffer(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand, guide: scMain }, Date.now()).amount : 0;
               if (hasSeq) {
