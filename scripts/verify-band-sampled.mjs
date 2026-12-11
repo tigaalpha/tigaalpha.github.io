@@ -1,12 +1,35 @@
-/* verify-band-sampled.mjs — the band with real instrument samples against the same band synthesised, rendered offline in Chromium (OfflineAudioContext, no speakers needed).
+/* verify-band-sampled.mjs — the band with its RECORDED instruments, rendered offline in Chromium (OfflineAudioContext, no speakers needed)
+   from the shipped MP3s through the real loader, and measured. Nobody listens here: every line below is a number.
 
-   Serves public/ over HTTP so the real loader (fetch + decodeAudioData of the shipped MP3s) runs, bundles the real play-along-band.ts with the lab's music-engine stub, renders each
-   styled scenario twice (samples off / samples on) and checks that the sampled band is a drop-in: nothing clips, the level stays within 2 dB of the synthesised band, no extra energy
-   in the player's octave (800-2500 Hz), the mic blacklist marks every sampled note too, and the samples really were used (and not used for the default band).
+     node scripts/verify-band-sampled.mjs                     (everything; about ten minutes on a busy machine)
+     ONLY=lab,voices node scripts/verify-band-sampled.mjs     (a subset: lab · voices · styles · moods · songs)
+     VOICES_JSON=<file>   also write the voice table as JSON (the before / after of a change)
+     BAND_TREE=<dir>      take play-along-band.ts, band-samples.ts and public/band-samples from another tree (a checkout of an older
+                          commit with the lab door patched in), to measure it with THIS script
 
-     node scripts/verify-band-sampled.mjs        (calibrate: SAMPLE_K in play-along-band.ts, from the dB differences printed here) */
+   lab      the offline lab's filters against the browser's. scripts/band-audio-lab.mjs renders the band for every other gate, so its
+            biquads (low-pass, high-pass, band-pass, the two shelves) are held against Chromium's own getFrequencyResponse().
+   voices   ONE NOTE of every recorded instrument, played alone through the band's own chain the way the band books it in real songs
+            (the call with the median length, taken from what the band really booked: opts.lab of createBand), once with the recording
+            and once with the synthesised voice it replaces:
+              level     RMS at the band bus over the heard part of the note (its booked length)      recorded within 2 dB of synthesised
+              speaks    ms from the booked time until the 10 ms level is within 10 dB of that level   recorded within 25 ms
+              brighter  spectral centroid at half and at twice the booked loudness                    harder is brighter, never darker
+              release   no click where the note ends, and it is not chopped
+   styles   the band of each style with samples against the same band synthesised (the drop-in rules: nothing clips, the level, the
+            player's octave, the bass, the mic blacklist)
+   moods    the same for each mood character
+   songs    REAL SONGS with the mood and the style the game gives them, the recorded instruments loaded, against the player's own note
+            (piano-voice.ts, the modelled voice the 12 dB rule is defined on, and the sampled grand the player really hears): one song
+            for every style and one for every mood character; the band 12 dB or more under the note at the 90th percentile and not
+            more than 20 dB under; no clipped sample; and the loudness of the whole mix (band and player, BS.1770) the same from song
+            to song within 2 LU.
+
+   LIMITS: this is Chromium's decoder and Chromium's DynamicsCompressorNode; a phone's speaker and another browser's compressor are not
+   measured. "Level", "speaks" and "brighter" are what a meter reads; how the instruments SOUND is for the owner's ears. */
 import fs from "node:fs";
 import path from "node:path";
+import http from "node:http";
 import { execSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
@@ -20,13 +43,18 @@ const pw = pwm.chromium ? pwm : pwm.default;
 const EXE = process.env.CHROMIUM_PATH || (fs.existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
 const OUT = path.resolve("node_modules/.cache/pa-band-sampled");
 fs.mkdirSync(OUT, { recursive: true });
+const ONLY = (process.env.ONLY || "").split(",").filter(Boolean);
+const want = (k) => !ONLY.length || ONLY.includes(k);
+const TREE = process.env.BAND_TREE ? path.resolve(process.env.BAND_TREE) : "";
+const src = (f) => (TREE && fs.existsSync(path.join(TREE, f)) ? path.join(TREE, f) : path.resolve(f));
+if (TREE) console.log("BAND_TREE: the band, the sampler and the samples are taken from " + TREE + " where it has them");
 
 // ── what the band imports from music-engine, on an offline context ──
 const STUB = `
 let _ac = null, _bus = null;
 export let _sfxMuted = false, _micSafe = false;
 export function __setContext(ac, path) {
-  _ac = ac; _bus = ac.createGain(); _bus.gain.value = 0.9;
+  _ac = ac; _bus = ac.createGain(); _bus.gain.value = 0.9; _buf = null;
   if (!path) { _bus.connect(ac.destination); return; }
   // what a phone speaker plays (nothing below ~300 Hz, nothing above ~9 kHz), or only the middle of the
   // spectrum (700 Hz – 5 kHz), where the strings, the brass and the plucks live and the bass does not
@@ -55,14 +83,49 @@ export function _accNoise(ac) {
   _buf = b; return b;
 }
 `;
-// ── the page: render one scenario and measure it ──
-const PAGE = `
+// ── the page ── (no back-ticks and no dollar-brace inside: it is written out from a template string)
+const PAGE = String.raw`
 import * as B from "__BAND__";
 import * as ME from "__STUB__";
 import * as S from "__SAMPLES__";
+import * as P from "__PIANO__";
 import { MOOD_DEVICES, MOOD_CENTRE } from "__MOOD__";
 const SR = 44100;
 const CH = { C: [0, 4, 7], F: [5, 9, 0], G: [7, 11, 2], Am: [9, 0, 4] }, ROOT = { C: 0, F: 5, G: 7, Am: 9 };
+const dB = (x) => 20 * Math.log10(Math.max(1e-9, x));
+function fft(re, im) { const m = re.length; for (let i = 1, j = 0; i < m; i++) { let bit = m >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } } for (let len = 2; len <= m; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang); for (let i = 0; i < m; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr; re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi; const tt = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = tt; } } } }
+
+/* ── the decoded instruments, kept for the whole run ──
+   The first use fetches and decodes EVERY instrument of the manifest through the real loader (band-samples.ts loadBandSamples: fetch +
+   decodeAudioData of the shipped MP3s) and keeps the decoded buffers; after that a render gets its instruments from that store
+   (_setBandSamples), because a hundred renders would otherwise fetch and decode the same hundred files a hundred times. */
+let STORE = null, MANIFEST = null;
+async function store() {
+  if (STORE) return STORE;
+  MANIFEST = (await (await fetch("band-samples/manifest.json")).json()).instruments;
+  const names = Object.keys(MANIFEST), ctx = new OfflineAudioContext(2, SR, SR);
+  S._clearBandSamples();
+  const ok = await S.loadBandSamples(ctx, names);
+  STORE = { ok, bufs: {} };
+  for (const nm of names) { const m = new Map(); for (const n of MANIFEST[nm].notes) { const r = S.sampleBuffer(nm, n, 0.01); if (r) m.set(n, r.buf); } STORE.bufs[nm] = m; }
+  S._clearBandSamples();
+  return STORE;
+}
+async function useSamples(names) {
+  const st = await store();
+  S._clearBandSamples();
+  for (const nm of names || []) if (st.bufs[nm] && st.bufs[nm].size) S._setBandSamples(nm, st.bufs[nm], MANIFEST[nm].bend && MANIFEST[nm].bend > 0 ? MANIFEST[nm].bend : 1.5);
+  S._stats.played = 0; S._stats.by = {};
+}
+window.__manifest = async function () { const st = await store(); return { ok: st.ok, names: Object.keys(MANIFEST), notes: Object.fromEntries(Object.entries(st.bufs).map(([k, m]) => [k, m.size])) }; };
+
+/* ── lab: a BiquadFilterNode's own response, for the comparison with scripts/band-audio-lab.mjs ── */
+window.__filters = function (list, hz) {
+  const ctx = new OfflineAudioContext(1, 128, SR), f = new Float32Array(hz), mag = new Float32Array(hz.length), ph = new Float32Array(hz.length);
+  return list.map((c) => { const b = ctx.createBiquadFilter(); b.type = c.type; b.frequency.value = c.f; b.Q.value = c.q; b.gain.value = c.gain || 0; b.getFrequencyResponse(f, mag, ph); return Array.from(mag, (m) => 20 * Math.log10(m)); });
+};
+
+/* ── styles / moods: one synthetic scenario (a chord progression in C, a combo that builds), rendered and measured ── */
 window.__render = async function (cfg) {
   const { seconds = 27, bpm = 100, bpb = 4, hand = "right", level = 2, style = "", segs, prog, phone = false } = cfg;
   ME.__marks.length = 0;
@@ -91,7 +154,6 @@ window.__render = async function (cfg) {
   let peak = 0, clip = 0; for (let i = 0; i < n; i++) { const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > peak) peak = a; if (a > 0.99) clip++; }
   // a spectrogram, log-frequency, for a human to look at
   const N = 2048, hop = 1024, frames = Math.floor((n - N) / hop), cw = Math.min(1200, frames), H = 200;
-  const fft = (re, im) => { const m = re.length; for (let i = 1, j = 0; i < m; i++) { let bit = m >> 1; for (; j & bit; bit >>= 1) j ^= bit; j ^= bit; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let len = 2; len <= m; len <<= 1) { const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang); for (let i = 0; i < m; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) { const ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr; re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi; const tt = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = tt; } } } };
   const cv = document.createElement("canvas"); cv.width = cw; cv.height = H; const cx = cv.getContext("2d"); cx.fillStyle = "#000"; cx.fillRect(0, 0, cw, H);
   const win = new Float32Array(N); for (let i = 0; i < N; i++) win[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (N - 1));
   const re = new Float32Array(N), im = new Float32Array(N);
@@ -114,7 +176,185 @@ window.__render = async function (cfg) {
     png: cv.toDataURL("image/png"),
   };
 };
+
+/* ── measurement helpers ── */
+/* the lab's own Welch spectrum and melody mask (scripts/band-audio-lab.mjs spectrum(), melodyMask()), formula for formula */
+function spectrum(buf, win) { const hop = win / 2, re = new Float32Array(win), im = new Float32Array(win), acc = new Float64Array(win / 2); let frames = 0; for (let o = 0; o + win <= buf.length; o += hop) { for (let i = 0; i < win; i++) { const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (win - 1)); re[i] = buf[o + i] * w; im[i] = 0; } fft(re, im); for (let k = 0; k < win / 2; k++) acc[k] += re[k] * re[k] + im[k] * im[k]; frames++; } for (let k = 0; k < acc.length; k++) acc[k] /= Math.max(1, frames); return { acc, hzPerBin: SR / win, winSum: win * 0.5 }; }
+function melodyMask(wet, melody, ref) {
+  const a = spectrum(wet, 8192), b = spectrum(ref, 8192), out = [];
+  for (const n of melody) { const f = 440 * Math.pow(2, (n.midi - 69) / 12); const k0 = Math.max(1, Math.round((f * Math.pow(2, -1 / 12)) / a.hzPerBin)), k1 = Math.min(a.acc.length - 1, Math.round((f * Math.pow(2, 1 / 12)) / a.hzPerBin)); let ea = 0, eb = 0; for (let k = k0; k <= k1; k++) { ea += a.acc[k]; eb += b.acc[k]; } out.push(dB(Math.sqrt(ea / Math.max(1, k1 - k0 + 1) / a.winSum)) - dB(Math.sqrt(eb / Math.max(1, k1 - k0 + 1) / b.winSum))); }
+  const s = out.slice().sort((x, y) => x - y);
+  return s.length ? { median: s[Math.floor(s.length / 2)], p90: s[Math.floor((s.length - 1) * 0.9)], max: s[s.length - 1], n: s.length } : null;
+}
+/* BS.1770 K-weighting at 44.1 kHz (the two filters of the recommendation, from its analogue prototype) and gated loudness in LUFS */
+function kWeight(x) {
+  const y = new Float32Array(x.length);
+  const run = (b0, b1, b2, a1, a2, inp, out) => { let x1 = 0, x2 = 0, y1 = 0, y2 = 0; for (let i = 0; i < inp.length; i++) { const v = inp[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; out[i] = o; } };
+  { const f0 = 1681.974450955533, G = 3.999843853973347, Q = 0.7071752369554196, K = Math.tan(Math.PI * f0 / SR), Vh = Math.pow(10, G / 20), Vb = Math.pow(Vh, 0.4996667741545416), a0 = 1 + K / Q + K * K;
+    run((Vh + Vb * K / Q + K * K) / a0, 2 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0, x, y); }
+  { const f0 = 38.13547087602444, Q = 0.5003270373238773, K = Math.tan(Math.PI * f0 / SR), a0 = 1 + K / Q + K * K; const z = new Float32Array(x.length);
+    run(1, -2, 1, 2 * (K * K - 1) / a0, (1 - K / Q + K * K) / a0, y, z); return z; }
+}
+function lufs(L, R, from, to) {
+  const kl = kWeight(L), kr = R === L ? kl : kWeight(R), blk = Math.round(0.4 * SR), hop = Math.round(0.1 * SR), z = [];
+  for (let a = Math.max(0, Math.floor(from * SR)); a + blk <= Math.min(L.length, Math.floor(to * SR)); a += hop) { let s = 0; for (let i = a; i < a + blk; i++) s += kl[i] * kl[i] + kr[i] * kr[i]; z.push(s / blk); }
+  const lk = (m) => -0.691 + 10 * Math.log10(Math.max(1e-12, m));
+  const g1 = z.filter((m) => lk(m) > -70); if (!g1.length) return -99;
+  const rel = lk(g1.reduce((p, q) => p + q, 0) / g1.length) - 10, g2 = g1.filter((m) => lk(m) > rel);
+  return g2.length ? lk(g2.reduce((p, q) => p + q, 0) / g2.length) : -99;
+}
+const fakeClock = (real) => { const o = { t: 0 }; o.ac = new Proxy(real, { get(t, k) { if (k === "currentTime") return o.t; const v = t[k]; return typeof v === "function" ? v.bind(t) : v; } }); return o; };
+const bandOpts = (c, lead, extra) => { const spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len; return { bars: c.bars, beatsPerBar: c.bpb, pickup: c.pickup || 0, spb, lead, endBeat, hand: "right", level: 2, bpm: c.bpm, style: c.style, mood: c.mood, mel: c.mel, ...(extra || {}) }; };
+const STATE = { combo: 12, fever: false, mega: false, pitched: true, soft: false, micOpen: false, recent: 1 };
+
+/* ── songs: a real song the way the game plays it (its style, its mood, the tune it hands the band), the band alone and with the player ── */
+window.__song = async function (c) {
+  const lead = 0.6, tail = 3, spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len, seconds = lead + endBeat * spb + tail;
+  const names = B.bandSampleNames(c.style, c.mood);
+  await useSamples(c.samples === false ? [] : names);
+  const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
+  ME.__setContext(ck.ac);
+  const band = B.createBand(bandOpts(c, lead));
+  for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) { ck.t = t; band.setState({ ...STATE, combo: c.combo == null ? 12 : c.combo, fever: !!c.fever }); band.pump(t, (x) => x, 1, 0); }
+  const by = { ...S._stats.by }, played = S._stats.played;
+  const buf = await real.startRendering();
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, wet = new Float32Array(n);
+  let peak = 0, clip = 0; for (let i = 0; i < n; i++) { wet[i] = (L[i] + R[i]) / 2; const a = Math.max(Math.abs(L[i]), Math.abs(R[i])); if (a > peak) peak = a; if (a >= 0.999) clip++; }
+  /* the player's own notes through the same 0.9 bus gain: the modelled voice (what the 12 dB rule is defined on: band-audio-lab.mjs
+     renderMelodyRef) and the sampled grand the player hears once it is loaded */
+  const noteRef = async (sampled) => {
+    if (sampled) await useSamples(["acoustic_grand_piano"]);
+    const rc = new OfflineAudioContext(1, Math.round(SR * seconds), SR), rb = rc.createGain(); rb.gain.value = 0.9; rb.connect(rc.destination);
+    const nz = rc.createBuffer(1, Math.floor(SR * 0.3), SR); { const d = nz.getChannelData(0); let s = 4242; for (let i = 0; i < d.length; i++) { s = (s * 1103515245 + 12345) & 0x7fffffff; d[i] = (s / 0x3fffffff) - 1; } }
+    for (const nn of c.mel) { const f = 440 * Math.pow(2, (nn.midi - 69) / 12), at = lead + nn.beat * spb, dur = Math.max(0.18, nn.dur * spb * 0.92); if (at + dur < seconds - 0.1) P.pianoNote(rc, rb, f, at, { dur, velocity: 1, noise: nz, sampled }); }
+    return (await rc.startRendering()).getChannelData(0);
+  };
+  const ref = await noteRef(false), refG = c.grand === false ? null : await noteRef(true);
+  const t0 = lead, t1 = lead + endBeat * spb;
+  const rms = (x, a, b) => { let s = 0, k = 0; for (let i = Math.floor(a * SR); i < Math.min(x.length, Math.floor(b * SR)); i++) { s += x[i] * x[i]; k++; } return dB(Math.sqrt(s / Math.max(1, k))); };
+  const mix = (r) => { const ml = new Float32Array(n), mr = new Float32Array(n); for (let i = 0; i < n; i++) { ml[i] = L[i] + r[i]; mr[i] = R[i] + r[i]; } return [ml, mr]; };
+  const [ml, mr] = mix(refG || ref);
+  let mixPeak = 0; for (let i = 0; i < n; i++) mixPeak = Math.max(mixPeak, Math.abs(ml[i]), Math.abs(mr[i]));
+  let sh = [0, 0, 0, 0]; { let m = 1; while (m < n) m <<= 1; m = Math.min(m, 1 << 21); const re = new Float32Array(m), im = new Float32Array(m); for (let i = 0; i < Math.min(n, m); i++) re[i] = wet[i]; fft(re, im); let tot = 0; for (let k = 1; k < m / 2; k++) { const f = k * SR / m, e = re[k] * re[k] + im[k] * im[k]; tot += e; sh[f < 250 ? 0 : f < 800 ? 1 : f < 2500 ? 2 : 3] += e; } sh = sh.map((x) => +(100 * x / tot).toFixed(1)); }
+  return { names, by, played, peakDb: dB(peak), clip, mixPeakDb: dB(mixPeak), whole: rms(wet, t0, t1), share: sh,
+    mask: melodyMask(wet, c.mel, ref), maskGrand: refG ? melodyMask(wet, c.mel, refG) : null,
+    lufsBand: lufs(L, R, t0, t1), lufsNote: lufs(refG || ref, refG || ref, t0, t1), lufsMix: lufs(ml, mr, t0, t1),
+    letters: [...new Set(band.log.flatMap((e) => (e.parts || "").split("")))].sort().join("") };
+};
+
+/* ── voices ── */
+const inReach = (name, m) => { const r = S.sampleRange(name); return !!r && m >= r[0] && m <= r[1]; };
+const sig = (e) => e.fn + "|" + Math.round(e.args[0] * 1e5) + "|" + JSON.stringify(e.args.slice(1), (k, v) => (typeof v === "function" ? "fn" : v));
+const midisOf = (e) => (e.fn === "section" || e.fn === "keys" ? e.args[1].slice() : e.fn === "shot" ? [] : [e.args[1]]).sort((a, b) => a - b);
+const durOf = (e) => (e.fn === "timp" ? 0.6 : e.fn === "shot" ? e.args[3] : e.fn === "grand" ? Math.min(4.5, e.args[2]) : e.args[2]);
+/* what the band books for one song: every sounding voice call, and (samples loaded) which instrument each call played, read off the
+   sampler's own counter between one call and the next */
+async function bookings(c, sampled) {
+  await useSamples(sampled ? B.bandSampleNames(c.style, c.mood) : []);
+  const real = new OfflineAudioContext(2, SR, SR), ck = fakeClock(real);   // never rendered: only the bookings are wanted
+  ME.__setContext(ck.ac);
+  const out = [], lead = 0.6, spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len;
+  const snap = () => ({ ...S._stats.by });
+  const rec = { push(e) { if (out.length) out[out.length - 1].by1 = snap(); out.push({ fn: e[0], args: e[1], by0: snap() }); } };
+  const band = B.createBand(bandOpts(c, lead, { lab: { rec } }));
+  for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) { ck.t = t; band.setState(STATE); band.pump(t, (x) => x, 1, 0); }
+  if (out.length) out[out.length - 1].by1 = snap();
+  for (const e of out) { e.by = {}; for (const k of Object.keys(e.by1)) { const d = e.by1[k] - (e.by0[k] || 0); if (d > 0) e.by[k] = d; } delete e.by0; delete e.by1; e.h = Math.round((e.args[0] - lead) / (spb / 2)); }
+  return out;
+}
+/* the events of one song: a call that played a recording, and the call(s) that sound in its place when nothing is loaded. Mostly that
+   is the same call (the voice chooses for itself); where the band chooses at the call site (a glockenspiel or a celesta, the electric
+   piano or a pad) the stand-in is the call booked at the same moment for the same notes. */
+function eventsOf(A, Bk, c, songIx) {
+  const bSig = new Map(); for (const e of Bk) { const s = sig(e); (bSig.get(s) || bSig.set(s, []).get(s)).push(e); }
+  const aSig = new Set(A.map(sig));
+  const bOnly = Bk.filter((e) => !aSig.has(sig(e)));
+  const ev = [], loose = [];
+  for (const e of A) {
+    const insts = Object.keys(e.by); if (!insts.length) continue;
+    const label = e.fn === "shot" ? "drum_kit " + e.args[1] : insts.sort().join(" + ");
+    if (bSig.has(sig(e))) ev.push({ label, fn: e.fn, A: [e], B: [e], dur: durOf(e), song: songIx });
+    else loose.push({ e, label });
+  }
+  /* calls only the sampled band makes: the notes of one strummed or rolled chord are one event */
+  loose.sort((x, y) => x.e.args[0] - y.e.args[0]);
+  const groups = [];
+  for (const l of loose) { const g = groups.find((q) => q.label === l.label && q.fn === l.e.fn && l.e.args[0] - q.t0 < 0.08 && l.e.args[0] >= q.t0); if (g) g.A.push(l.e); else groups.push({ label: l.label, fn: l.e.fn, t0: l.e.args[0], A: [l.e] }); }
+  for (const g of groups) {
+    const want = JSON.stringify([...new Set(g.A.flatMap(midisOf))].sort((a, b) => a - b));
+    const alt = bOnly.find((b) => Math.abs(b.args[0] - g.t0) < 0.03 && JSON.stringify(midisOf(b)) === want);
+    ev.push({ label: g.label, fn: g.fn, A: g.A, B: alt ? [alt] : null, dur: Math.max(...g.A.map((e) => e.args[0] - g.t0 + durOf(e))), song: songIx });
+  }
+  return ev;
+}
+function replayCall(V, e, shift, vk) {
+  const a = e.args.slice(); a[0] = a[0] + shift;
+  if (e.fn === "section") { a[3] = { ...a[3], v: a[3].v * vk }; return V.section(...a); }
+  if (e.fn === "bass" || e.fn === "pluck" || e.fn === "keys" || e.fn === "grand") { a[3] = a[3] * vk; return V[e.fn](...a); }
+  if (e.fn === "timp") { a[2] = a[2] * vk; return V.timp(...a); }
+  if (e.fn === "shot") {
+    const when = a[0], key = a[1], v = a[2] * vk;
+    if (key === 36) return V.proKick(when, v); if (key === 38) return V.proSnare(when, v); if (key === 39) return V.proClap(when, v);
+    if (key === 42 || key === 46) return V.proHat(when, v, key === 46); if (key === 51) return V.proRide(when, v); if (key === 49) return V.proCrash(when, v);
+    if (key === 37) return V.proRim(when, v); if (key === 41 || key === 45 || key === 48) return V.proTom(when, key === 41 ? 105 : key === 45 ? 150 : 200, v);
+    /* 54, the tambourine: the band books it in play() as "the one-shot, or else these two" (the hand percussion of the mood devices); the same line here */
+    if (key === 54) { if (!V.shot(54, when, v, a[3])) { V.metal(when, 0.1 * v, 0.07, 6500, 2.3); V.noiseHit(when, 0.05 * v, "highpass", 8000, 0.7, 0.05); } }
+  }
+}
+/* one event, alone, through the band's own chain */
+async function playEvent(ev, c, sampled, vk) {
+  const calls = sampled ? ev.A : ev.B;
+  await useSamples(sampled ? B.bandSampleNames(c.style, c.mood) : []);
+  const T0 = 0.5, heard = Math.max(0.12, Math.min(6, ev.dur)), seconds = T0 + heard + 2.5;
+  const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
+  ME.__setContext(ck.ac);
+  const lab = {};
+  const band = B.createBand(bandOpts(c, 0.6, { lab })); band.setState(STATE);
+  const t00 = Math.min(...ev.A.map((e) => e.args[0]));
+  for (const e of calls) replayCall(lab.voices, e, T0 - t00, vk);
+  const buf = await real.startRendering();
+  const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, x = new Float32Array(n);
+  let peak = 0; for (let i = 0; i < n; i++) { x[i] = (L[i] + R[i]) / 2; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
+  const a = Math.floor(T0 * SR), b = Math.min(n, Math.floor((T0 + heard) * SR));
+  let s = 0; for (let i = a; i < b; i++) s += x[i] * x[i];
+  const level = dB(Math.sqrt(s / Math.max(1, b - a)));
+  const kx = kWeight(x); let ks = 0; for (let i = a; i < b; i++) ks += kx[i] * kx[i];
+  /* speaks: the first moment the level of the last 10 ms is within 10 dB of the level of the heard part */
+  const W = Math.round(SR * 0.01), ps = new Float64Array(n + 1); for (let i = 0; i < n; i++) ps[i + 1] = ps[i] + x[i] * x[i];
+  const env = (i) => Math.sqrt((ps[i] - ps[Math.max(0, i - W)]) / W), th = Math.pow(10, (level - 10) / 20);
+  let on = -1; for (let i = Math.max(W, a - Math.round(SR * 0.2)); i < n; i += 8) if (env(i) >= th) { on = i; break; }
+  /* release: how long after the booked end the level is 20 dB under the heard level; and a click there: the largest second difference
+     of the waveform from 50 ms before the end to 0.4 s after it, against the largest while the note was sounding (dB; 0 or less = none) */
+  let rel = -1; for (let i = b; i < n; i += 8) if (env(i) < Math.pow(10, (level - 20) / 20)) { rel = i; break; }
+  const d2 = (i) => Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]);
+  let body = 0, edge = 0; for (let i = a + Math.round(SR * 0.03) + 2; i < b - Math.round(SR * 0.05); i++) body = Math.max(body, d2(i)); for (let i = Math.max(2, b - Math.round(SR * 0.05)); i < Math.min(n, b + Math.round(SR * 0.4)); i++) edge = Math.max(edge, d2(i));
+  /* brightness: the spectral centroid of the heard part; and the level in 250-1000 Hz, where the tune's own notes are */
+  let m = 1; while (m < b - a) m <<= 1; m = Math.min(m, 1 << 18); const re = new Float32Array(m), im = new Float32Array(m), nn = Math.min(m, b - a);
+  for (let i = 0; i < nn; i++) re[i] = x[a + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (nn - 1)));
+  fft(re, im); let tot = 0, cen = 0, mid = 0; for (let k = 1; k < m / 2; k++) { const f = k * SR / m, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += e * f; if (f >= 250 && f < 1000) mid += e; }
+  return { level, levelK: dB(Math.sqrt(ks / Math.max(1, b - a))), mid: 10 * Math.log10(Math.max(1e-30, mid) / Math.max(1e-30, tot)) + level, onMs: on < 0 ? null : 1000 * (on / SR - T0), relMs: rel < 0 ? null : 1000 * (rel - b) / SR, clickDb: dB(edge / Math.max(1e-12, body)), centroid: tot ? cen / tot : 0, peakDb: dB(peak), heard, by: { ...S._stats.by } };
+}
+window.__voices = async function (songs) {
+  const st = await store();
+  const all = [];
+  for (let i = 0; i < songs.length; i++) { const A = await bookings(songs[i], true), Bk = await bookings(songs[i], false); for (const e of eventsOf(A, Bk, songs[i], i)) all.push(e); }
+  /* one row per instrument; a sustained voice (section) is looked at twice, as a short note and as a held one */
+  const rows = {};
+  for (const e of all) { const key = e.label + (e.fn === "section" ? (e.dur < 1 ? " · short" : " · held") : ""); (rows[key] = rows[key] || []).push(e); }
+  const out = [];
+  for (const key of Object.keys(rows).sort()) {
+    const list = rows[key].slice().sort((p, q) => p.dur - q.dur || p.song - q.song);
+    const ev = list[Math.floor((list.length - 1) / 2)], c = songs[ev.song];
+    const row = { key, n: list.length, songs: new Set(list.map((e) => e.song)).size, from: c.id, style: c.style, mood: c.mood ? c.mood.character : "", fn: ev.fn, dur: ev.dur, durP10: list[Math.floor((list.length - 1) * 0.1)].dur, durP90: list[Math.floor((list.length - 1) * 0.9)].dur, midis: [...new Set(ev.A.flatMap(midisOf))], standIn: !ev.B ? "none" : ev.B === ev.A || ev.B[0] === ev.A[0] ? "same call" : ev.B[0].fn };
+    row.rec = await playEvent(ev, c, true, 1);
+    row.syn = ev.B ? await playEvent(ev, c, false, 1) : null;
+    row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);
+    out.push(row);
+  }
+  return { loaded: st.ok, rows: out, events: all.length };
+};
 `;
+
 const PROG = ["C", "C", "F", "C", "C", "F", "G", "C", "C", "F", "C", "F", "Am", "F", "G", "C"];
 const CLEAN = { combo: 0, fever: false, mega: false, pitched: true, soft: false, micOpen: false };
 const SCEN = {
@@ -134,22 +374,22 @@ const SCEN = {
 const dir = path.join(OUT, "src"); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "stub.js"), STUB);
 fs.writeFileSync(path.join(dir, "page.js"), PAGE);
-const bandPath = path.resolve("play-along-band.ts");
 const plug = { name: "stub", setup(b) {
   b.onResolve({ filter: /music-engine$/ }, () => ({ path: path.join(dir, "stub.js") }));
-  b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: bandPath }));
-  b.onResolve({ filter: /^__SAMPLES__$/ }, () => ({ path: path.resolve("band-samples.ts") }));
+  b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: src("play-along-band.ts") }));
+  b.onResolve({ filter: /(^__SAMPLES__$|\/band-samples$)/ }, () => ({ path: src("band-samples.ts") }));   // one copy of the sampler for the band, the piano and this page
   b.onResolve({ filter: /^__MOOD__$/ }, () => ({ path: path.resolve("play-along-mood.ts") }));
+  b.onResolve({ filter: /^__PIANO__$/ }, () => ({ path: path.resolve("piano-voice.ts") }));
   b.onResolve({ filter: /^__STUB__$/ }, () => ({ path: path.join(dir, "stub.js") }));
 } };
 const bundle = await build({ entryPoints: [path.join(dir, "page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts" }, logLevel: "error" });
 
-import http from "node:http";
-const PUB = path.resolve("public");
+const PUB = src("public/band-samples") === path.resolve("public/band-samples") ? path.resolve("public") : path.join(TREE, "public");
 const server = http.createServer((q, s) => { const u = decodeURIComponent(q.url.split("?")[0]); const f = u === "/" ? null : path.join(PUB, u); if (!f) { s.writeHead(200, { "content-type": "text/html" }); return s.end("<!doctype html><meta charset=utf8><body></body>"); } if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); return s.end(); } s.writeHead(200, { "content-type": f.endsWith(".json") ? "application/json" : f.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream" }); s.end(fs.readFileSync(f)); });
 await new Promise((r) => server.listen(0, "127.0.0.1", r)); const URL = "http://127.0.0.1:" + server.address().port + "/";
 const browser = await pw.chromium.launch({ executablePath: EXE });
 const page = await browser.newPage();
+const pageErrors = []; page.on("pageerror", (e) => pageErrors.push(e.message));
 await page.goto(URL);
 await page.addScriptTag({ content: bundle.outputFiles[0].text });
 const run = async (name, extra = {}) => {
@@ -181,46 +421,179 @@ if (process.env.MOODDIAG) {
 let pass = 0, fail = 0;
 const ok = (c, msg) => { if (c) { pass++; console.log("PASS  " + msg); } else { fail++; console.log("FAIL  " + msg); } };
 const db = (v) => 20 * Math.log10(v + 1e-9);
+const f1 = (x) => (x == null || !isFinite(x) ? "n/a" : (x >= 0 ? "+" : "") + x.toFixed(1));
+
+/* ── lab: the offline lab's biquads are the browser's ── */
+if (want("lab")) {
+  console.log("\n── the offline lab's filters against Chromium's own ──");
+  const LAB = await import("./band-audio-lab.mjs");
+  /* every kind of filter the band, the hall and the player's piano build, with the values they give them */
+  const list = [
+    { type: "highshelf", f: 4200, q: 1, gain: 4.5, what: "the band's air shelf" },
+    { type: "highshelf", f: 2000, q: 1, gain: -6, what: "a shelf that cuts" }, { type: "lowshelf", f: 250, q: 1, gain: 3, what: "a low shelf" }, { type: "lowshelf", f: 120, q: 1, gain: -4, what: "a low shelf that cuts" },
+    { type: "lowpass", f: 1700, q: 0.5, what: "the bed" }, { type: "lowpass", f: 2600, q: -3, what: "the sampler's low-pass" }, { type: "lowpass", f: 2900, q: -6, what: "the hall's damping" }, { type: "lowpass", f: 420, q: 1.1, what: "the bass" },
+    { type: "highpass", f: 220, q: -3, what: "the hall's input" }, { type: "highpass", f: 7000, q: 0.707, what: "a cymbal" }, { type: "highpass", f: 1300, q: 0.707, what: "the exciter" },
+    { type: "bandpass", f: 1900, q: 5, what: "the rim" }, { type: "bandpass", f: 2100, q: 0.7, what: "the snare" },
+  ];
+  const hz = []; for (let f = 30; f < 20000; f *= 1.12) hz.push(f);
+  const mags = await page.evaluate(({ list, hz }) => window.__filters(list, hz), { list, hz });
+  const worst = list.map((c, i) => { const co = LAB.biquadCoeffs(c.type, c.f, c.q, c.gain || 0); let w = 0, at = 0; hz.forEach((f, k) => { if (mags[i][k] < -70) return; const d = Math.abs(LAB.biquadDb(co, f) - mags[i][k]); if (d > w) { w = d; at = f; } }); return { ...c, w, at }; });
+  for (const w of worst) console.log(`   ${w.type.padEnd(10)} ${String(w.f).padStart(5)} Hz  Q ${String(w.q).padStart(5)}  gain ${String(w.gain || 0).padStart(4)}   largest difference ${w.w.toFixed(3)} dB at ${Math.round(w.at)} Hz   (${w.what})`);
+  ok(worst.every((w) => w.w <= 0.05), `the lab's biquad coefficients give Chromium's own frequency response for all ${list.length} filters (largest difference ${Math.max(...worst.map((w) => w.w)).toFixed(3)} dB over ${hz.length} frequencies each)`);
+  const air = LAB.biquadCoeffs("highshelf", 4200, 1, 4.5);
+  ok(Math.abs(LAB.biquadDb(air, 100)) < 0.01 && Math.abs(LAB.biquadDb(air, 16000) - 4.5) < 0.1, `the air shelf leaves 100 Hz alone and lifts 16 kHz by 4.5 dB in the lab: ${LAB.biquadDb(air, 100).toFixed(2)} dB and ${LAB.biquadDb(air, 16000).toFixed(2)} dB (it was +13.67 dB and +0.95 dB)`);
+}
+
+/* ── the real songs (voices and songs both use them) ── */
+let SONGLIST = null, BANDN = null;
+async function songKit() {
+  if (SONGLIST) return SONGLIST;
+  const nd = path.join(OUT, "node"); fs.mkdirSync(nd, { recursive: true });
+  const b = (entry, out, extra = {}) => build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: path.join(nd, out), logLevel: "error", loader: { ".ts": "ts", ".tsx": "tsx" }, ...extra });
+  await b(path.resolve("play-along-mood.ts"), "mood.mjs"); await b(path.resolve("music-engine.tsx"), "me.mjs", { external: ["react"] }); await b(path.resolve("songs-data.ts"), "songs.mjs");
+  await b(src("play-along-band.ts"), "band.mjs", { plugins: [plug] });
+  const imp = (f) => import(pathToFileURL(path.join(nd, f)).href + "?" + Date.now());
+  const MOOD = await imp("mood.mjs"), me = await imp("me.mjs"), sd = await imp("songs.mjs"); BANDN = await imp("band.mjs");
+  if (sd.loadClassicalSongs) { try { await sd.loadClassicalSongs(); } catch (e) { /* the built-in list is enough */ } }
+  const { SONGS, SONG_GENRES, SONG_TIMESIG } = sd;
+  const bpbOf = (id) => parseInt(String(SONG_TIMESIG[id] || "4/4").split("/")[0], 10) || 4;
+  const noteMidi = (n) => { const m = /^([A-G][#b]?)(-?\d+)$/.exec(n); if (!m) return null; const pc = me._PCI[m[1].toUpperCase()]; return pc == null ? null : (parseInt(m[2], 10) + 1) * 12 + pc; };
+  /* a song the way use-play-along.ts bandArr() and makeBand() hand it to the band: its mood (none when the model is not sure of a dark
+     one), its style (its genre, or the one its mood names), its chords with that style's options, its tune */
+  const arr = (song) => { const bpb = bpbOf(song.id); let mood = null; try { mood = MOOD.songMood(song, { bpb, genre: SONG_GENRES[song.id] || song.sty || "", key: me.detectSongKey(song) }); } catch (e) { mood = null; } if (mood && mood.sure === false) mood = null; return { bpb, mood, style: SONG_GENRES[song.id] || song.sty || (mood ? mood.style : "") }; };
+  const cfgOf = (song, maxBars = 16, forceStyle = "") => {
+    const a = arr(song), style = forceStyle || a.style, pickup = me.pickupBeatsOf(song.seq, a.bpb) || 0;
+    let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...BANDN.bandChordOpts(style, a.mood) });
+    bars = bars.filter((x) => x.at < pickup + maxBars * a.bpb);
+    if (!bars.length) return null;
+    const endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len, mel = []; let beat = 0;
+    for (const [n, d] of song.seq) { if (n !== "R") { const m = noteMidi(n); if (m != null && beat < endBeat) mel.push({ beat, dur: d, midi: m }); } beat += d; }
+    return { id: song.id, bpm: song.bpm, bpb: a.bpb, pickup, bars, mel, mood: a.mood, style };
+  };
+  /* ONE song for every style of the band and ONE for every mood character, chosen by rule (never by hand, so a change of the mood model
+     or of the catalogue picks again by the same rule): among the songs of that style / character with a tune of 24 notes or more, a
+     tempo and sixteen bars, the one closest to 24 bars long, the alphabetically first of equals. A style no shipped song carries (the
+     jazz originals name theirs in the index: blues, swing, bossa) is played on the jazz pick. */
+  const usable = SONGS.filter((s) => s.seq && s.bpm && s.seq.filter(([n]) => n !== "R").length >= 24).map((s) => ({ s, a: arr(s), bars: s.seq.reduce((x, [, d]) => x + d, 0) / bpbOf(s.id) })).filter((x) => x.bars >= 12);
+  const best = (list) => list.slice().sort((p, q) => Math.abs(p.bars - 24) - Math.abs(q.bars - 24) || (p.s.id < q.s.id ? -1 : 1))[0];
+  const picks = [], seen = new Set();
+  const add = (why, x, forceStyle = "") => { if (!x) return; const c = cfgOf(x.s, 16, forceStyle); if (!c) return; picks.push({ ...c, why, key: x.s.id + "|" + (forceStyle || "") }); seen.add(x.s.id); };
+  const styles = Object.keys(BANDN.BAND_STYLES), chars = Object.keys(MOOD.MOOD_DEVICES);
+  const jazz = best(usable.filter((x) => x.a.style === "jazz" && x.a.mood));
+  for (const st of styles) { const x = best(usable.filter((y) => y.a.style === st && y.a.mood)); if (x) add("style " + st, x); else add("style " + st + " (on the jazz pick)", jazz, st); }
+  for (const ch of chars) add("mood " + ch, best(usable.filter((y) => y.a.mood && y.a.mood.character === ch && !seen.has(y.s.id))) || best(usable.filter((y) => y.a.mood && y.a.mood.character === ch)));
+  SONGLIST = { picks, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
+  return SONGLIST;
+}
+
+/* ── voices: one note of every recorded instrument against the synthesised voice it replaces ── */
+if (want("voices")) {
+  console.log("\n── one note of every recorded instrument, alone, at the band bus: recorded against synthesised ──");
+  const K = await songKit();
+  const res = await page.evaluate((songs) => window.__voices(songs), K.picks);
+  ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs)`);
+  const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
+  console.log(pad("instrument", 44) + pad("events", 8) + pad("booked s", 10) + pad("level dB rec / syn / diff", 28) + pad("250-1k diff", 12) + pad("speaks ms rec / syn", 21) + pad("centroid Hz rec / syn", 23) + pad("soft -> hard", 15) + pad("release ms", 12) + pad("click dB", 10) + "taken from");
+  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid) }));
+  for (const r of rows) console.log(pad(r.key, 44) + pad(r.n, 8) + pad(num(r.dur, 2), 10) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 28) + pad(f1(r.dMid), 12) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 21) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 23) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 15) + pad(num(r.rec.relMs, 0), 12) + pad(f1(r.rec.clickDb), 10) + `${r.from} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
+  const named = (list) => list.map((r) => r.key).join(", ");
+  const withSyn = rows.filter((r) => r.syn);
+  ok(rows.length >= 20 && rows.every((r) => Object.keys(r.rec.by).length > 0), `${rows.length} recorded voices are measured, each really played from its recording`);
+  const offLevel = withSyn.filter((r) => Math.abs(r.d) > 2);
+  ok(!offLevel.length, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...withSyn.map((r) => Math.abs(r.d))))} dB)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
+  const late = rows.filter((r) => r.rec.onMs == null || r.rec.onMs > 25);
+  ok(!late.length, `speaks: every recorded voice is heard within 25 ms of the time it is booked for (latest ${num(Math.max(...rows.map((r) => r.rec.onMs == null ? 9999 : r.rec.onMs)), 0)} ms)` + (late.length ? "   LATE: " + late.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
+  const early = rows.filter((r) => r.rec.onMs != null && r.rec.onMs < -25);
+  ok(!early.length, `...and none more than 25 ms before it` + (early.length ? "   EARLY: " + early.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
+  const dull = rows.filter((r) => !(r.bright >= 1.03));
+  ok(!dull.length, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...rows.map((r) => r.bright)) - 1)).toFixed(1)} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
+  const clicks = rows.filter((r) => r.rec.clickDb > 3);
+  ok(!clicks.length, `release: no recorded voice clicks where its note ends (the waveform's largest jump there is never more than 3 dB over its largest while the note sounds)` + (clicks.length ? "   CLICK: " + clicks.map((r) => `${r.key} ${f1(r.rec.clickDb)} dB`).join(" · ") : ""));
+  const cut = withSyn.filter((r) => r.rec.relMs != null && r.syn.relMs != null && r.rec.relMs < 15 && r.syn.relMs > 40);
+  ok(!cut.length, `release: no recorded voice is chopped where the synthesised one rings on` + (cut.length ? "   CUT: " + named(cut) : ""));
+}
+
 const STYLES = { romantic: { style: "romantic" }, classical: { style: "classical", bpb: 3, bpm: 96 }, gospel: { style: "gospel" }, soul: { style: "soul" }, jazz: { style: "jazz" }, kids: { style: "kids" }, baroque: { style: "baroque", bpb: 3, bpm: 96 }, impressionism: { style: "impressionism" } };
 const rows = [];
-for (const [name, cfg] of Object.entries(STYLES)) {
-  const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: false });
-  const smp = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: true });
-  const d = +(smp.whole - synth.whole).toFixed(1);
-  rows.push({ name, synth: synth.whole, smp: smp.whole, d, sh: synth.share.join("/"), sh2: smp.share.join("/"), by: JSON.stringify(smp.by) });
-  ok(smp.loaded === true, `${name}: the instruments for the style load through the real loader`);
-  ok(synth.played === 0 && smp.played > 20, `${name}: samples are used only when loaded (${synth.played} off, ${smp.played} on: ${JSON.stringify(smp.by)})`);
-  ok(smp.clip === 0 && db(smp.peak) <= -2, `${name}: the sampled band does not clip: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
-  ok(Math.abs(d) <= 2, `${name}: level within 2 dB of the synthesised band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
-  const bd = smp.bandDb.map((v, i) => +(v - synth.bandDb[i]).toFixed(1));
-  ok(bd[2] <= 1.0, `${name}: no more energy in the player's octave (800-2500 Hz): ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB against the synthesised band`);
-  ok(bd[3] <= 1.5, `${name}: no more air above 2.5 kHz: ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB`);
-  ok(Math.abs(bd[0]) <= 1.5, `${name}: the bass keeps its weight (below 250 Hz): ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB`);
-  const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: true });
-  const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: false });
-  ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${name}: the mic blacklist marks every sampled note too: ${mic.marks.length} marks (synth ${micS.marks.length}), all <= 1.8 kHz`);
+if (want("styles")) {
+  console.log("\n── every style: the band with samples against the same band synthesised ──");
+  for (const [name, cfg] of Object.entries(STYLES)) {
+    const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: false });
+    const smp = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: true });
+    const d = +(smp.whole - synth.whole).toFixed(1);
+    rows.push({ name, synth: synth.whole, smp: smp.whole, d, sh: synth.share.join("/"), sh2: smp.share.join("/"), by: JSON.stringify(smp.by) });
+    ok(smp.loaded === true, `${name}: the instruments for the style load through the real loader`);
+    ok(synth.played === 0 && smp.played > 20, `${name}: samples are used only when loaded (${synth.played} off, ${smp.played} on: ${JSON.stringify(smp.by)})`);
+    ok(smp.clip === 0 && db(smp.peak) <= -2, `${name}: the sampled band does not clip: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
+    ok(Math.abs(d) <= 2, `${name}: level within 2 dB of the synthesised band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
+    const bd = smp.bandDb.map((v, i) => +(v - synth.bandDb[i]).toFixed(1));
+    ok(bd[2] <= 1.0, `${name}: no more energy in the player's octave (800-2500 Hz): ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB against the synthesised band`);
+    ok(bd[3] <= 1.5, `${name}: no more air above 2.5 kHz: ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB`);
+    ok(Math.abs(bd[0]) <= 1.5, `${name}: the bass keeps its weight (below 250 Hz): ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB`);
+    ok(Math.abs(bd[1]) <= 3, `${name}: 250-800 Hz, where the tune and the pads are, is within 3 dB of the synthesised band: ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB`);
+    const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: true });
+    const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, fever: true, micOpen: true }]], ...cfg, samples: false });
+    ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${name}: the mic blacklist marks every sampled note too: ${mic.marks.length} marks (synth ${micS.marks.length}), all <= 1.8 kHz`);
+  }
 }
 /* ── 2026-12-10 · the moods, with the recorded instruments. The same drop-in rules as above for a band that plays a song's mood: the
    recorded sections, the glockenspiel, the timpani and the grand are really used, nothing clips, the level is the synthesised mood
    band's within 2.5 dB, the player's octave gets no more than 1.5 dB, and every sampled note is on the mic blacklist. */
-const MOODS = [["joyful", { style: "kids" }, ["glockenspiel"]], ["tender", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["melancholy", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["tense", { style: "classical" }, ["cello_section", "violin_section", "timpani"]], ["dramatic", { style: "classical" }, ["cello_section", "violin_section", "timpani", "timpani_rr"]], ["mysterious", { style: "impressionism" }, ["cello_section", "glockenspiel"]]];
-const PLAYED = { segs: [[-99, { ...CLEAN, combo: 30 }]] };
-for (const [mood, cfg, need] of MOODS) {
-  const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: false });
-  const smp = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: true });
-  const d = +(smp.whole - synth.whole).toFixed(1), bd = smp.bandDb.map((v, i) => +(v - synth.bandDb[i]).toFixed(1));
-  rows.push({ name: mood + " / " + cfg.style, synth: synth.whole, smp: smp.whole, d, sh: synth.share.join("/"), sh2: smp.share.join("/"), by: JSON.stringify(smp.by) });
-  ok(smp.loaded === true && need.every((n) => smp.by[n] > 0), `${mood} mood (${cfg.style}): the recorded instruments load and are played: ${JSON.stringify(smp.by)}`);
-  ok(smp.clip === 0 && db(smp.peak) <= -2, `${mood} mood: no clipping with the recorded instruments: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
-  ok(Math.abs(d) <= 2.5, `${mood} mood: level within 2.5 dB of the synthesised mood band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
-  ok(bd[2] <= 1.5 && Math.abs(bd[0]) <= 1.5, `${mood} mood: the player's octave (800-2500 Hz) ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB, 250-800 Hz ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB, under 250 Hz ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB, above 2.5 kHz ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB against the synthesised mood band`);
-  const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: true });
-  const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: false });
-  ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${mood} mood: the mic blacklist marks every recorded note too: ${mic.marks.length} marks (synth ${micS.marks.length})`);
+if (want("moods")) {
+  console.log("\n── every mood character on the test progression: recorded against synthesised ──");
+  const MOODS = [["joyful", { style: "kids" }, ["glockenspiel"]], ["tender", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["melancholy", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["tense", { style: "classical" }, ["cello_section", "violin_section", "timpani"]], ["dramatic", { style: "classical" }, ["cello_section", "violin_section", "timpani", "timpani_rr"]], ["mysterious", { style: "impressionism" }, ["cello_section", "glockenspiel"]]];
+  const PLAYED = { segs: [[-99, { ...CLEAN, combo: 30 }]] };
+  for (const [mood, cfg, need] of MOODS) {
+    const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: false });
+    const smp = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: true });
+    const d = +(smp.whole - synth.whole).toFixed(1), bd = smp.bandDb.map((v, i) => +(v - synth.bandDb[i]).toFixed(1));
+    rows.push({ name: mood + " / " + cfg.style, synth: synth.whole, smp: smp.whole, d, sh: synth.share.join("/"), sh2: smp.share.join("/"), by: JSON.stringify(smp.by) });
+    ok(smp.loaded === true && need.every((n) => smp.by[n] > 0), `${mood} mood (${cfg.style}): the recorded instruments load and are played: ${JSON.stringify(smp.by)}`);
+    ok(smp.clip === 0 && db(smp.peak) <= -2, `${mood} mood: no clipping with the recorded instruments: peak ${db(smp.peak).toFixed(1)} dBFS (synth ${db(synth.peak).toFixed(1)})`);
+    ok(Math.abs(d) <= 2.5, `${mood} mood: level within 2.5 dB of the synthesised mood band: ${smp.whole} vs ${synth.whole} dB RMS (${d >= 0 ? "+" : ""}${d})`);
+    ok(bd[2] <= 1.5 && Math.abs(bd[0]) <= 1.5 && Math.abs(bd[1]) <= 3, `${mood} mood: the player's octave (800-2500 Hz) ${bd[2] >= 0 ? "+" : ""}${bd[2]} dB, 250-800 Hz ${bd[1] >= 0 ? "+" : ""}${bd[1]} dB (within 3), under 250 Hz ${bd[0] >= 0 ? "+" : ""}${bd[0]} dB, above 2.5 kHz ${bd[3] >= 0 ? "+" : ""}${bd[3]} dB against the synthesised mood band`);
+    const mic = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: true });
+    const micS = await page.evaluate((c) => window.__render(c), { prog: PROG, segs: [[-99, { ...CLEAN, combo: 30, micOpen: true }]], ...cfg, mood, samples: false });
+    ok(mic.marks.length >= micS.marks.length * 0.97 && mic.marks.every(m => m.freq <= 1800 && m.tol >= 45), `${mood} mood: the mic blacklist marks every recorded note too: ${mic.marks.length} marks (synth ${micS.marks.length})`);
+  }
 }
-const def = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, samples: true });
-ok(def.played === 0, `the default band (no style) never uses a sample (${def.played} sampled notes)`);
-console.table(rows);
+if (want("styles")) {
+  const def = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, samples: true });
+  ok(def.played === 0, `the default band (no style) never uses a sample (${def.played} sampled notes)`);
+}
+if (rows.length) console.table(rows);
+
+/* ── songs: real songs, the recorded band against the player's own note, and the loudness from song to song ── */
+if (want("songs")) {
+  console.log("\n── real songs with their recorded instruments, against the player's own note ──");
+  const K = await songKit();
+  const pad = (s, n) => String(s).padEnd(n), out = [];
+  console.log(pad("song", 34) + pad("picked for", 30) + pad("style", 14) + pad("mood", 12) + pad("bpm", 5) + pad("mask p90 model / grand", 24) + pad("median", 8) + pad("synth p90", 11) + pad("peak dBFS", 11) + pad("clip", 6) + pad("LUFS band / player / mix", 27) + "recorded notes");
+  for (const c of K.picks) {
+    const r = await page.evaluate((cfg) => window.__song(cfg), c);
+    const s = await page.evaluate((cfg) => window.__song(cfg), { ...c, samples: false, grand: false });
+    out.push({ c, r, s });
+    console.log(pad(c.id.slice(0, 32), 34) + pad(c.why, 30) + pad(c.style, 14) + pad(c.mood ? c.mood.character : "(none)", 12) + pad(c.bpm, 5) + pad(`${f1(r.mask.p90)} / ${f1(r.maskGrand.p90)}`, 24) + pad(f1(r.mask.median), 8) + pad(f1(s.mask.p90), 11) + pad(r.peakDb.toFixed(1), 11) + pad(r.clip, 6) + pad(`${r.lufsBand.toFixed(1)} / ${r.lufsNote.toFixed(1)} / ${r.lufsMix.toFixed(1)}`, 27) + JSON.stringify(r.by));
+  }
+  const styleRows = out.filter((o) => o.c.why.startsWith("style ")), moodRows = out.filter((o) => o.c.why.startsWith("mood "));
+  ok(styleRows.length === K.styles.length && new Set(styleRows.map((o) => o.c.style)).size === K.styles.length, `a real song is rendered for every style of the band (${styleRows.length} of ${K.styles.length})`);
+  ok(K.chars.every((ch) => moodRows.some((o) => o.c.mood && o.c.mood.character === ch)), `...and for every mood character (${moodRows.length} of ${K.chars.length}: ${K.chars.join(", ")})`);
+  ok(out.every((o) => o.r.played > 20), `every one of them plays recorded instruments (fewest: ${Math.min(...out.map((o) => o.r.played))} recorded notes)`);
+  const loud = out.filter((o) => !(o.r.mask.p90 <= -12));
+  ok(!loud.length, `the band with its recorded voices is 12 dB or more under the player's own note at the 90th percentile in every song (closest ${f1(Math.max(...out.map((o) => o.r.mask.p90)))} dB)` + (loud.length ? "   OVER: " + loud.map((o) => `${o.c.id} ${f1(o.r.mask.p90)}`).join(" · ") : ""));
+  const lost = out.filter((o) => !(o.r.mask.p90 >= -20));
+  ok(!lost.length, `...and never more than 20 dB under it: a band nobody hears is a failure too (furthest ${f1(Math.min(...out.map((o) => o.r.mask.p90)))} dB)` + (lost.length ? "   UNDER: " + lost.map((o) => `${o.c.id} ${f1(o.r.mask.p90)}`).join(" · ") : ""));
+  const grand = out.filter((o) => !(o.r.maskGrand.p90 <= -10));
+  ok(!grand.length, `against the sampled grand the player really hears (about 2 dB less around the fundamental than the model: verify-piano-tone.mjs) the band is 10 dB or more under (closest ${f1(Math.max(...out.map((o) => o.r.maskGrand.p90)))} dB)` + (grand.length ? "   OVER: " + grand.map((o) => `${o.c.id} ${f1(o.r.maskGrand.p90)}`).join(" · ") : ""));
+  ok(out.every((o) => o.r.clip === 0 && o.r.peakDb <= -2), `no clipped sample in any of them, and the band's peak stays at or under -2 dBFS (highest ${Math.max(...out.map((o) => o.r.peakDb)).toFixed(1)} dBFS)`);
+  const lm = out.map((o) => o.r.lufsMix), spread = Math.max(...lm) - Math.min(...lm);
+  ok(out.length >= 12 && spread <= 2, `the whole mix (the band and the player's part) has the same loudness from song to song: ${Math.min(...lm).toFixed(1)} to ${Math.max(...lm).toFixed(1)} LUFS, ${spread.toFixed(1)} LU apart over ${out.length} songs (2 LU allowed)`);
+  const lb = out.map((o) => o.r.lufsBand);
+  console.log(`   info: the band alone ${Math.min(...lb).toFixed(1)} to ${Math.max(...lb).toFixed(1)} LUFS (the mood decides how full it plays); recorded against synthesised mask p90: ${out.map((o) => f1(o.r.mask.p90 - o.s.mask.p90)).join(" ")}`);
+  if (process.env.SONGS_JSON) fs.writeFileSync(process.env.SONGS_JSON, JSON.stringify(out.map((o) => ({ id: o.c.id, why: o.c.why, style: o.c.style, mood: o.c.mood ? o.c.mood.character : null, bpm: o.c.bpm, rec: { ...o.r }, syn: { ...o.s } })), null, 1));
+}
+ok(pageErrors.length === 0, "no page errors" + (pageErrors.length ? ": " + pageErrors.slice(0, 2).join(" | ") : ""));
 await browser.close(); server.close();
 console.log(`\n${pass} PASS, ${fail} FAIL`);
 process.exit(fail ? 1 : 0);
