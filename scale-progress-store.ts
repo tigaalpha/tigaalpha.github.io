@@ -17,6 +17,13 @@ import { pickT } from "./lang-extra";
 export const SCALE_PROG_KEY = "tg_scale_prog";
 export const SCALE_LAST_KEY = "tg_scale_last";
 
+/* The round that is on the practice screen right now. The practice engine (use-practice-mode.ts) writes it on every render and PracticeOverlay reads it
+   wherever PianoApp does not hand it the matching prop: `guide` ("off" = lights off), `cell` (the scale of a full scale round of the scale card, null for
+   every other drill) and `resumeScale` (the way back to the whole scale after a missed-notes drill). There is one practice screen at a time, so one record
+   is enough. It is plain memory: nothing here is stored or synced. (A property hung on one of the hook's refs would do the same in a production build and
+   throw in a development build, where React seals the object useRef returns.) */
+export const scaleOnScreen: { guide: Guide; cell: { typeId: string; keyId: string } | null; resumeScale: ((guide?: Guide) => boolean) | null } = { guide: "full", cell: null, resumeScale: null };
+
 const isObj = (v: any): boolean => !!v && typeof v === "object" && !Array.isArray(v);
 let memMap: ScaleMap | null = null;     // only used while storage refuses a write
 let memLast: ScaleLast | null = null;

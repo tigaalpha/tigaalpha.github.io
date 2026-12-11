@@ -15,6 +15,18 @@
      3. PracticeOverlay renders that verdict markup ("TIGA Model วิเคราะห์"),
      4. the result screen still shows score/streak (result not blank),
      5. the loop works for a guest too (aiLoading false, no network call).
+
+   Scale journey, round 2 (2026-12-11), sections 6 to 15 at the end, on the same real hook, the real PracticeOverlay
+   (with the real Piano), the real scale-progress.ts / scale-progress-store.ts and the real fingering tables:
+     - a "play again" round is recorded and gets a result, and the session's own reward is paid once per startPractice
+     - the melodic-minor lesson is its 15 notes (not 29) with all its fingers, for both hands and after a hand switch
+     - lights off: restartPractice({ guide }), nothing shown until the first miss on a note, the result table of the spec
+     - a full scale round of the scale card writes the marks; a missed-notes drill, an octave run and a chord drill do not
+     - the first-time reward of a mark (owner decision 1): 10 / 20 / 40 coins and EXP, once ever, never without the mark
+     - a guest's scale session (owner decision 3): what the hook tells guestStart for each kind of start
+     - the usage rows of kind "scale"
+   What it cannot see: a real phone, a real piano through the microphone, and PianoApp's own guestStart (the browser
+   smoke scripts/smoke-guest-trial.mjs plays that part in Chromium).
 */
 import { execSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -30,7 +42,7 @@ mkdirSync(OUT, { recursive: true });
 writeFileSync(`${OUT}/app-stubs.js`, `
 export const EARN = { practice: 20 };
 export function takeEarn() { return true; }
-export function logPractice() {}
+export function logPractice() { const r = globalThis.__rec; if (r) r.logPractice += 1; }
 export function scoreDynamics(v) { return v && v.length ? { ok: 1, miss: 0 } : null; }
 export function pathDoneSet() { return new Set(); }
 export function markPathDone() {}
@@ -70,10 +82,12 @@ hookSrc = hookSrc
   .replace('from "./lang-extra"', `from "${process.cwd()}/lang-extra.ts"`)   // pure language helpers — real module   // pure ranking helpers — real module (same miss as game-power: the temp copy cannot see a sibling at the repo root)
   .replace('from "./plan-store"', `from "${process.cwd()}/plan-store.ts"`)   // local tempo memory; its own import of learn-plan resolves beside the real file
   .replace('from "./supabase-client"', `from "${process.cwd()}/${OUT}/supabase-client.js"`)   // same double the copied web.js tree already uses — a guest has no session, so the teaching-outcome insert never leaves the machine
-  .replace('from "./learning-data"', `from "${process.cwd()}/${OUT}/learning-data-stub.js"`);   // the real module drags supabase-client + the session gate into jsdom — recorder double, same spirit as the App stubs
+  .replace('from "./learning-data"', `from "${process.cwd()}/${OUT}/learning-data-stub.js"`)   // the real module drags supabase-client + the session gate into jsdom — recorder double, same spirit as the App stubs
+  .replace('from "./scale-progress"', `from "${process.cwd()}/scale-progress.ts"`)               // the real contract (pure)
+  .replace('from "./scale-progress-store"', `from "${process.cwd()}/scale-progress-store.ts"`);  // the real store: its own ./music-engine and ./pathway-data are the real files
 writeFileSync(`${OUT}/jev-stub.js`, `/* jev stub: every task reports not-ok so the hook's pre-Jev fallback path runs —
    same behavior as a device with no Jev key configured */
-export async function jevTask() { return { ok: false }; }
+export async function jevTask() { const r = globalThis.__rec; if (r) r.jev += 1; return { ok: false }; }
 export function jevScore() { return null; }
 export function jevChoice() { return null; }
 export function jevNoul() { return null; }\n`);
@@ -87,14 +101,14 @@ writeFileSync(`${OUT}/music-engine-stub.js`, `/* minimal stand-in for the pieces
 export const PITCH_TOL_CENTS = 95;
 export const TUNE_OFFSET_CAP = 45;
 export const DUP_WINDOW_MS = 140;
-export function fingersForNotes() { return null; }
+export { fingersForNotes } from "${process.cwd()}/music-engine.tsx";   // the REAL fingering tables (the melodic-minor and missed-notes checks read them)
 export function pcOf(n) { const m = /^([A-G]#?)/.exec(n || ""); const NN = ["C","C#","D","D#","E","F","F#","G","G#","A","A#","B"]; return m ? NN.indexOf(m[1]) : -1; }
 export function dispPc(note) { return pcOf(note); }
 export function haptic(ms) {}
 export function centsFromPC() { return 0; }
 export function getAC() { return new (globalThis.AudioContext)(); }
-export function playPianoNote() {}
-export function playUi() {}
+export function playPianoNote(note, dur, vel) { const r = globalThis.__rec; if (r) r.notes.push([note, dur, vel]); }
+export function playUi(kind) { const r = globalThis.__rec; if (r) r.ui.push(kind); }
 export function playMiss() {}
 export function songKeyRange() { return { baseOct: 4, octs: 2 }; }
 export function stopPracticeListeners() {}
@@ -115,13 +129,13 @@ export const TTS_LOCALES = { th: "th-TH", en: "en-US", zh: "zh-CN", ja: "ja-JP",
 /* use-practice-coach imports tigamodel/web + use-autoteach at ITS project-root
    paths — those resolve fine from the repo root (esbuild runs there), no stubs needed */
 writeFileSync(`${OUT}/infra-stub.js`, `/* shared-infra / ai-chat-context / ai-backend pieces the hook uses */
-export function logActivity() {}
+export function logActivity(...a) { const r = globalThis.__rec; if (r) r.activity.push(a); }
 export function readActLog() { return []; }   // the hook passes the previous rounds into planRecordRound; an empty log is a fresh device
-export function logUsage() {}   // usage analytics — a no-op in the harness
+export function logUsage(kind, item) { const r = globalThis.__rec; if (r) r.usage.push([kind, String(item)]); }   // usage analytics: recorded, nothing is sent
 export function dayKey(d) { const x = d || new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
 export function recordMemory(label, acc) { try { const m = JSON.parse(localStorage.getItem("tg_memory") || "null") || { recent: [] }; m.recent = [{ label, acc, t: dayKey() }, ...(m.recent || []).filter(r => r.label !== label)].slice(0, 12); localStorage.setItem("tg_memory", JSON.stringify(m)); } catch (e) {} }
 export function readMemory() { try { return JSON.parse(localStorage.getItem("tg_memory") || "null") || { struggles: [], mastered: [], recent: [] }; } catch (e) { return { struggles: [], mastered: [], recent: [] }; } }
-export async function fetchChatCompletion() { return ""; }
+export async function fetchChatCompletion() { const r = globalThis.__rec; if (r) r.chat += 1; return ""; }
 `);
 /* web.js FIRST (the hook's rewritten import points at its output).
    The copied tree imports "../supabase-client" — the stub must exist at that
@@ -130,7 +144,7 @@ export async function fetchChatCompletion() { return ""; }
    vocabulary module from the project root, which doesn't exist inside OUT/. */
 writeFileSync(`${OUT}/supabase-client.js`, `export const sb = { from: () => ({ select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: null, error: null }) }) }), insert: () => Promise.resolve({ data: null, error: null }) }), auth: { getSession: async () => ({ data: { session: null } }), getUser: async () => ({ data: { user: null } }) } };
 export default sb;\n`);
-writeFileSync(`${OUT}/analytics.js`, `export function track() {}\n`);   // use-practice-mode.ts sends the D4 funnel events; this test has no analytics
+writeFileSync(`${OUT}/analytics.js`, `export function track(name, params) { const r = globalThis.__rec; if (r) r.track.push([name, params || {}]); }\n`);   // use-practice-mode.ts sends the D4 funnel events; this test has no analytics
 writeFileSync(`${OUT}/tiga-strategy-labels.js`, `export const TIGA_STRATEGY_LABELS = {};
 export function tigaStrategyLabel() { return null; }\n`);
 execSync(
@@ -141,8 +155,13 @@ execSync(
   `npx esbuild ${OUT}/use-practice-mode.testable.ts --bundle --outfile=${OUT}/hook/use-practice-mode.js --format=esm --platform=browser --loader:.ts=ts --jsx=automatic --define:import.meta.env={} --external:react --external:react-dom`,
   { stdio: "pipe" }
 );
-{
-  let ovSrc = readFileSync("PracticeOverlay.tsx", "utf8").replaceAll('from "./tigamodel/web"', `from "${process.cwd()}/${OUT}/ovroot/web.js"`)
+/* Three builds of the overlay: with the stub Piano (the checks that were here before), with the REAL music-engine (lights off is about which key is lit),
+   and the overlay as it was before round 2 (to show that the result of a drill that is not a scale did not change). */
+const BASE_COMMIT = "09a4f3c764bcada72981598e1a356d6af4cd8613";   // the contract commit: PracticeOverlay.tsx is untouched in it
+let baseOverlaySrc = null;
+try { baseOverlaySrc = execSync(`git show ${BASE_COMMIT}:PracticeOverlay.tsx`, { stdio: ["ignore", "pipe", "ignore"], maxBuffer: 1 << 26 }).toString("utf8"); } catch (e) { baseOverlaySrc = null; }
+function buildOverlay(src, name, realEngine) {
+  const ovSrc = src.replaceAll('from "./tigamodel/web"', `from "${process.cwd()}/${OUT}/ovroot/web.js"`)
     .replaceAll('from "./tiga-gateway"', `from "${process.cwd()}/tiga-gateway.ts"`)   // plan v3 1.5: real gateway (bundles the real web.js tree through its dynamic import) — 2 import sites in this file
     .replace('from "./guest-save-card"', `from "${process.cwd()}/guest-save-card.tsx"`)
     .replace('from "./tiga-strategy-labels"', `from "${process.cwd()}/tiga-strategy-labels.ts"`)   // plan v3 1.5: light vocabulary module
@@ -151,19 +170,32 @@ execSync(
     .replace('from "./i18n"', `from "${process.cwd()}/i18n.ts"`)
     .replace('from "./speech"', `from "${process.cwd()}/${OUT}/speech-stub.js"`)
     .replace('from "./use-practice-coach"', `from "${process.cwd()}/use-practice-coach.ts"`)
-    .replace('from "./music-engine"', `from "${process.cwd()}/${OUT}/music-engine-stub.js"`)
+    .replace('from "./music-engine"', realEngine ? `from "${process.cwd()}/music-engine.tsx"` : `from "${process.cwd()}/${OUT}/music-engine-stub.js"`)
     .replace('from "./shared-infra"', `from "${process.cwd()}/${OUT}/infra-stub.js"`)   // overlay only uses logUsage from it (no supabase pull in jsdom)
     .replace('from "./learn-plan"', `from "${process.cwd()}/learn-plan.ts"`)   // pctOf — real pure module, same resolution miss as the hook
     .replace('from "./lang-extra"', `from "${process.cwd()}/lang-extra.ts"`)   // pure language helpers (T, xl, by) — real module
     .replace('from "./practice-spot"', `from "${process.cwd()}/practice-spot.ts"`)
     .replace('from "./retention"', `from "${process.cwd()}/retention.ts"`)   // importless pure module (retention S1) — the real file, same reason as practice-spot
-    .replace('from "./ai-chat-context"', `from "${process.cwd()}/${OUT}/infra-stub.js"`);   // readMemory double (the real module drags shared-infra → supabase into jsdom)
-  writeFileSync(`${OUT}/PracticeOverlay.testable.tsx`, ovSrc);
+    .replace('from "./ai-chat-context"', `from "${process.cwd()}/${OUT}/infra-stub.js"`)   // readMemory double (the real module drags shared-infra → supabase into jsdom)
+    .replace('from "./scale-progress"', `from "${process.cwd()}/scale-progress.ts"`)
+    .replace('from "./scale-progress-store"', `from "${process.cwd()}/scale-progress-store.ts"`);
+  writeFileSync(`${OUT}/${name}.testable.tsx`, ovSrc);
   execSync(
-    `npx esbuild ${OUT}/PracticeOverlay.testable.tsx --bundle --outfile=${OUT}/ovroot/PracticeOverlay.js --format=esm --platform=browser --loader:.tsx=tsx --jsx=automatic --define:import.meta.env={} --external:react --external:react-dom`,
+    `npx esbuild ${OUT}/${name}.testable.tsx --bundle --outfile=${OUT}/ovroot/${name}.js --format=esm --platform=browser --loader:.tsx=tsx --jsx=automatic --define:import.meta.env={} --external:react --external:react-dom`,
     { stdio: "pipe" }
   );
 }
+buildOverlay(readFileSync("PracticeOverlay.tsx", "utf8"), "PracticeOverlay", false);
+buildOverlay(readFileSync("PracticeOverlay.tsx", "utf8"), "PracticeOverlayReal", true);
+if (baseOverlaySrc) buildOverlay(baseOverlaySrc, "PracticeOverlayBase", false);
+/* the real data the new checks are built from: the Pathway's own scale lessons, the fingering tables, the contract */
+writeFileSync(`${OUT}/real-entry.js`, `export { PATHWAY } from "${process.cwd()}/pathway-data.ts";
+export * as ME from "${process.cwd()}/music-engine.tsx";
+export * as SP from "${process.cwd()}/scale-progress.ts";\n`);
+execSync(
+  `npx esbuild ${OUT}/real-entry.js --bundle --outfile=${OUT}/ovroot/real.js --format=esm --platform=browser --loader:.ts=ts --loader:.tsx=tsx --jsx=automatic --define:import.meta.env={} --external:react --external:react-dom`,
+  { stdio: "pipe" }
+);
 
 /* jsdom-lite globals the hook/overlay need at import time (audio engine) */
 const store = {};

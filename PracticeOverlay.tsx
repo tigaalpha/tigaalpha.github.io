@@ -15,7 +15,7 @@ import { usePracticeCoach } from "./use-practice-coach";
 import { SPOT_CAP_NOTES } from "./practice-spot";
 import { pickT, localeOf, xl, by, modelLang } from "./lang-extra";
 import { scaleRewardOffer, SCALE_GLYPH, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
-import { readScaleMap, scaleName } from "./scale-progress-store";
+import { readScaleMap, scaleName, scaleOnScreen } from "./scale-progress-store";
 /* ── PracticeOverlay ──
    The active practice-session full-screen overlay (practiceOpen), extracted
    verbatim from PianoApp's inline JSX as part of Phase 2 componentization —
@@ -451,19 +451,18 @@ function PracticeResultView({ nextStep = null, guestSave = null, kid = false, pr
     </div>
   );
 }
-export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null, guide = null, scaleNext = null, resumeScale = null }) {
+export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null, guide = null, scaleNext = null, resumeScale = null, scaleCell = null }) {
   /* Scale journey, round 2. `guide` "off" = lights off: the key to press is not lit, there is no finger and no name, until the first wrong press on
      that note brings them back. `scaleNext` ({ label, go } | null) is the next scale PianoApp offers after a lights-off pass; `resumeScale` restores
-     the whole scale after a missed-notes round. Where the glue does not pass `guide` / `resumeScale` yet, the practice engine's own copy is read
-     from the ref this component already receives (use-practice-mode.ts sets practiceModeRef.scale on every render). */
-  const engineScale = (practiceModeRef && (practiceModeRef as any).scale) || null;
-  const guideNow = guide === "off" || guide === "full" ? guide : (engineScale && engineScale.guide === "off" ? "off" : "full");
-  const resumeFn = typeof resumeScale === "function" ? resumeScale : (engineScale && typeof engineScale.resumeScale === "function" ? engineScale.resumeScale : null);
+     the whole scale after a missed-notes round; `scaleCell` ({ typeId, keyId } | null) is the scale of a full scale round. Where the glue does not pass
+     `guide` / `resumeScale` / `scaleCell`, the practice engine's own copy is read (scaleOnScreen, written by use-practice-mode.ts on every render). */
+  const guideNow = guide === "off" || guide === "full" ? guide : (scaleOnScreen.guide === "off" ? "off" : "full");
+  const resumeFn = typeof resumeScale === "function" ? resumeScale : (typeof scaleOnScreen.resumeScale === "function" ? scaleOnScreen.resumeScale : null);
   /* What THIS round would pay for the first time if it is passed (owner decision 1: 10 / 20 / 40 coins, once ever per mark of one scale and hand), for the small line beside the
      note count that is shown until the first key is pressed. Only a full scale round of the scale card has a cell; asked from the same functions the claim uses, so it never
      promises what the claim would then refuse. */
-  const scaleCell = engineScale && engineScale.cell && engineScale.cell.typeId && engineScale.cell.keyId ? engineScale.cell : null;
-  const cellType = scaleCell ? scaleCell.typeId : "", cellKey = scaleCell ? scaleCell.keyId : "";
+  const cellNow = scaleCell || scaleOnScreen.cell;
+  const cellType = cellNow && cellNow.typeId && cellNow.keyId ? String(cellNow.typeId) : "", cellKey = cellType ? String(cellNow.keyId) : "";
   const offerNow = useMemo(() => {
     if (!cellType || !cellKey || practiceResult) return null;
     try { const o = scaleRewardOffer(readScaleMap(), { typeId: cellType, keyId: cellKey, hand: hand === "left" ? "left" : "right", guide: guideNow }, Date.now()); return o && o.amount > 0 ? o : null; } catch (e) { return null; }

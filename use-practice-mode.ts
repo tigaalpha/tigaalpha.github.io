@@ -22,7 +22,7 @@ import { learningIntervene, learningPractice } from "./learning-data";
 import { xl, modelLang } from "./lang-extra";
 import { jevTask, jevChoice } from "./jev"; // practice-next: Jev picks the result screen's next-step nudge (admin-toggleable)
 import { scaleId, scaleLevel, SCALE_LIT_PASS, SCALE_MEM_PASS } from "./scale-progress";
-import { readScaleMap, saveScaleRound, claimScaleReward } from "./scale-progress-store";
+import { readScaleMap, saveScaleRound, claimScaleReward, scaleOnScreen } from "./scale-progress-store";
 /* ── use-practice-mode.ts ──
    Owns the "listen to the learner play and grade it against a target
    sequence" session: mic/MIDI/tap-driven note matching (broken = one note
@@ -1248,9 +1248,12 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         .catch(() => setPracticeResult(prev => (prev && prev.label === label ? { ...prev, aiLoading: false } : prev)));
     }
   }
-  /* PracticeOverlay takes the guide and the way back to the whole scale as props (`guide`, `resumeScale`). Until the glue in PianoApp passes them it
-     finds the same two here, on the ref it already receives, so lights off never depends on a prop somebody still has to wire. `cell` is the scale
-     of the round on screen ({ typeId, keyId }, null for any other drill): the overlay shows what that round would pay for the first time. */
-  (practiceModeRef as any).scale = { guide: practiceGuide, resumeScale, cell: scaleCellRef.current };
+  /* PracticeOverlay takes the guide and the way back to the whole scale as props (`guide`, `resumeScale`). Where the glue in PianoApp does not pass them it
+     finds the same two in scaleOnScreen (scale-progress-store.ts), written here on every render, so lights off never depends on a prop somebody still has
+     to wire. `cell` is the scale of the round on screen ({ typeId, keyId }, null for any other drill): the overlay shows what that round would pay for
+     the first time. */
+  scaleOnScreen.guide = practiceGuide === "off" ? "off" : "full";
+  scaleOnScreen.resumeScale = resumeScale;
+  scaleOnScreen.cell = scaleCellRef.current;
   return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
 }
