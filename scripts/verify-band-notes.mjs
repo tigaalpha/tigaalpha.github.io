@@ -52,7 +52,7 @@
 
    No speakers: the audio context is a recorder (the same trick scripts/smoke-band-style.mjs uses). */
 import { execSync } from "node:child_process";
-import { mkdirSync, rmSync, writeFileSync, readFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -86,16 +86,34 @@ export function hfPing() {}
 export function playCrowd() {}
 export function _accNoise(ac) { return ac.createBuffer(1, 4410, 44100); }
 `;
-const SRC = readFileSync("play-along-band.ts", "utf8");
+/* BAND=<a git revision, or a file>: measure THAT band (the tables only: the tune, the devices, the shape) instead of the one in the
+   tree. It is how the "before" column of this round's report was made: BAND=release-main ALL=1 node scripts/verify-band-notes.mjs */
+const BANDREV = process.env.BAND || "";
+const gitShow = (rev, file) => execSync(`git show ${rev}:${file}`, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+const SRC = !BANDREV ? readFileSync("play-along-band.ts", "utf8") : existsSync(BANDREV) ? readFileSync(BANDREV, "utf8") : gitShow(BANDREV, "play-along-band.ts");
+const SMPSRC = BANDREV && !existsSync(BANDREV) ? gitShow(BANDREV, "band-samples.ts") : readFileSync("band-samples.ts", "utf8");
 if (!SRC.includes('from "./music-engine"')) { console.error("play-along-band.ts no longer imports ./music-engine"); process.exit(1); }
+/* ── what the band really hands its voices. Every pitched voice of the band ends in suppress(frequency, when, seconds) (the hard
+   rule: every pitched note goes on the microphone's blacklist for as long as it sounds). ONE line is added to that function in the
+   scratch copy this script bundles, and it reports the three numbers: that is the "heard" list of a run, the notes as the audio
+   engine gets them, independent of what the band writes into its own log. (A second added line marks the pad's doubled fifth, which
+   a band older than 2026-12-11 logged as a plain chord tone.) ── */
+function instrument(src) {
+  const sup = "function suppress(f, when, dur, partials = 1) {";
+  if (!src.includes(sup)) { console.error("play-along-band.ts: suppress() is not where this script instruments it"); process.exit(1); }
+  let out = src.replace(sup, sup + " if (globalThis.__BAND_HEARD) globalThis.__BAND_HEARD(f, when, dur);");
+  const op = "if (mc && mc.open != null) pn.push(mc.open);";
+  if (out.includes(op)) out = out.replace(op, "if (mc && mc.open != null) { pn.push(mc.open); globalThis.__BAND_OPEN = mc.open; }");
+  return out;
+}
 /* the real band (or a mutated copy of its source) bundled against the recorder; band-samples.ts comes along so that a run can pretend
    the instruments are decoded (SMP._setBandSamples) and take the sampled code paths */
 async function loadBand(src, tag) {
   const dir = `${OUT}/${tag}`;
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/music-engine.ts`, STUB);
-  writeFileSync(`${dir}/play-along-band.ts`, src);
-  writeFileSync(`${dir}/band-samples.ts`, readFileSync("band-samples.ts", "utf8"));
+  writeFileSync(`${dir}/play-along-band.ts`, instrument(src));
+  writeFileSync(`${dir}/band-samples.ts`, SMPSRC);
   writeFileSync(`${dir}/entry.ts`, `export * from "./play-along-band";\nexport * as SMP from "./band-samples";\n`);
   execSync(`npx esbuild ${dir}/entry.ts --bundle --outfile=${dir}/band.js --format=esm --platform=node`, { stdio: "pipe" });
   return import(pathToFileURL(join(process.cwd(), dir, "band.js")).href);
@@ -168,51 +186,215 @@ function drive(a, o = {}, B = band) {
   const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf });
   b.setState({ combo: o.combo == null ? 12 : o.combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...(o.state || {}) });
   const todo = (o.plan ? o.plan(a.bpb) : []).map((p) => ({ ...p })).sort((x, y) => x.beat - y.beat);
-  const entries = []; let lastSeen = null;
+  const entries = [], heard = []; let lastSeen = null;
+  globalThis.__BAND_OPEN = null;
+  globalThis.__BAND_HEARD = (f, when, dur) => {
+    const e = b.log[b.log.length - 1], midi = Math.round(69 + 12 * Math.log2(f / 440));
+    const h = { e, midi, when, dur, open: globalThis.__BAND_OPEN === midi, role: "?", vc: "", ln: null };
+    if (h.open) globalThis.__BAND_OPEN = null;
+    heard.push(h);
+  };
   const end = (endBeat + 2) * a.spb + 1, step = o.step || 0.25;
   for (let clock = 0, i = 0; i < 400000 && clock < end; i++, clock += step) {
     while (todo.length && todo[0].beat * a.spb <= clock) b.setState(todo.shift().state);
-    globalThis.__BAND_NOW = clock; b.pump(clock, (t) => t, 1);
+    globalThis.__BAND_NOW = clock; globalThis.__BAND_OPEN = null; b.pump(clock, (t) => t, 1);
     const lg = b.log; let j = lg.length - 1; while (j >= 0 && lg[j] !== lastSeen) j--;
     for (let k = j + 1; k < lg.length; k++) entries.push(lg[k]);
     if (lg.length) lastSeen = lg[lg.length - 1];
   }
-  return { a, b, bars, mel, endBeat, mood, style, entries, hand: o.hand || "right" };
+  globalThis.__BAND_HEARD = null;
+  const r = { a, b, bars, mel, endBeat, mood, style, entries, heard, hand: o.hand || "right", unlogged: [] };
+  attribute(r);
+  return r;
+}
+/* which log note each heard note is. The band of this tree writes a note into its log for every note it hands a voice, in the same
+   order: so the two lists of a half-beat must be the same list of pitches, and a difference is a failure of its own (`unlogged`: a
+   note that sounds and is in no log, or the other way round, is a note no check of this script would see). An older band (BAND=)
+   logged [pitch, role] only and not always in the order it played: there the role is looked up by pitch. */
+const MODERN = /\[m, role, entry\.beat/.test(SRC);
+function attribute(r) {
+  const byE = new Map();
+  for (const h of r.heard) { if (!h.e) { r.unlogged.push(`a note (${h.midi}) sounded before any half-beat was booked`); continue; } (byE.get(h.e) || byE.set(h.e, []).get(h.e)).push(h); }
+  for (const e of r.entries) {
+    const hs = byE.get(e) || [], L = e.notes;
+    if (MODERN) {
+      if (hs.length === L.length && hs.every((h, i) => h.midi === L[i][0])) hs.forEach((h, i) => { h.ln = L[i]; h.role = L[i][1]; h.vc = L[i][4]; });
+      else {
+        r.unlogged.push(`beat ${e.beat}: the voices were handed ${hs.map((h) => h.midi).join(" ") || "nothing"}, the log says ${L.map((n) => n[0] + "/" + n[1] + "/" + n[4]).join(" ") || "nothing"}`);
+        const used = new Set();
+        for (const h of hs) { const j = L.findIndex((n, k) => !used.has(k) && n[0] === h.midi); if (j >= 0) { used.add(j); h.ln = L[j]; h.role = L[j][1]; h.vc = L[j][4]; } }
+      }
+    } else {
+      const used = new Set(), ans = e.ans && !(e.parts || "").includes("a") ? e.ans : [];
+      hs.forEach((h, i) => {
+        let j = L.findIndex((n, k) => !used.has(k) && n[0] === h.midi); if (j < 0) j = L.findIndex((n) => n[0] === h.midi);
+        used.add(j); h.role = j >= 0 ? L[j][1] : "?";
+        if (h.open) h.role = "open";
+        const k = i - (hs.length - ans.length);
+        if (k >= 0 && ans[k] === h.midi && h.role === "chord") h.role = "answer";
+      });
+    }
+  }
+}
+/* how long (seconds) a heard note sounds together with a note of the tune a pitch-class semitone from it, and with the tune's own pitch */
+const _endMax = new WeakMap();      // for a tune: the latest end (beats) of its notes up to each index, which IS monotone (the ends themselves are not)
+function endMaxOf(mel) { let e = _endMax.get(mel); if (!e) { e = new Float64Array(mel.length); let mx = -1e9; for (let i = 0; i < mel.length; i++) { mx = Math.max(mx, mel[i].beat + mel[i].dur); e[i] = mx; } _endMax.set(mel, e); } return e; }
+function mateOf(mel, spb, h) {
+  const s0 = h.when, s1 = h.when + h.dur, em = endMaxOf(mel);
+  let worst = 0, who = null, uni = 0, lo = 0, hi = mel.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (em[mid] * spb <= s0 + 1e-9) lo = mid + 1; else hi = mid; }
+  for (let i = lo; i < mel.length && mel[i].beat * spb < s1 - 1e-9; i++) {
+    const n = mel[i], ov = Math.min(s1, (n.beat + n.dur) * spb) - Math.max(s0, n.beat * spb);
+    if (ov <= 0) continue;
+    if (n.midi === h.midi && ov > uni) uni = ov;
+    if (semi(n.midi, h.midi) && ov > worst) { worst = ov; who = n; }
+  }
+  return { worst, who, uni };
+}
+/* ── the numbers of a report, measured the same way on any band (this tree's, or an older one with BAND=) ── */
+const HARMONY = new Set(["chord", "next", "scale", "ant"]), ADDED = new Set(["color", "sus", "key", "pedal", "open", "answer"]);
+const ROLES = ["chord", "next", "scale", "ant", "color", "sus", "key", "pedal", "open", "answer"];
+/* the allowance for the band's own micro-timing: a note is booked up to 18 ms behind the beat in a laid-back song and up to 10 ms more
+   by the human touch, so a note that the arranger ends exactly where the tune arrives can still be sounding for that long */
+const JIT = 0.035;
+const zero = () => ({ n: 0, strict: 0, eighth: 0, any: 0, same: 0, uni: 0 });
+/* strict: together with a note of the tune a semitone away (as pitch classes) for 0.12 s or more (the 2026-12-11 review's measure);
+   eighth: for longer than an eighth note; any: for longer than the micro-timing allowance; same: of the strict ones, a real minor
+   second (the two notes next to each other); uni: 0.12 s or more ON a pitch the tune is playing */
+function heardTally(r, T) {
+  const spb = r.a.spb;
+  for (const h of r.heard) {
+    const t = (T[h.role] = T[h.role] || zero()), m = mateOf(r.mel, spb, h);
+    h.mate = m;
+    t.n++;
+    if (m.worst >= 0.12 - 1e-9) { t.strict++; if (Math.abs(m.who.midi - h.midi) === 1) t.same++; }
+    if (m.worst > 0.5 * spb + JIT) t.eighth++;
+    if (m.worst > JIT) t.any++;
+    if (m.uni >= 0.12 - 1e-9) t.uni++;
+  }
+}
+function printHeard(T, title) {
+  console.log(title);
+  console.log("  role             notes   with the tune a semitone away: 0.12 s or more   longer than an eighth   at all (> 35 ms)   a real minor second   | on the tune's own pitch");
+  for (const role of [...ROLES, ...Object.keys(T).filter((k) => !ROLES.includes(k)).sort()]) {
+    const t = T[role]; if (!t) continue;
+    const pc = (x) => `${String(x).padStart(7)} ${(t.n ? (100 * x / t.n).toFixed(1) : "0.0").padStart(5)} %`;
+    console.log(`  ${role.padEnd(8)}${HARMONY.has(role) ? "harmony" : ADDED.has(role) ? "added  " : "       "}${String(t.n).padStart(8)}   ${pc(t.strict).padStart(30)} ${pc(t.eighth).padStart(26)} ${pc(t.any).padStart(18)} ${String(t.same).padStart(15)}       | ${pc(t.uni)}`);
+  }
+}
+/* the letters play-along-band.ts writes into log[].mood: T tambourine · S shaker or triangle · C clap · H heartbeat · B brush · P the low piano · W swell
+   R tremolo · K the added ninth / sixth · V the suspended fourth · O the bass bounce · L the lament step · D the pedal · A an answer · U the build · X the release;
+   5 (worked out here from the notes): the doubled fifth; F (from log[].extras): a drum fill */
+const LET = "TSCHBPWRKVOLDAUX5F".split("");
+function deviceTable(runs) {
+  const dev = new Map(), byChar = {};
+  for (const r of runs) {
+    if (!r) continue;
+    const k = `${r.style || "(default)"} · ${chOf(r.a)}`, o = dev.get(k) || dev.set(k, { songs: 0 }).get(k);
+    o.songs++;
+    const got = new Set();
+    for (const e of r.entries) { for (const l of e.mood || "") got.add(l); if (/[fg]/.test(e.extras || "")) got.add("F"); }
+    if (r.heard.some((h) => h.role === "open")) got.add("5");
+    for (const l of got) o[l] = (o[l] || 0) + 1;
+  }
+  for (const [k, o] of dev) { const ch = k.split(" · ")[1], t = (byChar[ch] = byChar[ch] || { songs: 0 }); for (const [f, n] of Object.entries(o)) t[f] = (t[f] || 0) + n; }
+  const row = (name, o) => name.padEnd(30) + String(o.songs).padStart(5) + "  " + LET.map((l) => String(o[l] || 0).padStart(4)).join("");
+  console.log("\nin how many songs each device sounds at least once (the whole song, right hand, a combo of 12)");
+  console.log("character".padEnd(30) + "songs  " + LET.map((l) => l.padStart(4)).join(""));
+  for (const ch of Object.keys(byChar).sort()) console.log(row(ch, byChar[ch]));
+  if (TABLE) { console.log("\n" + "style · character".padEnd(30) + "songs  " + LET.map((l) => l.padStart(4)).join("")); for (const k of [...dev.keys()].sort()) console.log(row(k, dev.get(k))); }
+  return { dev, byChar };
+}
+/* the shape of the arrangement: where the ending is struck, what is booked after it, and whether the band's phrase ends (the bars it
+   fills or builds in) are the bars in which the tune comes to rest */
+function shapeOf(runs) {
+  const o = { songs: 0, withEnd: 0, moved: 0, onLast: 0, after: 0, restBars: 0, onGrid: 0, onCount: 0, shifted: 0, bad: [], buildOff: [] };
+  for (const r of runs) {
+    if (!r) continue;
+    o.songs++;
+    const { a, bars, mel, entries, b } = r, lc = bars[bars.length - 1], ln = mel[mel.length - 1], trip = (c) => [0, 1, 2].map((i) => pcm(c.pcs[i] == null ? c.root : c.pcs[i])).join();
+    let fin = null;
+    if (bars.length >= 2 && ln) { if (ln.beat >= lc.at - EPS) fin = ln.beat; else { const pv = bars[bars.length - 2]; if (ln.beat >= pv.at - EPS && trip(pv) === trip(lc)) fin = ln.beat; } }
+    if (fin != null) {
+      o.withEnd++; if (Math.abs(fin - lc.at) > EPS) o.moved++;
+      const ends = entries.filter((e) => e.parts.includes("!")), finH = Math.floor(fin * 2 + EPS) / 2, id = a.song.id;
+      const struck = ends.length === 1 && Math.abs(ends[0].beat - finH) < EPS;
+      const after = ends.length ? entries.filter((e) => e.beat > ends[ends.length - 1].beat + EPS && (e.drum || e.notes.length || e.parts || e.extras || e.mood)) : [];
+      if (struck) o.onLast++;
+      if (after.length) o.after++;
+      if (MODERN) {
+        const endNotes = r.heard.filter((h) => ends.includes(h.e));
+        if (b.ending == null || Math.abs(b.ending - fin) > EPS) o.bad.push(`${id}: the band's ending is at ${b.ending}, the tune's last note at ${fin}`);
+        else if (!struck) o.bad.push(`${id}: ${ends.length} endings booked${ends.length ? " at " + ends.map((e) => e.beat).join(",") : ""}, wanted one at ${finH}`);
+        else if (endNotes.some((h) => h.when < fin * a.spb - 0.008)) o.bad.push(`${id}: a note of the ending sounds before the tune's last note`);
+        else if (after.length) o.bad.push(`${id}: ${after.length} half-beats booked after the ending (first at ${after[0].beat})`);
+      }
+    }
+    const lastBar = Math.max(0, Math.floor((r.endBeat - a.pickup) / a.bpb + EPS)), PH = b.phrase || 4, PO = b.phraseOffset || 0;
+    if (PO) o.shifted++;
+    for (let bar = 0; bar < lastBar; bar++) {
+      const b0 = a.pickup + bar * a.bpb, b1 = b0 + a.bpb, ons = mel.filter((n) => n.beat >= b0 - EPS && n.beat < b1 - EPS);
+      if (!ons.length || b1 - ons[ons.length - 1].beat < Math.min(2, a.bpb - 1) - EPS) continue;
+      o.restBars++; if (bar % 4 === 3) o.onCount++; if ((((bar - PO) % 4) + 4) % 4 === 3) o.onGrid++;
+    }
+    for (const e of entries) if ((e.mood || "").includes("U") && (((e.bar - PO) % PH) + PH) % PH !== PH - 1) o.buildOff.push(`${a.song.id}: a build in bar ${e.bar} (phrase of ${PH}, moved by ${PO})`);
+  }
+  return o;
+}
+const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar`;
+
+if (BANDREV) {
+  /* measure-only: the band named by BAND=, driven like the game drives it (the whole song, right hand, a combo of 12) */
+  const T = {}, runs = [];
+  let threw = 0;
+  for (const s of picks) { try { const r = drive(ARR.get(s.id), {}); if (r) { runs.push(r); heardTally(r, T); } } catch (e) { threw++; } }
+  console.log(`BAND=${BANDREV}: ${runs.length} of ${usable.length} shipped songs${ALL ? " (ALL=1)" : " (the sample)"}, the whole song, right hand, a combo of 12; ${threw} threw`);
+  printHeard(T, "\nwhat the voices were handed (suppress), against the tune");
+  deviceTable(runs);
+  console.log("\n" + shapeLine(shapeOf(runs)));
+  console.log(`\n(a measurement of another band: no gate was run)   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
+  rmSync(OUT, { recursive: true, force: true });
+  process.exit(0);
 }
 
+/* the source mutations of section 5: [tag, the line as it is, the line changed, what it does, the kind of failure it must raise] */
+const MUTANTS = [
+  ["mut-lament", "for (const d of [1, 2]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }", "for (const d of [3, 4, 5, 6]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }", "the lament a third to a tritone above the next root", /^belongs$/],
+  ["mut-pedal", "if (clean(12 * 3 + pc, beat, span, 0, \"pedal\")) { pm = 12 * 3 + pc; break; }", "if (clean(12 * 5 + pc, beat, span, 0, \"pedal\")) { pm = 12 * 5 + pc; break; }", "the pedal two octaves up, in the tune's octave", /^belongs$/],
+  ["mut-tonic", "if (((c.root % 12) + 12) % 12 !== M.tonic) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "if (true) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "the pedal under every bar, the tonic's included", /^belongs$/],
+];
 /* ── the checks ── */
-const HARMONY = new Set(["chord", "next", "scale", "ant"]), ADDED = new Set(["color", "sus", "key", "pedal", "open", "answer"]);
 const ANS_RANGE = { glock: [86, 100], pizz: [60, 76], horn: [53, 67], cello: [43, 60], flute: [72, 88] };
-/* the longest time (beats) a note sounds together with a note of the tune a pitch-class semitone from it */
+/* the longest time (beats) a span sounds together with a note of the tune a pitch-class semitone from the pitch `m` */
 function together(mel, m, start, len) {
+  const em = endMaxOf(mel);
   let worst = 0, who = null, lo = 0, hi = mel.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (mel[mid].beat + mel[mid].dur <= start + 1e-9) lo = mid + 1; else hi = mid; }
-  for (let i = Math.max(0, lo - 4); i < mel.length && mel[i].beat < start + len - 1e-9; i++) {      // (lo - 4: `end <= start` is not monotone when a long note is followed by short ones)
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (em[mid] <= start + 1e-9) lo = mid + 1; else hi = mid; }
+  for (let i = lo; i < mel.length && mel[i].beat < start + len - 1e-9; i++) {
     const n = mel[i]; if (!semi(n.midi, m)) continue;
     const ov = Math.min(start + len, n.beat + n.dur) - Math.max(start, n.beat);
     if (ov > worst) { worst = ov; who = n; }
   }
   return { worst, who };
 }
+const SPANS = {};      // per voice: how far what the voice was handed is from what the log says (seconds), for the report
 /* every failure of one run, as { kind, text }; `tally` collects the numbers of the report */
 function checkRun(r, tally, label) {
-  const out = [], { a, bars, mel, mood, entries } = r, styled = !!band.BAND_STYLES[r.style];
+  const out = [], { a, bars, mel, mood, entries } = r, styled = !!band.BAND_STYLES[r.style], spb = a.spb;
   const fail = (kind, text) => out.push({ kind, text: `${a.song.id} [${r.style || "default"} ${chOf({ mood })} ${a.bpb}/4 ${r.hand} ${label}] ${text}` });
   const chordOf = (bt) => { let c = bars[0]; for (const x of bars) { if (x.at <= bt + EPS) c = x; else break; } return c; };
   const trip = (c) => [0, 1, 2].map((i) => pcm(c.pcs[i] == null ? c.root : c.pcs[i]));
   const songPcs = new Set(); for (const x of bars) for (let i = 0; i < Math.min(3, x.pcs.length); i++) songPcs.add(pcm(x.pcs[i]));
   const lastC = bars[bars.length - 1], keySet = mood ? new Set(mood.scale.map(pcm)) : null;
   const over = (c) => mel.filter((n) => n.beat < c.at + c.len - EPS && n.beat + n.dur > c.at + EPS);      // the notes the player plays over a chord
-  const bump = (role, f, n = 1) => { const t = (tally[role] = tally[role] || { n: 0, rule: 0, strict: 0, same: 0 }); t[f] += n; };
+  /* 1 · the note belongs (read from the log) */
   for (const e of entries) {
     if (!Number.isFinite(e.when) || !Number.isFinite(e.beat)) fail("time", "a booking time that is not finite");
     const cur = chordOf(e.beat), nxt = bars.find((x) => x.at > cur.at + EPS) || null, pos = (((e.beat - a.pickup) % a.bpb) + a.bpb) % a.bpb;
     for (const [m, role, start, len, vc] of e.notes) {
-      bump(role, "n");
       const pc = pcm(m), where = `beat ${e.beat}: ${role}/${vc} ${m} for ${(+len).toFixed(2)}`;
       if (!Number.isInteger(m) || m < 24 || m > 108) { fail("range", `${where}: not a playable note`); continue; }
       if (!(len > 0) || !Number.isFinite(start)) { fail("span", `${where}: no span in the log`); continue; }
-      const mate = together(mel, m, start, len);
       let ok = true, why = "";
       if (role === "chord") ok = trip(cur).includes(pc) || (cur.pcs[3] != null && pcm(cur.pcs[3]) === pc);
       else if (role === "next") ok = (!!nxt && trip(nxt).includes(pc)) || trip(cur).includes(pc);
@@ -227,7 +409,7 @@ function checkRun(r, tally, label) {
         const lead = nxt ? nxt.at - e.beat : 0;
         if (want == null || m !== want) { ok = false; why = `the lament step is ${want}`; }
         else if (pcm(nxt.root) === pcm(cur.root)) { ok = false; why = "the root does not change"; }
-        else if (!(Math.abs(lead - 1) < EPS || Math.abs(lead - 0.5) < EPS) || len > lead + EPS) { ok = false; why = `it starts ${lead} beats before the change and lasts ${len}`; }
+        else if (!(Math.abs(lead - 1) < EPS || Math.abs(lead - 0.5) < EPS) || start + len > nxt.at + EPS) { ok = false; why = `it starts ${lead} beats before the change and lasts ${len}`; }
         else {
           /* never together with the bass's own approach note (the 2026-12-11 review: every one of 1,070 was) */
           const clashB = entries.find((x) => x.beat > e.beat + EPS && x.beat < start + len - EPS && x.notes.some(([, r2, , , v2]) => v2 === "b" && (r2 === "next" || r2 === "scale")));
@@ -248,7 +430,7 @@ function checkRun(r, tally, label) {
         if (pc !== trip(cur)[2]) { ok = false; why = "not the chord's fifth"; }
         else if (m >= low) { ok = false; why = `not under the tune (its lowest note over this chord is ${low})`; }
         else if (ov.some((n) => semi(n.midi, m))) { ok = false; why = "a semitone from a note of the tune over this chord"; }
-        else if (e.notes.filter(([m2]) => m2 === m).length > 1) { ok = false; why = "the same pitch twice in the pad"; }
+        else if (e.notes.filter(([m2, , , , v2]) => m2 === m && v2 === vc).length > 1) { ok = false; why = "the same pitch twice in the pad"; }
       }
       else if (role === "answer") {
         const rg = mood ? ANS_RANGE[mood.dev.answer] : null, held = mel.find((n) => n.beat <= e.beat + EPS && e.beat < n.beat + n.dur - EPS);
@@ -259,19 +441,31 @@ function checkRun(r, tally, label) {
       }
       else ok = false;
       if (!ok) fail("belongs", `${where} over ${JSON.stringify(cur.pcs)} root ${cur.root}${why ? ": " + why : ""}`);
-      /* the tune: counted for every run, a failure in a styled one (the default band is the band it always was) */
-      const lim = ADDED.has(role) ? 0 : 0.5;
-      if (mate.worst * a.spb >= 0.12 - 1e-9) { bump(role, "strict"); if (Math.abs(mate.who.midi - m) === 1) bump(role, "same"); }
-      if (mate.worst > lim + EPS) {
-        bump(role, "rule");
-        if (styled) fail("tune:" + role, `${where}: together with the tune's ${mate.who.midi} [${mate.who.beat}..${mate.who.beat + mate.who.dur}] for ${mate.worst.toFixed(2)} beats`);
-      }
     }
+  }
+  /* 2 · the log is the truth: the notes the voices were handed are the notes of the log, and each sounds when and for as long as the log says */
+  for (const u of r.unlogged) fail("unlogged", u);
+  /* 3 · the tune, measured on what the voices were handed */
+  for (const h of r.heard) {
+    const t = (tally[h.role] = tally[h.role] || zero()), m = mateOf(mel, spb, h), added = ADDED.has(h.role);
+    h.mate = m; t.n++;
+    if (m.worst >= 0.12 - 1e-9) { t.strict++; if (Math.abs(m.who.midi - h.midi) === 1) t.same++; }
+    if (m.worst > 0.5 * spb + JIT) t.eighth++;
+    if (m.worst > JIT) t.any++;
+    if (m.uni >= 0.12 - 1e-9) t.uni++;
+    const where = `beat ${h.e.beat}: ${h.role}/${h.vc} ${h.midi} [${(h.when / spb).toFixed(2)}..${((h.when + h.dur) / spb).toFixed(2)}]`;
+    if (h.ln) {
+      const ds = h.when - h.ln[2] * spb, dd = h.dur - h.ln[3] * spb, sp = (SPANS[h.vc] = SPANS[h.vc] || { n: 0, s0: 9, s1: -9, d0: 9, d1: -9 });
+      sp.n++; sp.s0 = Math.min(sp.s0, ds); sp.s1 = Math.max(sp.s1, ds); sp.d0 = Math.min(sp.d0, dd); sp.d1 = Math.max(sp.d1, dd);
+      if (ds < -0.008 || ds > JIT + 0.005 || Math.abs(dd) > 0.02) fail("truth", `${where}: the log says it starts at beat ${h.ln[2]} for ${(+h.ln[3]).toFixed(3)} beats; the voice was handed ${(ds * 1000).toFixed(0)} ms later and ${(dd * 1000).toFixed(0)} ms longer than that`);
+    }
+    if (styled && m.worst > (added ? JIT : 0.5 * spb + JIT)) fail("tune:" + h.role, `${where}: together with the tune's ${m.who.midi} [${m.who.beat}..${m.who.beat + m.who.dur}] for ${(m.worst / spb).toFixed(2)} beats (${m.worst.toFixed(2)} s)`);
+    if (h.role === "open" && m.uni > JIT) fail("tune:open", `${where}: on a pitch the tune is playing`);
   }
   return out;
 }
 
-/* ── 1 + 2 · every run of every picked song ── */
+/* ── 1 + 2 + 3 · every run of every picked song ── */
 const ride = (bpb) => [
   { beat: bpb * 1.5, state: { combo: 9 } },
   { beat: bpb * 3.5, state: { combo: 30, fever: true } },
@@ -281,19 +475,18 @@ const ride = (bpb) => [
   { beat: bpb * 14.5, state: { combo: 40, fever: true, mega: true, recent: 1 } },
 ];
 const hot = () => [{ beat: 0, state: { combo: 40, fever: true, mega: true } }];
-const failures = [], tally = {}, tallyDefault = {};
+const failures = [], tally = {}, tallyDefault = {}, tallyWhole = {};
 let runs = 0, thrown = 0, notesAll = 0;
 const whole = new Map();           // id -> the run every table is read from: the whole song, right hand, a combo of 12, its mood
 const doRun = (a, o, label, into = tally) => {
   try {
     const r = drive(a, o);
     if (!r) return null;
-    runs++; notesAll += r.entries.reduce((n, e) => n + e.notes.length, 0);
+    runs++; notesAll += r.heard.length;
     for (const f of checkRun(r, into, label)) failures.push(f);
     return r;
   } catch (e) { thrown++; failures.push({ kind: "threw", text: `${a.song.id} [${label}] threw: ${e.message}` }); return null; }
 };
-const tallyWhole = {};
 for (const s of picks) {
   const a = ARR.get(s.id);
   whole.set(s.id, doRun(a, {}, "whole", tallyWhole));
@@ -306,14 +499,16 @@ for (const s of picks) {
     doRun(a, { hand, plan, maxBars: 24, step: 0.06, mood: false }, nm + ", no mood");
   }
 }
-/* the recorded instruments "decoded": the timpani's own notes, the sampled bed and the longer glockenspiel are only booked then */
+/* the recorded instruments "decoded": the timpani's own notes, the sampled bed and plucks and the longer glockenspiel are only booked then */
 pretendSamples(band, true);
 let timpNotes = 0;
-for (const s of picks) { const r = doRun(ARR.get(s.id), {}, "whole, samples"); if (r) timpNotes += r.entries.reduce((n, e) => n + e.notes.filter((x) => x[4] === "t").length, 0); }
+const tallySmp = {};
+for (const s of picks) { const a = ARR.get(s.id), r = doRun(a, {}, "whole, samples", tallySmp); if (r) timpNotes += r.heard.filter((h) => h.vc === "t").length; doRun(a, { combo: 0 }, "whole combo 0, samples", tallySmp); doRun(a, { plan: ride, maxBars: 24, step: 0.06 }, "ride, samples", tallySmp); }
 pretendSamples(band, false);
 /* the default band (a style the table does not know): its notes must belong; what it does against the tune is counted, not judged */
 for (const s of picks.filter((_, i) => i % 8 === 0)) for (const hand of ["right", "left"]) doRun(ARR.get(s.id), { style: "", mood: false, hand, plan: ride, maxBars: 24, step: 0.06 }, "default band", tallyDefault);
-for (const [k, v] of Object.entries(tallyWhole)) { const t = (tally[k] = tally[k] || { n: 0, rule: 0, strict: 0, same: 0 }); for (const f of Object.keys(v)) t[f] += v[f]; }
+const addInto = (T, from) => { for (const [k, v] of Object.entries(from)) { const t = (T[k] = T[k] || zero()); for (const f of Object.keys(v)) t[f] += v[f]; } };
+addInto(tally, tallyWhole); addInto(tally, tallySmp);
 
 let pass = 0, failN = 0;
 const check = (name, ok, detail = "") => { if (ok) pass++; else failN++; console.log((ok ? "PASS  " : "FAIL  ") + name + (detail ? "   " + detail : "")); };
@@ -321,20 +516,24 @@ const kinds = (pred) => failures.filter((f) => pred(f.kind));
 const show = (list) => { for (const f of list.slice(0, SHOW)) console.log("        " + f.text); if (list.length > SHOW) console.log(`        ... and ${list.length - SHOW} more`); };
 const stylesSeen = new Set(picks.map((s) => ARR.get(s.id).style)), charsSeen = new Set(picks.map((s) => chOf(ARR.get(s.id))));
 console.log(`${picks.length} of ${usable.length} shipped songs${ALL ? " (ALL=1)" : " (a sample: ALL=1 for every song)"}, ${stylesSeen.size} styles, characters: ${[...charsSeen].sort().join(", ")}`);
-console.log(`${runs} runs, ${notesAll} pitched notes booked\n`);
-console.log("the tune (all styled runs)        notes    together > an eighth (harmony) / at all (added)    together 0.12 s or more    of those a real minor second");
-const ROLES = ["chord", "next", "scale", "ant", "color", "sus", "key", "pedal", "open", "answer"];
-for (const role of ROLES) { const t = tally[role] || { n: 0, rule: 0, strict: 0, same: 0 }; console.log(`  ${role.padEnd(8)}${HARMONY.has(role) ? "harmony" : "added  "} ${String(t.n).padStart(15)} ${String(t.rule).padStart(22)} ${String(t.strict).padStart(40)} ${String(t.same).padStart(22)}`); }
-console.log("  (whole song, right hand, a combo of 12 only: " + ROLES.map((r) => `${r} ${(tallyWhole[r] || { n: 0 }).n}`).join(", ") + ")");
-console.log("  (the default band, counted and not judged: " + ROLES.filter((r) => tallyDefault[r]).map((r) => `${r} ${tallyDefault[r].rule} of ${tallyDefault[r].n}`).join(", ") + ")\n");
+console.log(`${runs} runs, ${notesAll} pitched notes handed to a voice\n`);
+printHeard(tallyWhole, "what the voices were handed, against the tune (the whole song, right hand, a combo of 12: the run BAND= measures an older band with)");
+printHeard(tally, "\n...and over every run of the styled band (both hands, combos 0, 5 and 12, a ride through Fever, with and without the mood, with the recorded instruments)");
+console.log("  (the default band, counted and not judged: " + ROLES.filter((r) => tallyDefault[r]).map((r) => `${r} ${tallyDefault[r].eighth} of ${tallyDefault[r].n} longer than an eighth`).join(", ") + ")\n");
+if (process.env.SPANS === "1") { console.log("what the voice was handed against what the log says, per voice (ms): start earliest / latest, length shortest / longest"); for (const [v, x] of Object.entries(SPANS).sort()) console.log(`  ${v || "?"}  ${String(x.n).padStart(8)}   start ${(x.s0 * 1000).toFixed(1)} .. ${(x.s1 * 1000).toFixed(1)}   length ${(x.d0 * 1000).toFixed(1)} .. ${(x.d1 * 1000).toFixed(1)}`); console.log(""); }
 
 const belongs = kinds((k) => k === "belongs" || k === "range" || k === "span" || k === "time");
-check(`every pitched note belongs: to its bar's chord, to the song's scale, or to the place its device has (${notesAll} notes)`, belongs.length === 0 && thrown === 0, belongs.length || thrown ? `${belongs.length} do not, ${thrown} runs threw` : "");
+check(`every pitched note belongs: to its bar's chord, to the song's scale, or to the place its device has`, belongs.length === 0 && thrown === 0, belongs.length || thrown ? `${belongs.length} do not, ${thrown} runs threw` : "");
 show(belongs); show(kinds((k) => k === "threw"));
+const unl = kinds((k) => k === "unlogged"), truth = kinds((k) => k === "truth");
+check(`the log is the whole truth: every note handed to a voice is a note of the log and the other way round, in the same order (${notesAll} notes)`, unl.length === 0, unl.length ? `${unl.length} half-beats differ` : "");
+show(unl);
+check("...and each sounds when, and for as long as, the log says (to the band's own micro-timing: at most 40 ms late, never early, the length within 20 ms)", truth.length === 0, truth.length ? `${truth.length} do not` : "");
+show(truth);
 const tuneH = kinds((k) => /^tune:(chord|next|scale|ant)$/.test(k)), tuneA = kinds((k) => /^tune:(color|sus|key|pedal|open|answer)$/.test(k));
 check("no tone of the harmony sounds with a note of the tune a semitone from it for longer than an eighth (chord, next, scale, ant)", tuneH.length === 0, tuneH.length ? `${tuneH.length} do` : "");
 show(tuneH);
-check("no note the band adds sounds with a note of the tune a semitone from it at all (color, sus, key, pedal, open, answer)", tuneA.length === 0, tuneA.length ? `${tuneA.length} do` : "");
+check("no note the band adds sounds with a note of the tune a semitone from it at all (color, sus, key, pedal, open, answer), and no doubled fifth on a pitch of the tune", tuneA.length === 0, tuneA.length ? `${tuneA.length} do` : "");
 show(tuneA);
 const W = tallyWhole, cnt = (r) => (W[r] ? W[r].n : 0);
 const need = ALL ? { chord: 200000, next: 5000, scale: 500, ant: 3000, color: 5000, sus: 500, key: 500, pedal: 500, open: 200, answer: 3000 } : { chord: 40000, next: 1500, scale: 100, ant: 800, color: 1000, sus: 100, key: 120, pedal: 120, open: 40, answer: 500 };
@@ -343,29 +542,8 @@ check("every role is really exercised (so that none of the above passes on nothi
   ROLES.map((r) => `${r} ${cnt(r)}`).join(", ") + `, timpani notes with the samples in ${timpNotes}` + (thin.length ? `  TOO FEW: ${thin.join(", ")}` : ""));
 
 /* ── 3 · the devices really sound ── */
-/* the letters play-along-band.ts writes into log[].mood: T tambourine · S shaker or triangle · C clap · H heartbeat · B brush · P the low piano · W swell
-   R tremolo · K the added ninth / sixth · V the suspended fourth · O the bass bounce · L the lament step · D the pedal · A an answer · U the build · X the release;
-   5 (worked out here from the notes): the doubled fifth */
-const LET = "TSCHBPWRKVOLDAUX5".split("");
-const dev = new Map();     // "style · character" -> { songs, letters }
-for (const s of picks) {
-  const r = whole.get(s.id); if (!r) continue;
-  const k = `${r.style || "(default)"} · ${chOf(r.a)}`, o = dev.get(k) || dev.set(k, { songs: 0 }).get(k);
-  o.songs++;
-  const got = new Set(); for (const e of r.entries) { for (const l of e.mood || "") got.add(l); if (e.notes.some((x) => x[1] === "open")) got.add("5"); }
-  for (const l of got) o[l] = (o[l] || 0) + 1;
-}
-const byChar = {};
-for (const [k, o] of dev) { const ch = k.split(" · ")[1], t = (byChar[ch] = byChar[ch] || { songs: 0 }); for (const [f, n] of Object.entries(o)) t[f] = (t[f] || 0) + n; }
-const row = (name, o) => name.padEnd(30) + String(o.songs).padStart(5) + "  " + LET.map((l) => String(o[l] || 0).padStart(4)).join("");
-console.log("\nin how many songs each device sounds at least once (the whole song, right hand, a combo of 12)");
-console.log("character".padEnd(30) + "songs  " + LET.map((l) => l.padStart(4)).join(""));
-for (const ch of Object.keys(byChar).sort()) console.log(row(ch, byChar[ch]));
-if (TABLE) { console.log("\n" + "style · character".padEnd(30) + "songs  " + LET.map((l) => l.padStart(4)).join("")); for (const k of [...dev.keys()].sort()) console.log(row(k, dev.get(k))); }
-/* the floors: the share of a character's songs each device must sound in. Measured on all 1,377 songs on 2026-12-11 (before -> after):
-   bounce joyful 10 -> 145 of 147, playful 14 -> 196 of 201; tambourine joyful 108 -> 145, triumphant 13 -> 20 of 21; shaker / triangle
-   playful 98 -> 195; answer joyful 62 -> 133, playful 51 -> 127, tender 180 -> 399 of 523, melancholy 76 -> 158 of 223, nostalgic
-   23 -> 71 of 91, triumphant 3 -> 13, dramatic 0 -> 7 of 10; lament melancholy 179 -> 207, dramatic 5 -> 10. */
+const { dev, byChar } = deviceTable([...whole.values()]);
+/* the floors: the share of a character's songs each device must sound in (the report of 2026-12-11 has the measured numbers, before and after) */
 const FLOOR = {
   joyful: { T: 0.85, K: 0.85, O: 0.9, A: 0.7, U: 0.9, X: 0.9 }, playful: { S: 0.85, K: 0.85, O: 0.9, A: 0.45, U: 0.85, X: 0.85 }, triumphant: { T: 0.8, A: 0.4, U: 0.8, X: 0.8 },
   tender: { P: 0.9, W: 0.9, K: 0.9, A: 0.6, U: 0.9, X: 0.9 }, nostalgic: { P: 0.9, W: 0.9, V: 0.8, A: 0.6, U: 0.9, X: 0.9 }, melancholy: { P: 0.9, W: 0.9, V: 0.85, L: 0.8, A: 0.5, U: 0.9, X: 0.85 },
@@ -385,40 +563,14 @@ check("...and style by style for the happy characters: the bounce and the hand p
 
 /* ── 4 · the shape ── */
 {
-  /* the ending: worked out here from the tune and the chords, then looked for in the log */
-  let withEnd = 0, moved = 0, bad = [];
-  let restBars = 0, onOld = 0, onNew = 0, shifted = 0, buildOff = [];
-  for (const s of picks) {
-    const r = whole.get(s.id); if (!r) continue;
-    const { a, bars, mel, entries, b } = r, lc = bars[bars.length - 1], ln = mel[mel.length - 1], trip = (c) => [0, 1, 2].map((i) => pcm(c.pcs[i] == null ? c.root : c.pcs[i])).join();
-    let fin = null;
-    if (bars.length >= 2 && ln) { if (ln.beat >= lc.at - EPS) fin = ln.beat; else { const pv = bars[bars.length - 2]; if (ln.beat >= pv.at - EPS && trip(pv) === trip(lc)) fin = ln.beat; } }
-    if (fin != null) {
-      withEnd++; if (Math.abs(fin - lc.at) > EPS) moved++;
-      const ends = entries.filter((e) => e.parts.includes("!"));
-      const finH = Math.floor(fin * 2 + EPS) / 2;
-      if (b.ending == null || Math.abs(b.ending - fin) > EPS) bad.push(`${s.id}: the band's ending is at ${b.ending}, the tune's last note at ${fin}`);
-      else if (ends.length !== 1 || Math.abs(ends[0].beat - finH) > EPS) bad.push(`${s.id}: ${ends.length} endings booked${ends.length ? " at " + ends.map((e) => e.beat).join(",") : ""}, wanted one at ${finH}`);
-      else if (ends[0].notes.some((x) => Math.abs(x[2] - fin) > 0.21 / a.spb + EPS && x[2] < fin - EPS)) bad.push(`${s.id}: a note of the ending starts before the tune's last note`);
-      else { const after = entries.filter((e) => e.beat > finH + EPS && (e.drum || e.notes.length || e.parts || e.extras || e.mood)); if (after.length) bad.push(`${s.id}: ${after.length} half-beats booked after the ending (first at ${after[0].beat})`); }
-    }
-    /* the phrase: the bars in which the tune comes to rest, and whether the band ends a phrase there */
-    const lastBar = Math.max(0, Math.floor((r.endBeat - a.pickup) / a.bpb + EPS)), PH = b.phrase, PO = b.phraseOffset;
-    if (PO) shifted++;
-    for (let bar = 0; bar < lastBar; bar++) {
-      const b0 = a.pickup + bar * a.bpb, b1 = b0 + a.bpb, ons = mel.filter((n) => n.beat >= b0 - EPS && n.beat < b1 - EPS);
-      if (!ons.length || b1 - ons[ons.length - 1].beat < Math.min(2, a.bpb - 1) - EPS) continue;
-      restBars++; if (bar % 4 === 3) onOld++; if ((((bar - PO) % 4) + 4) % 4 === 3) onNew++;
-    }
-    for (const e of entries) if ((e.mood || "").includes("U") && (((e.bar - PO) % PH) + PH) % PH !== PH - 1) buildOff.push(`${s.id}: a build in bar ${e.bar} (phrase of ${PH}, moved by ${PO})`);
-  }
-  check(`the ending is struck on the tune's last note, once, and nothing is booked after it (${withEnd} songs; in ${moved} of them that is not the first beat of the last chord)`, bad.length === 0 && withEnd > picks.length * 0.8, bad.slice(0, SHOW).join(" · "));
-  check(`the band's phrases end where the tune rests more often than a count from the first bar gives (${shifted} songs counted from another bar)`, onNew > onOld && buildOff.length === 0,
-    `${restBars} bars in which the tune comes to rest: the band ends a phrase in ${onNew} of them (${(100 * onNew / Math.max(1, restBars)).toFixed(1)} %), a count from the first bar gives ${onOld} (${(100 * onOld / Math.max(1, restBars)).toFixed(1)} %)${buildOff.length ? "  " + buildOff.slice(0, 3).join(" · ") : ""}`);
+  const sh = shapeOf([...whole.values()]);
+  console.log("\n" + shapeLine(sh));
+  check(`the ending is struck on the tune's last note, once, and nothing is booked after it (${sh.withEnd} songs; in ${sh.moved} of them that is not the first beat of the last chord)`, sh.bad.length === 0 && sh.withEnd > picks.length * 0.8, sh.bad.slice(0, SHOW).join(" · "));
+  check(`the band's phrases end where the tune rests more often than a count from the first bar gives (${sh.shifted} songs counted from another bar)`, sh.onGrid > sh.onCount && sh.buildOff.length === 0, sh.buildOff.slice(0, 3).join(" · "));
   /* nothing random: the same songs again, compared note for note and time for time */
-  const sig = (r) => JSON.stringify(r.entries.map((e) => [e.beat, +e.when.toFixed(6), e.drum, e.parts, e.extras, e.mood, e.notes]));
+  const sig = (r) => JSON.stringify([r.entries.map((e) => [e.beat, +e.when.toFixed(6), e.drum, e.parts, e.extras, e.mood, e.notes]), r.heard.map((h) => [h.midi, +h.when.toFixed(6), +h.dur.toFixed(6)])]);
   const again = picks.filter((_, i) => i % 5 === 0), diff = again.filter((s) => { const r = whole.get(s.id); return r && sig(r) !== sig(drive(ARR.get(s.id), {})); });
-  check(`the same song driven twice books the identical schedule (${again.length} songs, every time and note compared)`, diff.length === 0, diff.slice(0, 5).map((s) => s.id).join(", "));
+  check(`the same song driven twice books the identical schedule (${again.length} songs, every time and note compared, the log and what the voices were handed)`, diff.length === 0, diff.slice(0, 5).map((s) => s.id).join(", "));
   const noDice = !/Math\.random\s*\(/.test(SRC.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/.*$/gm, ""));
   check("play-along-band.ts calls no random number", noDice);
 }
@@ -438,16 +590,14 @@ console.log("\nmutations (each must turn the check red)");
     const fl = sweep({ deaf: [who] }), n = count(fl, re);
     check(`deaf "${who}": ${what} -> the check fails`, n > 0, `${n} failures of that kind (${fl.length} in all)`);
   }
-  /* the band's source, changed in a scratch copy: the two mutations of the review that the old script passed */
+  /* the band's source, changed in a scratch copy: the mutations of the review that the old script passed, and two against the log's honesty */
   const mutate = async (tag, from, to, what, re) => {
     if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); return; }
     const B = await loadBand(SRC.split(from).join(to), tag);
     const fl = sweep({}, B), n = count(fl, re);
     check(`source: ${what} -> the check fails`, n > 0, `${n} failures of that kind (${fl.length} in all)`);
   };
-  await mutate("mut-lament", "for (const d of [1, 2]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }", "for (const d of [3, 4, 5, 6]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }", "the lament a third to a tritone above the next root", /^belongs$/);
-  await mutate("mut-pedal", "if (clean(12 * 3 + pc, beat, span, 0, \"pedal\")) { pm = 12 * 3 + pc; break; }", "if (clean(12 * 5 + pc, beat, span, 0, \"pedal\")) { pm = 12 * 5 + pc; break; }", "the pedal two octaves up, in the tune's octave", /^belongs$/);
-  await mutate("mut-tonic", "if (((c.root % 12) + 12) % 12 !== M.tonic) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "if (true) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "the pedal under every bar, the tonic's included", /^belongs$/);
+  for (const [tag, from, to, what, re] of MUTANTS) await mutate(tag, from, to, what, re);
   /* the log, changed: one note of each role moved to where it does not belong, in a run that was clean */
   const victim = mset.map((s) => drive(ARR.get(s.id), {})).filter(Boolean);
   const logMut = (what, role, edit, re) => {
@@ -455,20 +605,25 @@ console.log("\nmutations (each must turn the check red)");
     for (const r of victim) {
       const e = r.entries.find((x) => x.notes.some((n) => n[1] === role)); if (!e) continue;
       const i = e.notes.findIndex((n) => n[1] === role), keep = e.notes[i];
-      e.notes[i] = edit(keep.slice(), r, e); tried++;
+      const ed = edit(keep.slice(), r, e); tried++;
+      if (ed == null) e.notes.splice(i, 1); else e.notes[i] = ed;
+      r.unlogged = []; attribute(r);
       if (checkRun(r, {}, "mutant").some((f) => re.test(f.kind))) hit++;
-      e.notes[i] = keep;
+      if (ed == null) e.notes.splice(i, 0, keep); else e.notes[i] = keep;
+      r.unlogged = []; attribute(r);
       if (tried >= 12) break;
     }
     check(`log: ${what} -> the check fails`, tried > 0 && hit === tried, `${hit} of ${tried} changed runs caught`);
   };
-  logMut("a pedal a semitone up", "pedal", (n) => { n[0] += 1; return n; }, /^belongs$/);
-  logMut("a pedal held for two bars", "pedal", (n, r) => { n[3] = r.a.bpb * 2; return n; }, /^(belongs|tune:pedal)$/);
-  logMut("a lament step moved to a fourth above the root", "key", (n) => { n[0] += 4; return n; }, /^belongs$/);
-  logMut("a chord tone a semitone up", "chord", (n) => { n[0] += 1; return n; }, /^(belongs|tune:chord)$/);
-  logMut("a doubled fifth two octaves up, into the tune", "open", (n) => { n[0] += 24; return n; }, /^(belongs|tune:open)$/);
-  logMut("an answer an octave under its instrument", "answer", (n) => { n[0] -= 24; return n; }, /^belongs$/);
-  logMut("an added ninth turned into a minor ninth", "color", (n) => { n[0] -= 1; return n; }, /^(belongs|tune:color)$/);
+  logMut("a pedal a semitone up", "pedal", (n) => { n[0] += 1; return n; }, /^(belongs|unlogged)$/);
+  logMut("a pedal said to last two bars", "pedal", (n, r) => { n[3] = r.a.bpb * 2; return n; }, /^(belongs|truth)$/);
+  logMut("a lament step moved to a fourth above the root", "key", (n) => { n[0] += 4; return n; }, /^(belongs|unlogged)$/);
+  logMut("a chord tone a semitone up", "chord", (n) => { n[0] += 1; return n; }, /^(belongs|unlogged)$/);
+  logMut("a chord tone said to start a beat later than it sounds", "chord", (n) => { n[2] += 1; return n; }, /^truth$/);
+  logMut("a doubled fifth two octaves up, into the tune", "open", (n) => { n[0] += 24; return n; }, /^(belongs|unlogged)$/);
+  logMut("an answer an octave or two under its instrument", "answer", (n) => { n[0] -= 24; return n; }, /^(belongs|range|unlogged)$/);
+  logMut("an added ninth turned into a minor ninth", "color", (n) => { n[0] -= 1; return n; }, /^(belongs|unlogged)$/);
+  logMut("a note dropped from the log (it still sounds)", "chord", () => null, /^unlogged$/);
 }
 
 console.log(`\n${pass} PASS, ${failN} FAIL   (${((Date.now() - T0) / 1000).toFixed(0)} s)`);
