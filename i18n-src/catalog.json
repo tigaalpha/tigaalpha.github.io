@@ -21753,6 +21753,206 @@
     "ar": "استمع إلى العرض التوضيحي أولًا",
     "de": "Hör dir zuerst die Demo an"
   },
+  "left hand": {
+    "ja": "左手",
+    "ko": "왼손",
+    "ru": "левая рука",
+    "hi": "बायाँ हाथ",
+    "es": "mano izquierda",
+    "fr": "main gauche",
+    "ar": "اليد اليسرى",
+    "de": "linke Hand"
+  },
+  "right hand": {
+    "ja": "右手",
+    "ko": "오른손",
+    "ru": "правая рука",
+    "hi": "दायाँ हाथ",
+    "es": "mano derecha",
+    "fr": "main droite",
+    "ar": "اليد اليمنى",
+    "de": "rechte Hand"
+  },
+  "Listen": {
+    "ja": "聴く",
+    "ko": "듣기",
+    "ru": "Слушай",
+    "hi": "सुनें",
+    "es": "Escucha",
+    "fr": "Écoute",
+    "ar": "استمع",
+    "de": "Hören"
+  },
+  "Lights on": {
+    "ja": "ライトあり",
+    "ko": "불 켜고",
+    "ru": "С подсветкой",
+    "hi": "लाइट चालू",
+    "es": "Luces encendidas",
+    "fr": "Lumières allumées",
+    "ar": "مع الأضواء",
+    "de": "Licht an"
+  },
+  "Lights off": {
+    "ja": "ライトなし",
+    "ko": "불 끄고",
+    "ru": "Без подсветки",
+    "hi": "लाइट बंद",
+    "es": "Luces apagadas",
+    "fr": "Lumières éteintes",
+    "ar": "بدون أضواء",
+    "de": "Licht aus"
+  },
+  "lights off": {
+    "ja": "ライトなし",
+    "ko": "불 끄고",
+    "ru": "без подсветки",
+    "hi": "लाइट बंद",
+    "es": "luces apagadas",
+    "fr": "lumières éteintes",
+    "ar": "بدون أضواء",
+    "de": "Licht aus"
+  },
+  "With lights": {
+    "ja": "ライトに合わせて",
+    "ko": "불빛 따라",
+    "ru": "По подсветке",
+    "hi": "लाइट के साथ",
+    "es": "Con luces",
+    "fr": "Avec les lumières",
+    "ar": "باتباع الأضواء",
+    "de": "Mit Licht"
+  },
+  "Kept on a later day": {
+    "ja": "後日も覚えていた",
+    "ko": "다른 날에도 기억함",
+    "ru": "Помнится и в другой день",
+    "hi": "बाद के दिन भी याद रहा",
+    "es": "Recordada otro día",
+    "fr": "Retenue un autre jour",
+    "ar": "ما زال محفوظًا في يوم لاحق",
+    "de": "An einem späteren Tag noch gekonnt"
+  },
+  "+{0} 🪙 the first time": {
+    "ja": "初回 +{0} 🪙",
+    "ko": "처음 한 번 +{0} 🪙",
+    "ru": "+{0} 🪙 в первый раз",
+    "hi": "पहली बार +{0} 🪙",
+    "es": "+{0} 🪙 la primera vez",
+    "fr": "+{0} 🪙 la première fois",
+    "ar": "+{0} 🪙 في المرة الأولى",
+    "de": "+{0} 🪙 beim ersten Mal"
+  },
+  "Start here: {0}": {
+    "ja": "ここから：{0}",
+    "ko": "여기서 시작: {0}",
+    "ru": "Начни здесь: {0}",
+    "hi": "यहाँ से शुरू करें: {0}",
+    "es": "Empieza aquí: {0}",
+    "fr": "Commence ici : {0}",
+    "ar": "ابدأ من هنا: {0}",
+    "de": "Starte hier: {0}"
+  },
+  "Next: {0}, lights off": {
+    "ja": "次へ：{0}（ライトなし）",
+    "ko": "다음: {0}, 불 끄고",
+    "ru": "Дальше: {0}, без подсветки",
+    "hi": "आगे: {0}, लाइट बंद",
+    "es": "Siguiente: {0}, luces apagadas",
+    "fr": "Suivant : {0}, lumières éteintes",
+    "ar": "التالي: {0}، بدون أضواء",
+    "de": "Weiter: {0}, Licht aus"
+  },
+  "Keep it: {0}": {
+    "ja": "キープ：{0}",
+    "ko": "기억 유지: {0}",
+    "ru": "Закрепи: {0}",
+    "hi": "याद रखें: {0}",
+    "es": "Consérvala: {0}",
+    "fr": "Garde-la : {0}",
+    "ar": "حافظ عليه: {0}",
+    "de": "Behalten: {0}"
+  },
+  "{0} notes, up and back": {
+    "ja": "{0}音・上って下る",
+    "ko": "음 {0}개, 올라갔다 내려오기",
+    "ru": "{0} нот, вверх и обратно",
+    "hi": "{0} नोट, ऊपर और वापस",
+    "es": "{0} notas, subir y bajar",
+    "fr": "{0} notes, montée et descente",
+    "ar": "{0} نوتة، صعودًا ثم نزولًا",
+    "de": "{0} Noten, hoch und zurück"
+  },
+  "Black keys: {0}.": {
+    "ja": "黒鍵：{0}",
+    "ko": "검은 건반: {0}",
+    "ru": "Чёрные клавиши: {0}.",
+    "hi": "काली कीज़: {0}।",
+    "es": "Teclas negras: {0}.",
+    "fr": "Touches noires : {0}.",
+    "ar": "المفاتيح السوداء: {0}.",
+    "de": "Schwarze Tasten: {0}."
+  },
+  "Only white keys.": {
+    "ja": "白鍵だけ。",
+    "ko": "흰 건반만.",
+    "ru": "Только белые клавиши.",
+    "hi": "सिर्फ़ सफ़ेद कीज़।",
+    "es": "Solo teclas blancas.",
+    "fr": "Seulement des touches blanches.",
+    "ar": "مفاتيح بيضاء فقط.",
+    "de": "Nur weiße Tasten."
+  },
+  "I know this one: lights off": {
+    "ja": "これは弾ける：ライトなしで",
+    "ko": "이건 알아요: 불 끄고",
+    "ru": "Эту я знаю: без подсветки",
+    "hi": "यह मुझे आता है: लाइट बंद",
+    "es": "Esta ya la sé: luces apagadas",
+    "fr": "Celle-ci, je la connais : lumières éteintes",
+    "ar": "أعرف هذا: بدون أضواء",
+    "de": "Die kann ich schon: Licht aus"
+  },
+  "More tools": {
+    "ja": "その他のツール",
+    "ko": "도구 더 보기",
+    "ru": "Ещё инструменты",
+    "hi": "और टूल",
+    "es": "Más herramientas",
+    "fr": "Plus d'outils",
+    "ar": "أدوات أخرى",
+    "de": "Weitere Werkzeuge"
+  },
+  "Choose another scale": {
+    "ja": "ほかのスケールを選ぶ",
+    "ko": "다른 스케일 고르기",
+    "ru": "Выбрать другую гамму",
+    "hi": "कोई और स्केल चुनें",
+    "es": "Elegir otra escala",
+    "fr": "Choisir une autre gamme",
+    "ar": "اختر سلمًا آخر",
+    "de": "Andere Tonleiter wählen"
+  },
+  "🌙 {0} from memory": {
+    "ja": "🌙 暗譜で{0}つ",
+    "ko": "🌙 외워서 {0}개",
+    "ru": "🌙 {0} по памяти",
+    "hi": "🌙 {0} याद से",
+    "es": "🌙 {0} de memoria",
+    "fr": "🌙 {0} de mémoire",
+    "ar": "🌙 {0} من الذاكرة",
+    "de": "🌙 {0} auswendig"
+  },
+  "Next scale: {0}": {
+    "ja": "次のスケール：{0}",
+    "ko": "다음 스케일: {0}",
+    "ru": "Следующая гамма: {0}",
+    "hi": "अगला स्केल: {0}",
+    "es": "Siguiente escala: {0}",
+    "fr": "Gamme suivante : {0}",
+    "ar": "السلم التالي: {0}",
+    "de": "Nächste Tonleiter: {0}"
+  },
   "Listen to theory — no screen needed": {
     "ja": "理論を耳で学ぼう — 画面は不要",
     "ko": "화면 없이 이론을 들어 보세요",

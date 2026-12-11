@@ -1074,7 +1074,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
                     {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
                     {st.id === "scale" && scaleN.mem > 0
-                      ? <span className="pcardkeys" data-scale-count={scaleN.mem}>🌙 {pickT(lang, `จำได้ ${scaleN.mem} สเกล`, `${scaleN.mem} from memory`, `凭记忆 ${scaleN.mem} 个`)}</span>
+                      ? <span className="pcardkeys" data-scale-count={scaleN.mem}>{pickT(lang, `🌙 จำได้ ${scaleN.mem} สเกล`, `🌙 ${scaleN.mem} from memory`, `🌙 凭记忆 ${scaleN.mem} 个`)}</span>
                       : nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
                     <span className="pcardgo">
                       <span className="pcardgo-tx">{cardLabel}</span>
@@ -14068,7 +14068,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
-          onScaleStep={(step) => { playUi("click"); haptic(6); startScaleStep(step); }} rewardOn={typeof practiceGuide === "string"}
+          onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />

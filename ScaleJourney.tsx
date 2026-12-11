@@ -16,7 +16,7 @@
    (cloud-sync.ts lists both as device only.)
 
    The CSS is this file's own string (SCALE_CSS), put into the page by the two screens that use it, the way OctaveStage.tsx
-   carries OCTAVE_CSS: app-css.ts was another package's file in this round. */
+   carries OCTAVE_CSS: the app's shared stylesheet was another package's file in this round. */
 import { SCALE_GLYPH, scaleLevel } from "./scale-progress";
 import type { Hand, Lvl, ScaleMap, ScaleStep } from "./scale-progress";
 import { scaleName } from "./scale-progress-store";
@@ -96,7 +96,7 @@ export const SCALE_CSS = `
 export function ScaleStartTile({ step, lang, fresh = false, notes = 15, reward = 0, onGo }: { step: ScaleStep; lang: string; fresh?: boolean; notes?: number; reward?: number; onGo: (step: ScaleStep) => void }) {
   const name = scaleName(step.typeId, step.keyId, lang);
   const hand = handWord(step.hand, lang);
-  const count = pickT(lang, `${notes} โน้ต`, `${notes} notes`, `${notes} 个音`);
+  const count = notes + " " + pickT(lang, "โน้ต", "notes", "个音");   // the word alone is in the catalogue already; a "{0} notes" pattern would catch every English string that ends in "notes"
   let title: string, sub: string;
   if (step.kind === "check") {
     title = pickT(lang, `ทบทวน: ${name}`, `Keep it: ${name}`, `巩固：${name}`);
