@@ -136,6 +136,10 @@ function instrument(src) {
   const sup = "function suppress(f, when, dur, partials = 1) {";
   if (!src.includes(sup)) { console.error("play-along-band.ts: suppress() is not where this script instruments it"); process.exit(1); }
   let out = src.replace(sup, sup + " if (globalThis.__BAND_HEARD) globalThis.__BAND_HEARD(f, when, dur);");
+  /* (a half-beat that throws is skipped by the band's pump, silently, on purpose: the run must go on. Here it is counted.) */
+  const ct = "} catch (e) { /* one beat that throws is a beat the band skips";
+  if (!out.includes(ct)) { console.error("play-along-band.ts: the pump's catch is not where this script instruments it"); process.exit(1); }
+  out = out.replace(ct, "} catch (e) { if (globalThis.__BAND_THREW) globalThis.__BAND_THREW(e); /* one beat that throws is a beat the band skips");
   const op = "if (mc && mc.open != null) pn.push(mc.open);";
   if (out.includes(op)) out = out.replace(op, "if (mc && mc.open != null) { pn.push(mc.open); globalThis.__BAND_OPEN = mc.open; }");
   return out;
@@ -227,6 +231,7 @@ function pretendSamples(B, on) {
 }
 /* one run. o: hand, combo (a steady one) or plan (a list of { beat, state }), mood (false: the song without its mood), style (override),
    maxBars (the first bars only), deaf (the mutation switch), step (seconds between pumps: the game's is 0.06) */
+const THREW = { n: 0, ex: [] };      // half-beats that threw inside the band (its pump swallows them), over every run of this script
 function drive(a, o = {}, B = band) {
   const mood = o.mood === false ? null : a.mood, style = o.style != null ? o.style : a.style;
   let bars = a.barsOf(style, mood);
@@ -246,6 +251,7 @@ function drive(a, o = {}, B = band) {
   };
   const end = (endBeat + 2) * a.spb + 1, step = o.step || 0.25;
   const trace = o.trace ? (globalThis.__BAND_TRACE = []) : null;
+  globalThis.__BAND_THREW = (e) => { THREW.n++; if (THREW.ex.length < 8) THREW.ex.push(`${a.song.id}: ${e && e.message}`); };
   for (let clock = 0, i = 0; i < 400000 && clock < end; i++, clock += step) {
     while (todo.length && todo[0].beat * a.spb <= clock) b.setState(todo.shift().state);
     globalThis.__BAND_NOW = clock; globalThis.__BAND_OPEN = null; b.pump(clock, (t) => t, 1);
@@ -718,6 +724,8 @@ if (process.env.SPANS === "1") { console.log("what the voice was handed against 
 
 const belongs = kinds((k) => k === "belongs" || k === "range" || k === "span" || k === "time");
 check(`every pitched note belongs: to its bar's chord, to the song's scale, or to the place its device has`, belongs.length === 0 && thrown === 0, belongs.length || thrown ? `${belongs.length} do not, ${thrown} runs threw` : "");
+const threwMain = THREW.n;
+check(`no half-beat of any run threw inside the band (its pump would skip the beat and say nothing)`, threwMain === 0, threwMain ? `${threwMain} did: ${THREW.ex.join(" · ")}` : "");
 show(belongs); show(kinds((k) => k === "threw"));
 const unl = kinds((k) => k === "unlogged"), truth = kinds((k) => k === "truth");
 check(`the log is the whole truth: every note handed to a voice is a note of the log and the other way round, in the same order (${notesAll} notes)`, unl.length === 0, unl.length ? `${unl.length} half-beats differ` : "");
@@ -844,6 +852,11 @@ console.log("\nmutations (each must turn the check red)");
     if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); continue; }
     const B = await loadBand(SRC.split(from).join(to), tag), g = grooveOf(picks.filter((_, i) => i % 2 === 0).map((s) => { try { return drive(ARR.get(s.id), {}, B); } catch (e) { return null; } }));
     check(`source: ${what} -> the check fails`, test(g), grooveLine(g));
+  }
+  {
+    const from = "const at0 = beat + ((entry as any).off || 0);", what = "a half-beat of every song throws inside the band (the pump swallows it)";
+    if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
+    else { const B = await loadBand(SRC.split(from).join("if (bar === 2 && pos === 1) throw new Error(\"mutant\"); " + from), "mut-throw"), was = THREW.n; for (const s of mset.slice(0, 30)) drive(ARR.get(s.id), {}, B); check(`source: ${what} -> it is counted`, THREW.n - was >= 20, `${THREW.n - was} half-beats threw in 30 songs`); }
   }
   {
     /* the band against itself: the suspension and the added ninth */
