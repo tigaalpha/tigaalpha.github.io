@@ -157,10 +157,16 @@ export const RUN_COIN_RUNS = 3;
 export function runCoins(stars) {
   return stars >= 1 ? Math.min(20, 5 + 5 * stars) : 0;
 }
-/* The one chest at the end of a run, by stars (it replaced three separate
-   random bonuses). */
-export function chestChance(stars) {
-  return [0, 0.05, 0.1, 0.2][Math.max(0, Math.min(3, stars || 0))];
+/* The one chest at the end of a run (owner decision 2, 2026-12-11: no dice). It used to be a roll by stars (5 / 10 / 20 %)
+   for one of five prizes (50 EXP + 5 coins, 100 + 10, 75 + 8, 150 + 15, 30 + 3: on average 81 EXP and 8.2 coins). Now it is
+   paid on a deterministic achievement: the FIRST time a song is finished with three stars, once ever per song (the medal
+   record does not separate hands, so neither does this). Its contents are fixed to the middle one of the old five prizes,
+   75 EXP and 8 coins, just under the old average. "First" is read from the song's best-stars record (tg_stars_<id>,
+   play-along-progress recordSongResult's prevStars): that record only grows and the account sync merges it with max
+   (cloud-sync packmax), so once a device has written 3 stars no merge can un-record it and the chest cannot pay again. */
+export const SONG_CHEST = { exp: 75, coins: 8, icon: "🎁" };
+export function songChestDue({ stars = 0, prevStars = 0 } = {}) {
+  return (Number(stars) || 0) >= 3 && !((Number(prevStars) || 0) >= 3);
 }
 
 /* ── Playing the same song again (plan 25 · D1) ──

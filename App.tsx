@@ -5278,6 +5278,7 @@ async function renderWeeklyPNG({ name, mins, days, acc, topics, streak, lang }) 
 }
 
 /* ── coins (soft currency) + daily reward chest, all localStorage ── */
+import { dailyChest, chestBestOfDay, chestWheelAngle, CHEST_TIERS, CHEST_WEDGE_DEG } from "./earned-chest";
 export function getCoins() { try { return +(localStorage.getItem("tg_coins") || 0); } catch (e) { return 0; } }
 export function setCoinsLS(v) { try { localStorage.setItem("tg_coins", String(Math.max(0, Math.round(v)))); } catch (e) {} }
 /* The daily gift pays for learning, not for opening the app. Owner rule
@@ -5287,36 +5288,30 @@ export function setCoinsLS(v) { try { localStorage.setItem("tg_coins", String(Ma
 export function chestClaimedToday() { try { return localStorage.getItem("tg_chest_date") === dayKey(); } catch (e) { return true; } }
 export function chestAvailable() { try { return !chestClaimedToday() && readStreak().last === dayKey(); } catch (e) { return false; } }
 function chestStreak() { try { return +(localStorage.getItem("tg_chest_streak") || 0); } catch (e) { return 0; } }
-export function claimChest() {
+/* What the chest pays TODAY, read without opening it (owner decision 2, 2026-12-11: no dice). The rule is earned-chest.ts:
+   the 7-day base x1 for a finished session, x1.5 when today's best result is 80 %+, x2 at 90 %+ (never more), the best
+   being the day's best accuracy logPractice() already wrote. The pop-up shows this before it is opened, and claimChest()
+   pays exactly this, so the same day's play always gives the same chest. */
+export function chestToday() {
   let streak = 1;
   try {
-    const last = localStorage.getItem("tg_chest_date");
     const y = new Date(); y.setDate(y.getDate() - 1);
-    streak = last === dayKey(y) ? chestStreak() + 1 : 1;
-    localStorage.setItem("tg_chest_date", dayKey());
-    localStorage.setItem("tg_chest_streak", String(streak));
+    streak = localStorage.getItem("tg_chest_date") === dayKey(y) ? chestStreak() + 1 : 1;
   } catch (e) {}
-  const day = ((streak - 1) % 7) + 1;            // base escalates across a 7-day cycle
-  // VARIABLE reward (variable-ratio reinforcement — the habit-forming core):
-  const r = Math.random();
-  let mult, kind;
-  if (r < 0.05) { mult = 5; kind = "jackpot"; }       // 5% jackpot
-  else if (r < 0.22) { mult = 2; kind = "big"; }      // 17% big
-  else { mult = 1 + Math.random() * 0.6; kind = "normal"; } // variable 1x–1.6x
-  return { coins: Math.round(20 * day * mult), exp: Math.round(15 * day * mult), streak, day, kind };
+  return dailyChest({ streak, best: chestBestOfDay(readPracticeLog(), dayKey()) });
+}
+export function claimChest() {
+  const r = chestToday();
+  try {
+    localStorage.setItem("tg_chest_date", dayKey());
+    localStorage.setItem("tg_chest_streak", String(r.streak));
+  } catch (e) {}
+  return r;
 }
 
-/* Spin-wheel presentation for the chest above — the reward MATH is already fully
-   resolved by claimChest() before the wheel ever spins; this only picks which of
-   the wheel's 8 fixed wedges to land the pointer on, so the animation always
-   agrees with the real payout (never "looks like jackpot, pays normal"). */
-const CHEST_WHEEL = ["normal", "normal", "big", "normal", "jackpot", "normal", "big", "normal"];
-export function chestSpinAngle(kind) {
-  const idxs = CHEST_WHEEL.map((k, i) => k === kind ? i : -1).filter(i => i >= 0);
-  const idx = idxs[Math.floor(Math.random() * idxs.length)];
-  const center = idx * 45 + 22.5; // ° clockwise from the pointer at top (0°)
-  return 5 * 360 - center; // a few extra full spins, landing exactly on `center`
-}
+/* The wheel (the owner's look and place) is an honest gauge of the tiers now: CHEST_TIERS are its three wedges, lowest
+   first; the pointer rests on x1 and opening moves it forward to the tier already earned (earned-chest chestWheelAngle). */
+export function chestSpinAngle(tier) { return chestWheelAngle(tier); }
 
 /* ── engagement streak (consecutive practice days) + streak-freeze ── */
 function readStreak() { try { return JSON.parse(localStorage.getItem("tg_streak") || "null") || { count: 0, last: "", freezes: 0 }; } catch (e) { return { count: 0, last: "", freezes: 0 }; } }
@@ -15025,43 +15020,70 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         );
       })()}
 
-      {/* DAILY CHEST modal — the reward is already resolved before this shows
-          (see openChestNow); the wheel only plays back that real outcome */}
-      {chestOpen && (
-        <div className="chestov" onClick={() => { if (!chestOpening) setChestOpen(false); }}>
-          <div className="chestcard" onClick={e => e.stopPropagation()}>
-            {chestOpening ? (
-              <>
-                <div className="chestwheel">
-                  <div className="chestwheel-ring" style={{ transform: `rotate(${chestSpinDeg}deg)` }}>
-                    {CHEST_WHEEL.map((k, i) => (
-                      <span key={i} className={`cw-seg cw-${k}`} style={{ transform: `rotate(${i * 45 + 22.5}deg) translateY(-52px) rotate(${-(i * 45 + 22.5)}deg)` }}>
-                        {k === "jackpot" ? "🎉" : k === "big" ? "✨" : "🪙"}
-                      </span>
-                    ))}
+      {/* DAILY CHEST — earned, not rolled (owner decision 2, 2026-12-11; the rule is earned-chest.ts). The first tap shows,
+          before anything is paid, the tier today's play has earned and what the next one needs. "Open" pays exactly that
+          (claimChest) and the pointer moves forward over the earned wedges to the last of them: the wheel is a gauge of the
+          three tiers, never a spin, and it never passes a wedge that was not earned. */}
+      {chestOpen && (() => {
+        const ch = chestReward || chestToday();
+        const revealed = !!chestReward && !chestOpening;
+        const earnedLine = ch.best != null
+          ? T(`คะแนนดีที่สุดวันนี้ ${ch.best}% → ได้ ×${ch.mult}`, `Your best today: ${ch.best}% → ×${ch.mult}`, `今天最好成绩 ${ch.best}% → ×${ch.mult}`)
+          : T("วันนี้ซ้อมจบแล้ว → ได้ ×1", "You finished a session today → ×1", "今天完成了练习 → ×1");
+        const nextLine = ch.next
+          ? T(`ทำได้ ${ch.next.need}% วันนี้ → ได้ ×${ch.next.mult}`, `Get ${ch.next.need}% today → ×${ch.next.mult}`, `今天达到 ${ch.next.need}% → ×${ch.next.mult}`)
+          : T("วันนี้ได้ขั้นสูงสุดแล้ว", "You reached the top level today", "今天已达到最高一级");
+        const wedgeBg = (i) => i <= ch.tier ? (i % 2 ? "#6b4030" : "#7a4a36") : (i % 2 ? "#1c1c28" : "#2a2a3a");
+        const ringBg = "conic-gradient(" + CHEST_TIERS.map((_, i) => `${wedgeBg(i)} ${i * CHEST_WEDGE_DEG + 1}deg ${(i + 1) * CHEST_WEDGE_DEG - 1}deg, #d97757 ${(i + 1) * CHEST_WEDGE_DEG - 1}deg ${(i + 1) * CHEST_WEDGE_DEG + 1}deg`).join(", ") + ")";
+        const lineStyle = { fontFamily: "var(--f-app)", fontSize: 17, fontWeight: 800, color: "#fff", maxWidth: 320, lineHeight: 1.35 };
+        return (
+          <div className="chestov" onClick={() => { if (!chestOpening) setChestOpen(false); }}>
+            <div className="chestcard" role="dialog" aria-modal="true" aria-label={lc.chestTitle} data-chest={revealed ? "open" : chestOpening ? "opening" : "preview"} data-tier={ch.tier} onClick={e => e.stopPropagation()}>
+              {!revealed ? (
+                <>
+                  <div className="chesttitle">🎁 {lc.chestTitle}</div>
+                  <div className="chestwheel" style={{ direction: "ltr" }} aria-hidden="true">
+                    <div className="chestwheel-ring" style={{ transform: `rotate(${chestSpinDeg}deg)`, background: ringBg, transition: "transform 1.4s ease-in-out" }}>
+                      {CHEST_TIERS.map((w, i) => {
+                        const c = i * CHEST_WEDGE_DEG + CHEST_WEDGE_DEG / 2;
+                        return (
+                          <span key={i} className="cw-seg" data-wedge={i} style={{ width: 52, height: 34, margin: "-17px 0 0 -26px", flexDirection: "column", lineHeight: 1.05, color: i <= ch.tier ? "#fff" : "rgba(255,255,255,.45)", transform: `rotate(${c}deg) translateY(-45px) rotate(${-c - chestSpinDeg}deg)`, transition: "transform 1.4s ease-in-out" }}>
+                            <b style={{ fontFamily: "var(--f-app)", fontSize: 15, fontWeight: 800 }}>×{w.mult}</b>
+                            <small style={{ fontFamily: "var(--f-app)", fontSize: 10.5, fontWeight: 700 }}>🪙{dailyChest({ streak: ch.streak, best: w.need }).coins}</small>
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div className="chestwheel-ptr">▼</div>
+                    <div className="chestwheel-hub">🎁</div>
                   </div>
-                  <div className="chestwheel-ptr">▼</div>
-                  <div className="chestwheel-hub">🎁</div>
-                </div>
-                <div className="chesttitle">{lc.chestOpening}</div>
-              </>
-            ) : (
-              <>
-                <div className="chestbig open">🎁</div>
-                <div className={`chesttitle${chestReward.kind === "jackpot" ? " jackpot" : ""}`}>
-                  {chestReward.kind === "jackpot" ? "🎉 " + pickT(lang, "แจ็คพอต!", "JACKPOT!", "大奖！") + " 🎉" : chestReward.kind === "big" ? "✨ " + lc.chestBig + " ✨" : lc.chestGot}
-                </div>
-                <div className="chestrewards">
-                  <span>🪙 +{chestReward.coins}</span>
-                  <span>✦ +{chestReward.exp} EXP</span>
-                </div>
-                <div className="cheststreak">🔥 {lc.chestDay} {chestReward.streak}</div>
-                <button className="songbtn go" onClick={() => setChestOpen(false)}>{lc.chestClaim}</button>
-              </>
-            )}
+                  {chestOpening ? <div className="chesttitle">{lc.chestOpening}</div> : (
+                    <>
+                      <div data-chest-line="earned" style={lineStyle}>{earnedLine}</div>
+                      <div className="chestrewards"><span>🪙 +{ch.coins}</span><span>✦ +{ch.exp} EXP</span></div>
+                      <div data-chest-line="next" style={{ ...lineStyle, fontSize: 15, fontWeight: 700, color: "#ffd23f" }}>{ch.next ? "⬆ " : "✓ "}{nextLine}</div>
+                      <button className="songbtn go" data-chest-open="1" style={{ minWidth: 180, fontSize: 15 }} onClick={() => openChestNow("reveal")}>{T("🎁 เปิดเลย", "🎁 Open", "🎁 打开")}</button>
+                      <button data-chest-later="1" style={{ background: "none", border: "none", color: "rgba(255,255,255,.7)", fontFamily: "var(--f-app)", fontSize: 13, textDecoration: "underline", cursor: "pointer", padding: 6 }} onClick={() => setChestOpen(false)}>{T("ไว้ทีหลัง", "Later", "稍后")}</button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="chestbig open">🎁</div>
+                  <div className="chesttitle">{lc.chestGot}</div>
+                  <div className="chestrewards">
+                    <span>🪙 +{ch.coins}</span>
+                    <span>✦ +{ch.exp} EXP</span>
+                  </div>
+                  <div data-chest-line="earned" style={{ ...lineStyle, fontSize: 15, fontWeight: 700 }}>{earnedLine}</div>
+                  <div className="cheststreak">🔥 {lc.chestDay} {ch.streak}</div>
+                  <button className="songbtn go" onClick={() => setChestOpen(false)}>{lc.chestClaim}</button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Stripe payment success banner */}
       {stripeReturn && (

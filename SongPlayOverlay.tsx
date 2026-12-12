@@ -784,6 +784,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               {songResult.newBest && <span className="pl-tag">{lc.songNewBest}</span>}
               {songResult.bossWon && <span className="pl-tag">👾 {T("ชนะบอส", "Boss down", "击败首领")}</span>}
               {songResult.dailyPaid && <span className="pl-tag gold">📆 +{DAILY_SONG_REWARD.coins} 🪙</span>}
+              {songResult.chest && <span className="pl-tag gold" data-pa-chest="1">{String(songResult.chest.icon || "🎁")} {T(`ได้ 3 ดาวครั้งแรกในเพลงนี้ +${songResult.chest.coins} 🪙 +${songResult.chest.exp} EXP`, `First 3 stars on this song +${songResult.chest.coins} 🪙 +${songResult.chest.exp} EXP`, `本曲首次三星 +${songResult.chest.coins} 🪙 +${songResult.chest.exp} EXP`)}</span>}
               {songResult.medalNew && songResult.medalNew.length > 0 && (
                 <span className="pl-tag gold pl-medal-new">
                   <i className={"pl-medal m" + songResult.medal} aria-hidden="true" />

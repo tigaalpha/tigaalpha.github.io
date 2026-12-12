@@ -29,7 +29,7 @@ import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme, setStageLook, stageThemeId } from "./play-along-stage";
 import { readLookPref, writeLookPref, readStagePalette, handInk, rgbOf, rgba, hexOf, mix } from "./play-along-look";
-import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
+import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, SONG_CHEST, songChestDue, runPlayed, megaAt, replayExp } from "./play-along-judge";
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
@@ -2867,16 +2867,15 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
 } catch (e) { setSongTigaTip(null); }
     if (played) gainExp(reward + replayBonus, { quest: true });
-    // One chest at the end, its chance by stars (5 / 10 / 20%) — it replaced
-    // the lucky-Perfect coins, the 20% mystery chest and the 15% lucky EXP.
-    if (Math.random() < chestChance(stars)) {
-      const chestRewards = [[50,5,"💎"],[100,10,"🎁"],[75,8,"⭐"],[150,15,"🏆"],[30,3,"🎵"]];
-      const [cxp, ccoins, cicon] = chestRewards[Math.floor(Math.random() * chestRewards.length)];
-      setTimeout(() => {
-        gainExp(cxp, {}); earnCoins(ccoins);
-        setMysteryChest({ xp: cxp, coins: ccoins, icon: cicon });
-        fx(() => playUi("levelup"));
-      }, 2200);
+    // The one chest at the end of a run (owner decision 2, 2026-12-11: no dice). It is paid on the song's FIRST three-star
+    // finish, once ever (play-along-judge songChestDue / SONG_CHEST; "first" is the best-stars record read above, which only
+    // grows and syncs with max). It pays now, after the song has ended, and shows as one line on this run's result screen,
+    // never as a pop-up: a delayed pop-up used to land on the next song of a concert or an auto-loop (owner, 2026-12-12).
+    if (songChestDue({ stars, prevStars: rec.prevStars })) {
+      const chest = { exp: SONG_CHEST.exp, coins: SONG_CHEST.coins, icon: SONG_CHEST.icon };
+      gainExp(chest.exp, {}); earnCoins(chest.coins);
+      setSongResult(r => (r ? { ...r, chest } : r));
+      logPa(`chest:${songId}`);
     }
     // C5: Family Battle — capture score for current player
     setBattleData((bd: any) => {

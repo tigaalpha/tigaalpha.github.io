@@ -14328,6 +14328,16 @@
     "ar": "يطلق {0} صواعق بضرر {1} لكل منها",
     "de": "Feuert {0} Geschosse mit je {1} Schaden ab"
   },
+  "First 3 stars on this song +{0} 🪙 +{1} EXP": {
+    "ja": "この曲で初めての3つ星 +{0} 🪙 +{1} EXP",
+    "ko": "이 곡 첫 별 3개 +{0} 🪙 +{1} EXP",
+    "ru": "Первые 3 звезды за эту песню +{0} 🪙 +{1} EXP",
+    "hi": "इस गाने पर पहली बार 3 तारे +{0} 🪙 +{1} EXP",
+    "es": "Primeras 3 estrellas en esta canción +{0} 🪙 +{1} EXP",
+    "fr": "Premières 3 étoiles sur ce morceau +{0} 🪙 +{1} EXP",
+    "ar": "أول 3 نجوم في هذه الأغنية +{0} 🪙 +{1} EXP",
+    "de": "Erste 3 Sterne bei diesem Lied +{0} 🪙 +{1} EXP"
+  },
   "First 8 notes": {
     "ja": "最初の8音",
     "ko": "처음 8개 음",
@@ -16057,6 +16067,16 @@
     "fr": "Obtenir l'appli",
     "ar": "حمّل التطبيق",
     "de": "App holen"
+  },
+  "Get {0}% today → ×{1}": {
+    "ja": "今日 {0}% を取ると → ×{1}",
+    "ko": "오늘 {0}%를 받으면 → ×{1}",
+    "ru": "Набери сегодня {0}% → ×{1}",
+    "hi": "आज {0}% लाओ → ×{1}",
+    "es": "Consigue {0}% hoy → ×{1}",
+    "fr": "Fais {0} % aujourd'hui → ×{1}",
+    "ar": "احصل على {0}% اليوم ← ×{1}",
+    "de": "Schaffe heute {0} % → ×{1}"
   },
   "Getting good": {
     "ja": "上達中",
@@ -46872,6 +46892,16 @@
     "ar": "مساهمتك",
     "de": "Dein Beitrag"
   },
+  "You finished a session today → ×1": {
+    "ja": "今日の練習を1回終えました → ×1",
+    "ko": "오늘 연습을 마쳤어요 → ×1",
+    "ru": "Занятие на сегодня пройдено → ×1",
+    "hi": "आज एक अभ्यास पूरा हुआ → ×1",
+    "es": "Hoy terminaste una práctica → ×1",
+    "fr": "Tu as terminé une séance aujourd'hui → ×1",
+    "ar": "أنهيت جلسة تدريب اليوم ← ×1",
+    "de": "Heute eine Übung abgeschlossen → ×1"
+  },
   "You get a 6-letter code. Send it to your friends.": {
     "ja": "6文字のコードがもらえます。友だちに送ろう。",
     "ko": "6자리 코드가 나와요. 친구들에게 보내 주세요.",
@@ -46971,6 +47001,16 @@
     "hi": "आपने आज अभ्यास किया — शाबाश!",
     "ar": "تدرّبت اليوم — أحسنت.",
     "de": "Du hast heute geübt – gut gemacht."
+  },
+  "You reached the top level today": {
+    "ja": "今日は最高レベルに届きました",
+    "ko": "오늘 최고 단계에 도달했어요",
+    "ru": "Сегодня достигнут высший уровень",
+    "hi": "आज सबसे ऊँचा स्तर मिल गया",
+    "es": "Hoy alcanzaste el nivel más alto",
+    "fr": "Tu as atteint le niveau le plus haut aujourd'hui",
+    "ar": "وصلت اليوم إلى أعلى مستوى",
+    "de": "Heute die höchste Stufe erreicht"
   },
   "You skipped the mentor's advice today — follow the plan below.": {
     "ja": "今日はメンターのアドバイスをスキップしました。下のプランに沿って進めましょう。",
@@ -47171,6 +47211,16 @@
     "fr": "Ton meilleur ",
     "ar": "أفضل نتيجة لك ",
     "de": "Dein Bestwert "
+  },
+  "Your best today: {0}% → ×{1}": {
+    "ja": "今日のベスト: {0}% → ×{1}",
+    "ko": "오늘 최고 기록: {0}% → ×{1}",
+    "ru": "Лучший результат сегодня: {0}% → ×{1}",
+    "hi": "आज का सबसे अच्छा नतीजा: {0}% → ×{1}",
+    "es": "Tu mejor resultado hoy: {0}% → ×{1}",
+    "fr": "Ton meilleur score aujourd'hui : {0} % → ×{1}",
+    "ar": "أفضل نتيجة لك اليوم: {0}% ← ×{1}",
+    "de": "Dein bestes Ergebnis heute: {0} % → ×{1}"
   },
   "Your first coins!": {
     "ja": "初めてのコイン！",
@@ -51313,6 +51363,16 @@
     "hi": "🎁 प्रोफ़ाइल पर जाएँ",
     "ar": "🎁 الذهاب إلى حسابي",
     "de": "🎁 Zum Profil"
+  },
+  "🎁 Open": {
+    "ja": "🎁 開ける",
+    "ko": "🎁 열기",
+    "ru": "🎁 Открыть",
+    "hi": "🎁 खोलो",
+    "es": "🎁 Abrir",
+    "fr": "🎁 Ouvrir",
+    "ar": "🎁 افتح",
+    "de": "🎁 Öffnen"
   },
   "🎁 Open it now": {
     "ja": "🎁 今すぐ開ける",

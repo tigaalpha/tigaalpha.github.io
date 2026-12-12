@@ -113,7 +113,7 @@ function ok(cond, label) { if (cond) { pass++; console.log(`PASS  ${label}`); } 
   ok(calibrate([0.1, 0.1, 0.09, 0.11, 0.1, 0.1, 0.12, 0.08]) === 0.1 && calibrate([0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]) === 0.12 && calibrate([0.1]) === 0, "input delay: median of 8 hits, clamped, none from too few");
   ok(JSON.stringify(nextStarGoal(86)) === JSON.stringify({ stars: 3, more: 4 }) && nextStarGoal(95) === null, "next-star goal");
   ok(bossHp(40) === 50 && bossHit("perfect", 3) === 2 && bossHit("good", 10) === 3, "boss hp and damage");
-  const { feverAt, megaAt, comboMult, replayExp, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, chestChance, runPlayed } = JD;
+  const { feverAt, megaAt, comboMult, replayExp, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, SONG_CHEST, songChestDue, runPlayed } = JD;
   /* plan 25 · D4 — REPLACED, deliberately and to a stricter contract. The old
      rule was "30 % of the notes, at least 10", whose floor put Fever and Mega
      out of reach on short songs (a 12-note song could never enter Mega at all).
@@ -150,7 +150,12 @@ function ok(cond, label) { if (cond) { pass++; console.log(`PASS  ${label}`); } 
   ok(medalOf({ stars: 3, fullCombo: true, tempo: 0.75 }) === 1, "below the real speed a run keeps bronze");
   ok(MEDAL_REWARD[1].coins === 10 && MEDAL_REWARD[4].coins === 60 && MEDAL_REWARD[4].exp === 200, "first-time medal rewards");
   ok(runCoins(0) === 0 && runCoins(1) === 10 && runCoins(3) === 20, "run coins: none without a star, 10/15/20");
-  ok(chestChance(0) === 0 && chestChance(3) === 0.2, "one end chest, its chance by stars");
+  /* owner decision 2 (2026-12-11) REPLACED the 5 / 10 / 20 % roll: the end chest is paid on a song's FIRST three-star finish,
+     once ever, with fixed contents (scripts/verify-earned-chests.mjs has the full set, the merge case included) */
+  ok(songChestDue({ stars: 3, prevStars: 2 }) && songChestDue({ stars: 3, prevStars: 0 }) && !songChestDue({ stars: 3, prevStars: 3 }) && !songChestDue({ stars: 2, prevStars: 0 }) && !songChestDue({ stars: 0 }),
+     "one end chest: the first three-star finish of a song, never again, never below three stars");
+  ok(SONG_CHEST.coins === 8 && SONG_CHEST.exp === 75 && JSON.stringify([0, 1, 2, 3].map(st => songChestDue({ stars: st, prevStars: 0 }))) === JSON.stringify([0, 1, 2, 3].map(st => songChestDue({ stars: st, prevStars: 0 }))),
+     "the end chest's contents are fixed (75 EXP + 8 coins) and the same run always gives the same answer");
   ok(!runPlayed({ hits: 0 }) && !runPlayed({ hits: 2, mash: 300, acc: 0 }) && runPlayed({ hits: 1 }) && runPlayed({ hits: 5, mash: 0, acc: 0 }) && runPlayed({ hits: 10, mash: 12, acc: 3 }), "a run counts when a note was played and it was not mashed");
 }
 
