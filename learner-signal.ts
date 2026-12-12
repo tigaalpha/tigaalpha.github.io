@@ -223,13 +223,43 @@ export function freeQuotaState(usedToday, freePerDay = 2) {
   return { used, cap, left: Math.max(0, cap - used), spent: used >= cap };
 }
 
-/* ── จังหวะการส่ง (เจ้าของ 2026-10-02: "ตอนเล่น play along / pvp ไม่ให้ขึ้น ขอตอนจบ") ──
-   blocked = กำลังเล่นอยู่ (เพลงเปิดอยู่ · อยู่หน้าสนาม · หน้าเกม) — ตอนนี้ป๊อปอัป
-   จะบังหมอก/ตัวโน้ตตรงจังหวะที่ผู้เรียนกำลังตัดสินใจกด จึง "จดค้าง" ไว้แล้วไป
-   ยิงตอนจบกิจกรรมทีเดียว แทนที่จะทิ้งคำแนะนำทั้งใบ
+/* ── Rest points (owner, 2026-12-12: "the Auto Teaching card must NOT appear while someone is using a learning
+   feature; it should appear AFTER the learning") ──
+   The rule used to be a list of things to avoid (a song open, the arena, the games page), so every activity nobody had
+   thought of was a place the card could land: the Teacher page in the middle of a lesson, sight-reading, the ear gym, a
+   quiz. It is now an ALLOW rule. A rest point is a page from the short list below, with nothing open over it, where no
+   piano key was played and no answer was judged in the last few seconds. Everything else, including an activity that
+   does not exist yet, is "not now" by default.
+   The same rule decides how a level-up or a new badge is announced (celebrationMode): the large card at a rest point,
+   a small line that takes no input everywhere else.
+   Pure: the caller measures `open` and `inputAgoMs` (rest-point.ts) and hands them in. */
+export const REST_PAGES = ["pathway", "coach", "profile", "studio", "today", "myclass", "insights", "report", "storage"];
+export const REST_QUIET_MS = 4000;    // no piano key and no judged answer for this long
+export const REST_SETTLE_MS = 900;    // the learner has been at the rest point for about a second
+export const ATIP_MIN_GAP_MS = 30000; // after a card leaves the screen, no second one straight behind it
+export function isRestPoint({ page = null, open = true, inputAgoMs = null } = {}) {
+  if (!REST_PAGES.includes(page)) return false;   // an unknown or new page is an activity until it is put on the list
+  if (open !== false) return false;               // the caller must have LOOKED and found nothing over the page
+  if (typeof inputAgoMs === "number" && inputAgoMs < REST_QUIET_MS) return false;   // null = nothing played yet in this visit
+  return true;
+}
+/* the level-up / new-badge celebration: the card may cover the screen only where nothing is going on */
+export function celebrationMode({ page = null, open = true } = {}) {
+  return REST_PAGES.includes(page) && open === false ? "card" : "banner";
+}
+
+/* ── จังหวะการส่ง (เจ้าของ 2026-10-02: "ตอนเล่น play along / pvp ไม่ให้ขึ้น ขอตอนจบ" · 2026-12-12: ขึ้นได้เฉพาะจุดพัก) ──
+   send  = ที่จุดพักมาแล้วราวหนึ่งวินาที → ส่งได้
+   defer = ยังไม่ใช่จุดพัก (กำลังเรียน/เล่น/มีอะไรเปิดทับอยู่/เพิ่งกดคีย์) → "จดค้าง" ไว้ ไปส่งที่จุดพักถัดไปครั้งเดียว
+   skip  = ยังไม่ตอนของมัน (การ์ดเดิมยังไม่อ่าน · กำลังดึงอยู่ · การ์ดก่อนหน้าเพิ่งปิดไป) → ทิ้งรอบนี้
+   blocked = ผู้เรียกรู้อยู่แล้วว่าห้ามขัดจังหวะ (คงไว้ให้ผู้เรียกเดิม) · restForMs = อยู่ที่จุดพักมานานเท่าไร
    pure → ทดสอบได้โดยไม่ต้องเปิดเบราว์เซอร์ */
-export function atipDelivery({ blocked = false, tipShown = false, busy = false } = {}) {
+export function atipDelivery({ page = null, open = true, inputAgoMs = null, restForMs = null, blocked = false, tipShown = false, busy = false, sinceTipMs = null } = {}) {
   if (tipShown) return "skip";        // ยังไม่ได้อ่านการ์ดเดิม → อย่าทับ
   if (busy) return "skip";            // กำลังดึงอยู่ → ไม่ยิงซ้อน
-  return blocked ? "defer" : "send";
+  if (typeof sinceTipMs === "number" && sinceTipMs < ATIP_MIN_GAP_MS) return "skip";   // never two cards in a row
+  if (blocked) return "defer";
+  if (!isRestPoint({ page, open, inputAgoMs })) return "defer";
+  if (!(typeof restForMs === "number" && restForMs >= REST_SETTLE_MS)) return "defer";   // just arrived: let the page settle first
+  return "send";
 }

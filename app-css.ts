@@ -1157,6 +1157,13 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .lvup-badge .lvup-burst{filter:drop-shadow(0 0 18px #d97757)}
 .lvup-badge .lvup-title{color:#d97757;text-shadow:0 0 22px #d97757}
 .lvup-badge .lvup-rank{color:#d97757;border-color:#d9775766;background:rgba(217,119,87,.1)}
+/* the same celebration while something is being played or answered (owner, 2026-12-12): one small line at the very top,
+   above the song / practice / game layers. It takes no input at all (a tap goes to the key under it), pauses nothing, and
+   its own animation has faded it out by the time the state clears it (CELEBRATE_MS = exppop's 2.2 s). */
+.lvup{cursor:pointer}
+.lvmini{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;z-index:1300;display:flex;align-items:center;gap:7px;max-width:calc(100vw - 24px);box-sizing:border-box;white-space:nowrap;overflow:hidden;background:#1c1b19;color:#fff;border:1px solid #d97757;font-family:var(--f-app);font-size:13px;font-weight:800;line-height:1.25;letter-spacing:.3px;padding:5px 13px;border-radius:18px;box-shadow:0 6px 20px -6px #d97757;animation:exppop 2.2s ease-out forwards;pointer-events:none}
+.lvmini *{pointer-events:none}
+.lvmini b{color:#f0a184;font-weight:800;overflow:hidden;text-overflow:ellipsis}
 /* ── play-along (falling notes) ── */
 .songpage .pathbadge{color:#d97757;border-color:#d9775744}
 .songgrid{display:flex;flex-direction:column;gap:11px;padding:4px 14px}
