@@ -16,7 +16,8 @@
    Presentational only: no hooks, no storage, no network. App.tsx owns WHEN it shows (atipDelivery / isRestPoint), what it
    says (fetchAutoTeachTip → generateCoachTip), and every action (recordTipAction / logUsage / goToCoachStep / the quiz).
    Words: T(th, en, zh) through pickT, so the extra languages come from i18n-src/catalog.json. Arabic is right to left,
-   but the chart and the diagram stay direction:ltr. ── */
+   but the chart and the diagram stay direction:ltr; text that comes from the model or a knowledge card (which may be
+   English inside an Arabic card) takes dir="auto", so its full stop stays at its own end. ── */
 import TeachVisual from "./TeachVisual";
 import { pickT, by } from "./lang-extra";
 
@@ -107,10 +108,10 @@ export function AutoTeachCard({ tip, lang, skillLabel, quiz, kstats, source, onG
       </div>
 
       {/* WHAT (clamped to two lines; the whole step is under the disclosure). .atpopup-weak is the class the timing check reads. */}
-      <div className="atpopup-weak atip-what" id="atip-what" data-atip-what title={f.what}>{f.what}</div>
+      <div className="atpopup-weak atip-what" id="atip-what" data-atip-what dir="auto" title={f.what}>{f.what}</div>
       <ul className="atip-facts">
         <li data-atip-how><span className="atip-ic" aria-hidden="true">⏱</span><span>{f.how}</span></li>
-        {f.why && <li data-atip-why className={f.measured ? "atip-measured" : "atip-words"}><span className="atip-ic" aria-hidden="true">{f.measured ? "📊" : "💬"}</span><span className="atip-clamp">{f.why}</span></li>}
+        {f.why && <li data-atip-why className={f.measured ? "atip-measured" : "atip-words"}><span className="atip-ic" aria-hidden="true">{f.measured ? "📊" : "💬"}</span><span className="atip-clamp" dir={f.measured ? undefined : "auto"}>{f.why}</span></li>}
       </ul>
 
       <div className="atip-btns">
@@ -132,7 +133,7 @@ export function AutoTeachCard({ tip, lang, skillLabel, quiz, kstats, source, onG
             {f.note && (
               <div className="atip-sec">
                 <div className="atip-lbl">{T("ครู TiGA สังเกตว่า", "Coach TiGA noticed", "TiGA老师注意到")}</div>
-                <div className="atip-note">{f.note}</div>
+                <div className="atip-note" dir="auto">{f.note}</div>
               </div>
             )}
             {tip.visual && (
@@ -147,7 +148,7 @@ export function AutoTeachCard({ tip, lang, skillLabel, quiz, kstats, source, onG
                   {f.steps.map((s, i) => (
                     <li key={i}>
                       <button type="button" className="atpopup-step" data-atip-step onClick={() => onGo(s)}>
-                        <span className="atpopup-step-tx">{s}</span>
+                        <span className="atpopup-step-tx" dir="auto">{s}</span>
                         <span className="atpopup-step-go" aria-hidden="true">➜</span>
                       </button>
                     </li>
@@ -162,15 +163,15 @@ export function AutoTeachCard({ tip, lang, skillLabel, quiz, kstats, source, onG
                   {kstats && kstats.streak > 0 && <span>🔥 {KC.streak} {kstats.streak} {KC.days}</span>}
                 </div>
                 {k.diagram && <div className="atip-visual" dir="ltr"><TeachVisual type={k.diagram.type} data={k.diagram} lang={lang} /></div>}
-                <div className="atip-concept">{tr3(k.concept)}</div>
-                <div className="atip-why2">{tr3(k.why)}</div>
+                <div className="atip-concept" dir="auto">{tr3(k.concept)}</div>
+                <div className="atip-why2" dir="auto">{tr3(k.why)}</div>
                 {q && !quizHere && (
                   <button type="button" className="atip-quiz" data-atip-quiz onClick={() => onQuiz(k)}>🧠 {KC.quiz}</button>
                 )}
                 {q && quizHere && (
                   <div className="atip-q">
                     <div className="atip-q-hd">
-                      <b>{tr3(q.q)}</b>
+                      <b dir="auto">{tr3(q.q)}</b>
                       {quiz.picked === null && <span className="atip-q-t">{quiz.tleft}s</span>}
                     </div>
                     <div className="atip-q-list">

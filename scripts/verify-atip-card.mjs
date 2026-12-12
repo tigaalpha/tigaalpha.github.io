@@ -13,16 +13,19 @@
    tip interval (the profile row) is 6 s, standing on the Pathway (a rest point), with a practice log a learner can really
    have (yesterday, the C major drill of Play Along: 6 of 10 notes right); the model's answer is stubbed.
 
+     facts     (no browser; reads the SOURCE of this checkout, not DIST) the real atipFacts() of AutoTeachCard.tsx: a topic, a struggle, a skill, no decision, a number the
+               model wrote (no why line then), a fallback's real number, broken evidence, object-shaped fields.
      card      on first sight (the disclosure closed): WHAT to practise, HOW LONG, WHY with the learner's own number from
                the log ("6 of 10"); exactly two buttons above the fold, exactly one of them filled (the primary); a friendly
                header that says who is talking; the decision id is carried; no raw {th,en,zh} object (React #31); it fits a
                412x915 screen with no scrolling; every text on it is 4.5:1 or more against what is behind it.
+     (card also runs these two, on the same card:)
      more      the ONE disclosure is closed by default; opened, it shows the learner's chart (direction ltr), the other
                steps, the "Did you know" fact with its diagram, the source and the quiz; the quiz still runs (30 s, answer,
                result line).
      later     "Not now" closes the card and logs dismiss (usage row atip/dismiss, the outcome row's action).
-     go        the one big button starts exactly the practice the card names (the C major scale: the Teacher page with
-               the Scale lesson) and logs follow.
+     go        the one big button starts exactly the practice the card names (the C major scale: the song "C Major Scale"
+               on its Play Along ready screen, as goToCoachStep() resolves the step's words) and logs follow.
      th        the same card in Thai: fits, contrast, the number, screenshots closed and open, light and dark.
      dark      English in dark mode: contrast, screenshots.
      long      a model answer at the length limits the app accepts (a 200-character step, a 150-character weakness): the
@@ -45,7 +48,8 @@ import fs from "node:fs";
 import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { fileURLToPath } from "node:url";
+import os from "node:os";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const require = createRequire(import.meta.url);
 let chromium; for (const m of ["playwright", "/opt/node22/lib/node_modules/playwright", "/usr/lib/node_modules/playwright"]) { try { chromium = require(m).chromium; break; } catch (e) {} }
@@ -157,7 +161,9 @@ const shot = (p, name, full = false) => p.screenshot({ path: path.join(SHOTS, TA
 function measure() {
   const card = document.querySelector(".atpopup .atpopup-card");
   if (!card) return null;
-  const vis = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const cs = getComputedStyle(e); if (cs.visibility === "hidden" || cs.display === "none") return false; return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+  /* on the screen: laid out, not hidden, not inside a closed <details> (Chromium keeps a closed disclosure's content laid out but skipped:
+     checkVisibility() is what says so), and inside the viewport */
+  const vis = (e) => { const r = e.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; if (typeof e.checkVisibility === "function" && !e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false; const cs = getComputedStyle(e); if (cs.visibility === "hidden" || cs.display === "none") return false; return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
   const filled = (e) => { const cs = getComputedStyle(e); if (/gradient/.test(cs.backgroundImage)) return true; const m = cs.backgroundColor.match(/rgba?\(([^)]+)\)/); if (!m) return false; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); const a = v.length > 3 ? v[3] : 1; if (a < 0.5) return false; const [r, g, b] = v; const max = Math.max(r, g, b), min = Math.min(r, g, b); return max - min > 60; };
   const ctrls = [...card.querySelectorAll("button, a[href], [role=button]")].filter(vis);
   const r = card.getBoundingClientRect();
@@ -219,6 +225,7 @@ function contrast() {
     const own = [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim();
     if (!own || !/[\p{L}\p{N}]/u.test(own)) return;
     const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return;
+    if (typeof el.checkVisibility === "function" && !el.checkVisibility({ checkVisibilityCSS: true })) return;   // a closed disclosure's content is not on the screen
     const cs = getComputedStyle(el); if (cs.visibility === "hidden") return;
     let op = 1; for (let e = el; e && e !== card.parentElement; e = e.parentElement) op *= parseFloat(getComputedStyle(e).opacity) || 1;
     const fg0 = parse(cs.color); if (!fg0) return;
@@ -244,6 +251,36 @@ async function section(name, fn) {
   console.log("\n── " + name + " ──");
   try { await fn(); } catch (e) { rec(`[${name}] the flow ran to its end`, false, String(e && e.message || e).split("\n")[0].slice(0, 220)); }
 }
+
+/* ═══════════ facts: the words of the first sight, from the REAL atipFacts() (esbuild, no browser) ═══════════ */
+await section("facts", async () => {
+  const src = path.join(ROOT, "AutoTeachCard.tsx");
+  if (!fs.existsSync(src)) { rec("AutoTeachCard.tsx exists (the card's own module)", false, "an older build: the card is inline in App.tsx"); return; }
+  const { build } = require("esbuild");
+  const out = path.join(os.tmpdir(), "verify-atip-facts-" + process.pid + ".mjs");
+  await build({ entryPoints: [src], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic" });
+  const { atipFacts } = await import(pathToFileURL(out).href);
+  fs.rmSync(out, { force: true });
+  const steps = ["Play the C major scale down with your left hand, slowly", "Open Twinkle Twinkle"];
+  let f = atipFacts({ steps, weakness: "The way down slips at the thumb", decisionMinutes: 10, decisionEvidence: { kind: "topic", label: "C Major", n: 10, miss: 4, rate: 40 } }, "en");
+  rec("a topic decision: what = the first step, \"about 10 minutes\", why = \"So far you got 6 of 10 right\" (measured)", f.what === steps[0] && f.how === "about 10 minutes" && f.why === "So far you got 6 of 10 right" && f.measured && f.note === "The way down slips at the thumb", JSON.stringify([f.how, f.why, f.note]));
+  f = atipFacts({ steps, weakness: "x y z w", decisionMinutes: 5, decisionEvidence: { kind: "struggle", label: "Twinkle", acc: 62, count: 3, ageDays: 1 } }, "en");
+  rec("a remembered struggle: \"Yesterday you got 62% right\"", f.why === "Yesterday you got 62% right" && f.measured, f.why);
+  f = atipFacts({ steps, weakness: "x y z w", decisionEvidence: { kind: "struggle", acc: 62, ageDays: 4 } }, "th");
+  rec("...in Thai, four days ago, and no minutes from a decision: \"ประมาณ 5 นาที\" (the decision unit's smallest step)", f.why === "4 วันก่อนเล่นถูก 62%" && f.how === "ประมาณ 5 นาที", `${f.why} · ${f.how}`);
+  f = atipFacts({ steps, weakness: "x y z w", decisionMinutes: 10, decisionEvidence: { kind: "skill", skill: "rhythm", score: 48, n: 20 } }, "en", (sk) => (sk === "rhythm" ? "Rhythm" : ""));
+  rec("a low skill: \"Your Rhythm score is 48 out of 100\"", f.why === "Your Rhythm score is 48 out of 100" && f.measured, f.why);
+  f = atipFacts({ steps, weakness: "The way down slips at the thumb" }, "en");
+  rec("no decision: the coach's own words, no number (and not called measured)", f.why === "The way down slips at the thumb" && !f.measured && !/\d/.test(f.why), String(f.why));
+  f = atipFacts({ steps, weakness: "Bar 3 is wrong 40% of the time" }, "en");
+  rec("no decision and the model wrote a number: NO why line on first sight (the words stay under the disclosure)", f.why === null && f.note === "Bar 3 is wrong 40% of the time", `why ${f.why} · note ${f.note}`);
+  f = atipFacts({ steps, weakness: "\"Twinkle\" is still shaky (62% accuracy)", fallback: true }, "en");
+  rec("a tip the app built from the records itself (fallback) keeps its real number", f.why === "\"Twinkle\" is still shaky (62% accuracy)", String(f.why));
+  f = atipFacts({ steps, weakness: "x y z w", decisionEvidence: { kind: "topic", n: NaN, miss: 4 } }, "en");
+  rec("broken evidence (n not a number) gives no number at all", f.measured === false && !/NaN|undefined/.test(String(f.why)), String(f.why));
+  f = atipFacts({ steps: [{ th: "เล่นสเกล", en: "Play the scale" }, 7], weakness: { th: "ก", en: "b" } }, "en");
+  rec("object-shaped model fields become text, never an object (React #31)", typeof f.what === "string" && f.steps.every(x => typeof x === "string") && typeof f.note === "string", JSON.stringify(f.steps));
+});
 
 /* ═══════════ card + more + later: English, light, a phone ═══════════ */
 await section("card", async () => {
@@ -324,9 +361,10 @@ await section("go", async () => {
   const go = await p.$(".atpopup [data-atip-go]");
   if (go) await go.click();
   await p.waitForTimeout(1800);
-  const where = await p.evaluate(() => ({ page: sessionStorage.getItem("tiga_page"), card: !!document.querySelector(".atpopup .atpopup-card"), text: (document.body.innerText || "").replace(/\s+/g, " ").slice(0, 4000) }));
+  const where = await p.evaluate(() => ({ page: sessionStorage.getItem("tiga_page"), card: !!document.querySelector(".atpopup .atpopup-card"), ready: !!document.querySelector(".songready"), title: ((document.querySelector(".songready") || {}).innerText || "").replace(/\s+/g, " ").slice(0, 80) }));
   await shot(p, "en-go-landed");
-  rec("the one big button starts exactly the practice the card names: the Scale lesson in C on the Teacher page", !!go && where.page === "sensei" && !where.card && /Scale/.test(where.text), go ? `page ${where.page} · card still up ${where.card}` : "no [data-atip-go]");
+  /* goToCoachStep() reads the step's own words: "the C major scale" is the song "C Major Scale" of Play Along, opened on its ready screen */
+  rec("the one big button starts exactly the practice the card names: the C Major Scale, on its ready screen in Play Along", !!go && where.page === "studio" && where.ready && /C Major Scale/.test(where.title) && !where.card, go ? `page ${where.page} · ready screen ${where.ready} "${where.title.slice(0, 40)}" · card still up ${where.card}` : "no [data-atip-go]");
   const out = await p.evaluate(() => { try { const l = JSON.parse(localStorage.getItem("tg_atip_outcomes") || "[]"); return l[l.length - 1] || null; } catch (e) { return null; } });
   rec("...and logs follow (usage atip/follow, the outcome row's action)", s.state.usage.includes("atip/follow") && !!out && out.action === "follow", `usage ${s.state.usage.filter(u => /^atip/.test(u)).join(",")} · action ${out ? out.action : "none"}`);
   rec("go: no page errors", s.errs.length === 0, s.errs.join(" | "));
