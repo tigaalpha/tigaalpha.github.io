@@ -855,7 +855,9 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   /* Card 01 open: the guided step is its own full-width row ABOVE the panel and OUTSIDE .keypanel (three test scripts index `.keypanel button`),
      then either the pickers as they always were or, while they are folded, one quiet button in their place. That button is the only
      `.keypanel button` of the folded state and carries the key tile's class: it IS the way to the key tiles, and the scripts that walk
-     "card, first panel button, C" (verify-pathway-doors, smoke-guest-trial, smoke-layout-a) reach the same C Major lesson through it. */
+     "card, first panel button, C" (verify-pathway-doors, smoke-guest-trial) reach the same C Major lesson through it. smoke-layout-a
+     taps the first `.keybtn`, which is this button, so its Practice round is now C Major where it was C natural minor: the same 15 notes
+     on the same screen (measured 2026-12-12: its numbers are identical on both routes). */
   function renderOpenPanel(openStage) {
     if (openStage.id !== "scale") return renderStagePanel(openStage);
     const type = scaleStep ? scaleSt.types.find(t => t.id === scaleStep.typeId) : null;

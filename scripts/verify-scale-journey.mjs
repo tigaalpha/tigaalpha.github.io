@@ -421,6 +421,14 @@ if (want("teacher")) {
     ok((await uses(z.page)) === "1" && z.errors.length === 0, "...as the lesson's own drill (one use), zero page errors");
     await z.ctx.close();
   } else block("level 0: [data-scale-go=\"off\"] reads \"I know this one: lights off\" and starts a round with no lit key", needA);
+  // the free keyboard (the Teacher page with no lesson on the keys) is not a lesson: its tools stay out for everyone, as before.
+  // smoke-octave-stage, smoke-octave-practice-finish and smoke-guest-lesson-result start there and use the octave select at once.
+  const f = await visitor({ page: "sensei" });
+  await boot(f.page); await settle(f.page);
+  ok((await pageOf(f.page)) === "sensei" && (await count(f.page, ".nowcard-go")) === 0, "a guest who opens the Teacher page with no lesson on the keys gets the free keyboard");
+  ok((await count(f.page, "[data-more-tools]")) === 0 && (await count(f.page, ".recbar")) === 1 && (await count(f.page, ".octsel select")) === 1, "...where nothing is folded: the record bar and the octave select are out, with no mark and nothing opened");
+  ok((await ls(f.page, "tg_teacher_tools_open")) === null && f.errors.length === 0, "...and nothing is written down for it; zero page errors" + (f.errors.length ? ": " + f.errors[0] : ""));
+  await f.ctx.close();
   // the next key of the path, its black key, and the other hand's own mark
   const g = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day" } }, "major/G": { l: { lit: 80 } } } } });
   await boot(g.page); await openScaleCard(g.page);
