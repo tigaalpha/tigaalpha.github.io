@@ -218,7 +218,7 @@ let picks;
 }
 
 /* ── driving the band ── */
-const SECS = { cello_section: 6.5, violin_section: 6.5, flute_vib: 4.5, glockenspiel: 3.2, timpani: 3, timpani_rr: 3 };
+const SECS = { strings_ens: 5.5, strings_reg: 5.5, strings_trem: 4.5, strings_pizz: 1.8, strings_pizz_rr: 1.8, horn_sus: 4.5, oboe_vib: 4, brass_stab: 1.3, harp_real: 2.6, flute_vib: 4.5, glockenspiel: 3.2, timpani: 3, timpani_rr: 3 };
 const MANIFEST = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
 function pretendSamples(B, on) {
   B.SMP._clearBandSamples();
@@ -238,7 +238,7 @@ function drive(a, o = {}, B = band) {
   if (!bars.length) return null;
   let endBeat = a.endBeat, mel = a.mel;
   if (o.maxBars) { bars = bars.filter((b) => b.at < a.pickup + o.maxBars * a.bpb); endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len; mel = a.mel.filter((n) => n.beat < endBeat); }
-  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf });
+  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf, standIn: true });      // (standIn: the string parts are booked whether a recording is loaded or not, as the labs book them: the arrangement with every part in it is the one to hold against the tune)
   b.setState({ combo: o.combo == null ? 12 : o.combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...(o.state || {}) });
   const todo = (o.plan ? o.plan(a.bpb) : []).map((p) => ({ ...p })).sort((x, y) => x.beat - y.beat);
   const entries = [], heard = []; let lastSeen = null;
@@ -522,7 +522,17 @@ const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tu
    this tree's own (the older log wrote the last chord's two soundings down once, so the two logs cannot be compared; the sound can). If the SOUND digest moves and the ARRANGEMENT
    digest does not, a voice was changed (a drum, a synthesised instrument): re-take the pin on purpose, and run
    scripts/verify-playalong-mic-band.mjs. If the arrangement digest moves, the arranger changed what that player hears. ── */
-const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "91bd10dc90a041db9909ba07" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "7f7271c1ffa3e15445bccfc9" } };
+/* 2026-12-12 · the two SOUND pins re-taken on purpose (old: pianist 91bd10dc90a041db9909ba07, default band 7f7271c1ffa3e15445bccfc9).
+   What moved them, found by writing out the trace of all 400 runs with this tree's band and with release-main's (BAND=release-main)
+   and comparing them run by run: not one line of the old trace was removed or changed, and no source was added (no oscillator, no
+   noise, no sample started or stopped that was not before). Every added line is AUTOMATION: the pitched bus is now built twice
+   (the second one, past the exciter's tap, carries the sustained recorded voices: play-along-band.ts node()), so the kick duck,
+   the reward duck and the arrangement's filter are written to both; the echo is built twice and both delay times follow the tempo;
+   the reward duck also reaches the exciter's return. For a pianist and for a song with no style the second bus and the second
+   echo carry nothing. What the trace cannot see and did change, for every band: the exciter's return (two high-pass stages at
+   3.4 kHz where one at 3 kHz was: P14) and the pitched voices' stereo positions (0.7 of what they were: P16); for a pianist that
+   is the exciter's product of the soft drums, above the detector's 2.6 kHz (scripts/verify-playalong-mic-band.mjs holds it). */
+const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "c6fcd5fc0cbd58228cda8643" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "e10e32d714b8e94475411504" } };
 function digest(B, over) {
   const set = new Set(), seen = new Set();
   for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
@@ -580,7 +590,7 @@ const MUTANTS = [
   ["mut-tonic", "if (((c.root % 12) + 12) % 12 !== M.tonic) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "if (true) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "the pedal under every bar, the tonic's included", /^belongs$/],
 ];
 /* ── the checks ── */
-const ANS_RANGE = { glock: [86, 100], pizz: [60, 76], horn: [53, 67], cello: [43, 60], flute: [72, 88] };
+const ANS_RANGE = { glock: [86, 100], pizz: [60, 76], horn: [48, 61], cello: [43, 60], flute: [72, 88] };      // (2026-12-12: the horn answers where the recorded horn plays, play-along-band.ts HORN_TOP)
 /* the longest time (beats) a span sounds together with a note of the tune a pitch-class semitone from the pitch `m` */
 function together(mel, m, start, len) {
   const em = endMaxOf(mel);

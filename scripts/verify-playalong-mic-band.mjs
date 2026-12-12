@@ -135,6 +135,29 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
   }
 }
 
+/* 2026-12-12 · REAL STRINGS in front of the microphone. Every run above has no sample loaded (the string parts play on their
+   synthesised stand-ins). Here the string sets are decoded from the shipped MP3s and the band is booked as the game books it: the
+   bowed section in every string part, the tremolo the players bowed, pizzicato. The same two rules: a pianist is read correctly
+   and gets NONE of it (not one recorded string note is played for them: unpitched drums only), and for a tapper with the full
+   band and its recorded strings no band note is ever read as a key. One run at a time: each page is handed the sets. */
+{
+  const MF = JSON.parse(fs.readFileSync(path.resolve("public/band-samples/manifest.json"), "utf8")).instruments;
+  const setOf = (name) => { const notes = {}; for (const n of MF[name].notes) notes[n] = fs.readFileSync(path.resolve("public/band-samples", name, n + ".mp3")).toString("base64"); return { bend: MF[name].bend || 1.5, notes }; };
+  const SETS = Object.fromEntries(["strings_ens", "strings_trem", "strings_pizz", "strings_pizz_rr"].map((n) => [n, setOf(n)]));
+  const REAL = [["tense", "classical"], ["nostalgic", "romantic"], ["mysterious", "impressionism"], ["playful", "classical"], ["", "baroque"]];
+  const strN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k.startsWith("strings_")).reduce((a, [, v]) => a + v, 0);
+  for (const [mood, style] of REAL) {
+    const pr = [], tr = [];
+    for (const k of Object.keys(MELODIES)) {
+      pr.push(await play(k, { input: "mic", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
+      tr.push(await play(k, { input: "tap", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
+    }
+    const notes = pr.reduce((a, r) => a + r.notes, 0), hits = pr.reduce((a, r) => a + r.hits, 0), wrong = pr.reduce((a, r) => a + r.wrong, 0);
+    ok(hits >= notes - 1 && wrong <= 1 && pr.every((r) => strN(r) === 0) && tr.every((r) => r.hits === r.notes && r.wrong === 0 && strN(r) > 20),
+      `RECORDED strings, the ${style} band${mood ? " in the " + mood + " mood" : ""}, the phone 12 dB over the piano: a pianist ${hits}/${notes} hit, ${wrong} wrong, ${pr.reduce((a, r) => a + strN(r), 0)} recorded string notes played for them; a tapper with the full band ${tr.map((r) => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + strN(r) + " recorded string notes (" + Object.entries(r.sampled).filter(([k]) => k.startsWith("strings_")).map(([k, v]) => k.slice(8) + " " + v).join(", ") + ")").join(" · ")}`);
+  }
+}
+
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
    the piano for a pianist), a stinger on Fever / Mega / the combo marks / every ten, the crowd, the metronome's wood block and
    off-beat tick, and — with a note skipped every fifth one — the miss thud and the band's dip. Each run is compared with the
