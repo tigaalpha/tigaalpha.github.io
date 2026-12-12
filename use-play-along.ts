@@ -23,7 +23,7 @@ import { logPractice, scoreDynamics, logGame, canUse, bumpUsage } from "./App";
 import { createGameStore } from "./play-along-store";
 import { paLabelsPref } from "./play-along-store";
 import { refreshWeekly, submitWeekly, submitGhost, prefetchGhost, ghostFor } from "./play-along-online";
-import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts } from "./play-along-band";
+import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandChordOpts, bandStyleOf } from "./play-along-band";
 import { setSampleBusyProbe } from "./band-samples";
 import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
@@ -692,7 +692,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (nv === songAccompRef.current) return;
     songAccompRef.current = nv; setSongAccompState(nv); lsSet("tg_pa_accomp", nv);
     if (bandRef.current) bandRef.current.setLevel(nv === "track" ? songBandRef.current : 0);
-    try { const m = songMetaRef.current; if (nv === "track" && m) { const a = bandArr(m); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the player just chose the backing track: fetch its instruments now
+    try { const m = songMetaRef.current; if (nv === "track" && m) { const a = bandArr(m); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the player just chose the backing track: fetch its instruments now (the string section first)
     if (songRunRef.current) announce(nv === "track" ? "🎼 Backing track" : "⏱ Metronome");
   }
   /* How the song is shown (owner, 2026-09-30): "fall" — gems falling to the keys, the staff above — or "sheet": no falling
@@ -933,7 +933,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songDataRef.current = expandSong(meta, playAlongHand);
     songMetaRef.current = meta;
     setSongMeta(meta); try { prefetchGhost(songIdOf(meta), 1); refreshWeekly(); } catch (e) {}
-    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
+    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up (the string section first). A voice whose set is late plays its synthesised voice; a STRING part rests and comes in on a bar line once its recording is there (play-along-band.ts, 2026-12-12)
     setSongResult(null); setSongTigaTip(null);
     setSongAnalysis(null);
     setDrillPlan(null); drillPlanRef.current = null; setDrillCleared([]);
@@ -1080,13 +1080,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      it, read from the song's own notes) and its style. A song with no genre of its own (one the player wrote) takes the style its mood
      names, so every song gets an arrangement; a song whose mood cannot be read plays the band as it was. */
   function bandArr(meta) {
-    let mood = null;
-    /* 2026-12-11 review · two cases keep the band as it was before the mood model: a generated drill (scales, chords: "with the beat"
-       is the point, and a minor scale is not a sad song), and a dark character that rests on thin evidence (mood.sure false: the key
-       detector reads some cheerful tunes as minor, and a band without its drums on "Oh! Susanna" is the worse mistake). */
-    try { if (meta && meta.seq && meta.bpm && !meta.drill) mood = songMood(meta, { bpb: beatsPerBarOf(meta), genre: SONG_GENRES[meta.id] || meta.sty || "", key: detectSongKey(meta) }); } catch (e) { mood = null; }
-    if (mood && mood.sure === false) mood = null;
-    return { mood, style: (meta && (SONG_GENRES[meta.id] || meta.sty)) || (mood ? mood.style : "") };
+    let read = null;
+    /* 2026-12-11 review · two cases play no mood: a generated drill (scales, chords: "with the beat" is the point, and a minor scale is
+       not a sad song), and a dark character that rests on thin evidence (mood.sure false: the key detector reads some cheerful tunes
+       as minor, and a band without its drums on "Oh! Susanna" is the worse mistake). 2026-12-12 review · both still get a STYLED band
+       (bandStyleOf in play-along-band.ts): the plain band they used to get has a sawtooth string pad. */
+    try { if (meta && meta.seq && meta.bpm && !meta.drill) read = songMood(meta, { bpb: beatsPerBarOf(meta), genre: SONG_GENRES[meta.id] || meta.sty || "", key: detectSongKey(meta) }); } catch (e) { read = null; }
+    const mood = read && read.sure === false ? null : read;
+    return { mood, style: bandStyleOf((meta && (SONG_GENRES[meta.id] || meta.sty)) || "", read, !!(meta && meta.drill)) };
   }
   function makeBand(meta, data) {
     if (bandRef.current) bandRef.current.cut();

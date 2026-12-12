@@ -135,6 +135,62 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
   }
 }
 
+/* 2026-12-12 · REAL STRINGS in front of the microphone. Every run above has no sample loaded (the string parts play on their
+   synthesised stand-ins). Here the string sets are decoded from the shipped MP3s and the band is booked as the game books it: the
+   bowed section in every string part, the tremolo the players bowed, pizzicato. The same two rules: a pianist is read correctly
+   and gets NONE of it (not one recorded string note is played for them: unpitched drums only), and for a tapper with the full
+   band and its recorded strings no band note is ever read as a key. One run at a time: each page is handed the sets. */
+{
+  const MF = JSON.parse(fs.readFileSync(path.resolve("public/band-samples/manifest.json"), "utf8")).instruments;
+  const setOf = (name) => { const notes = {}; for (const n of MF[name].notes) notes[n] = fs.readFileSync(path.resolve("public/band-samples", name, n + ".mp3")).toString("base64"); return { bend: MF[name].bend || 1.5, notes }; };
+  /* (2026-12-12 review: EVERY set the song asks for is decoded, not the strings alone: the recorded horn, oboe, harp, brass, flute,
+     glockenspiel, timpani, the basses, the drum kit and the band's grand are in front of the detector too. bandSampleNames() of the
+     real band says which, for each style and mood below; the band's grand is added to every one.) */
+  const namesOf = await (async () => {
+    const dir = path.resolve("node_modules/.cache/pa-mic-names"); fs.mkdirSync(dir, { recursive: true });
+    const stub = path.join(dir, "me-stub.js");
+    fs.writeFileSync(stub, "export let _sfxMuted = false, _micSafe = false; export function audioBus() { return { ac: null, bus: null }; } export function _accMarkSuppress() {} export function hfPing() {} export function playCrowd() {} export function _accNoise() { return null; }\n");
+    const out = path.join(dir, "names.mjs");
+    await build({ stdin: { contents: 'export { bandSampleNames } from "./play-along-band"; export { MOOD_DEVICES } from "./play-along-mood";', resolveDir: process.cwd(), loader: "ts" }, bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "error",
+      plugins: [{ name: "me", setup(b) { b.onResolve({ filter: /music-engine$/ }, () => ({ path: stub })); } }] });
+    const m = await import(pathToFileURL(out).href + "?" + Date.now());
+    return (style, mood) => [...new Set([...m.bandSampleNames(style, mood ? { dev: m.MOOD_DEVICES[mood] } : null), "acoustic_grand_piano"])];
+  })();
+  const CACHE = {}, setsFor = (names) => Object.fromEntries(names.map((n) => [n, CACHE[n] || (CACHE[n] = setOf(n))]));
+  const REAL = [["tense", "classical"], ["nostalgic", "romantic"], ["mysterious", "impressionism"], ["playful", "classical"], ["", "baroque"], ["tender", "carol"], ["melancholy", "romantic"], ["triumphant", "classical"]];
+  const strN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k.startsWith("strings_")).reduce((a, [, v]) => a + v, 0);
+  const pitchedN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k !== "drum_kit").reduce((a, [, v]) => a + v, 0);
+  /* (a third tune for the tapper's runs only: phrases that end on a held note and a rest of two or three beats. The two tunes above
+     have a note on every beat, so the voices that play where the tune rests or holds, the wind lines (the oboe, the flute) and the
+     answers (the flute, the glockenspiel, the horn), were never booked in front of the detector) */
+  const RM = { bpm: 96, prog: ["C", "C", "F", "F", "C", "G", "G", "C", "C", "C", "C", "C"], notes: [
+    ...[[0, 60], [1, 62], [2, 64]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 3, midi: 65, len: 1.3 },
+    ...[[8, 67], [9, 65], [10, 64]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 11, midi: 62, len: 1.3 },
+    ...[[16, 60], [17, 64], [18, 67]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 19, midi: 72, len: 1.9 }] };
+  const rmRms = (await runCfg({ seconds: secondsOf(RM), melody: RM.notes, prog: RM.prog, bpm: RM.bpm, input: "mic", accomp: "track", spGain: 1, measure: true, pianoRms: 0 })).spRms;
+  const playRM = (extra) => runCfg({ seconds: secondsOf(RM), melody: RM.notes, prog: RM.prog, bpm: RM.bpm, pianoRms: PIANO, spGain: PIANO * Math.pow(10, 12 / 20) / rmRms, ...extra });
+  const heardBy = {}, loaded = new Set();
+  for (const [mood, style] of REAL) {
+    const names = namesOf(style, mood), SETS = setsFor(names);
+    names.forEach((n) => loaded.add(n));
+    const pr = [], tr = [];
+    for (const k of Object.keys(MELODIES)) {
+      pr.push(await play(k, { input: "mic", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
+      tr.push(await play(k, { input: "tap", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
+    }
+    tr.push(await playRM({ input: "tap", accomp: "track", style, ...(mood ? { mood } : {}), sets: SETS }));
+    for (const r of tr) for (const [k, v] of Object.entries(r.sampled || {})) heardBy[k] = (heardBy[k] || 0) + v;
+    const notes = pr.reduce((a, r) => a + r.notes, 0), hits = pr.reduce((a, r) => a + r.hits, 0), wrong = pr.reduce((a, r) => a + r.wrong, 0);
+    const others = (r) => Object.entries(r.sampled).filter(([k]) => !k.startsWith("strings_")).map(([k, v]) => k + " " + v).join(", ");
+    ok(hits >= notes - 1 && wrong <= 1 && pr.every((r) => pitchedN(r) === 0) && tr.every((r) => r.hits === r.notes && r.wrong === 0 && strN(r) > 20),
+      `RECORDED instruments (${names.length} sets), the ${style} band${mood ? " in the " + mood + " mood" : ""}, the phone 12 dB over the piano: a pianist ${hits}/${notes} hit, ${wrong} wrong, ${pr.reduce((a, r) => a + pitchedN(r), 0)} recorded pitched notes played for them; a tapper with the full band ${tr.map((r) => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + strN(r) + " recorded string notes (" + Object.entries(r.sampled).filter(([k]) => k.startsWith("strings_")).map(([k, v]) => k.slice(8) + " " + v).join(", ") + "; " + others(r) + ")").join(" · ")}`);
+  }
+  /* every recorded voice these songs ask for is heard by the detector at least once (a tapper's run: the band in full) */
+  const never = [...loaded].filter((n) => !(heardBy[n] > 0));
+  console.log(`   recorded sets played in front of the microphone (a tapper's runs): ${Object.entries(heardBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + v).join(", ")}${never.length ? "; loaded and never booked in these short songs: " + never.join(", ") : ""}`);
+  ok(!never.length && loaded.size >= 14, `every recorded set these ${REAL.length} bands ask for (${loaded.size}: the horn, the oboe, the harp, the flute, the glockenspiel, the timpani, the brass, the basses, the kit, the band's grand and the three kinds of string) was played in front of the detector in a tapper's run` + (never.length ? "   NEVER: " + never.join(", ") : ""));
+}
+
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
    the piano for a pianist), a stinger on Fever / Mega / the combo marks / every ten, the crowd, the metronome's wood block and
    off-beat tick, and — with a note skipped every fifth one — the miss thud and the band's dip. Each run is compared with the

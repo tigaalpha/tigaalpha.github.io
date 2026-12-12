@@ -95,7 +95,7 @@ window.__render = async function (cfg) {
   const endBeat = at;
   /* 2026-12-10 · cfg.mood: a character of play-along-mood.ts (the test progression is in C major) */
   const mood = cfg.mood ? { valence: MOOD_CENTRE[cfg.mood][0], arousal: MOOD_CENTRE[cfg.mood][1], character: cfg.mood, dev: MOOD_DEVICES[cfg.mood], minor: false, tonic: 0, scale: [0, 2, 4, 5, 7, 9, 11] } : null;
-  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, ...(mood ? { mood } : {}) });
+  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, standIn: true, ...(mood ? { mood } : {}) });      // (standIn: no sample is loaded in this page; a styled band's string parts are booked and played by their synthesised stand-ins, see play-along-band.ts)
   const stateAt = (beat) => { let st = {}; for (const [from, s] of segs) if (beat >= from) st = { ...st, ...s }; return st; };
   const songEnd = lead + endBeat * spb + 3;
   for (let t = 0; t < songEnd; t += 0.06) { fake = t; band.setState(stateAt((t - lead) / spb)); band.pump(t, x => x, 1, 0); }

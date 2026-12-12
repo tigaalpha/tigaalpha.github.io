@@ -111,7 +111,7 @@ function run(cfg) {
   const spb = 60 / bpm;
   const b = band.createBand({
     bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead: 0,
-    endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel,
+    endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel, standIn: true,      // (standIn: no sample is loaded here; the string parts are booked as the labs book them, see play-along-band.ts)
   });
   b.setState({ combo, fever, mega: fever, pitched: true, soft: false, micOpen: true });
   REC().osc.length = REC().noise.length = REC().marks.length = 0;
@@ -192,6 +192,12 @@ const uniq = (a) => [...new Set(a)];
     const got = partsSet(st);
     check(`M13 ${st} books its extra instruments (${letters})`, letters.split("").every((l) => got.has(l)), [...got].join(""));
   }
+  /* (2026-12-12 review: the string drone is a held bowed fifth: not under the electric piano and the comping of jazz, blues, swing,
+     bossa, soul and neosoul, where it would hold from the first hit to the end; every other style keeps it) */
+  const KEYSTY = ["jazz", "blues", "swing", "bossa", "soul", "neosoul"];
+  const droneN = (st) => rect(st).log.reduce((n, e) => n + (e.notes || []).filter((x) => x[4] === "n").length, 0);
+  const dr = Object.fromEntries(Object.keys(want).map((st) => [st, droneN(st)]));
+  check("the string drone stays out of the electric-piano and comping styles and holds in every other style (notes per style)", KEYSTY.every((st) => dr[st] === 0) && Object.keys(want).filter((st) => !KEYSTY.includes(st)).every((st) => dr[st] > 0), JSON.stringify(dr));
   const dflt = partsSet("");
   check("M13 the default band books no extra instrument", !["w", "e", "h"].some((l) => dflt.has(l)), [...dflt].join(""));
   check("M3 the default band plays NO extra lead line", !/l/.test(parts("")) && !/m/.test(parts("")), parts(""));
@@ -304,7 +310,7 @@ const uniq = (a) => [...new Set(a)];
 function script(cfg) {
   const { bpb = 4, bars_ = 8, style = "", bpm = 120, hand = "right", lead = 0, mel = null, init = {}, steps = [] } = cfg;
   const spb = 60 / bpm;
-  const b = band.createBand({ bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead, endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel });
+  const b = band.createBand({ bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead, endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel, standIn: true });
   b.setState({ combo: 12, fever: false, mega: false, pitched: true, soft: false, micOpen: true, ...init });
   REC().osc.length = REC().noise.length = REC().marks.length = 0;
   const todo = steps.map((s) => ({ ...s })).sort((x, y) => x.beat - y.beat);
@@ -494,7 +500,7 @@ const extrasOf = (es) => es.map((e) => e.extras).join("");
   const chords = (names, bpb) => names.map((nm, i) => ({ root: TRI[nm][0], pcs: TRI[nm][1], at: i * bpb, len: bpb }));
   function fx({ names, bpb = 4, style, mood, mel, bpm = 100, combo = 12, state = {}, deaf = null, endBeat = null }) {
     const spb = 60 / bpm, bs = chords(names, bpb), end = endBeat == null ? names.length * bpb : endBeat;
-    const b = band.createBand({ bars: bs, beatsPerBar: bpb, pickup: 0, spb, lead: 0, endBeat: end, hand: "right", level: 2, bpm, style, mel, mood, deaf });
+    const b = band.createBand({ bars: bs, beatsPerBar: bpb, pickup: 0, spb, lead: 0, endBeat: end, hand: "right", level: 2, bpm, style, mel, mood, deaf, standIn: true });
     b.setState({ combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...state });
     const entries = []; let last = null;
     for (let clock = 0, i = 0; i < 6000 && clock < (end + 2) * spb; i++, clock += 0.06) {

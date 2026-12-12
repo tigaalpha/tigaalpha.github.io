@@ -61,7 +61,7 @@ function drive({ bars, bpb, pickup = 0, bpm, style, mood, mel, hand = "right", c
   const ctx = makeContext(12345);
   const dest = ctx.createGain(); ctx.outNode = dest;
   globalThis.__LAB = { ac: ctx, bus: dest };
-  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead: 0, endBeat, hand, level: 2, bpm, style, mel, mood });
+  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead: 0, endBeat, hand, level: 2, bpm, style, mel, mood, standIn: true });      // (standIn: no sample is loaded here; the string parts are booked as the labs book them, see play-along-band.ts)
   b.setState({ combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, ...state });
   const songLen = (endBeat + 1) * spb, entries = [], seen = new WeakSet();
   for (let c = 0; c <= songLen; c += 1 / 90) {

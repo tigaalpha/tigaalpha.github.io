@@ -1159,10 +1159,14 @@ if (want("samples")) {
   await openList(s.p); await openSong(s.p, "Twinkle");          // Twinkle is a kids song: electric bass, flute, brass
   await s.p.waitForTimeout(3500);
   rec("samples-fetched-on-the-ready-screen", reqs.some(u => /manifest\.json/.test(u)) && reqs.some(u => /electric_bass_finger\/\d+\.mp3/.test(u)), reqs.length + " requests, e.g. " + (reqs[1] || "none").split("/").slice(-2).join("/"));
+  /* 2026-12-12 · real strings: the string section is the first of the BAND's sets the ready screen asks for (the player's own grand is asked for before the band), and no retired set is asked for at all */
+  { const firstBand = reqs.find(u => /\.mp3/.test(u) && !/acoustic_grand_piano\//.test(u)) || "";
+    rec("the-string-section-is-the-first-band-set-asked-for", /strings_ens\/\d+\.mp3/.test(firstBand) && !reqs.some(u => /string_ensemble_1|pizzicato_strings|cello_section|violin_section|brass_section|orchestral_harp|\/flute\//.test(u)), "first: " + firstBand.split("/").slice(-2).join("/")); }
   await start(s.p); await bot(s.p); await s.p.waitForTimeout(9000);
   const r = await s.p.evaluate(() => window.__paTest.samples());
   await stopBot(s.p);
   rec("samples-played-by-the-band", r.played > 5 && (r.by.electric_bass_finger || 0) > 0, JSON.stringify(r));
+  rec("real-strings-played-by-the-band", (r.by.strings_ens || 0) > 0, "strings_ens " + (r.by.strings_ens || 0) + " notes in the first seconds of a kids song (its drone and its bed are the string section)");
   await done(s);
 }
 if (want("light")) {
