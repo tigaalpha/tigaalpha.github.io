@@ -1083,8 +1083,15 @@ export function preloadPianoSamples() { try { _wantPianoSamples(getAC()); } catc
 // ringing out yet — tracked so stopAllPianoNotes() can actually silence them
 // (self-pruned via each oscillator's own onended, so this never grows unbounded).
 export let _activeNotes = [];
+/* When a piano note was last sounded (a key under a finger, a demo, a hint) or an answer was last judged. A rest point
+   (learner-signal.ts isRestPoint) needs a few quiet seconds after it, so the Auto Teaching card never lands on someone who
+   is playing. Stamped before the mute check: a muted piano is still being played. */
+let _lastInputAt = 0;
+export function markLearnerInput() { _lastInputAt = Date.now(); }
+export function learnerInputAgo() { return _lastInputAt ? Date.now() - _lastInputAt : null; }
 export function playPianoNote(note, dur = 0.7, velocity = 1) {
   try {
+    _lastInputAt = Date.now();
     if (_sfxMuted) return;
     const f = NF[note]; if (!f) return;
     // This plays through the same speaker any active mic-based pitch listener is
@@ -1152,6 +1159,7 @@ function _buildPianoVoices(handle, f, velocity) {
 let _firstKeyTracked = false;   // piano_key_press (GA4): the FIRST key of this page load only, never every press
 export function startPianoNote(note, velocity = 1) {
   try {
+    _lastInputAt = Date.now();
     if (_sfxMuted) return null;
     const f = NF[note]; if (!f) return null;
     if (!_firstKeyTracked) { _firstKeyTracked = true; trackEvent("piano_key_press", {}); }
@@ -1213,6 +1221,7 @@ export function playClick(accent) {
    side (band.miss(): its pitched voices dull for a beat while the drums keep going). */
 export function playMiss(soft?, safe?) {
   try {
+    _lastInputAt = Date.now();   // a wrong answer is an answer
     if (_sfxMuted) return;
     const k = soft === true ? 0.65 : 1;                 // anything but a literal true (an event object, say) is the normal level
     const { ac, bus } = audioBus(), t0 = ac.currentTime;

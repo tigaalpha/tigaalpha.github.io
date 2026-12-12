@@ -128,6 +128,7 @@ These came from owner decisions and from outages. They apply to every change.
 - **Guest-first entry** (owner, 2026-11-21): there is NO log-in wall on arrival. A visitor with no account lands on the Learning Pathway and may START 3 learning / play activities (`GUEST_FREE_USES` in `guest-uses.ts`, counted by `guestStart()` in App.tsx; browsing is free), then `TrialInviteModal` ("Log in to learn piano with TIGA ALPHA - free 7 days, no credit card", closable) comes up at the next start; anything that needs an account raises the same card (`requireLogin`). Nothing else may cover the Pathway on arrival for a guest (welcome offers, tips, notification invites, trial banners; the one thing the owner approved on 2026-11-26 is the INLINE strip INSIDE the scrolling page above the lesson table, `guest-strips.tsx`: closable, never an overlay, about 110 px, the first lesson card stays on the first screen; the one exception is the Android shell's one-time permission disclosure), and a new activity entry point needs a `guestStart(kind)` call. After the independent review (same day): a start the preview refuses is not "entered" in Practice Today (`guestRefusalCount()`), only a lesson (not a chapter) pays for one drill, a song is counted per song id, online duels need an account, an explicit Sign out removes every SYNCED key of the account from the browser (`wipeAfterSignOut()` in cloud-sync.ts; its unflushed changes and its chat threads are stashed first, per account, and come back at THAT account's next sign-in; money, Game Power and standing mirrors stay on purpose: the server is their home and wiping them would turn Sign out into a refill) and the guest keeps the member's language, the guest tree never shows the member's leftover wallet or plan as a pop-up (`isGuest` guards the activation effect and the first-coins tip), a guest is always a "trial" plan on paper (`effectivePlan`), the guest's chosen language is written to a NEW account at the first log-in (an old account whose language is null stays in Thai), Exam Prep tasks pay once ever (ticks made before the rule count as paid), Enter in the sign-up form walks to the first empty field and its answer is scrolled into view, the standard `?wall=` card is a dialog as well, and the invitation card is a real dialog (focus in, Tab trapped, Esc, Enter logs in). **(2026-11-26, owner) The way in on that card is the one-field e-mail LINK** (`MagicLinkForm`, `signInWithOtp`, `via` = `invite-otp` / `login-pill-otp` / `wall-otp`); the password form is folded behind a small link and must keep working; the offer chip says "Try Pro free for 7 days" + "then 799 THB / month" from `TRIAL_DAYS_STANDARD` / `trialPriceFor`. **The AI budget is protected by the app's buttons only:** the edge functions `piano-chat` and `piano-tts` accept the public anon key (only `piano-jev` checks who calls), so EVERY guest-reachable call to them needs a client guard (opening the narrated clips of Video Lessons is a counted use: `guestStart("video")` in `VideoLessonsPage`); the server fix (401 unless the JWT role is authenticated) needs the owner's approval and a deploy. Left to the owner, not decided in code: the Google sign-up has no privacy tick / consent record (as before), a member's wallet mirror stays on the browser after Sign out (coins can be copied into the next account of that browser, as before), the guest's Premium-on-paper perks (4 streak freezes, Music Games unlocked), one sentence about the anonymous usage rows in `privacy-policy.html`. Details and honest limits: docs/agents-history.md, `node scripts/smoke-guest-trial.mjs`.
 - **Things the owner said no to**: no play-time / rest reminders, no Skip button on music questions, no "first 10,000 only" scarcity line, no ads until the owner says so, the music college's name never appears in the app, game creatures and vehicles are own drawings (never a studio's name or design), coins and gems are never sold.
 - **Music and emotion (owner, 2026-12-10)**: design sound, session flow and rewards on what music therapy and music psychology support: tempo is the arousal dial (about 60-80 BPM calms, 120-140 energises), anticipation then resolution is the best-supported route to pleasure, moderate syncopation grooves, start at the learner's energy and lead it, end resolved, rewards follow mastery. Read `docs/music-and-emotion-principles.md` before touching the band, lesson flow or rewards. Never claim hormone or health effects to users, and never engineer compulsion (no random payouts, no loss-framed streak pressure).
+- **Pop-ups never interrupt (owner, 2026-12-12)**: a celebration (level-up, badge) and the Auto Teaching card never stop an activity. Anything new that drops over the page must ask the rest-point rule (`isRestPoint` / `celebrationMode` in learner-signal.ts, `overlayOpenNow` in rest-point.ts) or be a small line with `pointer-events:none`; a pop-up's time belongs to an effect keyed on its own state, never to a timer a caller or a button can clear. A new page is an activity until it is added to `REST_PAGES`.
 - **Honesty**: say what was NOT seen on a phone and what only a bot or a simulation checked; do not report SQL or edge-function deploys as done before the owner approves them.
 - **Extra agents are allowed (owner, 2026-12-11)**: when splitting a task across more agents makes it faster or better, create and run them without asking first. The practical ceiling on the 4-CPU cloud machine is about 4 working at once (two workflows of two); give each its own worktree and its own files, review the merged result adversarially, and remove finished worktrees (each is about 1.2 GB).
 - **Cost of agent work**: a default workflow subagent loads this whole file; for translation, review and read-mostly jobs use `agentType: 'Explore'` (it skips AGENTS.md, ~4x cheaper; it has Bash but no Write/Edit tool, so it writes files with `python3` / `printf` through Bash).
@@ -312,7 +313,7 @@ an error — never write a probe against an API that isn't there.
 unit: Daily Mentor's top card and the Auto Teaching popup both read
 `learnerSignal()` for "what to practise now", so they cannot answer differently.
 It is pure (no localStorage, no network) so `tigamodel/scripts/smoke-learner-signal.mjs`
-can pin the honesty rules with fixtures (39 checks): no data → `nextAction: null`,
+can pin the honesty rules with fixtures (69 checks): no data → `nextAction: null`,
 fewer than 8 attempts → skill score `null` (never 0), fewer than 4 attempts → not
 a weak spot, `confidence < 0.5` never moves a drill level, input order irrelevant.
 The card shows one answer with real numbers and one button (`goToCoachStep` →
@@ -320,11 +321,23 @@ The card shows one answer with real numbers and one button (`goToCoachStep` →
 `<details>` — don't add boxes above the fold, and never render an object's
 `{th,en,zh}` raw into JSX (React #31: use `tr()`).
 The popup carries the same decision (`obj.decisionId`) and won't repeat it
-inside 24h. It also never appears on top of a game in progress (owner
-2026-10-02: it interrupted Play Along and PvP): `atipDelivery()` in
-learner-signal.ts returns `defer` while a song is open or the learner is on
-the arena/games page, the pending tip is remembered, and it fires once ~0.9 s
-after the activity ends (not over the result screen); the free allowance is 2 tips/day (owner's decision 2026-10-02),
+inside 24h. It never appears while someone is using a learning feature, only
+AFTER the learning (owner 2026-10-02: it interrupted Play Along and PvP; owner
+2026-12-12: it came up in lessons and other activities). The rule is an ALLOW
+rule: `atipDelivery()` in learner-signal.ts sends only at a REST POINT
+(`isRestPoint`: a page of `REST_PAGES`, nothing open over it, no key played and
+no answer judged for 4 s, there for about a second) and defers everywhere else,
+a page nobody has written yet included; the Teacher page is a learning feature,
+never a rest point. Every trigger only says "a tip is due"; one watch in
+App.tsx writes and shows it once at the next rest point, and a tip written while
+the learner walked away is kept, not shown where they are. `rest-point.ts` LOOKS
+at the screen for "anything open" (no list of overlays to keep). The level-up /
+new-badge celebration reads the same rule (`celebrationMode`): the card only at
+a rest point, a small line that takes no input everywhere else, 2.2 s either
+way, closed by the state's own watchdog in use-gamification.ts (never a timer a
+button can cancel). `npm run build && node scripts/verify-popups-timing.mjs`
+drives both in Chromium (`ONLY=run,lesson,card,badge,teacher,practice,race`).
+The free allowance is 2 tips/day (owner's decision 2026-10-02),
 after which it shows one line pointing at the plan. Before/after is measured
 per intervention id (`learning_intervene` returns the uuid → `openAdvice` stores
 it → `recordFollowUpPractice`), and the proof line only renders when there is a

@@ -6,7 +6,7 @@ import {
   getCoins, setCoinsLS, chestAvailable, claimChest, chestSpinAngle, addFreeze, logExpGain,
 } from "./App";
 import { getPlan } from "./payment";
-import { getAC, playUi, playMiss } from "./music-engine";
+import { getAC, playUi, playMiss, markLearnerInput } from "./music-engine";
 import { sb } from "./supabase-client";
 import { ymd, saveGuestProfile, logUsage } from "./shared-infra";
 /* ── use-gamification.ts ──
@@ -44,6 +44,11 @@ import { ymd, saveGuestProfile, logUsage } from "./shared-infra";
    stale-closure risk for expRef/lessonsRef/streakRef/questDateRef/
    questCountRef: a ref PianoApp keeps fresh via a tiny sync effect, read
    only later from event-handler-time code, never during render. ── */
+/* How long a level-up or a new badge stays on the screen (owner, 2026-12-12: "only for a moment, then cut straight back
+   so they can keep playing"). It was 3.4 s / 3.6 s on a timer the CALLER held in a ref, and the card's share button
+   cleared that timer and never set it again, so one tap on "Share" (it sits just above the keys of a phone held sideways)
+   left the dark full-screen card up for good. The time now belongs to the state itself: see the two watchdog effects. */
+export const CELEBRATE_MS = 2200;
 export function useGamification({ session, profile, setProfile }) {
   // derived locally, mirroring PianoApp's own uid/isGuest (which stay in
   // PianoApp untouched — used far beyond gamification) — cheap 1-line re-derivation
@@ -83,8 +88,32 @@ export function useGamification({ session, profile, setProfile }) {
   const questDateRef = useRef((profile && profile.quest_date) || null);
   const questCountRef = useRef((profile && profile.quest_count) || 0);
   const expToastTimer = useRef(null);
-  const lvUpTimer = useRef(null);
-  const badgeTimer = useRef(null);
+
+  /* ── the watchdog: a celebration cannot outstay its time ──
+     Keyed on the state, cleaned up when it changes: whoever sets levelUp / badgeUp (gainExp, the daily streak, a test, a
+     future caller) gets the closing for free and nobody can cancel it by clearing a timer. Several level-ups in one tick
+     are one state (the last level) and one timer. A timer can be held back while the page is hidden (the share sheet,
+     another app, a throttled tab), so coming back also closes a celebration that is overdue. A badge waits behind a
+     level-up and its time starts when it is the one on screen. */
+  useEffect(() => {
+    if (!levelUp) return;
+    const at = Date.now();
+    const close = () => setLevelUp(cur => (cur === levelUp ? null : cur));
+    const t = setTimeout(close, CELEBRATE_MS);
+    const back = () => { if (document.visibilityState !== "hidden" && Date.now() - at >= CELEBRATE_MS) close(); };
+    document.addEventListener("visibilitychange", back); window.addEventListener("pageshow", back); window.addEventListener("focus", back);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("pageshow", back); window.removeEventListener("focus", back); };
+  }, [levelUp]);
+  const badgeWaits = !!levelUp;
+  useEffect(() => {
+    if (!badgeUp || badgeWaits) return;
+    const at = Date.now();
+    const close = () => setBadgeUp(cur => (cur === badgeUp ? null : cur));
+    const t = setTimeout(close, CELEBRATE_MS);
+    const back = () => { if (document.visibilityState !== "hidden" && Date.now() - at >= CELEBRATE_MS) close(); };
+    document.addEventListener("visibilitychange", back); window.addEventListener("pageshow", back); window.addEventListener("focus", back);
+    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", back); window.removeEventListener("pageshow", back); window.removeEventListener("focus", back); };
+  }, [badgeUp, badgeWaits]);
 
   useEffect(() => { expRef.current = (profile && profile.exp) || 0; }, [profile]);
   useEffect(() => { lessonsRef.current = (profile && profile.lessons_done) || 0; }, [profile]);
@@ -113,10 +142,8 @@ export function useGamification({ session, profile, setProfile }) {
     const had = unlockedBadgeIds(before);
     const got = unlockedBadgeIds(after).find(id => !had.includes(id));
     if (got) {
-      setBadgeUp(BADGES.find(b => b.id === got));
+      setBadgeUp(BADGES.find(b => b.id === got));   // it closes by itself: the watchdog above
       playUi("badge");
-      clearTimeout(badgeTimer.current);
-      badgeTimer.current = setTimeout(() => setBadgeUp(null), 3600);
     }
   }
 
@@ -135,6 +162,7 @@ export function useGamification({ session, profile, setProfile }) {
     // below, which are SECURITY DEFINER / auth.uid()-gated and structurally
     // can't succeed without a real session regardless of what id is passed.
     if (!amount || (!uid && !isGuest)) return;
+    markLearnerInput();   // something was just played or answered: not a rest point for the next few seconds (learner-signal.ts)
     if (activeEventRef.current && activeEventRef.current.expMult > 1) amount = Math.round(amount * activeEventRef.current.expMult);
     mascot("happy", 1400);
     bumpWeekly("exp", amount);
@@ -185,10 +213,8 @@ export function useGamification({ session, profile, setProfile }) {
     let leveled = false;
     if (levelInfo(after).level > levelInfo(beforeExp).level) {
       leveled = true;
-      setLevelUp({ level: levelInfo(after).level, tier: levelInfo(after).tier });
+      setLevelUp({ level: levelInfo(after).level, tier: levelInfo(after).tier });   // one large reward = one celebration, of the last level; it closes by itself (the watchdog above)
       playUi("levelup"); mascot("celebrate", 3200);
-      clearTimeout(lvUpTimer.current);
-      lvUpTimer.current = setTimeout(() => setLevelUp(null), 3400);
     } else if (prestigeInfo(after).tier > prestigeInfo(beforeExp).tier) {
       // past the level-99 cap (Legend X): celebrate each new Legend Star the
       // same way a level-up is celebrated, so the loyalest players still get feedback
@@ -196,8 +222,6 @@ export function useGamification({ session, profile, setProfile }) {
       const pTier = prestigeInfo(after).tier;
       setLevelUp({ level: 99, tier: ALL_LEVELS[ALL_LEVELS.length - 1], prestige: pTier });
       playUi("levelup"); mascot("celebrate", 3200);
-      clearTimeout(lvUpTimer.current);
-      lvUpTimer.current = setTimeout(() => setLevelUp(null), 3400);
       earnCoins(150);
       // gems are granted server-side (re-derived from real exp, idempotent) —
       // this app.tsx client never decides or sends a gem amount itself. Guests
@@ -334,17 +358,24 @@ export function useGamification({ session, profile, setProfile }) {
     }, 2500);
   }
 
-  // on unmount: cancel these 3 timers so we never setState after PianoApp is
+  // on unmount: cancel this timer so we never setState after PianoApp is
   // gone. Split out of PianoApp's larger shared unmount-cleanup effect (which
   // still clears its own, not-yet-extracted timers) so this hook fully owns
-  // the refs it declares.
+  // the refs it declares. (The level-up and badge timers live in their own
+  // watchdog effects now and clean themselves up.)
   useEffect(() => {
     return () => {
       if (expToastTimer.current) clearTimeout(expToastTimer.current);
-      if (lvUpTimer.current) clearTimeout(lvUpTimer.current);
-      if (badgeTimer.current) clearTimeout(badgeTimer.current);
     };
   }, []);
 
-  return { coins, setCoins, gems, setGems, chestAvail, setChestAvail, chestOpen, setChestOpen, chestOpening, setChestOpening, chestReward, setChestReward, chestSpinDeg, setChestSpinDeg, mascotMood, setMascotMood, mascotT, expToast, setExpToast, levelUp, setLevelUp, badgeUp, setBadgeUp, mysteryChest, setMysteryChest, luckyToast, setLuckyToast, luckyToastTimer, expRef, lessonsRef, streakRef, questDateRef, questCountRef, expToastTimer, lvUpTimer, badgeTimer, planRef, activeEventRef, celebrateNewBadges, showExpToast, gainExp, earnCoins, exchangeGems, grantPracticeGem, buyFreeze, bumpWeekly, mascot, openChestNow };
+  /* test door (tg_test_hook, like use-keyboard's): a harness raises a reward through the REAL gainExp, wherever the app
+     happens to be, to see how the celebration behaves there (scripts/verify-popups-timing.mjs). Nothing a player can reach. */
+  const gainExpRef = useRef(gainExp);
+  gainExpRef.current = gainExp;
+  useEffect(() => {
+    try { if (localStorage.getItem("tg_test_hook") === "1") (window as any).__tgTest = { ...((window as any).__tgTest || {}), gainExp: (n, o) => gainExpRef.current(n, o || {}) }; } catch (e) {}
+  }, []);
+
+  return { coins, setCoins, gems, setGems, chestAvail, setChestAvail, chestOpen, setChestOpen, chestOpening, setChestOpening, chestReward, setChestReward, chestSpinDeg, setChestSpinDeg, mascotMood, setMascotMood, mascotT, expToast, setExpToast, levelUp, setLevelUp, badgeUp, setBadgeUp, mysteryChest, setMysteryChest, luckyToast, setLuckyToast, luckyToastTimer, expRef, lessonsRef, streakRef, questDateRef, questCountRef, expToastTimer, planRef, activeEventRef, celebrateNewBadges, showExpToast, gainExp, earnCoins, exchangeGems, grantPracticeGem, buyFreeze, bumpWeekly, mascot, openChestNow };
 }

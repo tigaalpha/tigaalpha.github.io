@@ -4,7 +4,7 @@ import { MY_REF_KEY, buildShareUrl } from "./share-links";
 import { rankTopics } from "./learn-plan";
 import { tempoFactorOf } from "./plan-store";
 import { takeBlogReturn } from "./blog-return";
-import { useState, useRef, useEffect, useMemo, memo, useCallback, useContext, Fragment, lazy, Suspense } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, memo, useCallback, useContext, Fragment, lazy, Suspense } from "react";
 import { bioAvailable, bioEnrolled, bioEnroll, bioVerify } from "./biometric-lock";
 import { Capacitor } from "@capacitor/core";
 import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
@@ -49,7 +49,8 @@ import { weightedStruggles, topNoteMisses, decideStrategy, strategyHint, validat
 import { foundationPath, dailyPatch, patchStats } from "./class-teacher";
 import { PowerToast, GamePowerBar, PowerSheet } from "./game-power-ui";
 import { accMult } from "./game-power";
-import { learnerSignal, skillScoresOf, skillsOfActivity, weakestSkills, repeatWindowOpen, freeQuotaState, atipDelivery, SKILL_FEATURE, TOPIC_MIN_N } from "./learner-signal";
+import { learnerSignal, skillScoresOf, skillsOfActivity, weakestSkills, repeatWindowOpen, freeQuotaState, atipDelivery, isRestPoint, celebrationMode, SKILL_FEATURE, TOPIC_MIN_N } from "./learner-signal";
+import { overlayOpenNow, restBlockedByOverlay } from "./rest-point";
 /* teach-cards (รู้ไว้ใช่ว่า) loads LAZY (plan v3 1.5): pure data + localStorage
    helpers that are read at render time — the helpers below keep working while
    the chunk is in flight by reading the same tg_kstats key directly (one
@@ -94,7 +95,7 @@ import {
   SIGHT_NOTES, SIGHT_NOTES_BASS,
   Piano, GamePiano, StaffSVG, StaffNotes, PlayAlongStaff,
   PC_SOLFA, PC_SOLFA_TH, EG_INT_BASE, EG_INT_FULL, EG_INT_MASTER, SEVENTH_TYPES, RC_LEVELS, CHORD_MOODS,
-  _PC, playBackingChord, songTonic, detectSongMatch,
+  _PC, playBackingChord, songTonic, detectSongMatch, learnerInputAgo,
 } from "./music-engine";
 import { loadHandLandmarker, HAND_BONES, handRoundness } from "./hand-pose";
 import {
@@ -11380,7 +11381,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [metroBpm, setMetroBpm] = useState(90);
   const [ambientOn, setAmbientOn] = useState(false);
   // coins · daily chest · mascot companion
-  const { coins, setCoins, gems, setGems, chestAvail, setChestAvail, chestOpen, setChestOpen, chestOpening, setChestOpening, chestReward, setChestReward, chestSpinDeg, setChestSpinDeg, mascotMood, setMascotMood, mascotT, expToast, setExpToast, levelUp, setLevelUp, badgeUp, setBadgeUp, mysteryChest, setMysteryChest, luckyToast, setLuckyToast, luckyToastTimer, expRef, lessonsRef, streakRef, questDateRef, questCountRef, expToastTimer, lvUpTimer, badgeTimer, planRef, activeEventRef, celebrateNewBadges, showExpToast, gainExp, earnCoins, exchangeGems, grantPracticeGem, buyFreeze, bumpWeekly, mascot, openChestNow } = useGamification({ session, profile, setProfile });
+  const { coins, setCoins, gems, setGems, chestAvail, setChestAvail, chestOpen, setChestOpen, chestOpening, setChestOpening, chestReward, setChestReward, chestSpinDeg, setChestSpinDeg, mascotMood, setMascotMood, mascotT, expToast, setExpToast, levelUp, setLevelUp, badgeUp, setBadgeUp, mysteryChest, setMysteryChest, luckyToast, setLuckyToast, luckyToastTimer, expRef, lessonsRef, streakRef, questDateRef, questCountRef, expToastTimer, planRef, activeEventRef, celebrateNewBadges, showExpToast, gainExp, earnCoins, exchangeGems, grantPracticeGem, buyFreeze, bumpWeekly, mascot, openChestNow } = useGamification({ session, profile, setProfile });
   const [shopOpen, setShopOpen] = useState(false);
   const [hdrGp, setHdrGp] = useState(false);   // Game Power sheet opened from the header bar on the Pathway page
   // bumped on every upgrade so anything reading itemLv() re-renders with it
@@ -12106,34 +12107,63 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const pageRef = useRef(page);
   useEffect(() => { pageRef.current = page; }, [page]);
   useEffect(() => { songAutoLoopRef.current = songAutoLoop; }, [songAutoLoop]);
-  /* ── เจ้าของ 2026-10-02: "ตอนเล่น play along และ pvp ไม่ให้ popup ขึ้น ขอให้ขึ้นตอนจบ ──
-     ป๊อปอัปเดิมยิงจาก timer ทุก N นาทีโดยไม่รู้ว่าผู้เรียนกำลังเล่นอยู่ กล่องจึง
-     บังหมอกใบ/ตัวโน้ตตรงจังหวะที่กำลังตัดสินใจว่าจะกดโน้ตไหน — เสียทั้งจังหวะการเล่น
-     และความน่าเชื่อถือของครู วิธีแก้ที่ไม่ตัดสิ่งที่ครูดีออก: ตอนยิงเจอช่วงที่
-     ห้ามขัดจังหวะ ให้ "จดไว้ว่ามีคำแนะนำค้าง" แล้วไปยิงตอนจบกิจกรรมนั้นทีเดียว
-     (ไม่ยิงซ้ำซ้อน ไม่เผาเงินโมเดลล่วงหน้า และผู้เรียนได้คำแนะนำครบโควตาเหมือนเดิม) */
-  const atipBlockedRef = useRef(false);   // ตอนนี้อยู่ในช่วงที่ห้ามขัดจังหวะหรือไม่
-  const atipPendingRef = useRef(false);   // มีคำแนะนำที่ "ค้าง" รอจังหวะที่ปลอดภัยไหม
-  function autoTeachBlocked() {
-    // plan 28 · A2: a practice run in progress and a visible EXP toast also hold a tip back (it shows at the next gap)
-    return !!(songOpen || pageRef.current === "pvp" || pageRef.current === "gamepage" || document.querySelector(".practiceov, .exptoast"));
-  }
+  /* ── เจ้าของ 2026-10-02: "ตอนเล่น play along และ pvp ไม่ให้ popup ขึ้น ขอให้ขึ้นตอนจบ" ──
+     ── owner 2026-12-12: "it must NOT appear while someone is using a learning feature; it should appear AFTER the learning" ──
+     What was wrong:
+       1. the rule was a list of things to avoid (a song open, the arena, the games page, the practice overlay), so the
+          card came up on everything nobody had listed: the Teacher page in the middle of a lesson or a demo,
+          sight-reading, the ear gym, a quiz (seen in Chromium: scripts/verify-popups-timing.mjs, section teacher);
+       2. the rule was asked BEFORE the tip was written, and writing it is a model call of several seconds: a learner who
+          opened a lesson or a song in that time got the card on top of it (seen: section race);
+       3. (read in the code, not reproduced) a tip held back was released only by a change of `songOpen` or `page`, and
+          only if the change before it had happened to be judged "blocked": after a Practice round that depended on an
+          EXP toast being on the screen at the right moment.
+     Now there is ONE path. A trigger (the timer, a low result, a new best, a long absence) only says "a tip is due". A
+     light watch (only while one is due) asks the allow rule of learner-signal.ts, and the tip is written and shown once
+     the learner has been at a REST POINT for about a second; a tip that was written while the learner walked away is
+     kept, not thrown away, and shown at the next rest point. What is chosen, the 24-hour no-repeat rule and the free
+     allowance are untouched. */
+  const atipPendingRef = useRef(null);    // null = nothing due · true = a tip is due · an object = a tip already written, waiting for a rest point
+  const atipRestSinceRef = useRef(0);     // when the learner arrived at the rest point they are at (0 = not at one)
+  const atipGoneAtRef = useRef(0);        // when the last card left the screen
+  const atipWatchRef = useRef(null);
+  const atipTickRef = useRef(null);
+  const atipHintRef = useRef(null);       // the "you used today's free tips" card is a card too
+  useEffect(() => { atipHintRef.current = autoTeachUpsellHint; }, [autoTeachUpsellHint]);
+  const atipCardUp = !!(autoTeachTip || autoTeachUpsellHint);
+  useEffect(() => { if (!atipCardUp) return; return () => { atipGoneAtRef.current = Date.now(); }; }, [atipCardUp]);
   /* กติกาการส่งอยู่ใน learner-signal.ts (atipDelivery) เพื่อให้ทดสอบได้จริง
-     ไม่ใช่ "หวังว่าลำดับ if ถูก" — send = ส่งเลย · defer = จดค้าง รอจบกิจกรรม ·
-     skip = ยังไม่ตอนของมัน (การ์ดเดิมยังไม่อ่าน / กำลังดึงอยู่) */
+     ไม่ใช่ "หวังว่าลำดับ if ถูก" — send = ส่งเลย · defer = จดค้าง รอจุดพัก ·
+     skip = ยังไม่ตอนของมัน (การ์ดเดิมยังไม่อ่าน / กำลังดึงอยู่ / การ์ดก่อนหน้าเพิ่งปิด) */
   function atipPlan() {
+    const now = Date.now();
+    const page = pageRef.current;
+    /* the screen is looked at only on a page that could be a rest point at all (a tip can wait through a whole arena session) */
+    const at = { page, open: isRestPoint({ page, open: false }) ? restBlockedByOverlay() : true, inputAgoMs: learnerInputAgo() };
+    if (!isRestPoint(at)) atipRestSinceRef.current = 0;
+    else if (!atipRestSinceRef.current) atipRestSinceRef.current = now;
     return atipDelivery({
-      blocked: autoTeachBlocked(),
-      tipShown: !!autoTeachTipRef.current,
+      ...at,
+      restForMs: atipRestSinceRef.current ? now - atipRestSinceRef.current : 0,
+      tipShown: !!(autoTeachTipRef.current || atipHintRef.current),
       busy: autoTeachBusyRef.current,
+      sinceTipMs: atipGoneAtRef.current ? now - atipGoneAtRef.current : null,
     });
   }
-  function markBlockedNow() {
-    const blocked = autoTeachBlocked();
-    const was = atipBlockedRef.current;
-    atipBlockedRef.current = blocked;
-    return { blocked, was };
+  function atipWatch() {
+    if (atipWatchRef.current) return;
+    atipWatchRef.current = setInterval(() => { if (atipTickRef.current) atipTickRef.current(); }, 300);
   }
+  /* the newest closure every render: the watch outlives the render that started it */
+  atipTickRef.current = () => {
+    const pending = atipPendingRef.current;
+    if (!pending || isGuest) { atipPendingRef.current = null; clearInterval(atipWatchRef.current); atipWatchRef.current = null; return; }   // (signed out meanwhile: a guest gets no tip)
+    if (atipPlan() !== "send") return;                       // not a rest point (yet): keep it, look again in a moment
+    clearInterval(atipWatchRef.current); atipWatchRef.current = null;
+    atipPendingRef.current = null;
+    if (pending === true) atipWriteAndShow(); else atipShow(pending);
+  };
+  useEffect(() => () => { clearInterval(atipWatchRef.current); atipWatchRef.current = null; }, []);
   /* ── แผน 18 §P3: ป๊อปอัปยิง "คำสั่งเดียวกับการ์ดในหน้า Mentor" ──
      เดิม generateCoachTip() ตัดสินใจเองจาก tg_memory.struggles อีกชุด จึงตอบไม่ตรงกับ
      หน้า Daily Mentor ที่อ่าน act log — ผู้เรียนเจอสองคำแนะนำที่ขัดกันโดยไม่มีใครอธิบาย
@@ -12158,17 +12188,22 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       return q.spent ? { ok: false, why: "quota", quota: q } : { ok: true, why: "free", quota: q };
     } catch (e) { return { ok: false, why: "error" }; }
   }
-  async function fetchAutoTeachTip() {
+  /* "A tip is due." Every trigger calls this and nothing else; it never writes or shows a tip itself. */
+  function fetchAutoTeachTip() {
     if (isGuest) return;   // a live-AI call: a guest has no account for it (the client does not make it; note the server would answer the public key: see ai-backend.ts)
     // App-wide now (was Pathway-only) — admin/school are role dashboards, not learner
     // practice contexts, so a beginner-coaching card there would be talking about a
     // profile that isn't the person looking at the screen.
     if (pageRef.current === "admin" || pageRef.current === "school") return;
-    /* กำลังเล่นอยู่ = ยังไม่ตอนของครู — จดว่ามีคำแนะนำค้างไว้ แล้วไปยิงตอนจบ
-       (effect ด้านล่าง) ยิงตอนนี้ = บังหน้าจอเล่นและเผาเงินโมเดลเปล่า ๆ */
-    const deliver = atipPlan();
-    if (deliver === "skip") return;   // don't clobber an unread tip / don't double-fetch
-    if (deliver === "defer") { atipPendingRef.current = true; return; }
+    if (atipPendingRef.current) return;                      // one is waiting already: never two in a row
+    if (atipPlan() === "skip") return;                       // don't clobber an unread tip / don't double-fetch / not straight behind the last one
+    atipPendingRef.current = true;
+    atipWatch();
+  }
+  const atipDueRef = useRef(fetchAutoTeachTip);
+  atipDueRef.current = fetchAutoTeachTip;
+  /* At a rest point: the allowance, the 24-hour rule, then the tip itself (a model call). */
+  async function atipWriteAndShow() {
     /* โควตา: แผนได้ไม่จำกัด · ฟรี 2 ครั้ง/วัน (เจ้าของตัดสิน 2026-10-02) แล้วชี้ไปแผน */
     const allow = autoTeachAllowed();
     /* only a REAL spent allowance shows the "used today's free tips" line; a failed quota read
@@ -12180,8 +12215,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     try { decision = coachSignal().nextAction; } catch (e) {}
     if (decision && adviceRepeatBlocked(decision.id)) return;
     autoTeachBusyRef.current = true;
+    let obj = null;
     try {
-      const obj = await generateCoachTip(lang, profile, decision);
+      obj = await generateCoachTip(lang, profile, decision);
       if (obj) {
         // Auto Teaching 2.0: attach the รู้ไว้ใช่ว่า micro-lesson (it explains
         // THIS weakness, cited to a real university source) and the learner's
@@ -12192,32 +12228,52 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           if (kcard) { markCardSeen(kcard.id); obj.knowledge = kcard; }
         } catch (e2) {}
         try { obj.visual = buildAutoTeachVisual(obj, profile); } catch (e2) {}
-        setAutoTeachTip(obj);
-        logAutoTeachTip(obj.weakness, obj.steps.join(" / "), obj.feature, obj.topic);
-        setAutoTeachUpsellHint(null);   // the free allowance was genuinely used
-        /* วงจรปิด (ข้อ 6): จดสถานะจุดอ่อน ณ ตอนยิงไว้เทียบผลซ้อมถัดไป พร้อม
-           decisionId ของการ์ด — หน้า Mentor อ่าน id เดียวกันนี้ (แผน 18 §P3/P4) */
-        try { openAdvice(obj, weightedStruggles(), (obj.decisionId || (decision && decision.id))); logUsage("atip", "show"); } catch (e2) {}
+        /* วงจรปิด (ข้อ 6): decisionId ของการ์ด — หน้า Mentor อ่าน id เดียวกันนี้ (แผน 18 §P3/P4) */
+        if (!obj.decisionId && decision) obj.decisionId = decision.id;
       }
-    } catch (e) { /* a missed real-time tip silently skips — not worth an error popup mid-practice */ }
+    } catch (e) { obj = null; /* a missed real-time tip silently skips — not worth an error popup mid-practice */ }
     autoTeachBusyRef.current = false;
-    atipPendingRef.current = false;   // ส่งแล้ว (หรือไม่มีอะไรให้ส่ง) = ไม่มีอะไรค้าง
+    if (!obj) return;
+    /* Writing it took a moment. If the learner has started something meanwhile, the tip is kept for the next rest point
+       (it used to be shown wherever they were by then: on a song, on a lesson). */
+    if (atipPlan() === "send") atipShow(obj);
+    else { atipPendingRef.current = obj; atipWatch(); }
   }
-  /* ── "ขึ้นตอนจบกิจกรรม" ──
-     จังหวะที่ปลอดภัยคือหลังเล่นเพลงจบ (songOpen false = หน้าสรุปขึ้นแล้ว) หรือ
-     หลังออกจากสนาม PvP ครูจึงพูดตอนที่ผู้เรียนหยุดเล่นแล้ว ไม่ใช่ตอนกำลังตัดสินใจกดโน้ต
-     หน่วงไว้ 0.9 วินาทีให้หน้าสรุปของเพลงวาดเสร็จก่อนกล่องครูโผล่ทับ
-     ยิงครั้งเดียวต่อช่วงที่ค้าง (เคลียร์ flag ก่อนยิง ไม่งั้น timer จะยิงซ้ำ) */
-  const atipFlushTimer = useRef(null);
+  function atipShow(obj) {
+    setAutoTeachTip(obj);
+    try { logAutoTeachTip(obj.weakness, obj.steps.join(" / "), obj.feature, obj.topic); } catch (e) {}
+    setAutoTeachUpsellHint(null);   // the free allowance was genuinely used
+    /* วงจรปิด (ข้อ 6): จดสถานะจุดอ่อน ณ ตอนยิงไว้เทียบผลซ้อมถัดไป พร้อม decisionId ของการ์ด */
+    try { openAdvice(obj, weightedStruggles(), obj.decisionId || null); logUsage("atip", "show"); } catch (e2) {}
+  }
+  /* ── the level-up and the new badge: a card only at a rest point, a small line everywhere else (owner, 2026-12-12) ──
+     "It levels up and stays stuck there so people cannot press on, or it levels up while they are playing Play Along.
+     Show it only for a moment and cut straight back." The celebration was ONE thing: a dark full-screen card (z-index
+     1300, over the song, taking every tap) for 3.4 s, raised by any EXP, and a combo mark pays EXP in the middle of a
+     run. Its "Share" button also cancelled the closing timer for good (use-gamification.ts CELEBRATE_MS).
+     Now the same allow rule as the Auto Teaching card decides (learner-signal.ts celebrationMode + rest-point.ts): the
+     card only on a rest page with nothing open over it; in every other place (a song counting in or playing, a practice
+     round, sight-reading, the ear gym, a quiz, a game, a duel, the voice tutor, the camera, a result screen, anything
+     new) a small line at the top that takes no input and pauses nothing. Decided after the commit and before the paint
+     (the lesson that pays the EXP opens the Teacher page in the same tick), and a card steps down to the line the
+     moment something opens under it. It never goes the other way. */
+  const celebNow = levelUp || badgeUp || null;
+  const [celebCard, setCelebCard] = useState(false);
+  useLayoutEffect(() => {
+    if (!celebNow) { setCelebCard(false); return; }
+    const card = () => celebrationMode({ page, open: overlayOpenNow(".lvup, .lvmini") }) === "card";
+    if (!card()) { setCelebCard(false); return; }
+    setCelebCard(true);
+    const iv = setInterval(() => { if (!card()) setCelebCard(false); }, 150);
+    return () => clearInterval(iv);
+  }, [celebNow, page]);
+  function closeCelebration() { setLevelUp(null); setBadgeUp(null); }   // one tap clears the level-up AND a badge waiting behind it: the page is usable at once
   useEffect(() => {
-    const { blocked, was } = markBlockedNow();
-    if (blocked || !was || !atipPendingRef.current) return;
-    atipPendingRef.current = false;
-    clearTimeout(atipFlushTimer.current);
-    atipFlushTimer.current = setTimeout(() => { try { fetchAutoTeachTip(); } catch (e) {} }, 900);
-    return () => clearTimeout(atipFlushTimer.current);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [songOpen, page]);
+    if (!celebNow || !celebCard) return;
+    const onKey = () => closeCelebration();                 // "closes at once on any tap, click or key"; the key itself still goes where it was going
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [celebNow, celebCard]);
   // resolves to a primitive (not the whole profile object), so unrelated profile writes
   // (EXP gain, streak bump, etc. all replace the profile object on every practice round)
   // don't restart this effect and keep resetting the countdown before it ever fires
@@ -12228,7 +12284,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     // ตอนนี้ผ่านแล้ว โควตาฟรี 2 ครั้ง/วันคุมอยู่ใน autoTeachAllowed() ข้างบน (เจ้าของตัดสิน
     // 2026-10-02) — ตัวตั้งเวลาเองยังเหมือนเดิมทุกประการ
     if (!(autoTeachMin > 0)) return;
-    autoTeachTimer.current = setInterval(fetchAutoTeachTip, autoTeachMin * 60 * 1000);
+    autoTeachTimer.current = setInterval(() => atipDueRef.current(), autoTeachMin * 60 * 1000);
     return () => clearInterval(autoTeachTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [plan, autoTeachMin, lang]);
@@ -12241,14 +12297,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (!(autoTeachMin > 0)) return;
     const onPracticeDone = (e) => {
       const d = (e && e.detail) || {};
-      if (d.accuracy != null && d.accuracy < 65) { setTimeout(() => fetchAutoTeachTip(), 1500); return; }
-      if (d.isNewBest) setTimeout(() => fetchAutoTeachTip(), 2500);
+      /* both only say "a tip is due" (atipDueRef): the result screen they come from is not a rest point, so the card
+         waits until the learner has left it and stood on a rest page for about a second */
+      if (d.accuracy != null && d.accuracy < 65) { setTimeout(() => atipDueRef.current(), 1500); return; }
+      if (d.isNewBest) setTimeout(() => atipDueRef.current(), 2500);
     };
     window.addEventListener("tiga:practice-done", onPracticeDone);
     try {
       const m = readMemory();
       const gap = m && m.lastSession ? Date.now() - m.lastSession : 0;
-      if (gap >= 3 * 86400000) setTimeout(() => fetchAutoTeachTip(), 3000);
+      if (gap >= 3 * 86400000) setTimeout(() => atipDueRef.current(), 3000);
     } catch (err) {}
     return () => window.removeEventListener("tiga:practice-done", onPracticeDone);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -14938,32 +14996,47 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           since they're harmless mood-tracking with no other UI depending on
           rendering them here. */}
 
-      {/* level-up celebration overlay */}
-      {levelUp && (
-        <div className="lvup" onClick={() => { clearTimeout(lvUpTimer.current); setLevelUp(null); }}>
+      {/* level-up celebration: the card at a rest point (it closes by itself after CELEBRATE_MS, on any tap, click or key),
+          the small line everywhere else. The share buttons no longer touch the closing: see use-gamification.ts. */}
+      {levelUp && !celebCard && (
+        <div className="lvmini" role="status" aria-live="polite" key={"lv" + (levelUp.prestige || levelUp.level)}>
+          <span aria-hidden="true">{levelUp.prestige ? "⭐" : levelUp.tier.icon}</span>
+          <span>{levelUp.prestige ? lc.prestigeUpWord : lc.levelUpWord}</span>
+          <b>{levelUp.prestige ? `${lc.prestigeWord} ${levelUp.prestige}` : `${lc.profLevelWord} ${levelUp.level}`}</b>
+        </div>
+      )}
+      {levelUp && celebCard && (
+        <div className="lvup" role="status" onClick={closeCelebration}>
           <div className="lvup-rays" aria-hidden="true" />
           <div className="confetti" aria-hidden="true">{Array.from({ length: 24 }).map((_, i) => <i key={i} style={{ left: (i * 4.1) + "%", animationDelay: (i % 6 * 0.08) + "s", background: ["#d97757", "#ffd23f", "#6a9bcc", "#788c5d", "#ff5252"][i % 5] }} />)}</div>
           <div className="lvup-burst" aria-hidden="true">{levelUp.prestige ? "⭐" : levelUp.tier.icon}</div>
           <div className="lvup-title">{levelUp.prestige ? lc.prestigeUpWord : lc.levelUpWord}</div>
           <div className="lvup-rank">{levelUp.prestige ? `${lc.prestigeWord} ${levelUp.prestige}` : `${lc.profLevelWord} ${levelUp.level} · ${tr(levelUp.tier, lang)}`}</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-            <button className="lvup-share" onClick={(e) => { e.stopPropagation(); clearTimeout(lvUpTimer.current); shareCard({ title: levelUp.prestige ? lc.prestigeUpWord : lc.levelUpWord, big: levelUp.prestige ? `⭐ ${levelUp.prestige}` : lc.profLevelWord + " " + levelUp.level, sub: levelUp.prestige ? lc.prestigeWord : tr(levelUp.tier, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
+            <button className="lvup-share" onClick={(e) => { e.stopPropagation(); shareCard({ title: levelUp.prestige ? lc.prestigeUpWord : lc.levelUpWord, big: levelUp.prestige ? `⭐ ${levelUp.prestige}` : lc.profLevelWord + " " + levelUp.level, sub: levelUp.prestige ? lc.prestigeWord : tr(levelUp.tier, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
             {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); clearTimeout(lvUpTimer.current); shareLine(levelUp.prestige ? `🎹 ${lc.prestigeUpWord} ${lc.prestigeWord} ${levelUp.prestige} — TIGA ALPHA ${shareUrl("line")}` : `🎹 ${lc.levelUpWord}! ${lc.profLevelWord} ${levelUp.level} — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
+            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); shareLine(levelUp.prestige ? `🎹 ${lc.prestigeUpWord} ${lc.prestigeWord} ${levelUp.prestige} — TIGA ALPHA ${shareUrl("line")}` : `🎹 ${lc.levelUpWord}! ${lc.profLevelWord} ${levelUp.level} — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
           </div>
         </div>
       )}
 
-      {/* achievement-unlock celebration overlay */}
-      {badgeUp && !levelUp && (
-        <div className="lvup lvup-badge" onClick={() => { clearTimeout(badgeTimer.current); setBadgeUp(null); }}>
+      {/* achievement-unlock celebration: the same two shapes, the same rules */}
+      {badgeUp && !levelUp && !celebCard && (
+        <div className="lvmini lvmini-badge" role="status" aria-live="polite" key={"bd" + badgeUp.id}>
+          <span aria-hidden="true">{badgeUp.icon}</span>
+          <span>{lc.badgeUnlocked}</span>
+          <b>{tr(badgeUp, lang)}</b>
+        </div>
+      )}
+      {badgeUp && !levelUp && celebCard && (
+        <div className="lvup lvup-badge" role="status" onClick={closeCelebration}>
           <div className="lvup-burst" aria-hidden="true">{badgeUp.icon}</div>
           <div className="lvup-title">{lc.badgeUnlocked}</div>
           <div className="lvup-rank">{tr(badgeUp, lang)}</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
-            <button className="lvup-share" onClick={(e) => { e.stopPropagation(); clearTimeout(badgeTimer.current); shareCard({ title: lc.badgeUnlocked, big: badgeUp.icon, sub: tr(badgeUp, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
+            <button className="lvup-share" onClick={(e) => { e.stopPropagation(); shareCard({ title: lc.badgeUnlocked, big: badgeUp.icon, sub: tr(badgeUp, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
             {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); clearTimeout(badgeTimer.current); shareLine(`🎹 ${lc.badgeUnlocked} ${badgeUp.icon} "${tr(badgeUp, lang)}" — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
+            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); shareLine(`🎹 ${lc.badgeUnlocked} ${badgeUp.icon} "${tr(badgeUp, lang)}" — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
           </div>
         </div>
       )}
