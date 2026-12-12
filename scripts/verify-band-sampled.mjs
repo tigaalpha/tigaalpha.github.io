@@ -342,13 +342,16 @@ async function playEvent(ev, c, sampled, vk, exciter = false) {
   /* release: how long after the booked end the level is 20 dB under the heard level; and a click there: the largest second difference
      of the waveform from 50 ms before the end to 0.4 s after it, against the largest while the note was sounding (dB; 0 or less = none) */
   let rel = -1; for (let i = b; i < n; i += 8) if (env(i) < Math.pow(10, (level - 20) / 20)) { rel = i; break; }
+  /* endDb: the level of the last 100 ms before the booked end against the level of the heard part (a recording that has run out before
+     its note is over is far under its stand-in here: both go through the same envelope) */
+  const e0 = Math.max(a, b - Math.round(SR * 0.1)), endDb = dB(Math.sqrt((ps[b] - ps[e0]) / Math.max(1, b - e0))) - level;
   const d2 = (i) => Math.abs(x[i] - 2 * x[i - 1] + x[i - 2]);
   let body = 0, edge = 0; for (let i = a + Math.round(SR * 0.03) + 2; i < b - Math.round(SR * 0.05); i++) body = Math.max(body, d2(i)); for (let i = Math.max(2, b - Math.round(SR * 0.05)); i < Math.min(n, b + Math.round(SR * 0.4)); i++) edge = Math.max(edge, d2(i));
   /* brightness: the spectral centroid of the heard part; and the level in 250-1000 Hz, where the tune's own notes are */
   let m = 1; while (m < b - a) m <<= 1; m = Math.min(m, 1 << 18); const re = new Float32Array(m), im = new Float32Array(m), nn = Math.min(m, b - a);
   for (let i = 0; i < nn; i++) re[i] = x[a + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (nn - 1)));
   fft(re, im); let tot = 0, cen = 0, mid = 0; for (let k = 1; k < m / 2; k++) { const f = k * SR / m, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += e * f; if (f >= 250 && f < 1000) mid += e; }
-  return { level, levelK: dB(Math.sqrt(ks / Math.max(1, b - a))), mid: 10 * Math.log10(Math.max(1e-30, mid) / Math.max(1e-30, tot)) + level, onMs: on < 0 ? null : 1000 * (on / SR - T0), relMs: rel < 0 ? null : 1000 * (rel - b) / SR, clickDb: dB(edge / Math.max(1e-12, body)), centroid: tot ? cen / tot : 0, peakDb: dB(peak), heard, by: { ...S._stats.by } };
+  return { level, levelK: dB(Math.sqrt(ks / Math.max(1, b - a))), mid: 10 * Math.log10(Math.max(1e-30, mid) / Math.max(1e-30, tot)) + level, onMs: on < 0 ? null : 1000 * (on / SR - T0), relMs: rel < 0 ? null : 1000 * (rel - b) / SR, endDb, clickDb: dB(edge / Math.max(1e-12, body)), centroid: tot ? cen / tot : 0, peakDb: dB(peak), heard, by: { ...S._stats.by } };
 }
 window.__voices = async function (songs) {
   const st = await store();
@@ -363,7 +366,15 @@ window.__voices = async function (songs) {
   const out = [];
   for (const key of Object.keys(rows).sort()) {
     const list = rows[key].slice().sort((p, q) => p.dur - q.dur || p.song - q.song);
-    const ev = list[Math.floor((list.length - 1) / 2)], c = songs[ev.song];
+    /* THE TYPICAL NOTE (2026-12-11): of the third of the events around the median LENGTH, the one of median LOUDNESS. It used to be the
+       event in the middle of the list by length alone, and where every event has the same length (a drum) that was whichever song came
+       in the middle: the snare's "typical" hit was a ghost note at an eighth of a backbeat's loudness. FOUR MORE of that third are
+       measured with it, at the 10th, 30th, 70th and 90th percentile of its loudness (other songs, other pitches), because one note is
+       one pitch at one loudness and the difference between a recording and its stand-in moves with both: the level that is held is
+       the MEDIAN of the five, and how far the five lie apart is printed and bounded. */
+    const lo = Math.floor(list.length / 3), third = list.slice(lo, Math.max(lo + 1, Math.ceil((2 * list.length) / 3))).sort((p, q) => vOf(p.A[0]) - vOf(q.A[0]) || p.song - q.song);
+    const atQ = (q) => third[Math.floor((third.length - 1) * q)];
+    const ev = atQ(0.5), c = songs[ev.song], more = [...new Set([atQ(0.1), atQ(0.3), atQ(0.7), atQ(0.9)])].filter((e) => e !== ev);
     const row = { key, n: list.length, songs: new Set(list.map((e) => e.song)).size, from: c.id, style: c.style, mood: c.mood ? c.mood.character : "", fn: ev.fn, dur: ev.dur, durP10: list[Math.floor((list.length - 1) * 0.1)].dur, durP90: list[Math.floor((list.length - 1) * 0.9)].dur, midis: [...new Set(ev.A.flatMap(midisOf))], standIn: !ev.B ? "none" : ev.B === ev.A || ev.B[0] === ev.A[0] ? "same call" : ev.B[0].fn };
     const vs = list.map((e) => vOf(e.A[0])).sort((p, q) => p - q);
     if (ev.fn === "section") { const o = ev.A[0].args[3]; row.att = o.attack || 0.02; row.swell = !!o.swell; }
@@ -376,6 +387,8 @@ window.__voices = async function (songs) {
     row.syn = ev.B ? await playEvent(ev, c, false, 1, drum) : null;
     row.own = drum ? await playEvent(ev, c, true, 1) : row.rec; row.synOwn = drum && ev.B ? await playEvent(ev, c, false, 1) : row.syn;
     row.soft = await playEvent(ev, c, true, 0.5); row.hard = await playEvent(ev, c, true, 2);
+    row.more = [];
+    for (const e of more) { const cc = songs[e.song], r1 = await playEvent(e, cc, true, 1, drum), s1 = e.B ? await playEvent(e, cc, false, 1, drum) : null; row.more.push({ v: vOf(e.A[0]), dur: e.dur, midis: [...new Set(e.A.flatMap(midisOf))], from: cc.id, rec: r1, syn: s1 }); }
     out.push(row);
   }
   return { loaded: st.ok, rows: out, events: all.length };
@@ -546,9 +559,15 @@ if (want("voices")) {
   const res = await page.evaluate((songs) => window.__voices(songs), [...K.picks, ...K.cover]);
   ok(res.loaded === true, `every instrument of the manifest loads through the real loader and is decoded (${res.events} sampled voice events booked over ${K.picks.length} real songs and ${K.cover.length} more arrangements)`);
   const pad = (s, n) => String(s).padEnd(n), num = (x, n = 1) => (x == null || !isFinite(x) ? "n/a" : x.toFixed(n));
-  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("alone", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
-  const rows = res.rows.map((r) => ({ ...r, d: r.syn ? r.rec.level - r.syn.level : null, dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid: r.syn ? r.rec.mid - r.syn.mid : null, bright: r.hard.centroid / Math.max(1, r.soft.centroid), trk: r.hard.level - r.soft.level }));
-  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d)}`, 27) + pad(r.synOwn ? f1(r.own.level - r.synOwn.level) : "n/a", 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.own.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
+  console.log(pad("instrument", 40) + pad("events", 7) + pad("booked s", 9) + pad("booked v", 9) + pad("level dB rec / syn / diff", 27) + pad("of 5: median [low .. high]", 28) + pad("alone", 7) + pad("peak", 7) + pad("250-1k", 8) + pad("speaks ms rec / syn", 20) + pad("centroid Hz rec / syn", 22) + pad("soft -> hard", 14) + pad("half v", 7) + pad("release ms rec / syn", 21) + pad("click dB", 9) + "taken from");
+  const med = (a) => { const s = a.filter((x) => x != null && isFinite(x)).sort((p, q) => p - q); return s.length ? (s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2) : null; };
+  /* d1 / dMid1: the typical note alone. d / dMid: the median over it and the four notes measured with it (dAll: each of them). */
+  const rows = res.rows.map((r) => {
+    const five = [{ rec: r.rec, syn: r.syn }, ...r.more].filter((x) => x.syn), dAll = five.map((x) => x.rec.level - x.syn.level), mAll = five.map((x) => x.rec.mid - x.syn.mid);
+    const onAll = [r.rec, ...r.more.map((x) => x.rec)].map((x) => x.onMs), clickAll = [r.rec, ...r.more.map((x) => x.rec)].map((x) => x.clickDb);
+    return { ...r, d1: r.syn ? r.rec.level - r.syn.level : null, d: r.syn ? med(dAll) : null, dAll, dLo: Math.min(...dAll), dHi: Math.max(...dAll), dK: r.syn ? r.rec.levelK - r.syn.levelK : null, dPk: r.syn ? r.rec.peakDb - r.syn.peakDb : null, dMid1: r.syn ? r.rec.mid - r.syn.mid : null, dMid: r.syn ? med(mAll) : null, onAll, onWorst: onAll.some((x) => x == null) ? null : Math.max(...onAll), onFirst: onAll.some((x) => x == null) ? null : Math.min(...onAll), clickWorst: Math.max(...clickAll), bright: r.hard.centroid / Math.max(1, r.soft.centroid), trk: r.hard.level - r.soft.level };
+  });
+  for (const r of rows) console.log(pad(r.key, 40) + pad(r.n, 7) + pad(num(r.dur, 2), 9) + pad(num(r.v, 3), 9) + pad(`${num(r.rec.level)} / ${r.syn ? num(r.syn.level) : "n/a"} / ${f1(r.d1)}`, 27) + pad(`${f1(r.d)} [${f1(r.dLo)} .. ${f1(r.dHi)}] ${r.dAll.length}`, 28) + pad(r.synOwn ? f1(r.own.level - r.synOwn.level) : "n/a", 7) + pad(f1(r.dPk), 7) + pad(f1(r.dMid), 8) + pad(`${num(r.rec.onMs, 0)} / ${r.syn ? num(r.syn.onMs, 0) : "n/a"}`, 20) + pad(`${num(r.rec.centroid, 0)} / ${r.syn ? num(r.syn.centroid, 0) : "n/a"}`, 22) + pad(`${num(r.soft.centroid, 0)} -> ${num(r.hard.centroid, 0)}`, 14) + pad(f1(r.soft.level - r.own.level), 7) + pad(`${num(r.rec.relMs, 0)} / ${r.syn ? num(r.syn.relMs, 0) : "n/a"}`, 21) + pad(f1(r.rec.clickDb), 9) + `${r.from.slice(0, 44)} (${r.style}${r.mood ? ", " + r.mood : ""}; stand-in: ${r.standIn})`);
   for (const r of rows) if (r.near) console.log(`   no stand-in for ${r.key} (${r.noStandIn} of its ${r.n} events have none): wanted [${r.near.want}] at ${r.near.t.join(", ")}; the synthesised band books there: ${r.near.near.join(" · ") || "nothing"}`);
   if (process.env.VOICES_JSON) fs.writeFileSync(process.env.VOICES_JSON, JSON.stringify(rows, null, 1));
   const named = (list) => list.map((r) => r.key).join(", ");
