@@ -175,6 +175,7 @@ export const CountUp = ({ value }) => React.createElement("span", null, String(v
   "./play-along-progress": `
 export const songStars = () => 0;
 export const songBestAcc = () => 0;
+export const songMedal = () => 0;   // no medal yet (the Play Along chest of 2026-12-11 reads it to say the chest ahead)
 export const songLengthSec = () => 30;
 export const readDailyState = () => ({ id: null });
 export const DAILY_SONG_REWARD = { coins: 5, exp: 20 };
@@ -192,7 +193,7 @@ export const tr = (m) => (m && (m.title || m.name)) || "x";
 `,
   // nextStarGoal is a stand-in for the screen; accuracyOf is the REAL one (play-along-report computes each hand's accuracy with it)
   "./play-along-judge": `export const nextStarGoal = (acc) => (acc >= 100 ? null : { more: 100 - acc, stars: 3 });
-export { accuracyOf } from ${JSON.stringify(path.resolve("play-along-judge.ts"))};`,
+export { accuracyOf, SONG_CHEST, SONG_CHEST_MEDAL } from ${JSON.stringify(path.resolve("play-along-judge.ts"))};`,   // the song chest's real amount and gate (owner decision 2 of 2026-12-11)
   // the overlay takes one small picture from the practice screen; the real file pulls in speech, the chat memory and the learning
   // tables, whose imports these stubs do not carry (that is what had turned this whole check red before 2026-12-04)
   "./PracticeOverlay": `export const FingerHand = () => null;`,

@@ -45,6 +45,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_skillsp: "objmax", tg_chat_know: "objmax", tg_sight_best_sprint: "objmax", tg_sight_best_streak: "objmax",
   tg_teacher_outcome_ts: "objmax", tg_adv_ship_car: "objmax",
   tg_note_miss_d: "nestmax", tg_pvp_weak: "nestmax",
+  tg_scale_prog: "nestmax", tg_scale_last: "lww",   // scale journey (scale-progress.ts): every leaf of the marks map is a number that only grows (lit, mem, ld, kept, paid), so neither a mark nor a paid first-time reward can regress on merge; the last round is one small record, newest wins
   tg_read_besttime: "objmin",
   tg_sight_total: "max", tg_eargym_ladder: "max", tg_proof_last: "max",
   tg_plan_tempo: "objmerge",
@@ -70,6 +71,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_pvp_tier: "lww", tg_pvp_squad: "lww", tg_pvp_colorway: "lww", tg_vidsub_lang: "lww", tg_last_song: "lww",
   tg_vmvoice: "lww", tg_vmpoly: "lww", tg_adv_quiz: "lww", tg_adv_weak: "lww", tg_petbag: "lww", tg_petexped: "lww",
   tg_coach_skip_day: "lww", tg_broadcast_seen: "lww", tg_atip_last_delivered: "lww", tg_kid: "lww", tg_goal: "lww",
+  tg_mentor_day: "lww",   // the Daily Mentor's mission of the day and its baseline (mentor-day.ts): the newer record wins
   tg_event: "lww", tg_homework: "lww", tg_lessonplan: "lww", tg_adv_load: "lww", tg_adv_energy: "lww", tg_kru: "lww",
   // equipped cosmetics (getEquip / setEquipLS write "tg_" + name)
   tg_skin: "lww", tg_theme: "lww", tg_sticker: "lww", tg_frame: "lww", tg_keyboard: "lww", tg_charModel: "lww",
@@ -150,6 +152,7 @@ const LOCAL_WHY: Record<string, string> = {
   tg_origin_ua: "attribution", tg_login_tracked: "sessionStorage of this tab: the login event was sent", tg_last_checkout: "sessionStorage of this tab: what the checkout card showed, for the purchase event", tg_ref: "device only: the referral code of the friend whose link brought this browser (30 days), claimed once after the first login", tg_my_ref: "device only: this account's own referral code, copied from the profile for the share buttons", tg_utm: "attribution: first / last touch of this device, 90 days", tg_consent: "this device's cookie choice (analytics / marketing); a choice about a browser, not an account", tg_ga: "this device's analytics choice (older key, kept in step with tg_consent)", tg_landing_origin: "attribution", tg_dev: "device id", tg_visits: "analytics of this device",
   tg_visit_counted: "analytics of this device", tg_skip_onboard: "per-device", tg_pa_metro: "dead key",
   tg_pa_cal_mic: "this device's microphone calibration", tg_pa_cal_midi: "this device's MIDI latency", tg_pa_cal_tap: "this device's tap latency",
+  tg_scale_pick_open: "device only: this browser opened 'Choose another scale' on card 01 once, so the scale type and key pickers stay out here (ScaleJourney.tsx; a layout choice of one screen, not progress)", tg_teacher_tools_open: "device only: this browser opened 'More tools' on the Teacher page once (the record bar and the octave select), same kind of flag",
   tg_piano_tune_v1: "this piano and room", tg_charGender: "legacy key", tg_pa_cal_: "this device's input latency (prefix)",
   tg_pa_last_: "prefix: the compact report of the last Play Along run of one song on THIS device (bars, hand, speed), read once for 'compared with last time'; a run on another instrument or screen is not comparable, and it is not progress (stars, medals and bests travel in their own packs)",
 };

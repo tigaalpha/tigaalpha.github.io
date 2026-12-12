@@ -65,6 +65,8 @@ function readNoteMissMap() { const tc = teachCardsMod(); return tc ? tc.readNote
 function pickTeachCard(args) { const tc = teachCardsMod(); return tc ? tc.pickTeachCard(args) : null; }
 function cardSourceInfo(k) { const tc = teachCardsMod(); return tc ? tc.cardSourceInfo(k) : null; }
 import { AutoTeachCard, stepPlayWords } from "./AutoTeachCard";   // the Auto Teaching pop-up card (owner 2026-12-12: one answer, one button)
+import { MentorCard } from "./MentorCard";   // the Daily Mentor's one card (round 2: Done, Keep it, Next on your path)
+import { decisionGo } from "./mentor-day";   // where a decision's button goes: the Mentor card and the Auto Teaching card share it
 import { setAccessToken, streamChatCompletion, fetchChatCompletion } from "./ai-backend";
 import { jevTask, jevChoice, jevScore, jevNoul } from "./jev";
 import { withAiCache } from "./ai-cache";
@@ -637,6 +639,10 @@ const SIGHT_ROUND = 10; // notes per sight-reading round
 
 
 /* ── Pathway Page ── */
+/* the scale journey of card 01 (round 2, 2026-12-11): the marks and the next step come from scale-progress.ts, the surfaces from ScaleJourney.tsx */
+import { SCALE_PATH, scaleLevel, scaleNext, scaleCounts, scaleRewardOffer } from "./scale-progress";
+import { readScaleMap, scaleName } from "./scale-progress-store";
+import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord, scalesFromMemory } from "./ScaleJourney";
 /* The cards of one group in the order they are shown and numbered: its lessons
    (stages) and its Play Along doors, lessons first unless PATHWAY_ORDER names a
    different order for the group (foundation puts the song door second). */
@@ -650,7 +656,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false }) {   // top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -702,6 +708,29 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const pathDone = pathDoneSet();
   const pathAcc = pathAccMap();   // { stageId: {best,last,lastAt,interval,nextDue} } — .best drives the bronze/silver/gold badge, layered on top of pathDone
   const keyDone = keyDoneMap();   // { stageId: ["c","g",...] } — keys already studied per topic
+  /* ── the scale journey on card 01 (round 2, 2026-12-11) ──
+     One guided step in a tile above the pickers (scaleNext: a check that is ready, else the next step of the ten-step path), the marks of the
+     chosen type on its key tiles, and "🌙 n from memory" on the card's face. Read from storage on every render, like pathDone and keyDone above:
+     the page is drawn again when a practice closes, so a mark earned a moment ago is already here.
+     Owner decision 4 (2026-12-11): while that guided step exists the type and key pickers are folded behind ONE quiet button, "Choose another
+     scale", until this device opens it once (tg_scale_pick_open; a key picked by hand opens it too). "Change key" on the Teacher page still
+     comes back to the key tiles, as before, without opening the fold for good. */
+  const scaleSt = PATHWAY.find(s => s.id === "scale") || null;
+  const scaleMap = readScaleMap();
+  const scaleN = scaleCounts(scaleMap);
+  const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
+  const scaleStep0 = scaleSt && scaleSt.types ? scaleNext(scaleMap, Date.now()) : null;
+  const scaleStep = scaleStep0 && scaleSt.types.some(t => t.id === scaleStep0.typeId) && KEYS_12.some(k => k.id === scaleStep0.keyId) ? scaleStep0 : null;   // a step the Pathway cannot open (an id from a newer build) offers nothing
+  const [pickShown, setPickShown] = useState(() => foldOpened(SCALE_PICK_KEY) || (initialOpenStageId === "scale" && !!initialSelectedType));
+  const scaleFolded = !!scaleStep && !pickShown;
+  function goScaleStep(step) { logUsage("scale", "tile:" + step.kind); if (onScaleStep) onScaleStep(step); }
+  /* the fold opens on the key tiles of the path's own type (Major), where the next key is one tap away; "← select a type" above them leads to the three minor forms */
+  function openScalePickers() {
+    logUsage("scale", "pickers");
+    rememberFold(SCALE_PICK_KEY);
+    setPickShown(true);
+    setSelectedType(scaleSt.types.find(t => t.id === SCALE_PATH[0].typeId) || scaleSt.types[0] || null);
+  }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
   function continueHere() {
@@ -713,6 +742,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   }
   function chooseKey(stage, key) {
     const t = selectedType;
+    if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
     setOpenStageId(null);
     setSelectedType(null);
     onLearn(stage, key, t);
@@ -721,6 +751,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
      the key picker. Rendered inside the grid so it expands right under the tapped
      row, full width. */
   function renderStagePanel(openStage) {
+    const isScale = openStage.id === "scale";
+    const typeHasMark = isScale && !!selectedType && KEYS_12.some(k => scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "left" }) > 0 || scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "right" }) > 0);
     return (
     <div className="keypanel" style={{
       "--ac": openStage.color,
@@ -806,19 +838,47 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                   border: kdone ? "1px solid #d97757" : "1px solid var(--bd4)",
                 }}
                 onClick={() => chooseKey(openStage, k)}>
-                {kdone && <span style={{ position: "absolute", top: "3px", right: "4px", fontSize: "10px", color: "var(--clay-ink)", fontWeight: 900 }}>✓</span>}
+                {/* on the scale card the corners belong to the marks (🔦 🌙 ☀️ per hand), so "this key was opened" is only a faint dot there */}
+                {kdone && (isScale ? <span className="sj-dot" aria-hidden="true" /> : <span style={{ position: "absolute", top: "3px", right: "4px", fontSize: "10px", color: "var(--clay-ink)", fontWeight: 900 }}>✓</span>)}
+                {isScale && selectedType && <ScaleKeyMarks map={scaleMap} typeId={selectedType.id} keyId={k.id} lang={lang} />}
                 <span style={{ fontFamily: "var(--f-app, sans-serif)", fontSize: "16px", fontWeight: 900, color: kdone ? "var(--clay-ink)" : "var(--text)", lineHeight: 1 }}>{k.name}</span>
                 <span style={{ fontSize: "8.5px", fontFamily: "var(--f-app, sans-serif)", fontWeight: 600, color: "var(--muted)", lineHeight: 1 }}>{lang === "th" ? k.th : lang === "zh" ? k.zh : xl(lang, k.name)}</span>
               </button>
               );
             })}
           </div>
+          {typeHasMark && <ScaleMarksLegend lang={lang} />}
           {!selectedType && (
             <div style={{ textAlign: "center", fontSize: "9.5px", color: "var(--muted)", fontFamily: "var(--f-num, monospace)", lineHeight: 1.5 }}>{lc.pickKeyHint}</div>
           )}
         </>
       )}
     </div>
+    );
+  }
+  /* Card 01 open: the guided step is its own full-width row ABOVE the panel and OUTSIDE .keypanel (three test scripts index `.keypanel button`),
+     then either the pickers as they always were or, while they are folded, one quiet button in their place. That button is the only
+     `.keypanel button` of the folded state and carries the key tile's class: it IS the way to the key tiles, and the scripts that walk
+     "card, first panel button, C" (verify-pathway-doors, smoke-guest-trial) reach the same C Major lesson through it. smoke-layout-a
+     taps the first `.keybtn`, which is this button, so its Practice round is now C Major where it was C natural minor: the same 15 notes
+     on the same screen (measured 2026-12-12: its numbers are identical on both routes). */
+  function renderOpenPanel(openStage) {
+    if (openStage.id !== "scale") return renderStagePanel(openStage);
+    const type = scaleStep ? scaleSt.types.find(t => t.id === scaleStep.typeId) : null;
+    return (
+      <Fragment>
+        {scaleStep && (
+          <ScaleStartTile step={scaleStep} lang={lang} fresh={scaleN.lit === 0} notes={scaleDrillLen(type && type.demo, !rewardOn)}
+            reward={rewardOn ? scaleRewardOffer(scaleMap, scaleStep, Date.now()).amount : 0} onGo={goScaleStep} />
+        )}
+        {scaleFolded ? (
+          <div className="keypanel sj-fold" style={{ "--ac": openStage.color }}>
+            <button type="button" className="keybtn sj-more" data-scale-more="1" aria-expanded="false" onClick={openScalePickers}>
+              <span>{pickT(lang, "เลือกสเกลอื่น", "Choose another scale", "选择其他音阶")}</span> <span aria-hidden="true">▾</span>
+            </button>
+          </div>
+        ) : renderStagePanel(openStage)}
+      </Fragment>
     );
   }
   /* The doors into Play Along, in the same grid as the lessons they practise —
@@ -924,6 +984,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
      songs, so the offer was saying what the card beside it already says. */
   return (
     <div className="pathpage">
+      <style>{SCALE_CSS}</style>
       {top}
       {/* "continue where you are" (2026-12-10; the owner decided the same day to KEEP it: one obvious resume action, fewer taps back into the lesson). One slim inline row, only for a
           member and only when the lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps
@@ -992,7 +1053,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                 if (cell.kind === "door") return (
                   <Fragment key={cell.id}>
                     {renderDoor(cell.pc)}
-                    {panelHere && openStage && renderStagePanel(openStage)}
+                    {panelHere && openStage && renderOpenPanel(openStage)}
                   </Fragment>
                 );
                 const st = cell.st;
@@ -1019,14 +1080,17 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     <span className="pcardicon" aria-hidden="true"><Ico e={st.icon} size={26} /></span>
                     <span className="pcardtitle">{tr(st.title, lang)}</span>
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
-                    {nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
+                    {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
+                    {st.id === "scale" && scaleMemN > 0
+                      ? <span className="pcardkeys" data-scale-count={scaleMemN}>{pickT(lang, `🌙 จำได้ ${scaleMemN} สเกล`, `🌙 ${scaleMemN} from memory`, `🌙 凭记忆 ${scaleMemN} 个`)}</span>
+                      : nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
                     <span className="pcardgo">
                       <span className="pcardgo-tx">{cardLabel}</span>
                       <span className="pcardarrow">{isOpen && !isRead ? "▾" : "→"}</span>
                     </span>
                   </button>
 
-                  {panelHere && openStage && renderStagePanel(openStage)}
+                  {panelHere && openStage && renderOpenPanel(openStage)}
                   {/* row-to-row trail segment — was previously only between the 4 group
                       islands, leaving every stage inside a group visually disconnected */}
                   {trailHere && (() => {
@@ -1430,7 +1494,7 @@ const MyClassPage = memo(function MyClassPage({ lang, exp, streak, homework, onL
   const steps = buildTodaySteps(TT, lang, exp, homework, { onSong, onReviewStage, onLearn, onRead, onNavigate });
   const nDone = steps.filter(s => s.isDone).length, allDone = (steps.length > 0 && nDone === steps.length) || (() => { try { return localStorage.getItem("tg_test_hook") === "1" && localStorage.getItem("tg_test_myclass_done") === "1"; } catch (e) { return false; } })(), pct = steps.length ? Math.round((nDone / steps.length) * 100) : 0;
   const signal = useMemo(() => {
-    try { return learnerSignal({ log: readActLog(), struggles: (readMemory() || {}).struggles || [], labelOf: e => actTopicLabel(e, lang) }); } catch (e) { return learnerSignal({}); }
+    try { return learnerSignal(signalInputs(lang)); } catch (e) { return learnerSignal({}); }
   }, [lang, nDone]);
   const skipped = (() => { try { return localStorage.getItem(COACH_SKIP_KEY) === new Date().toDateString(); } catch (e) { return false; } })();
   const act = skipped ? null : signal.nextAction;
@@ -1451,7 +1515,9 @@ const MyClassPage = memo(function MyClassPage({ lang, exp, streak, homework, onL
   };
   const coldStep = !act && !skipped && track.current ? track.current : null;
   const title = act ? (act.kind === "skill" ? tr(SKILL_LABELS[act.skill], lang) : act.label) : null;
-  const start = () => { playUi("click"); haptic(6); try { logUsage("nav", "myclass-start"); } catch (e) {} if (act) { if (act.stepText && onGoStep) onGoStep(act.stepText, act.feature); else onNavigate(act.feature, act.tab); } else if (coldStep) { goStep(coldStep); } else if (nextStep) { nextStep.go(); } };
+  /* the decision's route is decisionGo (mentor-day.ts), the one the Daily Mentor's "Practice now" and the Auto Teaching card's button take:
+     its own tab (a chord topic opens the ear gym's chord tab) and "the Pathway" means the next lesson */
+  const start = () => { playUi("click"); haptic(6); try { logUsage("nav", "myclass-start"); } catch (e) {} if (act) { const g = decisionGo(act); if (g.step && onGoStep) onGoStep(g.step, g.feature, { tab: g.tab, nextLesson: g.nextLesson }); else onNavigate(g.feature, g.tab); } else if (coldStep) { goStep(coldStep); } else if (nextStep) { nextStep.go(); } };
   return (
     <div className="pathpage" data-myclass="1">
       {allDone ? (
@@ -1766,7 +1832,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     const xp = 10 + finalScore * 3;
     setEarBest(tab, finalScore);
     logActivity("ear", tab, finalScore, EG_ROUND - finalScore, Math.max(30, secs));
-    logPractice(acc);
+    logPractice(acc, EG_ROUND);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     jevEarRefresh(tab, finalScore, EG_ROUND); // Jev: re-score difficulty for the NEXT round (fire-and-forget)
     setResult({ score: finalScore, stars, xp, coins: stars * 5 });
@@ -1876,7 +1942,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     const isNewBest = markLadderBest(streak);
     const xp = 10 + streak * 2, coins = Math.max(5, Math.floor(streak / 2)) * (streak >= 20 ? 3 : streak >= 10 ? 2 : 1);
     logActivity("ear", "ladder", streak, 0, Math.max(20, streak * 3));
-    logPractice(Math.min(100, streak * 5));
+    logPractice(Math.min(100, streak * 5));   // no note count: streak x 5 is a score, not an accuracy (wrong answers are not in it), so it never sets the daily chest's tier
     onReward(xp, coins, streak); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     setLadderResult({ streak, isNewBest, best: ladderBestScore(), xp, coins });
     playUi(isNewBest ? "levelup" : "click");
@@ -2175,7 +2241,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
     const xp = 15 + Math.round((finalScore / L.qn) * 30);
     setReadCourseStars(L.n, stars);
     logActivity("read", "L" + L.n, finalScore, L.qn - finalScore, Math.max(30, secs));
-    logPractice(acc);
+    logPractice(acc, L.qn);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     // Speed rank — only a genuinely cleared level (stars >= 1) sets a record;
     // racing through a level you're failing shouldn't count as a "best."
@@ -5012,7 +5078,9 @@ const FriendsModal = memo(function FriendsModal({ lang, onClose }) {
   );
 });
 
-export function logPractice(acc) {
+/* `notes`: how many notes (or answers) the accuracy was graded on. Only a result of 15 or more also counts toward the daily
+   chest's tier (earned-chest practiceRow / CHEST_MIN_NOTES); without it the row is written as before and does not count. */
+export function logPractice(acc, notes?) {
   try {
     const log = readPracticeLog();
     const k = dayKey();
@@ -5020,7 +5088,7 @@ export function logPractice(acc) {
     e.n += 1; e.accSum += Math.round(acc || 0);
     log[k] = e;
     const recent = Array.isArray(log._recent) ? log._recent : [];
-    recent.push({ d: k, acc: Math.round(acc || 0) });
+    recent.push(practiceRow(k, acc, notes));
     log._recent = recent.slice(-30);
     localStorage.setItem(PRACTICE_LOG_KEY, JSON.stringify(log));
   } catch (e) {}
@@ -5128,6 +5196,12 @@ export function actTopicLabel(e, lang) {
   if (e.k === "read") return (lang === "th" ? "อ่านโน้ต · " : lang === "zh" ? "识谱 · " : xl(lang, "Reading · ")) + e.id;
   if (e.k === "voice") return lang === "th" ? "คาบเรียนโหมดเสียง" : lang === "zh" ? "语音课" : xl(lang, "Voice lesson");
   return e.id;
+}
+/* The three inputs of today's decision (learner-signal.ts learnerSignal), in ONE place for its four readers: My Class, the Daily
+   Mentor card, the Auto Teaching pop-up (coachSignal) and the chat (use-chat.ts). If one of them read another key or labelled a topic
+   differently, the card, the pop-up and the chat could answer "what do I practise now?" differently. Nothing more is returned. */
+export function signalInputs(lang) {
+  return { log: readActLog(), struggles: (readMemory() || {}).struggles || [], labelOf: e => actTopicLabel(e, lang) };
 }
 // find the runnable game/drill meta for an activity entry (for "practice this now")
 function actSongOf(e) {
@@ -5278,6 +5352,7 @@ async function renderWeeklyPNG({ name, mins, days, acc, topics, streak, lang }) 
 }
 
 /* ── coins (soft currency) + daily reward chest, all localStorage ── */
+import { dailyChest, chestBestOfDay, chestWheelAngle, practiceRow, CHEST_TIERS, CHEST_WEDGE_DEG, CHEST_MIN_NOTES } from "./earned-chest";
 export function getCoins() { try { return +(localStorage.getItem("tg_coins") || 0); } catch (e) { return 0; } }
 export function setCoinsLS(v) { try { localStorage.setItem("tg_coins", String(Math.max(0, Math.round(v)))); } catch (e) {} }
 /* The daily gift pays for learning, not for opening the app. Owner rule
@@ -5287,36 +5362,31 @@ export function setCoinsLS(v) { try { localStorage.setItem("tg_coins", String(Ma
 export function chestClaimedToday() { try { return localStorage.getItem("tg_chest_date") === dayKey(); } catch (e) { return true; } }
 export function chestAvailable() { try { return !chestClaimedToday() && readStreak().last === dayKey(); } catch (e) { return false; } }
 function chestStreak() { try { return +(localStorage.getItem("tg_chest_streak") || 0); } catch (e) { return 0; } }
-export function claimChest() {
+/* What the chest pays TODAY, read without opening it (owner decision 2, 2026-12-11: no dice). The rule is earned-chest.ts:
+   the 7-day base x1 for a finished session, x1.5 when today's best result is 80 %+, x2 at 90 %+ (never more), the best
+   being the day's best accuracy logPractice() wrote for a result of 15+ notes (`qa`; a shorter round still opens the chest
+   at x1, it does not set the tier). The pop-up shows this before it is opened, and claimChest()
+   pays exactly this, so the same day's play always gives the same chest. */
+export function chestToday() {
   let streak = 1;
   try {
-    const last = localStorage.getItem("tg_chest_date");
     const y = new Date(); y.setDate(y.getDate() - 1);
-    streak = last === dayKey(y) ? chestStreak() + 1 : 1;
-    localStorage.setItem("tg_chest_date", dayKey());
-    localStorage.setItem("tg_chest_streak", String(streak));
+    streak = localStorage.getItem("tg_chest_date") === dayKey(y) ? chestStreak() + 1 : 1;
   } catch (e) {}
-  const day = ((streak - 1) % 7) + 1;            // base escalates across a 7-day cycle
-  // VARIABLE reward (variable-ratio reinforcement — the habit-forming core):
-  const r = Math.random();
-  let mult, kind;
-  if (r < 0.05) { mult = 5; kind = "jackpot"; }       // 5% jackpot
-  else if (r < 0.22) { mult = 2; kind = "big"; }      // 17% big
-  else { mult = 1 + Math.random() * 0.6; kind = "normal"; } // variable 1x–1.6x
-  return { coins: Math.round(20 * day * mult), exp: Math.round(15 * day * mult), streak, day, kind };
+  return dailyChest({ streak, best: chestBestOfDay(readPracticeLog(), dayKey()) });
+}
+export function claimChest() {
+  const r = chestToday();
+  try {
+    localStorage.setItem("tg_chest_date", dayKey());
+    localStorage.setItem("tg_chest_streak", String(r.streak));
+  } catch (e) {}
+  return r;
 }
 
-/* Spin-wheel presentation for the chest above — the reward MATH is already fully
-   resolved by claimChest() before the wheel ever spins; this only picks which of
-   the wheel's 8 fixed wedges to land the pointer on, so the animation always
-   agrees with the real payout (never "looks like jackpot, pays normal"). */
-const CHEST_WHEEL = ["normal", "normal", "big", "normal", "jackpot", "normal", "big", "normal"];
-export function chestSpinAngle(kind) {
-  const idxs = CHEST_WHEEL.map((k, i) => k === kind ? i : -1).filter(i => i >= 0);
-  const idx = idxs[Math.floor(Math.random() * idxs.length)];
-  const center = idx * 45 + 22.5; // ° clockwise from the pointer at top (0°)
-  return 5 * 360 - center; // a few extra full spins, landing exactly on `center`
-}
+/* The wheel (the owner's look and place) is an honest gauge of the tiers now: CHEST_TIERS are its three wedges, lowest
+   first; the pointer rests on x1 and opening moves it forward to the tier already earned (earned-chest chestWheelAngle). */
+export function chestSpinAngle(tier) { return chestWheelAngle(tier); }
 
 /* ── engagement streak (consecutive practice days) + streak-freeze ── */
 function readStreak() { try { return JSON.parse(localStorage.getItem("tg_streak") || "null") || { count: 0, last: "", freezes: 0 }; } catch (e) { return { count: 0, last: "", freezes: 0 }; } }
@@ -5467,7 +5537,6 @@ function computeCoachStats(profile, lang) {
   const now = Date.now(), dayMs = 86400000;
   let ok7 = 0, miss7 = 0, sec7 = 0, okPrev = 0, missPrev = 0;
   const days7 = new Set();
-  const byTopic = {};
   for (const e of log) {
     if (e.t >= now - 7 * dayMs) {
       ok7 += e.ok; miss7 += e.miss; sec7 += e.sec;
@@ -5475,18 +5544,14 @@ function computeCoachStats(profile, lang) {
     } else if (e.t >= now - 14 * dayMs) {
       okPrev += e.ok; missPrev += e.miss;
     }
-    if (e.k !== "voice" && e.ok + e.miss >= 1) {
-      const key = e.k + "|" + e.id;
-      const b = byTopic[key] || (byTopic[key] = { e, ok: 0, miss: 0 });
-      b.ok += e.ok; b.miss += e.miss;
-    }
   }
   const acc7 = ok7 + miss7 > 0 ? Math.round(ok7 / (ok7 + miss7) * 100) : null;
   const accPrev = okPrev + missPrev > 0 ? Math.round(okPrev / (okPrev + missPrev) * 100) : null;
-  const weakest = Object.values(byTopic)
-    .filter(b => b.ok + b.miss >= 4 && b.miss > 0)
-    .map(b => ({ label: actTopicLabel(b.e, lang), rate: Math.round(b.miss / (b.ok + b.miss) * 100), n: b.ok + b.miss }))
-    .sort((a, b) => b.rate - a.rate).slice(0, 5);
+  /* The lists under the Mentor card ("Generated by AI", "Spots to polish") rank the topics the way the card's decision does
+     (learn-plan.ts rankTopics, the order the decision unit in learner-signal.ts takes its topic from), so their first name is the card's title. They
+     used to sort by the raw all-time miss rate, and a topic missed a lot weeks ago headed the list under a card about another one. */
+  let weakest = [];
+  try { weakest = rankTopics(log, now, e => actTopicLabel(e, lang)).slice(0, 5).map(r => ({ label: r.label, rate: r.rate, n: r.n })); } catch (e) { weakest = []; }
   const info = levelInfo((profile && profile.exp) || 0);
   // per-day breakdown for 7 days (index 0 = 6 days ago, index 6 = today)
   const daily = [];
@@ -5507,7 +5572,7 @@ function computeCoachStats(profile, lang) {
 function coachStatsToText(s) {
   const weakestTxt = s.weakest.length ? s.weakest.map(w => `${w.label} (${w.rate}% miss over ${w.n} tries)`).join("; ") : "none with enough attempts yet";
   const skillsTxt = s.skills.filter(sk => sk.score != null).map(sk => `${sk.skill}: ${sk.score}/100`).join(", ") || "not enough data yet for any skill";
-  return `Level ${s.level}, ${s.streak}-day streak, ${s.lessonsDone} lessons completed, ${s.badgeCount}/${s.badgeTotal} badges earned, today's quest ${s.questOk ? "done" : "not done yet"}. Last 7 days: practiced ${s.days7}/7 days (${s.min7} min total), accuracy ${s.acc7 == null ? "no data" : s.acc7 + "%"}${s.accPrev != null ? ` (previous week was ${s.accPrev}%)` : ""}. Weakest topics by miss rate across all history: ${weakestTxt}. Skill scores (0-100, higher is better): ${skillsTxt}.`;
+  return `Level ${s.level}, ${s.streak}-day streak, ${s.lessonsDone} lessons completed, ${s.badgeCount}/${s.badgeTotal} badges earned, today's quest ${s.questOk ? "done" : "not done yet"}. Last 7 days: practiced ${s.days7}/7 days (${s.min7} min total), accuracy ${s.acc7 == null ? "no data" : s.acc7 + "%"}${s.accPrev != null ? ` (previous week was ${s.accPrev}%)` : ""}. Weakest topics (in the order the mentor picks from: significance first, recent misses weigh more; each with its miss rate over all history): ${weakestTxt}. Skill scores (0-100, higher is better): ${skillsTxt}.`;
 }
 // Weekly Report Card — a letter grade over the SAME rolling 7-day window
 // Daily Mentor's stats tiles already use (this page has never framed "the
@@ -8132,19 +8197,12 @@ function actWhyBase(act, T) {
 const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate, onGoStep, onUpsell, gainExp, earnCoins, onOpenAiReport }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
   const isMax = isMaxPlan(plan) || (profile && profile.is_admin);
-  const [, setTick] = useState(0);   // bumped when a skip / claim writes localStorage
   const stats = useMemo(() => computeCoachStats(profile, lang), [profile, lang]);
   /* หน่วยตัดสินใจเดียว (แผน 18 §P1) — อ่านของจริงจาก act log + tg_memory ผ่าน
      pure module เดียวกับป๊อปอัป ถ้าไม่มีข้อมูลพอจะได้ nextAction = null
      (การ์ดจะบอกว่ายังซ้อมไม่พอ ไม่ใช่การ์ดว่าง) */
   const signal = useMemo(() => {
-    try {
-      return learnerSignal({
-        log: readActLog(),
-        struggles: (readMemory() || {}).struggles || [],
-        labelOf: e => actTopicLabel(e, lang),
-      });
-    } catch (e) { return learnerSignal({}); }
+    try { return learnerSignal(signalInputs(lang)); } catch (e) { return learnerSignal({}); }
   }, [stats, lang]);
   const accDelta = stats.acc7 != null && stats.accPrev != null ? stats.acc7 - stats.accPrev : null;
   const hasData = readActLog().length > 0;
@@ -8162,14 +8220,10 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
     setRcTick(t => t + 1);
   }
 
-  /* ── การ์ดเดียวบนสุด: วันนี้ฝึกอะไร · กี่นาที · เพราะอะไร (มีตัวเลขจริง) ── */
-  function skippedToday() { try { return localStorage.getItem(COACH_SKIP_KEY) === new Date().toDateString(); } catch (e) { return false; } }
-  function skipToday() {
-    try { localStorage.setItem(COACH_SKIP_KEY, new Date().toDateString()); } catch (e) {}
-    setTick(t => t + 1);
-  }
-  const skipped = skippedToday();
-  const act = skipped ? null : signal.nextAction;
+  /* ── การ์ดเดียวบนสุด: วันนี้ฝึกอะไร · กี่นาที · เพราะอะไร (มีตัวเลขจริง) ──
+     The card itself (its seven states, the day's baseline, Skip / Show again) is MentorCard.tsx; this page hands it the live
+     decision and its words already made text. Skip today is read there (mentor-day.ts), with the same key My Class reads. */
+  const act = signal.nextAction;
   /* ผลก่อน/หลังของคำแนะนำเดิม (แผน 18 §P4) — บรรทัดนี้โผล่เฉพาะเมื่อมีตัวเลขจริง
      ที่วัดได้เท่านั้น ไม่มีข้อมูล = ไม่มีบรรทัด (ห้ามเขียน "กำลังดีขึ้น!" ลอย ๆ) */
   let lastProof = null;
@@ -8177,13 +8231,18 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
     lastProof = [...readAutoTeachOutcomes()].reverse()
       .find(r => r && r.resolved && r.outcome && typeof r.outcome.delta === "number") || null;
   } catch (e) { lastProof = null; }
-  function startAction() {
-    playUi("click"); haptic(6);
-    if (!act) return;
-    if (act.stepText && onGoStep) onGoStep(act.stepText, act.feature);
-    else onNavigate(act.feature, act.tab);
-    try { logUsage("nav", "coach-action"); } catch (e) {}
-  }
+  const proof = lastProof && typeof lastProof.outcome.delta === "number"
+    ? {
+        good: lastProof.outcome.delta >= 0,
+        text: lastProof.outcome.improved === true
+          ? T(`ก่อนหน้านี้ครูแนะนำ "${lastProof.topic}" แล้ว วันนี้ดีขึ้น ${Math.abs(Math.round(lastProof.outcome.delta))}%`,
+              `last advice on "${lastProof.topic}" — you're ${Math.abs(Math.round(lastProof.outcome.delta))}% better now`,
+              `之前建议过「${lastProof.topic}」，现在提升了${Math.abs(Math.round(lastProof.outcome.delta))}%`)
+          : T(`ก่อนหน้านี้ครูแนะนำ "${lastProof.topic}" — รอบล่าสุดยังไม่ดีขึ้น (${Math.round(lastProof.outcome.delta)}%)`,
+              `last advice on "${lastProof.topic}" — the latest round didn't improve (${Math.round(lastProof.outcome.delta)}%)`,
+              `之前建议过「${lastProof.topic}」——最近一轮暂无改善（${Math.round(lastProof.outcome.delta)}%）`),
+      }
+    : null;
   const actTitle = act
     ? (act.kind === "skill" ? tr(SKILL_LABELS[act.skill], lang) : act.label)
     : null;
@@ -8220,76 +8279,9 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
             ทำอะไร · กี่นาที · เพราะอะไร (ตัวเลขจริง) — ปุ่มหลักปุ่มเดียว "ฝึกเลย"
             ที่พาไปถึงสิ่งที่เลือกไว้จริง (resolveCoachStep/goToCoachStep ของ PianoApp)
             ไม่มีข้อมูลพอ → การ์ด "ยังซ้อมไม่พอ" + ปุ่มไปเล่น ไม่ใช่การ์ดว่าง */}
-        <div style={{ marginBottom: 14, padding: 16, borderRadius: 14, border: "1px solid #d9775755", background: "linear-gradient(135deg,rgba(217,119,87,.12),rgba(217,119,87,.03))" }}>
-          {act ? (
-            <>
-              <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 4 }}>
-                {T("วันนี้ควรฝึก", "Today's focus", "今日重点")}
-              </div>
-              <div style={{ fontSize: 17, color: "var(--text)", fontWeight: 700, lineHeight: 1.4 }}>
-                {actTitle}
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--text2)", marginTop: 6, lineHeight: 1.7 }}>
-                <b style={{ color: "var(--clay-ink)" }}>{act.minutes} {T("นาที", "min", "分钟")}</b>
-                {" · "}
-                {/* เหตุผลที่มีหลักฐานเสมอ (UX rule 4 ของแผน 18) — ไม่มีตัวเลข = ไม่มีบรรทัดนี้ */}
-                {actWhy}
-              </div>
-              {/* ผลก่อน/หลัง (แผน 18 §P4) — บรรทัดเดียว แสดงเฉพาะเมื่อวัดได้จริง */}
-              {lastProof && typeof lastProof.outcome.delta === "number" && (
-                <div style={{ fontSize: 12, color: lastProof.outcome.delta >= 0 ? "var(--clay-ink)" : "#ff5252", marginTop: 6 }}>
-                  ▸ {lastProof.outcome.improved === true
-                    ? T(`ก่อนหน้านี้ครูแนะนำ "${lastProof.topic}" แล้ว วันนี้ดีขึ้น ${Math.abs(Math.round(lastProof.outcome.delta))}%`,
-                        `last advice on "${lastProof.topic}" — you're ${Math.abs(Math.round(lastProof.outcome.delta))}% better now`,
-                        `之前建议过「${lastProof.topic}」，现在提升了${Math.abs(Math.round(lastProof.outcome.delta))}%`)
-                    : T(`ก่อนหน้านี้ครูแนะนำ "${lastProof.topic}" — รอบล่าสุดยังไม่ดีขึ้น (${Math.round(lastProof.outcome.delta)}%)`,
-                        `last advice on "${lastProof.topic}" — the latest round didn't improve (${Math.round(lastProof.outcome.delta)}%)`,
-                        `之前建议过「${lastProof.topic}」——最近一轮暂无改善（${Math.round(lastProof.outcome.delta)}%）`)}
-                </div>
-              )}
-              <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-                <button className="songbtn go" style={{ flex: 1 }} onClick={startAction}>
-                  🎹 {T("ฝึกเลย", "Practice now", "立即练习")}
-                </button>
-                <button className="songbtn ghost" onClick={skipToday}>
-                  {T("ข้ามวันนี้", "Skip today", "今天跳过")}
-                </button>
-              </div>
-            </>
-          ) : skipped ? (
-            <>
-              <div style={{ fontSize: 13, color: "var(--text)", fontWeight: 600 }}>
-                {T("ข้ามวันนี้แล้ว — พรุ่งนี้มาดูใหม่ได้เลย", "Skipped for today — come back tomorrow", "今天已跳过——明天再来看看")}
-              </div>
-              <button className="songbtn ghost" style={{ marginTop: 10 }} onClick={skipToday}>
-                {T("ดูคำแนะนำวันนี้อยู่ดี", "Show today's focus again", "重新显示今日建议")}
-              </button>
-            </>
-          ) : (
-            <>
-              <div style={{ fontSize: 14, color: "var(--text)", fontWeight: 700, marginBottom: 4 }}>
-                {T("ยังซ้อมไม่พอให้บอกได้", "Not enough practice yet", "练习还不够，暂时无法判断")}
-              </div>
-              <div style={{ fontSize: 12.5, color: "var(--text2)", lineHeight: 1.7 }}>
-                {/* the number is the decision unit's own minimum (TOPIC_MIN_N tries on one thing), not a guess: the card used to say "2 more rounds" */}
-                {T(`เล่นบทเรียนหรือเพลงเดียวกันให้ได้อย่างน้อย ${TOPIC_MIN_N} โน้ต แล้วกลับมาดู — ครูจะบอกได้ตรง ๆ ว่าให้ฝึกอะไร เพราะอะไร`,
-                  `Play at least ${TOPIC_MIN_N} notes of one lesson or song, then come back — the tutor will tell you exactly what to practise, and why.`,
-                  `同一课或同一首曲子至少弹 ${TOPIC_MIN_N} 个音后回来——老师会明确告诉你该练什么、为什么。`)}
-              </div>
-              {/* ONE button. A brand-new learner (nothing in the activity log) is taken into the first lesson of the Pathway (card 01);
-                  a learner who has played but not enough for a verdict goes on to the songs, as before. */}
-              {hasData ? (
-                <button className="songbtn go" data-coach-go="songs" style={{ marginTop: 12, width: "100%" }} onClick={() => onNavigate("play_along")}>
-                  🎵 {T("ไปเล่นเพลง", "Go play a song", "去弹首曲子")}
-                </button>
-              ) : (
-                <button className="songbtn go" data-coach-go="first" style={{ marginTop: 12, width: "100%" }} onClick={() => onNavigate("first_lesson")}>
-                  🎹 {T("เริ่มบทเรียนแรก", "Start the first lesson", "开始第一课")}
-                </button>
-              )}
-            </>
-          )}
-        </div>
+        <MentorCard lang={lang} act={act} actTitle={actTitle} actWhy={actWhy} proof={proof} log={readActLog()}
+          labelOf={e => actTopicLabel(e, lang)} skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
+          onNavigate={onNavigate} onGoStep={onGoStep} />
 
         {/* ── ทุกอย่างที่หน้านี้มีอยู่เดิม ย้ายมาอยู่ใต้ "ดูเพิ่มเติม" (แผน 18 §P2
             ข้อ 3 ของเจ้าของ): ไม่ลบอะไรทิ้ง แต่หน้าแรกเหลือคำตอบเดียว
@@ -8487,7 +8479,7 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
 
         {stats.weakest.length > 0 ? (
           <div style={{ marginBottom: 8 }}>
-            <div className="admstu-sec" style={{ marginBottom: 6 }}>📊 {T("จุดที่ควรเก็บ (อัตราพลาด)", "Spots to polish (miss rate)", "待加强项目（错误率）")}</div>
+            <div className="admstu-sec" style={{ marginBottom: 6 }}>📊 {T("จุดที่ควรเก็บ", "Spots to polish", "待加强项目")}</div>
             {stats.weakest.map((w, i) => (
               <div key={i} className="wkrow">
                 <div className="wkbody">
@@ -11281,6 +11273,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const isGuest = !session; // no Supabase session at all — synthetic local profile, see loadGuestProfile()
   /* the free preview of a guest (guestStart below): the drill that follows a counted lesson is part of that use, and one tap that reaches the guard twice counts once */
   const practiceCreditRef = useRef(false);
+  /* the scale session a guest's counted use is open for ("major/C|right": one scale, one hand), or "" (owner decision 3, 2026-12-11): see guestStart */
+  const scaleRideRef = useRef("");
   const lastGuestStartRef = useRef({ kind: "", t: 0 });
   try { window.__tigaProfile = profile || null; } catch (e) {}   // plan v3 2.1: the W adapter reads the age band from here (single writer, always current)
 
@@ -12014,17 +12008,26 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      Rules: the lesson and the drill that follows it are ONE use (a counted lesson pays for one drill: practiceCreditRef); the same kind within 0.9 s is the same tap; a replay of a chosen song
      (retry, restart, loop, a Family Battle's second player) and a play-again / restart of the drill on screen are free (they are not starts: startSongPlay counts once per chosen song, restartPractice
      does not call this); a Drill Deck replay is a new drill. The full-screen games (Adventure, Alien Hunt, PvP, Robot Adventure) are not counted: Game Power already limits them. The number lives in
-     guest-uses.ts (GUEST_FREE_USES), the count in this browser (tg_guest_uses); tg_guest_unlimited is the test door for scripts that are not about the preview. */
-  function guestStart(kind = "activity") {
+     guest-uses.ts (GUEST_FREE_USES), the count in this browser (tg_guest_uses); tg_guest_unlimited is the test door for scripts that are not about the preview.
+     One scale session (owner decision 3, 2026-12-11): ONE counted use opens one scale session, that is one scale with one hand on the practice screen, and inside it the follow-up steps ride on
+     that use: the missed-notes drill started from the scale's result and the return from it to the whole scale (the free restart, lights off included, never came here). It is a credit this
+     function keeps and checks, like the lesson's credit, never a way around it: every such start still calls guestStart("practice", { scale, ride }). `scale` names the session the start belongs
+     to ("major/C|right"); `ride` is true only for a follow-up step of the session still open on the practice screen (use-practice-mode.ts sets it for those two steps alone, and never after the
+     screen was left). The start rides free only when the credit is open for that very session. Any other counted or credited start (another scale, the other hand, another drill, another card)
+     replaces the credit, so the next start is a counted use again. The credit lives in a ref: a reload ends it. A drill that is not a scale of the scale card sends no `scale` and is counted as before. */
+  function guestStart(kind = "activity", opts = null) {
     if (!isGuest) return true;
     const now = Date.now(), last = lastGuestStartRef.current;
     if (last.kind === kind && now - last.t < 900) return true;
     lastGuestStartRef.current = { kind, t: now };
-    if (kind === "practice" && practiceCreditRef.current) { practiceCreditRef.current = false; return true; }
+    const scale = kind === "practice" && opts && typeof opts.scale === "string" ? opts.scale : "";
+    if (scale && opts.ride === true && scaleRideRef.current === scale) return true;   // a follow-up step inside the scale session this guest's use opened
+    if (kind === "practice" && practiceCreditRef.current) { practiceCreditRef.current = false; scaleRideRef.current = scale; return true; }
     if (guestUsesLeft() <= 0) { lastGuestStartRef.current = { kind: "", t: 0 }; markGuestRefusal(); raiseGate("trial"); return false; }
     addGuestUse();
     trackEvent("guest_activity_start", { activity: String(kind).slice(0, 20), left: guestUsesLeft() });   // GA4: a counted free use (left = free uses still unspent)
     practiceCreditRef.current = kind === "lesson";   // only a lesson has a drill of its own; a chapter (reading) pays for nothing after it
+    scaleRideRef.current = scale;                    // "" for every start that is not a scale of the scale card: the session, if one was open, is over
     return true;
   }
   /* the same question without spending a use: for a start that calls a counted start a moment later (reviewStage / startBossChallenge play a demo first, then startPractice) */
@@ -12235,13 +12238,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      ตอนนี้ทั้งสองอ่าน learnerSignal() ตัวเดียว: popup ถามหา nextAction แล้วยิง
      คำแนะนำ "เรื่องนั้น" เท่านั้น และถ้าคำนี้ถูกส่งไปแล้วใน 24 ชม. ก็ไม่ยิงซ้ำ */
   function coachSignal() {
-    try {
-      return learnerSignal({
-        log: readActLog(),
-        struggles: (readMemory() || {}).struggles || [],
-        labelOf: e => actTopicLabel(e, lang),
-      });
-    } catch (e) { return learnerSignal({}); }
+    try { return learnerSignal(signalInputs(lang)); } catch (e) { return learnerSignal({}); }
   }
   /* เกตตามเจ้าของ 2026-10-02: ฟรี 2 ครั้ง/วัน แล้วชี้ไปแผน — แทนเกตเดิมที่ปิดทั้งหมด
      สำหรับคนที่ไม่ได้ซื้อแผน (ฟรี 2 ครั้งแรกคือการได้ลองของจริง ไม่ใช่การล็อก) */
@@ -12557,7 +12554,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [uid]);
 
 
-  const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
+  const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale, scaleCell, scaleWarm } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
   /* ── the soft invitation after a guest's first value moment (Step 2.4, guest-strips.tsx GuestValueCard) ──
      A value moment: the first finished practice round / lesson drill (practiceResult appears) or the first finished song with at least one star (songPhase "done", stars >= 1). Once per browser
      (tg_guest_value_seen), a guest only, never in the Play build, never while the log-in card is up. It is shown while that result screen is open and goes with it. It spends no free use and
@@ -12777,6 +12774,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       if (first && first.kind === "stage" && !first.st.content) learnTopic(first.st, KEYS_12.find(k => k.id === "C") || KEYS_12[0], first.st.types ? first.st.types[0] : null);
       else setPage("pathway");
     }
+    else if (key === "scale_step") { startScaleStep(tab); }   // one step of the scale journey (a ScaleStep): a check opens the practice with the lights off, anything else the lesson of that scale
     else { setPage("pathway"); }
   }
   /* The Pathway's cards in the order they are numbered (01, 02, ...), and the one after a given card. */
@@ -12796,6 +12794,89 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (!nx) return null;
     const nm = tr(nx.kind === "stage" ? nx.st.title : nx.pc.title, lang);
     return { id: nx.id, label: lang === "th" ? `ต่อไป: ${nm}` : lang === "zh" ? `下一步：${nm}` : xl(lang, `Next: ${nm}`), go: () => openPathCell(nx) };
+  }
+  /* ── The scale journey's glue (round 2, 2026-12-11; scale-progress.ts decides, ScaleJourney.tsx shows) ──
+     startScaleStep(step) starts ONE step: the Pathway's tile, the result's "Next scale" button and the Daily Mentor's card (through
+     handleCoachNavigate("scale_step", step)) all come here.
+       hand first   every fingering below is computed for the hand in state, so a step for the other hand sets the hand and runs after
+                    that render (the effect), never with the old hand's closures.
+       "check"      the later-day check: straight into Practice with the lights off, started cold. No demo, no lesson page, no
+                    markKeyDone (nothing is taught), exactly one counted use for a guest (guestCanStart refuses before anything opens,
+                    startPractice counts it; a lesson's leftover drill credit is not spent on it, see runScaleStep).
+       other kinds  the lesson of that scale on the Teacher page (learnTopic counts a guest's use and refuses there); the Teacher card
+                    then offers the round with the lights on or off by the mark held.
+     The guide of a round rides on lastSeq.current.guide, which the practice hook reads at startPractice ("full" when absent). */
+  function scaleStepParts(step) {
+    const stage = PATHWAY.find(s => s.id === "scale");
+    const type = stage && stage.types && step ? stage.types.find(t => t.id === step.typeId) : null;
+    const key = step ? KEYS_12.find(k => k.id === step.keyId) : null;
+    return stage && type && key ? { stage, type, key } : null;
+  }
+  const scaleStepPendRef = useRef(null);
+  function startScaleStep(step) {
+    if (!scaleStepParts(step)) { setPage("pathway"); return; }   // a step this build cannot open: the Pathway, as any unknown route
+    const want = step.hand === "left" ? "left" : "right";
+    if (hand !== want) { scaleStepPendRef.current = step; setHand(want); return; }
+    runScaleStep(step);
+  }
+  useEffect(() => {
+    const step = scaleStepPendRef.current;
+    if (!step) return;
+    scaleStepPendRef.current = null;
+    if ((step.hand === "left" ? "left" : "right") === hand) runScaleStep(step);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hand]);
+  function runScaleStep(step) {
+    const p = scaleStepParts(step);
+    if (!p) return;
+    if (step.kind !== "check") { learnTopic(p.stage, p.key, p.type); return; }
+    /* A guest's leftover lesson credit (practiceCreditRef: a lesson opened and not practised, e.g. an Interval lesson) belongs to THAT lesson's
+       drill (owner 2026-11-21: a lesson pays for its own drill). A check is not that drill, so it must not ride on it: the credit is set aside
+       for this start and startPractice counts the check as one use. If the guest has no use left the check is refused and the credit is put
+       back, so the refusal takes nothing from the lesson that paid for it. */
+    const credit = isGuest && practiceCreditRef.current;
+    if (credit) practiceCreditRef.current = false;
+    if (!guestCanStart()) { if (credit) practiceCreditRef.current = true; return; }
+    const seq = { ...buildStageDemoSeq(p.stage, p.key, p.type), guide: "off" };
+    clearSeq();
+    setActiveStageId(p.stage.id); setActiveStageType(p.type);
+    /* the keys stay dark: the sequence is handed over without playing it. The Teacher page's chart is set to the same scale, so its
+       Practice button never starts one scale under another one's name afterwards. */
+    const fk = seq.key ? getFingers(seq.key, seq.mode, hand) : seq.fingers;
+    setFingerChart(fk ? { label: seq.label, notes: seq.notes.map((n, i) => ({ note: n, finger: fk[i] != null ? fk[i] : null })), mode: seq.mode, key: seq.key || null, gs: 0 } : null);
+    setHasSeq(true);
+    lastSeq.current = seq;
+    startPractice();
+  }
+  /* The full one-octave scale lesson that is on the Teacher page's keys, or null (a chord, a song, a missed-notes cut, an octave run, a
+     Drill Deck replay): what the Teacher card needs to show that scale's steps, its marks and its black keys. */
+  function teacherScaleSeq() {
+    const sq = lastSeq.current;
+    if (!sq || sq.stageId !== "scale" || sq.mode !== "scale" || sq.isSpot || !sq.keyId || !Array.isArray(sq.notes)) return null;
+    const typeId = sq.scaleType || "major";
+    if (!scaleStepParts({ typeId, keyId: sq.keyId })) return null;
+    return { typeId, keyId: sq.keyId, notes: sq.notes, spelled: sq.spelled || null };
+  }
+  /* the Teacher card's two buttons for a scale: the same Practice as ever, with the lights on ("full") or off ("off") */
+  function startScaleRound(guide) {
+    const sq = lastSeq.current;
+    if (sq && sq.stageId === "scale") lastSeq.current = { ...sq, guide: guide === "off" ? "off" : "full" };
+    startPractice();
+  }
+  /* The scale result's own step button once the scale is played from memory (practiceResult.scale is the hook's ScaleLast; level 2 = 🌙,
+     3 = ☀️): the next step of the ten-step path, never a check (a check is offered once a day by the tile and the Mentor, not chained
+     to a result). null when the whole path is at 🌙: the result then closes the day. The owner's "Next: <card>" button above is untouched. */
+  function scaleNextStep() {
+    const sc = practiceResult && practiceResult.scale;
+    if (!sc || !(sc.level >= 2)) return null;
+    const map = readScaleMap();
+    const cell = SCALE_PATH.find(c => scaleLevel(map, c) < 2);
+    if (!cell || !scaleStepParts(cell)) return null;
+    const level = scaleLevel(map, cell);
+    const step = { ...cell, kind: level === 0 ? "new" : "continue", guide: level === 0 ? "full" : "off", level, gapDays: 0 };
+    const nm = scaleName(cell.typeId, cell.keyId, lang);
+    const label = pickT(lang, `สเกลถัดไป: ${nm}`, `Next scale: ${nm}`, `下一个音阶：${nm}`) + (cell.hand !== sc.hand ? " · " + handWord(cell.hand, lang) : "");
+    return { label, go: () => { playUi("click"); logUsage("nav", "practice-next-scale"); exitPractice(); clearSeq(); startScaleStep(step); } };
   }
   /* "Play with the beat" on the Teacher page of a Hit Chords lesson: the Play Along drill of the very same chords (same key, same
      number of chords). chooseSong opens the ready screen; the run itself is counted as a guest's use when it starts, like any song. */
@@ -12924,10 +13005,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     const step = tip && Array.isArray(tip.steps) ? safeStr(tip.steps[0]) : "";
     const agrees = !!(tip && tip.stepAgrees && step);
     if (d) {
-      if (d.stepText) {
-        const viaStep = agrees && resolveCoachStep(step, d.feature).type !== "feature";
-        goToCoachStep(viaStep ? step : d.stepText, d.feature, { words: agrees ? step : null, tab: d.tab, nextLesson: true });
-      } else handleCoachNavigate(d.feature, d.tab);
+      /* decisionGo (mentor-day.ts) is the route the Daily Mentor card's "Practice now" takes for the same decision: one function,
+         so the two buttons cannot drift apart. The step's own words only add the hand and speed (and lead) when they agree. */
+      const g = decisionGo(d);
+      if (g.step) {
+        const viaStep = agrees && resolveCoachStep(step, g.feature).type !== "feature";
+        goToCoachStep(viaStep ? step : g.step, g.feature, { words: agrees ? step : null, tab: g.tab, nextLesson: g.nextLesson });
+      } else handleCoachNavigate(g.feature, g.tab);
       return;
     }
     goToCoachStep(step || safeStr(tip && tip.weakness), tip && tip.feature, { words: step, nextLesson: true });
@@ -14115,6 +14199,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
+          onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
@@ -14302,7 +14387,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: SENSEI (default) ─── */}
-      {page === "sensei" && <div className="sensei-scroll"><SenseiView onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
+      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
@@ -14437,7 +14522,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {hdrGp && <PowerSheet lang={lang} onClose={() => setHdrGp(false)} />}
       {/* PRACTICE MODE overlay — listens to the learner and checks each note */}
-      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
+      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} guide={practiceGuide} scaleNext={scaleNextStep()} resumeScale={resumeScale} scaleCell={scaleCell} scaleWarm={scaleWarm} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
 
       {/* PLAY-ALONG overlay — falling-notes song mode */}
       {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} shareCard={shareCard} shareLine={shareLine} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} pvpOnline={pvpOnline} codeInput={codeInput} setCodeInput={setCodeInput} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songLook={songLook} setSongLook={setSongLook} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}
@@ -15025,43 +15110,75 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         );
       })()}
 
-      {/* DAILY CHEST modal — the reward is already resolved before this shows
-          (see openChestNow); the wheel only plays back that real outcome */}
-      {chestOpen && (
-        <div className="chestov" onClick={() => { if (!chestOpening) setChestOpen(false); }}>
-          <div className="chestcard" onClick={e => e.stopPropagation()}>
-            {chestOpening ? (
-              <>
-                <div className="chestwheel">
-                  <div className="chestwheel-ring" style={{ transform: `rotate(${chestSpinDeg}deg)` }}>
-                    {CHEST_WHEEL.map((k, i) => (
-                      <span key={i} className={`cw-seg cw-${k}`} style={{ transform: `rotate(${i * 45 + 22.5}deg) translateY(-52px) rotate(${-(i * 45 + 22.5)}deg)` }}>
-                        {k === "jackpot" ? "🎉" : k === "big" ? "✨" : "🪙"}
-                      </span>
-                    ))}
+      {/* DAILY CHEST — earned, not rolled (owner decision 2, 2026-12-11; the rule is earned-chest.ts). The first tap shows,
+          before anything is paid, the tier today's play has earned and what the next one needs. "Open" pays exactly that
+          (claimChest) and the pointer moves forward over the earned wedges to the last of them: the wheel is a gauge of the
+          three tiers, never a spin, and it never passes a wedge that was not earned. */}
+      {chestOpen && (() => {
+        const ch = chestReward || chestToday();
+        const revealed = !!chestReward && !chestOpening;
+        /* the lines speak in coins, not multipliers (a young child reads "🪙 120", not "×1.5"; the ×-tier stays on the wedges),
+           and they say that a result counts from 15 notes up (earned-chest CHEST_MIN_NOTES), so a short round at 100 % is not
+           read as a broken promise */
+        const N = CHEST_MIN_NOTES;
+        const earnedLine = ch.best != null
+          ? T(`ดีที่สุดวันนี้ (${N} โน้ตขึ้นไป): ${ch.best}%`, `Your best today (${N}+ notes): ${ch.best}%`, `今天最好成绩（${N} 个音以上）：${ch.best}%`)
+          : T("วันนี้ซ้อมจบแล้ว", "You finished a session today", "今天完成了练习");
+        const nextCoins = ch.next ? dailyChest({ streak: ch.streak, best: ch.next.need }).coins : 0;
+        const nextLine = ch.next
+          ? T(`เล่น ${N} โน้ตขึ้นไปให้ได้ ${ch.next.need}% วันนี้ → 🪙 ${nextCoins}`, `Get ${ch.next.need}% on ${N}+ notes today → 🪙 ${nextCoins}`, `今天在 ${N} 个音以上达到 ${ch.next.need}% → 🪙 ${nextCoins}`)
+          : T("วันนี้ได้ขั้นสูงสุดแล้ว", "You reached the top level today", "今天已达到最高一级");
+        const wedgeBg = (i) => i <= ch.tier ? (i % 2 ? "#6b4030" : "#7a4a36") : (i % 2 ? "#1c1c28" : "#2a2a3a");
+        const ringBg = "conic-gradient(" + CHEST_TIERS.map((_, i) => `${wedgeBg(i)} ${i * CHEST_WEDGE_DEG + 1}deg ${(i + 1) * CHEST_WEDGE_DEG - 1}deg, #d97757 ${(i + 1) * CHEST_WEDGE_DEG - 1}deg ${(i + 1) * CHEST_WEDGE_DEG + 1}deg`).join(", ") + ")";
+        const lineStyle = { fontFamily: "var(--f-app)", fontSize: 17, fontWeight: 800, color: "#fff", maxWidth: 320, lineHeight: 1.35 };
+        return (
+          <div className="chestov" onClick={() => { if (!chestOpening) setChestOpen(false); }}>
+            <div className="chestcard" role="dialog" aria-modal="true" aria-label={lc.chestTitle} data-chest={revealed ? "open" : chestOpening ? "opening" : "preview"} data-tier={ch.tier} onClick={e => e.stopPropagation()}>
+              {!revealed ? (
+                <>
+                  <div className="chesttitle">🎁 {lc.chestTitle}</div>
+                  <div className="chestwheel" style={{ direction: "ltr" }} aria-hidden="true">
+                    <div className="chestwheel-ring" style={{ transform: `rotate(${chestSpinDeg}deg)`, background: ringBg, transition: "transform 1.4s ease-in-out" }}>
+                      {CHEST_TIERS.map((w, i) => {
+                        const c = i * CHEST_WEDGE_DEG + CHEST_WEDGE_DEG / 2;
+                        return (
+                          <span key={i} className="cw-seg" data-wedge={i} style={{ width: 52, height: 34, margin: "-17px 0 0 -26px", flexDirection: "column", lineHeight: 1.05, color: i <= ch.tier ? "#fff" : "rgba(255,255,255,.45)", transform: `rotate(${c}deg) translateY(-45px) rotate(${-c - chestSpinDeg}deg)`, transition: "transform 1.4s ease-in-out" }}>
+                            <b style={{ fontFamily: "var(--f-app)", fontSize: 15, fontWeight: 800 }}>×{w.mult}</b>
+                            <small style={{ fontFamily: "var(--f-app)", fontSize: 10.5, fontWeight: 700 }}>🪙{dailyChest({ streak: ch.streak, best: w.need }).coins}</small>
+                          </span>
+                        );
+                      })}
+                    </div>
+                    <div className="chestwheel-ptr">▼</div>
+                    <div className="chestwheel-hub">🎁</div>
                   </div>
-                  <div className="chestwheel-ptr">▼</div>
-                  <div className="chestwheel-hub">🎁</div>
-                </div>
-                <div className="chesttitle">{lc.chestOpening}</div>
-              </>
-            ) : (
-              <>
-                <div className="chestbig open">🎁</div>
-                <div className={`chesttitle${chestReward.kind === "jackpot" ? " jackpot" : ""}`}>
-                  {chestReward.kind === "jackpot" ? "🎉 " + pickT(lang, "แจ็คพอต!", "JACKPOT!", "大奖！") + " 🎉" : chestReward.kind === "big" ? "✨ " + lc.chestBig + " ✨" : lc.chestGot}
-                </div>
-                <div className="chestrewards">
-                  <span>🪙 +{chestReward.coins}</span>
-                  <span>✦ +{chestReward.exp} EXP</span>
-                </div>
-                <div className="cheststreak">🔥 {lc.chestDay} {chestReward.streak}</div>
-                <button className="songbtn go" onClick={() => setChestOpen(false)}>{lc.chestClaim}</button>
-              </>
-            )}
+                  {chestOpening ? <div className="chesttitle">{lc.chestOpening}</div> : (
+                    <>
+                      <div data-chest-line="earned" style={lineStyle}>{earnedLine}</div>
+                      <div className="chestrewards"><span>🪙 +{ch.coins}</span><span>✦ +{ch.exp} EXP</span></div>
+                      <div data-chest-line="next" style={{ ...lineStyle, fontSize: 15, fontWeight: 700, color: "#ffd23f" }}>{ch.next ? "⬆ " : "✓ "}{nextLine}</div>
+                      <button className="songbtn go" data-chest-open="1" style={{ minWidth: 180, fontSize: 15 }} onClick={() => openChestNow("reveal")}>{T("🎁 เปิดเลย", "🎁 Open", "🎁 打开")}</button>
+                      <button data-chest-later="1" style={{ background: "none", border: "none", color: "rgba(255,255,255,.7)", fontFamily: "var(--f-app)", fontSize: 13, textDecoration: "underline", cursor: "pointer", padding: 6 }} onClick={() => setChestOpen(false)}>{T("ไว้ทีหลัง", "Later", "稍后")}</button>
+                    </>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="chestbig open">🎁</div>
+                  <div className="chesttitle">{lc.chestGot}</div>
+                  <div className="chestrewards">
+                    <span>🪙 +{ch.coins}</span>
+                    <span>✦ +{ch.exp} EXP</span>
+                  </div>
+                  <div data-chest-line="earned" style={{ ...lineStyle, fontSize: 15, fontWeight: 700 }}>{earnedLine}</div>
+                  <div className="cheststreak">🔥 {lc.chestDay} {ch.streak}</div>
+                  <button className="songbtn go" onClick={() => setChestOpen(false)}>{lc.chestClaim}</button>
+                </>
+              )}
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Stripe payment success banner */}
       {stripeReturn && (

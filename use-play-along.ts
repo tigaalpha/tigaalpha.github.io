@@ -29,7 +29,7 @@ import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme, setStageLook, stageThemeId } from "./play-along-stage";
 import { readLookPref, writeLookPref, readStagePalette, handInk, rgbOf, rgba, hexOf, mix } from "./play-along-look";
-import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
+import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, SONG_CHEST, songChestDue, runPlayed, megaAt, replayExp } from "./play-along-judge";
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
@@ -2761,7 +2761,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const rec = recordSongResult(songId, stars, acc);
     // a drill also keeps its stars per hand (at the song's own speed or faster), so the result card can say "now the other hand"
     if (played && meta && meta.drill && (songTempoRef.current || 1) >= 1) recordDrillHand(songId, (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, stars);
-    if (played) logPractice(acc);
+    if (played) logPractice(acc, total);   // the run's notes: the daily chest counts a result of 15+ (earned-chest CHEST_MIN_NOTES)
     recordMemory(tr(meta, lang), acc);
     logGame({ song: songId, acc, score, stars });
     logActivity("game", songId, hits, Math.max(0, total - hits),
@@ -2796,6 +2796,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     for (const t of medal.gained) { medalCoins += MEDAL_REWARD[t].coins; medalExp += MEDAL_REWARD[t].exp; }
     if (medalCoins) earnCoins(medalCoins);
     if (medalExp) gainExp(medalExp, {});
+    // The one chest at the end of a run (owner decision 2, 2026-12-11: no dice): the song's FIRST three-star finish at its own
+    // speed, once ever (play-along-judge songChestDue / SONG_CHEST; "first" is the medal record just written, which only grows
+    // and syncs with max). Paid HERE, right after that record, with nothing in between that could throw: a throw later in
+    // this function would otherwise leave the record saying "paid" with nothing paid, for good. It shows as one line on this
+    // run's result screen (or the between-run recap of a concert / auto-loop), never as a pop-up over a song.
+    const chest = songChestDue({ medalPrev: medal.prev, medalNow: medal.now, custom: !!(meta && meta.custom) })
+      ? { exp: SONG_CHEST.exp, coins: SONG_CHEST.coins, icon: SONG_CHEST.icon } : null;
+    if (chest) { earnCoins(chest.coins); gainExp(chest.exp, {}); logPa(`chest:${songId}`); }
     if (played) bumpWeekly("games", 1);
     if (perfects) bumpWeekly("perfect", perfects);
     setSongCountdown(null);
@@ -2846,7 +2854,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // rather than an invisible number in a counter.
       playCount, replayBonus,
       grades: { perfect: g.perfect, great: g.great, good: g.good, miss: songMissRef.current, wrong: g.wrong, mash: g.mash },
-      prevStars: rec.prevStars, newStars: rec.newStars, bestAcc, goal: nextStarGoal(bestAcc), kind, dailyPaid, bossWon,
+      prevStars: rec.prevStars, newStars: rec.newStars, bestAcc, goal: nextStarGoal(bestAcc), kind, dailyPaid, bossWon, chest,
       medal: medal.now, medalNew: medal.gained, medalCoins, medalExp, runNo, coinCapped: runNo > RUN_COIN_RUNS && stars >= 1,
       // 12.2: the mood taps write ONE row per song per run — reset now
       moodLogged: false,
@@ -2868,17 +2876,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
 } catch (e) { setSongTigaTip(null); }
     if (played) gainExp(reward + replayBonus, { quest: true });
-    // One chest at the end, its chance by stars (5 / 10 / 20%) — it replaced
-    // the lucky-Perfect coins, the 20% mystery chest and the 15% lucky EXP.
-    if (Math.random() < chestChance(stars)) {
-      const chestRewards = [[50,5,"💎"],[100,10,"🎁"],[75,8,"⭐"],[150,15,"🏆"],[30,3,"🎵"]];
-      const [cxp, ccoins, cicon] = chestRewards[Math.floor(Math.random() * chestRewards.length)];
-      setTimeout(() => {
-        gainExp(cxp, {}); earnCoins(ccoins);
-        setMysteryChest({ xp: cxp, coins: ccoins, icon: cicon });
-        fx(() => playUi("levelup"));
-      }, 2200);
-    }
     // C5: Family Battle — capture score for current player
     setBattleData((bd: any) => {
       if (!bd || bd.phase === "done") return bd;
@@ -2905,7 +2902,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       songDataRef.current = expandSong(nextSong, playAlongHandRef.current);
       songMetaRef.current = nextSong;
       setSongMeta(nextSong);
-      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, nextSong: tr(nextSong, lang) });
+      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, chest, nextSong: tr(nextSong, lang) });
       clearTimeout(songLoopRetryT.current);
       songLoopRetryT.current = setTimeout(() => { setSongLoopRecap(null); againViaRef.current = "concert"; startSongPlay(true); }, 1800);
     } else if (songAutoLoopRef.current) {
@@ -2913,7 +2910,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // screen — songResult above is fully populated either way, but the result
       // screen itself never mounts here, so without this the run's own outcome
       // (score, stars, combo, EXP) went completely unseen between restarts.
-      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus });
+      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, chest });
       clearTimeout(songLoopRetryT.current);
       songLoopRetryT.current = setTimeout(() => { setSongLoopRecap(null); againViaRef.current = "loop"; startSongPlay(); }, 1800);
     } else {

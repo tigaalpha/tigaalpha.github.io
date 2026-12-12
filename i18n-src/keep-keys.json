@@ -15,5 +15,9 @@
  "{0}% average accuracy over {1} rounds",
  "{0}% average accuracy over {1} rounds · weak spot: {2}",
  "too_easy",
- "too_hard"
+ "too_hard",
+ "{0} Major",
+ "{0} Minor · Natural",
+ "{0} Minor · Harmonic",
+ "{0} Minor · Melodic"
 ]

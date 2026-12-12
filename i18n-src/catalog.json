@@ -449,6 +449,16 @@
     "ar": "+{0} سرعة حركة",
     "de": "+{0} Bewegungstempo"
   },
+  "+{0} 🪙 the first time": {
+    "ja": "初回 +{0} 🪙",
+    "ko": "처음 한 번 +{0} 🪙",
+    "ru": "+{0} 🪙 в первый раз",
+    "hi": "पहली बार +{0} 🪙",
+    "es": "+{0} 🪙 la primera vez",
+    "fr": "+{0} 🪙 la première fois",
+    "ar": "⁦+{0}⁩ 🪙 في المرة الأولى",
+    "de": "+{0} 🪙 beim ersten Mal"
+  },
   ", and covered {0} topic(s). Keep this rhythm going! 💪": {
     "ja": "、{0}個のトピックも学習しました。この調子で続けましょう！💪",
     "ko": ", {0}개 주제도 공부했어요. 이 리듬 계속 가요! 💪",
@@ -4838,6 +4848,16 @@
     "ar": "ظهرك إلى الحائط: لا يمكنك التراجع وكل ضربة أشد، فاقفز من فوقه",
     "de": "Mit dem Rücken zur Wand: Du kannst nicht zurückweichen und alles tut mehr weh – spring darüber hinweg"
   },
+  "Back to the whole scale": {
+    "ja": "スケール全体に戻る",
+    "ko": "스케일 전체로 돌아가기",
+    "ru": "Назад ко всей гамме",
+    "hi": "पूरे स्केल पर वापस",
+    "es": "Volver a la escala completa",
+    "fr": "Retour à la gamme entière",
+    "ar": "العودة إلى السلم كاملًا",
+    "de": "Zurück zur ganzen Tonleiter"
+  },
   "Back vents": {
     "ja": "背中のベント",
     "ko": "등 배기구",
@@ -8668,16 +8688,6 @@
     "ar": "العملات",
     "de": "Münzen"
   },
-  "Coins come from every practice session — and don't forget the free daily treasure chest on the Profile page: coins and items, randomized inside.": {
-    "ja": "コインは練習セッションのたびにもらえます。マイページにある毎日無料の宝箱もお忘れなく — 中にはコインやアイテムがランダムで入っています。",
-    "ko": "코인은 연습 세션마다 모여요. 내 정보 페이지에서 매일 무료로 여는 보물상자도 잊지 마세요 — 안에는 코인과 아이템이 무작위로 들어 있어요.",
-    "ru": "Монеты вы получаете за каждое занятие — и не забывайте про бесплатный ежедневный сундук с сокровищами на странице профиля: внутри случайные монеты и предметы.",
-    "es": "Las monedas llegan con cada sesión de práctica, y no olvides el cofre del tesoro diario gratis en la página de Perfil: monedas y objetos, al azar.",
-    "fr": "Les pièces viennent de chaque séance d'entraînement. N'oublie pas non plus le coffre au trésor quotidien gratuit sur la page Profil : pièces et objets, tirés au hasard.",
-    "hi": "सिक्के हर अभ्यास सत्र से मिलते हैं — और प्रोफ़ाइल पेज पर रोज़ मिलने वाला मुफ़्त खज़ाने का चेस्ट न भूलें: अंदर सिक्के और आइटम, बेतरतीब ढंग से।",
-    "ar": "العملات تأتيك من كل جلسة تدريب، ولا تنسَ صندوق الكنز اليومي المجاني في صفحة حسابي: عملات وعناصر عشوائية بداخله.",
-    "de": "Münzen bekommst du bei jeder Übungseinheit – und vergiss nicht die kostenlose tägliche Schatztruhe auf der Profilseite: Münzen und Gegenstände, per Zufall darin."
-  },
   "Coins earned": {
     "ja": "獲得コイン",
     "ko": "획득한 코인",
@@ -11657,6 +11667,16 @@
     "hi": "हो गया",
     "ar": "تم",
     "de": "Fertig"
+  },
+  "Done for today": {
+    "ja": "今日はここまで",
+    "ko": "오늘은 여기까지",
+    "ru": "На сегодня всё",
+    "hi": "आज के लिए बस",
+    "es": "Listo por hoy",
+    "fr": "C'est tout pour aujourd'hui",
+    "ar": "يكفي لليوم",
+    "de": "Fertig für heute"
   },
   "Done for today! 🎉": {
     "ja": "今日はおしまい！🎉",
@@ -21753,6 +21773,196 @@
     "ar": "استمع إلى العرض التوضيحي أولًا",
     "de": "Hör dir zuerst die Demo an"
   },
+  "left hand": {
+    "ja": "左手",
+    "ko": "왼손",
+    "ru": "левая рука",
+    "hi": "बायाँ हाथ",
+    "es": "mano izquierda",
+    "fr": "main gauche",
+    "ar": "اليد اليسرى",
+    "de": "linke Hand"
+  },
+  "right hand": {
+    "ja": "右手",
+    "ko": "오른손",
+    "ru": "правая рука",
+    "hi": "दायाँ हाथ",
+    "es": "mano derecha",
+    "fr": "main droite",
+    "ar": "اليد اليمنى",
+    "de": "rechte Hand"
+  },
+  "Listen": {
+    "ja": "聴く",
+    "ko": "듣기",
+    "ru": "Слушай",
+    "hi": "सुनें",
+    "es": "Escucha",
+    "fr": "Écoute",
+    "ar": "استمع",
+    "de": "Hören"
+  },
+  "Lights on": {
+    "ja": "ライトあり",
+    "ko": "불 켜고",
+    "ru": "С подсветкой",
+    "hi": "लाइट चालू",
+    "es": "Luces encendidas",
+    "fr": "Lumières allumées",
+    "ar": "مع الأضواء",
+    "de": "Licht an"
+  },
+  "Lights off": {
+    "ja": "ライトなし",
+    "ko": "불 끄고",
+    "ru": "Без подсветки",
+    "hi": "लाइट बंद",
+    "es": "Luces apagadas",
+    "fr": "Lumières éteintes",
+    "ar": "بدون أضواء",
+    "de": "Licht aus"
+  },
+  "lights off": {
+    "ja": "ライトなし",
+    "ko": "불 끄고",
+    "ru": "без подсветки",
+    "hi": "लाइट बंद",
+    "es": "luces apagadas",
+    "fr": "lumières éteintes",
+    "ar": "بدون أضواء",
+    "de": "Licht aus"
+  },
+  "With lights": {
+    "ja": "ライトに合わせて",
+    "ko": "불빛 따라",
+    "ru": "По подсветке",
+    "hi": "लाइट के साथ",
+    "es": "Con luces",
+    "fr": "Avec les lumières",
+    "ar": "باتباع الأضواء",
+    "de": "Mit Licht"
+  },
+  "Kept on a later day": {
+    "ja": "後日も覚えていた",
+    "ko": "다른 날에도 기억함",
+    "ru": "Помнится и в другой день",
+    "hi": "बाद के दिन भी याद रहा",
+    "es": "Recordada otro día",
+    "fr": "Retenue un autre jour",
+    "ar": "ما زال محفوظًا في يوم لاحق",
+    "de": "An einem späteren Tag noch gekonnt"
+  },
+  "Start here: {0}": {
+    "ja": "ここから：{0}",
+    "ko": "여기서 시작: {0}",
+    "ru": "Начни здесь: {0}",
+    "hi": "यहाँ से शुरू करें: {0}",
+    "es": "Empieza aquí: {0}",
+    "fr": "Commence ici : {0}",
+    "ar": "ابدأ من هنا: {0}",
+    "de": "Starte hier: {0}"
+  },
+  "Next: {0}, lights off": {
+    "ja": "次へ：{0}（ライトなし）",
+    "ko": "다음: {0}, 불 끄고",
+    "ru": "Дальше: {0}, без подсветки",
+    "hi": "आगे: {0}, लाइट बंद",
+    "es": "Siguiente: {0}, luces apagadas",
+    "fr": "Suivant : {0}, lumières éteintes",
+    "ar": "التالي: {0}، بدون أضواء",
+    "de": "Weiter: {0}, Licht aus"
+  },
+  "Keep it: {0}": {
+    "ja": "キープ：{0}",
+    "ko": "기억 유지: {0}",
+    "ru": "Закрепи: {0}",
+    "hi": "याद रखें: {0}",
+    "es": "Consérvala: {0}",
+    "fr": "Garde-la : {0}",
+    "ar": "حافظ عليه: {0}",
+    "de": "Behalten: {0}"
+  },
+  "{0} notes, up and back": {
+    "ja": "{0}音・上って下る",
+    "ko": "음 {0}개, 올라갔다 내려오기",
+    "ru": "{0} нот, вверх и обратно",
+    "hi": "{0} नोट, ऊपर और वापस",
+    "es": "{0} notas, subir y bajar",
+    "fr": "{0} notes, montée et descente",
+    "ar": "{0} نوتة، صعودًا ثم نزولًا",
+    "de": "{0} Noten, hoch und zurück"
+  },
+  "Black keys: {0}.": {
+    "ja": "黒鍵：{0}",
+    "ko": "검은 건반: {0}",
+    "ru": "Чёрные клавиши: {0}.",
+    "hi": "काली कीज़: {0}।",
+    "es": "Teclas negras: {0}.",
+    "fr": "Touches noires : {0}.",
+    "ar": "المفاتيح السوداء: {0}.",
+    "de": "Schwarze Tasten: {0}."
+  },
+  "Only white keys.": {
+    "ja": "白鍵だけ。",
+    "ko": "흰 건반만.",
+    "ru": "Только белые клавиши.",
+    "hi": "सिर्फ़ सफ़ेद कीज़।",
+    "es": "Solo teclas blancas.",
+    "fr": "Seulement des touches blanches.",
+    "ar": "مفاتيح بيضاء فقط.",
+    "de": "Nur weiße Tasten."
+  },
+  "I know this one: lights off": {
+    "ja": "これは弾ける：ライトなしで",
+    "ko": "이건 알아요: 불 끄고",
+    "ru": "Эту я знаю: без подсветки",
+    "hi": "यह मुझे आता है: लाइट बंद",
+    "es": "Esta ya la sé: luces apagadas",
+    "fr": "Celle-ci, je la connais : lumières éteintes",
+    "ar": "أعرف هذا: بدون أضواء",
+    "de": "Die kann ich schon: Licht aus"
+  },
+  "More tools": {
+    "ja": "その他のツール",
+    "ko": "도구 더 보기",
+    "ru": "Ещё инструменты",
+    "hi": "और टूल",
+    "es": "Más herramientas",
+    "fr": "Plus d'outils",
+    "ar": "أدوات أخرى",
+    "de": "Weitere Werkzeuge"
+  },
+  "Choose another scale": {
+    "ja": "ほかのスケールを選ぶ",
+    "ko": "다른 스케일 고르기",
+    "ru": "Выбрать другую гамму",
+    "hi": "कोई और स्केल चुनें",
+    "es": "Elegir otra escala",
+    "fr": "Choisir une autre gamme",
+    "ar": "اختر سلمًا آخر",
+    "de": "Andere Tonleiter wählen"
+  },
+  "🌙 {0} from memory": {
+    "ja": "🌙 暗譜で{0}つ",
+    "ko": "🌙 외워서 {0}개",
+    "ru": "🌙 {0} по памяти",
+    "hi": "🌙 {0} याद से",
+    "es": "🌙 {0} de memoria",
+    "fr": "🌙 {0} de mémoire",
+    "ar": "🌙 {0} من الذاكرة",
+    "de": "🌙 {0} auswendig"
+  },
+  "Next scale: {0}": {
+    "ja": "次のスケール：{0}",
+    "ko": "다음 스케일: {0}",
+    "ru": "Следующая гамма: {0}",
+    "hi": "अगला स्केल: {0}",
+    "es": "Siguiente escala: {0}",
+    "fr": "Gamme suivante : {0}",
+    "ar": "السلم التالي: {0}",
+    "de": "Nächste Tonleiter: {0}"
+  },
   "Listen to theory — no screen needed": {
     "ja": "理論を耳で学ぼう — 画面は不要",
     "ko": "화면 없이 이론을 들어 보세요",
@@ -26802,6 +27012,16 @@
     "ar": "الآن",
     "de": "Jetzt"
   },
+  "Now come down ⬇": {
+    "ja": "ここから下がります ⬇",
+    "ko": "이제 내려가요 ⬇",
+    "ru": "Теперь вниз ⬇",
+    "hi": "अब नीचे आइए ⬇",
+    "es": "Ahora baja ⬇",
+    "fr": "Maintenant, redescends ⬇",
+    "ar": "الآن انزل ⬇",
+    "de": "Jetzt wieder abwärts ⬇"
+  },
   "Nuclear rocket": {
     "ja": "核ロケット",
     "ko": "핵 로켓",
@@ -27211,16 +27431,6 @@
     "fr": "Un seul arc surgi de l'ombre, et la garde n'a plus voix au chapitre.",
     "ar": "قوس واحد من الظلام، ولا مكان للحارس في الحديث.",
     "de": "Ein Bogen aus der Dunkelheit, und die Deckung spielt dabei keine Rolle."
-  },
-  "One free open per day — the more you practice, the better the loot. Tap it before today's gone.": {
-    "ja": "1日1回、無料で開けます — 練習すればするほど、中身がよくなります。今日が終わる前にタップしましょう。",
-    "ko": "하루에 한 번 무료로 열 수 있어요 — 연습을 많이 할수록 보상이 좋아져요. 오늘이 가기 전에 탭하세요.",
-    "ru": "Один бесплатный раз в день — чем больше вы занимаетесь, тем лучше добыча. Откройте его, пока не кончился день.",
-    "es": "Una apertura gratis al día: cuanto más practicas, mejor el botín. Tócalo antes de que se acabe el día.",
-    "fr": "Une ouverture gratuite par jour : plus tu t'entraînes, meilleur est le butin. Touche-le avant la fin de la journée.",
-    "hi": "रोज़ एक बार मुफ़्त खोलें — जितना ज़्यादा अभ्यास, उतना बढ़िया इनाम। आज का दिन खत्म होने से पहले इसे टैप करें।",
-    "ar": "فتحة مجانية واحدة كل يوم، وكلما تدرّبت أكثر كانت الغنائم أفضل. اضغط عليه قبل أن ينتهي اليوم.",
-    "de": "Einmal pro Tag gratis öffnen – je mehr du übst, desto besser die Beute. Tippe darauf, bevor der heutige Tag vorbei ist."
   },
   "One hard pulse. Anything mid-charge stops being mid-charge.": {
     "ja": "強い衝撃波を一発。チャージ中の相手は動きを止められる。",
@@ -29882,6 +30092,16 @@
     "ar": "اعزفها",
     "de": "Spiele es"
   },
+  "Play it again on a later day to see it is still there.": {
+    "ja": "別の日にもう一度弾いて、まだ覚えているか確かめましょう。",
+    "ko": "다른 날 다시 쳐서 아직 기억하는지 확인해 보세요.",
+    "ru": "Сыграйте ещё раз в другой день и проверьте, что всё помните.",
+    "hi": "किसी और दिन फिर बजाकर देखिए कि यह अब भी याद है।",
+    "es": "Tócala otro día para ver que sigue ahí.",
+    "fr": "Rejoue-la un autre jour pour voir qu'elle est toujours là.",
+    "ar": "اعزفها مرة أخرى في يوم آخر لترى أنها ما زالت في الذاكرة.",
+    "de": "Spiel sie an einem anderen Tag noch einmal, um zu sehen, dass sie noch da ist."
+  },
   "Play it for real": {
     "ja": "本番で弾く",
     "ko": "진짜로 연주하기",
@@ -29891,6 +30111,26 @@
     "hi": "असली में बजाएँ",
     "ar": "العبها بجدية",
     "de": "Spiele es richtig"
+  },
+  "Play it for someone at home.": {
+    "ja": "おうちの人に弾いて聞かせてあげましょう。",
+    "ko": "집에 있는 사람에게 들려주세요.",
+    "ru": "Сыграйте её кому-нибудь дома.",
+    "hi": "घर में किसी को बजाकर सुनाइए।",
+    "es": "Tócala para alguien en casa.",
+    "fr": "Joue-la pour quelqu'un à la maison.",
+    "ar": "اعزفها لأحد في البيت.",
+    "de": "Spiel sie jemandem zu Hause vor."
+  },
+  "Play it from memory 🌙": {
+    "ja": "記憶で弾いてみましょう 🌙",
+    "ko": "기억으로 쳐 보세요 🌙",
+    "ru": "Сыграйте по памяти 🌙",
+    "hi": "याद से बजाइए 🌙",
+    "es": "Tócala de memoria 🌙",
+    "fr": "Joue-la de mémoire 🌙",
+    "ar": "اعزفها من الذاكرة 🌙",
+    "de": "Spiel sie auswendig 🌙"
   },
   "Play it now": {
     "ja": "今すぐ弾く",
@@ -34319,6 +34559,16 @@
     "hi": "आपके नए घोस्ट के रूप में सेव हो गया",
     "ar": "تم الحفظ كشبحك الجديد",
     "de": "Als dein neuer Geist gespeichert"
+  },
+  "Saved on this device. Log in to keep it.": {
+    "ja": "この端末に保存しました。ログインすると残せます。",
+    "ko": "이 기기에 저장됐어요. 로그인하면 계속 보관돼요.",
+    "ru": "Сохранено на этом устройстве. Войдите, чтобы не потерять.",
+    "hi": "इस डिवाइस पर सेव हो गया। इसे बनाए रखने के लिए लॉग इन करें।",
+    "es": "Guardado en este dispositivo. Inicia sesión para conservarlo.",
+    "fr": "Enregistré sur cet appareil. Connecte-toi pour le garder.",
+    "ar": "تم الحفظ على هذا الجهاز. سجّل الدخول للاحتفاظ به.",
+    "de": "Auf diesem Gerät gespeichert. Melde dich an, um es zu behalten."
   },
   "Saving…": {
     "ja": "保存中…",
@@ -48191,6 +48441,36 @@
     "ar": "أخطاء قليلة — راجع",
     "de": "wenige Fehler – wiederholen"
   },
+  "first time lights off": {
+    "ja": "初めてのライトなし",
+    "ko": "불 끄고 첫 성공",
+    "ru": "впервые без подсветки",
+    "hi": "पहली बार लाइट बंद करके",
+    "es": "primera vez con las luces apagadas",
+    "fr": "première fois sans les lumières",
+    "ar": "أول مرة بدون أضواء",
+    "de": "zum ersten Mal ohne Licht"
+  },
+  "first time still there on a later day": {
+    "ja": "初めて、別の日にも覚えていました",
+    "ko": "처음으로 다른 날에도 기억",
+    "ru": "впервые помните и на другой день",
+    "hi": "पहली बार किसी और दिन भी याद रहा",
+    "es": "primera vez que sigue ahí otro día",
+    "fr": "première fois encore là un autre jour",
+    "ar": "أول مرة تبقى في الذاكرة في يوم آخر",
+    "de": "zum ersten Mal an einem späteren Tag noch da"
+  },
+  "first time with the lights": {
+    "ja": "初めてのライトあり",
+    "ko": "불빛과 함께 첫 성공",
+    "ru": "впервые с подсветкой",
+    "hi": "पहली बार लाइट के साथ",
+    "es": "primera vez con las luces",
+    "fr": "première fois avec les lumières",
+    "ar": "أول مرة مع الأضواء",
+    "de": "zum ersten Mal mit Licht"
+  },
   "focus": {
     "ja": "重点",
     "ko": "포커스",
@@ -48870,6 +49150,16 @@
     "hi": "चूकें ज़्यादा — अभ्यास करें",
     "ar": "نسبة الأخطاء مرتفعة — تدرّب",
     "de": "hohe Fehlerquote – üben"
+  },
+  "missed notes": {
+    "ja": "ミスした音",
+    "ko": "틀린 음",
+    "ru": "ноты с ошибками",
+    "hi": "छूटे हुए नोट",
+    "es": "notas falladas",
+    "fr": "notes ratées",
+    "ar": "النوتات الخاطئة",
+    "de": "verpasste Noten"
   },
   "missions {0}": {
     "ja": "ミッション {0}",
@@ -50149,6 +50439,16 @@
     "ar": "{0} EXP للمستوى التالي",
     "de": "{0} EXP → nächstes Level"
   },
+  "{0} Major": {
+    "ja": "{0}メジャー",
+    "ko": "{0} 메이저",
+    "ru": "{0} мажор",
+    "hi": "{0} मेजर",
+    "es": "{0} mayor",
+    "fr": "{0} majeur",
+    "ar": "{0} ماجور",
+    "de": "{0}-Dur"
+  },
   "{0} Major · {1} Chords": {
     "ja": "{0}メジャー・{1}コード",
     "ko": "{0} 메이저 · {1} 코드",
@@ -50158,6 +50458,36 @@
     "fr": "{0} majeur · Accords de {1}",
     "ar": "{0} ماجور · أكوردات {1}",
     "de": "{0}-Dur · {1} Akkorde"
+  },
+  "{0} Minor · Harmonic": {
+    "ja": "{0}マイナー · ハーモニック",
+    "ko": "{0} 마이너 · 하모닉",
+    "ru": "{0} минор · гармонический",
+    "hi": "{0} माइनर · हार्मोनिक",
+    "es": "{0} menor · armónica",
+    "fr": "{0} mineur · harmonique",
+    "ar": "{0} مينور · هارمونيك",
+    "de": "{0}-Moll · harmonisch"
+  },
+  "{0} Minor · Melodic": {
+    "ja": "{0}マイナー · メロディック",
+    "ko": "{0} 마이너 · 멜로딕",
+    "ru": "{0} минор · мелодический",
+    "hi": "{0} माइनर · मेलोडिक",
+    "es": "{0} menor · melódica",
+    "fr": "{0} mineur · mélodique",
+    "ar": "{0} مينور · ميلودك",
+    "de": "{0}-Moll · melodisch"
+  },
+  "{0} Minor · Natural": {
+    "ja": "{0}マイナー · ナチュラル",
+    "ko": "{0} 마이너 · 내추럴",
+    "ru": "{0} минор · натуральный",
+    "hi": "{0} माइनर · नेचुरल",
+    "es": "{0} menor · natural",
+    "fr": "{0} mineur · naturel",
+    "ar": "{0} مينور · طبيعي",
+    "de": "{0}-Moll · natürlich"
   },
   "{0} Minor · {1} Chords": {
     "ja": "{0}マイナー・{1}コード",
@@ -50308,6 +50638,36 @@
     "hi": "{0} मिनट/दिन",
     "ar": "{0} دقيقة/يوم",
     "de": "{0} Min./Tag"
+  },
+  "{0} of {1} first try. Slow is fine.": {
+    "ja": "{1}音中{0}音を一回で弾けました。ゆっくりで大丈夫です。",
+    "ko": "{1}개 중 {0}개를 한 번에 맞혔어요. 천천히 해도 괜찮아요.",
+    "ru": "{0} из {1} с первого раза. Можно не спешить.",
+    "hi": "{1} में से {0} पहली बार में सही। धीरे-धीरे बजाना ठीक है।",
+    "es": "{0} de {1} a la primera. Despacio está bien.",
+    "fr": "{0} sur {1} du premier coup. Lentement, c'est très bien.",
+    "ar": "{0} من {1} من أول مرة. لا بأس بالعزف ببطء.",
+    "de": "{0} von {1} beim ersten Versuch. Langsam ist völlig in Ordnung."
+  },
+  "{0} of {1} from memory.": {
+    "ja": "{1}音中{0}音を記憶で弾けました。",
+    "ko": "{1}개 중 {0}개를 기억으로 쳤어요.",
+    "ru": "{0} из {1} по памяти.",
+    "hi": "{1} में से {0} याद से बजाए।",
+    "es": "{0} de {1} de memoria.",
+    "fr": "{0} sur {1} de mémoire.",
+    "ar": "{0} من {1} من الذاكرة.",
+    "de": "{0} von {1} auswendig."
+  },
+  "{0} of {1} from memory. Lights off can wait for another day.": {
+    "ja": "{1}音中{0}音を記憶で弾けました。ライトなしはまた別の日にしましょう。",
+    "ko": "{1}개 중 {0}개를 기억으로 쳤어요. 불 끄고 치기는 다른 날 해도 돼요.",
+    "ru": "{0} из {1} по памяти. Игру без подсветки можно отложить на другой день.",
+    "hi": "{1} में से {0} याद से बजाए। लाइट बंद करके बजाना किसी और दिन कर लेंगे।",
+    "es": "{0} de {1} de memoria. Las luces apagadas pueden esperar a otro día.",
+    "fr": "{0} sur {1} de mémoire. Sans les lumières, ça peut attendre un autre jour.",
+    "ar": "{0} من {1} من الذاكرة. العزف بدون أضواء يمكن أن ينتظر يومًا آخر.",
+    "de": "{0} von {1} auswendig. Ohne Licht kann bis zu einem anderen Tag warten."
   },
   "{0} pieces · all written here · open to everyone": {
     "ja": "{0}曲 · すべてここで作曲 · 誰でも利用可能",
@@ -50597,6 +50957,16 @@
     "ar": "↩️ العودة إلى المتطلب السابق",
     "de": "↩️ Zurück zur Voraussetzung"
   },
+  "↻ Once more with lights": {
+    "ja": "↻ ライトありでもう一度",
+    "ko": "↻ 불빛과 함께 한 번 더",
+    "ru": "↻ Ещё раз с подсветкой",
+    "hi": "↻ लाइट के साथ एक बार और",
+    "es": "↻ Otra vez con luces",
+    "fr": "↻ Encore une fois avec les lumières",
+    "ar": "↻ مرة أخرى مع الأضواء",
+    "de": "↻ Noch einmal mit Licht"
+  },
   "⌨️ Tap to answer": {
     "ja": "⌨️ タップして答える",
     "ko": "⌨️ 탭해서 답하기",
@@ -50756,6 +51126,46 @@
     "hi": "◈ कोई भी टॉपिक चुनें — AI उसे सिखाएगा और पियानो पर बजाएगा ◈",
     "ar": "◈ المس أي موضوع، وسيشرحه AI ويعزفه على البيانو ◈",
     "de": "◈ Tippe auf ein Thema — die KI erklärt es und spielt es am Klavier vor ◈"
+  },
+  "☀️ Still there after 1 day. You can play {0} from memory, left hand.": {
+    "ja": "☀️ 1日たっても覚えています。{0}を左手で、記憶で弾けます。",
+    "ko": "☀️ 하루가 지나도 기억하고 있어요. {0} 왼손, 이제 기억으로 칠 수 있어요.",
+    "ru": "☀️ Прошёл 1 день, а вы всё помните. Вы можете сыграть {0} по памяти левой рукой.",
+    "hi": "☀️ 1 दिन बाद भी याद है। आप {0} बाएँ हाथ से याद से बजा सकते हैं।",
+    "es": "☀️ Sigue ahí después de 1 día. Puedes tocar {0} de memoria con la mano izquierda.",
+    "fr": "☀️ Toujours là après 1 jour. Tu sais jouer {0} de mémoire, main gauche.",
+    "ar": "☀️ ما زالت في الذاكرة بعد يوم واحد. يمكنك عزف {0} من الذاكرة باليد اليسرى.",
+    "de": "☀️ Nach 1 Tag noch da. Du kannst {0} auswendig spielen, linke Hand."
+  },
+  "☀️ Still there after 1 day. You can play {0} from memory, right hand.": {
+    "ja": "☀️ 1日たっても覚えています。{0}を右手で、記憶で弾けます。",
+    "ko": "☀️ 하루가 지나도 기억하고 있어요. {0} 오른손, 이제 기억으로 칠 수 있어요.",
+    "ru": "☀️ Прошёл 1 день, а вы всё помните. Вы можете сыграть {0} по памяти правой рукой.",
+    "hi": "☀️ 1 दिन बाद भी याद है। आप {0} दाएँ हाथ से याद से बजा सकते हैं।",
+    "es": "☀️ Sigue ahí después de 1 día. Puedes tocar {0} de memoria con la mano derecha.",
+    "fr": "☀️ Toujours là après 1 jour. Tu sais jouer {0} de mémoire, main droite.",
+    "ar": "☀️ ما زالت في الذاكرة بعد يوم واحد. يمكنك عزف {0} من الذاكرة باليد اليمنى.",
+    "de": "☀️ Nach 1 Tag noch da. Du kannst {0} auswendig spielen, rechte Hand."
+  },
+  "☀️ Still there after {0} days. You can play {1} from memory, left hand.": {
+    "ja": "☀️ {0}日たっても覚えています。{1}を左手で、記憶で弾けます。",
+    "ko": "☀️ {0}일이 지나도 기억하고 있어요. {1} 왼손, 이제 기억으로 칠 수 있어요.",
+    "ru": "☀️ Прошло {0} дн., а вы всё помните. Вы можете сыграть {1} по памяти левой рукой.",
+    "hi": "☀️ {0} दिन बाद भी याद है। आप {1} बाएँ हाथ से याद से बजा सकते हैं।",
+    "es": "☀️ Sigue ahí después de {0} días. Puedes tocar {1} de memoria con la mano izquierda.",
+    "fr": "☀️ Toujours là après {0} jours. Tu sais jouer {1} de mémoire, main gauche.",
+    "ar": "☀️ ما زالت في الذاكرة بعد {0} من الأيام. يمكنك عزف {1} من الذاكرة باليد اليسرى.",
+    "de": "☀️ Nach {0} Tagen noch da. Du kannst {1} auswendig spielen, linke Hand."
+  },
+  "☀️ Still there after {0} days. You can play {1} from memory, right hand.": {
+    "ja": "☀️ {0}日たっても覚えています。{1}を右手で、記憶で弾けます。",
+    "ko": "☀️ {0}일이 지나도 기억하고 있어요. {1} 오른손, 이제 기억으로 칠 수 있어요.",
+    "ru": "☀️ Прошло {0} дн., а вы всё помните. Вы можете сыграть {1} по памяти правой рукой.",
+    "hi": "☀️ {0} दिन बाद भी याद है। आप {1} दाएँ हाथ से याद से बजा सकते हैं।",
+    "es": "☀️ Sigue ahí después de {0} días. Puedes tocar {1} de memoria con la mano derecha.",
+    "fr": "☀️ Toujours là après {0} jours. Tu sais jouer {1} de mémoire, main droite.",
+    "ar": "☀️ ما زالت في الذاكرة بعد {0} من الأيام. يمكنك عزف {1} من الذاكرة باليد اليمنى.",
+    "de": "☀️ Nach {0} Tagen noch da. Du kannst {1} auswendig spielen, rechte Hand."
   },
   "☰ Nav bar buttons": {
     "ja": "☰ ナビゲーションバーのボタン",
@@ -51225,6 +51635,16 @@
     "ar": "🌙 خفّف الوتيرة، واجعل اليوم قصيرًا",
     "de": "🌙 Etwas ruhiger: Halte den Tag kurz"
   },
+  "🌙 From memory again: {0} of {1} first try.": {
+    "ja": "🌙 また記憶で弾けました：{1}音中{0}音が一回で。",
+    "ko": "🌙 또 기억으로 쳤어요: {1}개 중 {0}개를 한 번에.",
+    "ru": "🌙 Снова по памяти: {0} из {1} с первого раза.",
+    "hi": "🌙 फिर से याद से: {1} में से {0} पहली बार में सही।",
+    "es": "🌙 De memoria otra vez: {0} de {1} a la primera.",
+    "fr": "🌙 De mémoire, encore une fois : {0} sur {1} du premier coup.",
+    "ar": "🌙 من الذاكرة مرة أخرى: {0} من {1} من أول مرة.",
+    "de": "🌙 Wieder auswendig: {0} von {1} beim ersten Versuch."
+  },
   "🌙 Neo-Soul": {
     "ja": "🌙 ネオソウル",
     "ko": "🌙 네오 소울",
@@ -51235,6 +51655,16 @@
     "ar": "🌙 نيو سول",
     "de": "🌙 Neo-Soul"
   },
+  "🌙 Now lights off": {
+    "ja": "🌙 次はライトなしで",
+    "ko": "🌙 이제 불 끄고",
+    "ru": "🌙 Теперь без подсветки",
+    "hi": "🌙 अब लाइट बंद करके",
+    "es": "🌙 Ahora con las luces apagadas",
+    "fr": "🌙 Maintenant sans les lumières",
+    "ar": "🌙 الآن بدون أضواء",
+    "de": "🌙 Jetzt ohne Licht"
+  },
   "🌙 On December 13, 2013 Beyoncé dropped her fifth album on iTunes at midnight on a Friday with zero advance notice — 17 full music videos, one per track. News spread itself within minutes; the album set iTunes' fastest-selling record (800,000+ units in 3 days).\n\nThe industry leaked every big album back then — the \"surprise drop\" killed the leak problem overnight while making every track a visual event, and the whole industry followed the format after her (Drake, Taylor Swift, etc.).\n\n💡 Lesson: surprise is a strategy — when everything is predictable, being unpredictable *is* the news.": {
     "ja": "🌙 2013年12月13日の金曜日の深夜、ビヨンセは予告なしに第5作目のアルバムをiTunesで突然リリースしました。全曲にミュージックビデオが付いた17本入りの作品です。ニュースは数分で自然に広まり、アルバムはiTunes史上最速の売上記録（3日間で800,000枚以上）を樹立しました。\n\n当時、大型アルバムはどれも事前にリークされていました。\"サプライズドロップ\"はリーク問題を一夜で解消し、すべての曲を映像イベントにしました。そして業界全体が彼女に続いてこの形式を取り入れました（ドレイク、テイラー・スウィフトなど）。\n\n💡 教訓：サプライズは戦略。すべてが予想できる時代には、予想できないこと*こそ*がニュースになる。",
     "ko": "🌙 2013년 12월 13일 금요일 자정, 비욘세는 아무 사전 예고 없이 다섯 번째 앨범을 iTunes에 공개했어요. 트랙마다 하나씩, 풀 뮤직비디오 17편이 담겨 있었죠. 소식은 몇 분 만에 저절로 퍼졌고, 이 앨범은 iTunes 역사상 가장 빠르게 팔린 기록(3일 만에 800,000장 이상)을 세웠어요.\n\n당시에는 큰 앨범이 모두 유출되곤 했어요. \"서프라이즈 드롭\"은 하루아침에 유출 문제를 없앴고 모든 트랙을 하나의 시각적 이벤트로 만들었어요. 이후 업계 전체가 이 방식을 따랐죠(드레이크, 테일러 스위프트 등).\n\n💡 교훈: 깜짝 공개도 전략이에요. 모든 게 예측 가능할 때는 예측할 수 없다는 것 *자체*가 뉴스예요.",
@@ -51244,6 +51674,26 @@
     "hi": "🌙 13 दिसंबर 2013 को Beyoncé ने शुक्रवार आधी रात iTunes पर अपना पाँचवाँ एल्बम बिना किसी पूर्व सूचना के जारी कर दिया — 17 पूरे म्यूज़िक वीडियो, हर ट्रैक के लिए एक। ख़बर कुछ ही मिनटों में अपने-आप फैल गई; एल्बम ने iTunes पर सबसे तेज़ बिक्री का रिकॉर्ड बनाया (3 दिन में 800,000+ प्रतियाँ)।\n\nउस दौर में उद्योग हर बड़े एल्बम को लीक होते देखता था — \"सरप्राइज़ ड्रॉप\" ने लीक की समस्या रातोंरात खत्म कर दी और हर ट्रैक को एक दृश्य आयोजन बना दिया, और उनके बाद पूरा उद्योग इसी फ़ॉर्मैट पर चला (Drake, Taylor Swift वगैरह)।\n\n💡 सबक: सरप्राइज़ एक रणनीति है — जब सब कुछ पहले से अनुमानित हो, तो अप्रत्याशित होना *ख़ुद* ख़बर है।",
     "ar": "🌙 في 13 ديسمبر 2013 أطلقت Beyoncé ألبومها الخامس على iTunes عند منتصف ليل الجمعة دون أي إعلان مسبق — 17 فيديو كليب كاملًا، واحد لكل أغنية. انتشر الخبر وحده خلال دقائق، وحقق الألبوم أسرع مبيعات في تاريخ iTunes (أكثر من 800,000 نسخة في 3 أيام).\n\nكانت الصناعة آنذاك تشهد تسريب كل ألبوم كبير — و«الإطلاق المفاجئ» أنهى مشكلة التسريب بين ليلة وضحاها وجعل كل أغنية حدثًا بصريًا، ثم تبعت الصناعة كلها هذا الأسلوب بعدها (Drake وTaylor Swift وغيرهما).\n\n💡 الدرس: المفاجأة استراتيجية — حين يكون كل شيء متوقعًا، يصبح غير المتوقع *هو* الخبر.",
     "de": "🌙 Am 13. Dezember 2013 veröffentlichte Beyoncé ihr fünftes Album um Mitternacht an einem Freitag auf iTunes, ganz ohne Vorankündigung – mit 17 vollständigen Musikvideos, eines pro Song. Die Nachricht verbreitete sich innerhalb weniger Minuten von selbst; das Album stellte den iTunes-Rekord für den schnellsten Verkaufsstart auf (über 800.000 Exemplare in 3 Tagen).\n\nDamals wurde jedes große Album vorab geleakt – der „Überraschungs-Release“ löste das Leak-Problem über Nacht und machte zugleich jeden Song zu einem visuellen Ereignis. Nach ihr übernahm die ganze Branche das Format (Drake, Taylor Swift und andere).\n\n💡 Lektion: Überraschung ist eine Strategie – wenn alles vorhersehbar ist, ist das Unvorhersehbare *selbst* die Nachricht."
+  },
+  "🌙 You played {0} from memory, left hand: {1} of {2} first try.": {
+    "ja": "🌙 {0}を左手で、記憶で弾けました：{2}音中{1}音が一回で。",
+    "ko": "🌙 {0} 왼손, 기억으로 쳤어요: {2}개 중 {1}개를 한 번에.",
+    "ru": "🌙 Вы сыграли {0} по памяти левой рукой: {1} из {2} с первого раза.",
+    "hi": "🌙 आपने {0} बाएँ हाथ से याद से बजाया: {2} में से {1} पहली बार में सही।",
+    "es": "🌙 Tocaste {0} de memoria con la mano izquierda: {1} de {2} a la primera.",
+    "fr": "🌙 Tu as joué {0} de mémoire, main gauche : {1} sur {2} du premier coup.",
+    "ar": "🌙 عزفت {0} من الذاكرة باليد اليسرى: {1} من {2} من أول مرة.",
+    "de": "🌙 Du hast {0} auswendig gespielt, linke Hand: {1} von {2} beim ersten Versuch."
+  },
+  "🌙 You played {0} from memory, right hand: {1} of {2} first try.": {
+    "ja": "🌙 {0}を右手で、記憶で弾けました：{2}音中{1}音が一回で。",
+    "ko": "🌙 {0} 오른손, 기억으로 쳤어요: {2}개 중 {1}개를 한 번에.",
+    "ru": "🌙 Вы сыграли {0} по памяти правой рукой: {1} из {2} с первого раза.",
+    "hi": "🌙 आपने {0} दाएँ हाथ से याद से बजाया: {2} में से {1} पहली बार में सही।",
+    "es": "🌙 Tocaste {0} de memoria con la mano derecha: {1} de {2} a la primera.",
+    "fr": "🌙 Tu as joué {0} de mémoire, main droite : {1} sur {2} du premier coup.",
+    "ar": "🌙 عزفت {0} من الذاكرة باليد اليمنى: {1} من {2} من أول مرة.",
+    "de": "🌙 Du hast {0} auswendig gespielt, rechte Hand: {1} von {2} beim ersten Versuch."
   },
   "🌞 Happy": {
     "ja": "🌞 ハッピー",
@@ -52989,6 +53439,26 @@
     "hi": "🔥 आप शानदार चल रहे हैं — शिक्षक TIGA ALPHA के साथ रोज़ अभ्यास जारी रखें",
     "ar": "🔥 أنت في أفضل حال، واصل كل يوم مع المعلّم TIGA ALPHA",
     "de": "🔥 Du bist gut dabei – bleib dran mit dem täglichen KI-Lehrer TIGA"
+  },
+  "🔦 One more look with the lights": {
+    "ja": "🔦 もう一度ライトを見てみる",
+    "ko": "🔦 불빛으로 한 번 더 보기",
+    "ru": "🔦 Ещё раз посмотреть с подсветкой",
+    "hi": "🔦 लाइट के साथ एक बार और देखें",
+    "es": "🔦 Una mirada más con las luces",
+    "fr": "🔦 Encore un coup d'œil avec les lumières",
+    "ar": "🔦 نظرة أخرى مع الأضواء",
+    "de": "🔦 Noch ein Blick mit Licht"
+  },
+  "🔦 You followed the lights: {0} of {1} first try.": {
+    "ja": "🔦 ライトに合わせて弾けました：{1}音中{0}音が一回で。",
+    "ko": "🔦 불빛을 따라 쳤어요: {1}개 중 {0}개를 한 번에.",
+    "ru": "🔦 Вы сыграли по подсветке: {0} из {1} с первого раза.",
+    "hi": "🔦 आपने लाइट के साथ बजाया: {1} में से {0} पहली बार में सही।",
+    "es": "🔦 Seguiste las luces: {0} de {1} a la primera.",
+    "fr": "🔦 Tu as suivi les lumières : {0} sur {1} du premier coup.",
+    "ar": "🔦 اتّبعت الأضواء: {0} من {1} من أول مرة.",
+    "de": "🔦 Du bist den Lichtern gefolgt: {0} von {1} beim ersten Versuch."
   },
   "🔪 The 1920s-30s — radio turned music into free advertising for hardware\n\nEarly stations needed all-day music. Radio manufacturers (RCA, GE, Westinghouse) saw the loop: free music draws listeners → listeners buy radios → manufacturers sell nationwide, while consumer brands (Gillette's razor-blade era logic) pay for ads on stations. Music's own income shifted to licensing structures — ASCAP expanded, BMI was founded in 1939 — because the industry had to negotiate with businesses giving music away.\n\n\"Free thing draws users → sell something else\" is the exact template of Spotify and every streaming platform.\n\n💡 Lesson: give one product away, and another one pays the bills — build the licensing structure early enough to capture it.": {
     "ja": "🔪 1920〜30年代：ラジオが音楽を、ハードウェアのための無料広告に変えた\n\n初期のラジオ局は、一日中流す音楽を必要としていました。ラジオメーカー(RCA、GE、ウェスティングハウス)は、そこにある循環を見抜きました。無料の音楽がリスナーを集める → リスナーがラジオを買う → メーカーは全国で売れる。一方、消費財ブランド(ジレットの替え刃商法の発想)は、放送局に広告を出します。音楽そのものの収入は、ライセンスの仕組みへと移りました。ASCAPが拡大し、BMIが1939年に設立されたのは、音楽をタダで流す事業者と業界が交渉せざるを得なかったからです。\n\n「無料のもので人を集め、別のものを売る」。これはSpotifyやすべてのストリーミングプラットフォームの、まさにお手本です。\n\n💡 学び：ひとつの商品を無料で配り、別の商品で稼ぎます。それをつかまえるために、ライセンスの仕組みは早めに整えましょう。",
@@ -54799,5 +55269,245 @@
     "fr": "Étapes suivantes",
     "ar": "الخطوات التالية",
     "de": "Nächste Schritte"
+  },
+  "Before: {0} of {1}.": {
+    "ja": "以前：{1}回中{0}回。",
+    "ko": "이전: {1}번 중 {0}번.",
+    "ru": "Раньше: {0} из {1}.",
+    "es": "Antes: {0} de {1}.",
+    "fr": "Avant : {0} sur {1}.",
+    "hi": "पहले: {1} में से {0}।",
+    "ar": "من قبل: {0} من {1}.",
+    "de": "Vorher: {0} von {1}."
+  },
+  "Done for today ✓": {
+    "ja": "今日の練習は完了 ✓",
+    "ko": "오늘 할 일 완료 ✓",
+    "ru": "На сегодня всё ✓",
+    "es": "Listo por hoy ✓",
+    "fr": "C'est fait pour aujourd'hui ✓",
+    "hi": "आज का काम पूरा ✓",
+    "ar": "انتهيت لهذا اليوم ✓",
+    "de": "Für heute erledigt ✓"
+  },
+  "Keep it": {
+    "ja": "忘れないうちに",
+    "ko": "잊지 않게",
+    "ru": "Закрепи",
+    "es": "Mantenlo",
+    "fr": "Garde-le",
+    "hi": "इसे याद रखें",
+    "ar": "حافظ عليه",
+    "de": "Dranbleiben"
+  },
+  "Next on your path": {
+    "ja": "次のステップ",
+    "ko": "다음 단계",
+    "ru": "Следующий шаг на твоём пути",
+    "es": "Lo siguiente en tu camino",
+    "fr": "La suite de ton parcours",
+    "hi": "आपके रास्ते का अगला कदम",
+    "ar": "التالي في مسارك",
+    "de": "Als Nächstes auf deinem Weg"
+  },
+  "Next time: {0}.": {
+    "ja": "次回：{0}。",
+    "ko": "다음에는: {0}.",
+    "ru": "В следующий раз: {0}.",
+    "es": "La próxima vez: {0}.",
+    "fr": "La prochaine fois : {0}.",
+    "hi": "अगली बार: {0}।",
+    "ar": "في المرة القادمة: {0}.",
+    "de": "Nächstes Mal: {0}."
+  },
+  "Play it from memory": {
+    "ja": "暗記で弾く",
+    "ko": "외워서 치기",
+    "ru": "Сыграть по памяти",
+    "es": "Tócalo de memoria",
+    "fr": "Joue-le de mémoire",
+    "hi": "याद से बजाएँ",
+    "ar": "اعزفها من الذاكرة",
+    "de": "Auswendig spielen"
+  },
+  "Still there after 1 day.": {
+    "ja": "1日たってもまだ覚えている。",
+    "ko": "1일이 지나도 그대로예요.",
+    "ru": "Всё ещё помнишь через 1 день.",
+    "es": "Sigue ahí después de 1 día.",
+    "fr": "Toujours là après 1 jour.",
+    "hi": "1 दिन बाद भी याद है।",
+    "ar": "ما زال معك بعد يوم واحد.",
+    "de": "Nach 1 Tag immer noch da."
+  },
+  "Still there after {0} days.": {
+    "ja": "{0}日たってもまだ覚えている。",
+    "ko": "{0}일이 지나도 그대로예요.",
+    "ru": "Всё ещё помнишь через {0} дн.",
+    "es": "Sigue ahí después de {0} días.",
+    "fr": "Toujours là après {0} jours.",
+    "hi": "{0} दिन बाद भी याद है।",
+    "ar": "ما زال معك بعد {0} أيام.",
+    "de": "Nach {0} Tagen immer noch da."
+  },
+  "{0} notes": {
+    "ja": "{0}音",
+    "ko": "{0}음",
+    "ru": "{0} нот",
+    "es": "{0} notas",
+    "fr": "{0} notes",
+    "hi": "{0} नोट्स",
+    "ar": "{0} نوتة",
+    "de": "{0} Töne"
+  },
+  "{0} notes · lights off": {
+    "ja": "{0}音 · ライトなし",
+    "ko": "{0}음 · 불 끄고",
+    "ru": "{0} нот · без подсветки",
+    "es": "{0} notas · sin luces",
+    "fr": "{0} notes · lumières éteintes",
+    "hi": "{0} नोट्स · बिना रोशनी",
+    "ar": "{0} نوتة · دون أضواء",
+    "de": "{0} Töne · ohne Licht"
+  },
+  "{0} notes · lights off · you played it from memory yesterday": {
+    "ja": "{0}音 · ライトなし · 昨日暗記で弾けた",
+    "ko": "{0}음 · 불 끄고 · 어제 외워서 쳤어요",
+    "ru": "{0} нот · без подсветки · ты сыграл это по памяти вчера",
+    "es": "{0} notas · sin luces · lo tocaste de memoria ayer",
+    "fr": "{0} notes · lumières éteintes · tu l'as joué de mémoire hier",
+    "hi": "{0} नोट्स · बिना रोशनी · आपने इसे कल याद से बजाया",
+    "ar": "{0} نوتة · دون أضواء · عزفتها من الذاكرة أمس",
+    "de": "{0} Töne · ohne Licht · du hast es gestern auswendig gespielt"
+  },
+  "{0} notes · lights off · you played it from memory {1} days ago": {
+    "ja": "{0}音 · ライトなし · {1}日前に暗記で弾けた",
+    "ko": "{0}음 · 불 끄고 · {1}일 전에 외워서 쳤어요",
+    "ru": "{0} нот · без подсветки · ты сыграл это по памяти {1} дн. назад",
+    "es": "{0} notas · sin luces · lo tocaste de memoria hace {1} días",
+    "fr": "{0} notes · lumières éteintes · tu l'as joué de mémoire il y a {1} jours",
+    "hi": "{0} नोट्स · बिना रोशनी · आपने इसे {1} दिन पहले याद से बजाया",
+    "ar": "{0} نوتة · دون أضواء · عزفتها من الذاكرة قبل {1} أيام",
+    "de": "{0} Töne · ohne Licht · du hast es vor {1} Tagen auswendig gespielt"
+  },
+  "{0}, {1}: {2} of {3} first try, lights off.": {
+    "ja": "{0}、{1}：ライトなしで{3}音中{2}音を一発で。",
+    "ko": "{0}, {1}: 불 끄고 {3}음 중 {2}음을 한 번에.",
+    "ru": "{0}, {1}: без подсветки {2} из {3} с первой попытки.",
+    "es": "{0}, {1}: {2} de {3} al primer intento, sin luces.",
+    "fr": "{0}, {1} : {2} sur {3} du premier coup, lumières éteintes.",
+    "hi": "{0}, {1}: बिना रोशनी के {3} में से {2} पहली बार में सही।",
+    "ar": "{0}، {1}: {2} من {3} من أول محاولة، دون أضواء.",
+    "de": "{0}, {1}: {2} von {3} beim ersten Versuch, ohne Licht."
+  },
+  "{0}, {1}: {2} of {3} first try, with the lights.": {
+    "ja": "{0}、{1}：ライトありで{3}音中{2}音を一発で。",
+    "ko": "{0}, {1}: 불 켜고 {3}음 중 {2}음을 한 번에.",
+    "ru": "{0}, {1}: с подсветкой {2} из {3} с первой попытки.",
+    "es": "{0}, {1}: {2} de {3} al primer intento, con luces.",
+    "fr": "{0}, {1} : {2} sur {3} du premier coup, avec les lumières.",
+    "hi": "{0}, {1}: रोशनी के साथ {3} में से {2} पहली बार में सही।",
+    "ar": "{0}، {1}: {2} من {3} من أول محاولة، مع الأضواء.",
+    "de": "{0}, {1}: {2} von {3} beim ersten Versuch, mit Licht."
+  },
+  "{0}: {1} of {2} right today.": {
+    "ja": "{0}：今日は{2}回中{1}回正解。",
+    "ko": "{0}: 오늘 {2}번 중 {1}번 정답.",
+    "ru": "{0}: сегодня верно {1} из {2}.",
+    "es": "{0}: hoy {1} de {2} bien.",
+    "fr": "{0} : {1} sur {2} justes aujourd'hui.",
+    "hi": "{0}: आज {2} में से {1} सही।",
+    "ar": "{0}: اليوم {1} من {2} صحيحة.",
+    "de": "{0}: heute {1} von {2} richtig."
+  },
+  "First 3 stars on this song +{0} 🪙 +{1} EXP": {
+    "ja": "この曲で初めての3つ星 +{0} 🪙 +{1} EXP",
+    "ko": "이 곡 첫 별 3개 +{0} 🪙 +{1} EXP",
+    "ru": "Первые 3 звезды за эту песню +{0} 🪙 +{1} EXP",
+    "hi": "इस गाने पर पहली बार 3 तारे +{0} 🪙 +{1} EXP",
+    "es": "Primeras 3 estrellas en esta canción +{0} 🪙 +{1} EXP",
+    "fr": "Premières 3 étoiles sur ce morceau +{0} 🪙 +{1} EXP",
+    "ar": "أول 3 نجوم في هذه الأغنية +{0} 🪙 +{1} EXP",
+    "de": "Erste 3 Sterne bei diesem Lied +{0} 🪙 +{1} EXP"
+  },
+  "You reached the top level today": {
+    "ja": "今日は最高レベルに届きました",
+    "ko": "오늘 최고 단계에 도달했어요",
+    "ru": "Сегодня достигнут высший уровень",
+    "hi": "आज सबसे ऊँचा स्तर मिल गया",
+    "es": "Hoy alcanzaste el nivel más alto",
+    "fr": "Tu as atteint le niveau le plus haut aujourd'hui",
+    "ar": "وصلت اليوم إلى أعلى مستوى",
+    "de": "Heute die höchste Stufe erreicht"
+  },
+  "🎁 Open": {
+    "ja": "🎁 開ける",
+    "ko": "🎁 열기",
+    "ru": "🎁 Открыть",
+    "hi": "🎁 खोलो",
+    "es": "🎁 Abrir",
+    "fr": "🎁 Ouvrir",
+    "ar": "🎁 افتح",
+    "de": "🎁 Öffnen"
+  },
+  "Coins come from every practice session. After you practise, open the free daily gift on the Profile page: the better your best result today, the bigger it is (up to ×2).": {
+    "ja": "コインは練習セッションのたびにもらえます。練習のあとはマイページで毎日無料のギフトを開けましょう。今日のベスト結果がよいほど、ギフトが大きくなります（最大 ×2）。",
+    "ko": "코인은 연습 세션마다 모여요. 연습을 마치면 내 정보 페이지에서 매일 무료 선물을 열어 보세요. 오늘 최고 결과가 좋을수록 선물이 커져요(최대 ×2).",
+    "ru": "Монеты вы получаете за каждое занятие. После занятия откройте бесплатный ежедневный подарок на странице профиля: чем лучше ваш лучший результат за сегодня, тем он больше (до ×2).",
+    "hi": "सिक्के हर अभ्यास सत्र से मिलते हैं। अभ्यास के बाद प्रोफ़ाइल पेज पर रोज़ का मुफ़्त उपहार खोलें: आज का आपका सबसे अच्छा नतीजा जितना बेहतर, उपहार उतना बड़ा (×2 तक)।",
+    "es": "Las monedas llegan con cada sesión de práctica. Después de practicar, abre el regalo diario gratis en la página de Perfil: cuanto mejor sea tu mejor resultado de hoy, más grande será (hasta ×2).",
+    "fr": "Les pièces viennent de chaque séance d'entraînement. Après l'entraînement, ouvre le cadeau quotidien gratuit sur la page Profil : plus ton meilleur résultat du jour est bon, plus il est grand (jusqu'à ×2).",
+    "ar": "العملات تأتيك من كل جلسة تدريب. بعد التدريب افتح الهدية اليومية المجانية في صفحة حسابي: كلما كانت أفضل نتيجة لك اليوم أعلى، كانت الهدية أكبر (حتى ×2).",
+    "de": "Münzen bekommst du bei jeder Übungseinheit. Öffne nach dem Üben das kostenlose Tagesgeschenk auf der Profilseite: Je besser dein bestes Ergebnis heute, desto größer ist es (bis ×2)."
+  },
+  "One free open a day, after you practise. Its size follows your best result today on 15 notes or more: 80% gives ×1.5, 90% gives ×2.": {
+    "ja": "練習のあと、1日1回無料で開けます。大きさは今日の15音以上のベスト結果で決まります：80%で ×1.5、90%で ×2。",
+    "ko": "연습을 마치면 하루에 한 번 무료로 열 수 있어요. 크기는 오늘 15음 이상에서 낸 최고 결과로 정해져요: 80%면 ×1.5, 90%면 ×2.",
+    "ru": "Открывается бесплатно раз в день, после занятия. Его размер зависит от вашего лучшего результата за сегодня на 15 нотах или больше: 80% даёт ×1.5, 90% — ×2.",
+    "hi": "अभ्यास के बाद रोज़ एक बार मुफ़्त खोलें। इसका आकार आज 15 या ज़्यादा स्वरों पर आपके सबसे अच्छे नतीजे से तय होता है: 80% पर ×1.5, 90% पर ×2।",
+    "es": "Se abre gratis una vez al día, después de practicar. Su tamaño depende de tu mejor resultado de hoy con 15 notas o más: 80% da ×1.5, 90% da ×2.",
+    "fr": "Une ouverture gratuite par jour, après l'entraînement. Sa taille dépend de ton meilleur résultat du jour sur 15 notes ou plus : 80 % donne ×1.5, 90 % donne ×2.",
+    "ar": "تفتحها مجانًا مرة واحدة في اليوم بعد التدريب. حجمها يتبع أفضل نتيجة لك اليوم على 15 نغمة أو أكثر: 80% تعطي ×1.5، و90% تعطي ×2.",
+    "de": "Einmal am Tag kostenlos öffnen, nach dem Üben. Seine Größe richtet sich nach deinem besten Ergebnis heute mit 15 oder mehr Noten: 80 % bringt ×1.5, 90 % bringt ×2."
+  },
+  "Your best today ({0}+ notes): {1}%": {
+    "ja": "今日のベスト（{0}音以上）: {1}%",
+    "ko": "오늘 최고 결과({0}음 이상): {1}%",
+    "ru": "Ваш лучший результат сегодня ({0}+ нот): {1}%",
+    "hi": "आज का सबसे अच्छा नतीजा ({0}+ स्वर): {1}%",
+    "es": "Tu mejor resultado de hoy ({0}+ notas): {1}%",
+    "fr": "Ton meilleur résultat du jour ({0}+ notes) : {1} %",
+    "ar": "أفضل نتيجة لك اليوم ({0}+ نغمة): {1}%",
+    "de": "Dein bestes Ergebnis heute ({0}+ Noten): {1} %"
+  },
+  "Get {0}% on {1}+ notes today → 🪙 {2}": {
+    "ja": "今日{1}音以上で {0}% を取ると → 🪙 {2}",
+    "ko": "오늘 {1}음 이상에서 {0}%를 받으면 → 🪙 {2}",
+    "ru": "Наберите сегодня {0}% на {1}+ нотах → 🪙 {2}",
+    "hi": "आज {1}+ स्वरों पर {0}% लाओ → 🪙 {2}",
+    "es": "Consigue hoy un {0}% con {1}+ notas → 🪙 {2}",
+    "fr": "Fais {0} % sur {1}+ notes aujourd'hui → 🪙 {2}",
+    "ar": "احصل على {0}% على {1}+ نغمة اليوم ← 🪙 {2}",
+    "de": "Schaffe heute {0} % mit {1}+ Noten → 🪙 {2}"
+  },
+  "You finished a session today": {
+    "ja": "今日の練習を1回終えました",
+    "ko": "오늘 연습을 마쳤어요",
+    "ru": "Занятие на сегодня пройдено",
+    "hi": "आज एक अभ्यास पूरा हुआ",
+    "es": "Hoy terminaste una práctica",
+    "fr": "Tu as terminé une séance aujourd'hui",
+    "ar": "أنهيت جلسة تدريب اليوم",
+    "de": "Heute eine Übung abgeschlossen"
+  },
+  "First 3 stars at the song's speed: +{0} 🪙 +{1} EXP": {
+    "ja": "曲の本来の速さで初めての3つ星: +{0} 🪙 +{1} EXP",
+    "ko": "원래 속도로 첫 별 3개: +{0} 🪙 +{1} EXP",
+    "ru": "Первые 3 звезды в темпе песни: +{0} 🪙 +{1} EXP",
+    "hi": "गाने की असली गति पर पहली बार 3 तारे: +{0} 🪙 +{1} EXP",
+    "es": "Primeras 3 estrellas a la velocidad de la canción: +{0} 🪙 +{1} EXP",
+    "fr": "Premières 3 étoiles à la vitesse du morceau : +{0} 🪙 +{1} EXP",
+    "ar": "أول 3 نجوم بسرعة الأغنية الأصلية: +{0} 🪙 +{1} EXP",
+    "de": "Erste 3 Sterne im Tempo des Lieds: +{0} 🪙 +{1} EXP"
   }
 }

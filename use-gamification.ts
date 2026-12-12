@@ -156,14 +156,16 @@ export function useGamification({ session, profile, setProfile }) {
 
   // award EXP for an action, persist to Supabase, and celebrate level-ups.
   // opts.lesson=true also increments the lessons-completed counter.
-  function gainExp(amount, opts = {}) {
+  // opts.fixed=true pays exactly `amount`: an admin event's expMult does not apply. Used only by the first-time reward of a scale mark
+  // (owner decision 1, 2026-12-11: a fixed, visible 10 / 20 / 40, "no multiplier"); every other caller is multiplied as before.
+  function gainExp(amount, opts: any = {}) {
     // Guests (no real uid) still get the full local experience — optimistic
     // update, toast, level-up, badges — just none of the server-side RPCs
     // below, which are SECURITY DEFINER / auth.uid()-gated and structurally
     // can't succeed without a real session regardless of what id is passed.
     if (!amount || (!uid && !isGuest)) return;
     markLearnerInput();   // something was just played or answered: not a rest point for the next few seconds (learner-signal.ts)
-    if (activeEventRef.current && activeEventRef.current.expMult > 1) amount = Math.round(amount * activeEventRef.current.expMult);
+    if (!opts.fixed && activeEventRef.current && activeEventRef.current.expMult > 1) amount = Math.round(amount * activeEventRef.current.expMult);
     mascot("happy", 1400);
     bumpWeekly("exp", amount);
     /* the pet is trained by the practising, not only by the feeding — one
@@ -278,11 +280,13 @@ export function useGamification({ session, profile, setProfile }) {
   }, []);
 
   // coins + mascot + daily chest
-  function earnCoins(n) {
+  function earnCoins(n, opts: any = null) {
     // Only an admin-run event may boost coins. Paid plans never change how much
     // currency is earned (owner rule 2026-09-25: Coins/Gems come only from
     // playing/learning, admin grants and the one-time notification reward).
-    const mult = activeEventRef.current && activeEventRef.current.coinMult > 1 ? activeEventRef.current.coinMult : 1;
+    // opts.fixed=true: not boosted either (the first-time reward of a scale mark, owner decision 1 of 2026-12-11: fixed 10 / 20 / 40).
+    const fixed = !!(opts && typeof opts === "object" && opts.fixed === true);
+    const mult = !fixed && activeEventRef.current && activeEventRef.current.coinMult > 1 ? activeEventRef.current.coinMult : 1;
     const v = getCoins() + n * mult;
     setCoinsLS(v); setCoins(v);
     if (n > 0) logUsage("score", "coins:+" + (n * mult)); // admin analytics
@@ -342,20 +346,27 @@ export function useGamification({ session, profile, setProfile }) {
 
   useEffect(() => { setChestAvail(chestAvailable()); }, []);
 
-  function openChestNow() {
+  /* The daily chest in two steps (owner decision 2, 2026-12-11: earned, not rolled). Any tap on a chest button opens the
+     pop-up showing what today's play has earned and what the next tier needs, and pays nothing. Its "Open" button calls
+     openChestNow("reveal"): claimChest() pays exactly what was shown, the pointer moves forward to the earned wedge (it
+     never passes one that was not earned), and the coins and EXP land when it stops. */
+  function openChestNow(step?: any) {
     if (chestOpening || !chestAvailable()) return;   // unlocked only after today's practice (see chestAvailable)
+    if (step !== "reveal") {
+      setChestReward(null); setChestSpinDeg(chestSpinAngle(0)); setChestOpen(true);
+      playUi("click");
+      return;
+    }
     getAC();
-    // resolve the real reward FIRST — the wheel only ever plays back a result
-    // that's already locked in, it never decides the outcome itself
     const r = claimChest();
-    setChestOpen(true); setChestOpening(true); setChestReward(r); setChestSpinDeg(0);
+    setChestOpen(true); setChestOpening(true); setChestReward(r);
     playUi("reward");
-    setTimeout(() => setChestSpinDeg(chestSpinAngle(r.kind)), 30); // next tick so the CSS transition animates from 0°
+    setTimeout(() => setChestSpinDeg(chestSpinAngle(r.tier)), 30); // next tick so the CSS transition animates from the x1 wedge
     setTimeout(() => {
       earnCoins(r.coins); gainExp(r.exp);
       setChestAvail(false); setChestOpening(false);
       playUi("levelup"); mascot("celebrate", 3200);
-    }, 2500);
+    }, 1800);
   }
 
   // on unmount: cancel this timer so we never setState after PianoApp is
