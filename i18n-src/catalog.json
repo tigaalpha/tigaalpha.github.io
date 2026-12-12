@@ -8688,16 +8688,6 @@
     "ar": "العملات",
     "de": "Münzen"
   },
-  "Coins come from every practice session — and don't forget the free daily treasure chest on the Profile page: coins and items, randomized inside.": {
-    "ja": "コインは練習セッションのたびにもらえます。マイページにある毎日無料の宝箱もお忘れなく — 中にはコインやアイテムがランダムで入っています。",
-    "ko": "코인은 연습 세션마다 모여요. 내 정보 페이지에서 매일 무료로 여는 보물상자도 잊지 마세요 — 안에는 코인과 아이템이 무작위로 들어 있어요.",
-    "ru": "Монеты вы получаете за каждое занятие — и не забывайте про бесплатный ежедневный сундук с сокровищами на странице профиля: внутри случайные монеты и предметы.",
-    "es": "Las monedas llegan con cada sesión de práctica, y no olvides el cofre del tesoro diario gratis en la página de Perfil: monedas y objetos, al azar.",
-    "fr": "Les pièces viennent de chaque séance d'entraînement. N'oublie pas non plus le coffre au trésor quotidien gratuit sur la page Profil : pièces et objets, tirés au hasard.",
-    "hi": "सिक्के हर अभ्यास सत्र से मिलते हैं — और प्रोफ़ाइल पेज पर रोज़ मिलने वाला मुफ़्त खज़ाने का चेस्ट न भूलें: अंदर सिक्के और आइटम, बेतरतीब ढंग से।",
-    "ar": "العملات تأتيك من كل جلسة تدريب، ولا تنسَ صندوق الكنز اليومي المجاني في صفحة حسابي: عملات وعناصر عشوائية بداخله.",
-    "de": "Münzen bekommst du bei jeder Übungseinheit – und vergiss nicht die kostenlose tägliche Schatztruhe auf der Profilseite: Münzen und Gegenstände, per Zufall darin."
-  },
   "Coins earned": {
     "ja": "獲得コイン",
     "ko": "획득한 코인",
@@ -27441,16 +27431,6 @@
     "fr": "Un seul arc surgi de l'ombre, et la garde n'a plus voix au chapitre.",
     "ar": "قوس واحد من الظلام، ولا مكان للحارس في الحديث.",
     "de": "Ein Bogen aus der Dunkelheit, und die Deckung spielt dabei keine Rolle."
-  },
-  "One free open per day — the more you practice, the better the loot. Tap it before today's gone.": {
-    "ja": "1日1回、無料で開けます — 練習すればするほど、中身がよくなります。今日が終わる前にタップしましょう。",
-    "ko": "하루에 한 번 무료로 열 수 있어요 — 연습을 많이 할수록 보상이 좋아져요. 오늘이 가기 전에 탭하세요.",
-    "ru": "Один бесплатный раз в день — чем больше вы занимаетесь, тем лучше добыча. Откройте его, пока не кончился день.",
-    "es": "Una apertura gratis al día: cuanto más practicas, mejor el botín. Tócalo antes de que se acabe el día.",
-    "fr": "Une ouverture gratuite par jour : plus tu t'entraînes, meilleur est le butin. Touche-le avant la fin de la journée.",
-    "hi": "रोज़ एक बार मुफ़्त खोलें — जितना ज़्यादा अभ्यास, उतना बढ़िया इनाम। आज का दिन खत्म होने से पहले इसे टैप करें।",
-    "ar": "فتحة مجانية واحدة كل يوم، وكلما تدرّبت أكثر كانت الغنائم أفضل. اضغط عليه قبل أن ينتهي اليوم.",
-    "de": "Einmal pro Tag gratis öffnen – je mehr du übst, desto besser die Beute. Tippe darauf, bevor der heutige Tag vorbei ist."
   },
   "One hard pulse. Anything mid-charge stops being mid-charge.": {
     "ja": "強い衝撃波を一発。チャージ中の相手は動きを止められる。",
@@ -55439,5 +55419,95 @@
     "hi": "{0}: आज {2} में से {1} सही।",
     "ar": "{0}: اليوم {1} من {2} صحيحة.",
     "de": "{0}: heute {1} von {2} richtig."
+  },
+  "First 3 stars on this song +{0} 🪙 +{1} EXP": {
+    "ja": "この曲で初めての3つ星 +{0} 🪙 +{1} EXP",
+    "ko": "이 곡 첫 별 3개 +{0} 🪙 +{1} EXP",
+    "ru": "Первые 3 звезды за эту песню +{0} 🪙 +{1} EXP",
+    "hi": "इस गाने पर पहली बार 3 तारे +{0} 🪙 +{1} EXP",
+    "es": "Primeras 3 estrellas en esta canción +{0} 🪙 +{1} EXP",
+    "fr": "Premières 3 étoiles sur ce morceau +{0} 🪙 +{1} EXP",
+    "ar": "أول 3 نجوم في هذه الأغنية +{0} 🪙 +{1} EXP",
+    "de": "Erste 3 Sterne bei diesem Lied +{0} 🪙 +{1} EXP"
+  },
+  "You reached the top level today": {
+    "ja": "今日は最高レベルに届きました",
+    "ko": "오늘 최고 단계에 도달했어요",
+    "ru": "Сегодня достигнут высший уровень",
+    "hi": "आज सबसे ऊँचा स्तर मिल गया",
+    "es": "Hoy alcanzaste el nivel más alto",
+    "fr": "Tu as atteint le niveau le plus haut aujourd'hui",
+    "ar": "وصلت اليوم إلى أعلى مستوى",
+    "de": "Heute die höchste Stufe erreicht"
+  },
+  "🎁 Open": {
+    "ja": "🎁 開ける",
+    "ko": "🎁 열기",
+    "ru": "🎁 Открыть",
+    "hi": "🎁 खोलो",
+    "es": "🎁 Abrir",
+    "fr": "🎁 Ouvrir",
+    "ar": "🎁 افتح",
+    "de": "🎁 Öffnen"
+  },
+  "Coins come from every practice session. After you practise, open the free daily gift on the Profile page: the better your best result today, the bigger it is (up to ×2).": {
+    "ja": "コインは練習セッションのたびにもらえます。練習のあとはマイページで毎日無料のギフトを開けましょう。今日のベスト結果がよいほど、ギフトが大きくなります（最大 ×2）。",
+    "ko": "코인은 연습 세션마다 모여요. 연습을 마치면 내 정보 페이지에서 매일 무료 선물을 열어 보세요. 오늘 최고 결과가 좋을수록 선물이 커져요(최대 ×2).",
+    "ru": "Монеты вы получаете за каждое занятие. После занятия откройте бесплатный ежедневный подарок на странице профиля: чем лучше ваш лучший результат за сегодня, тем он больше (до ×2).",
+    "hi": "सिक्के हर अभ्यास सत्र से मिलते हैं। अभ्यास के बाद प्रोफ़ाइल पेज पर रोज़ का मुफ़्त उपहार खोलें: आज का आपका सबसे अच्छा नतीजा जितना बेहतर, उपहार उतना बड़ा (×2 तक)।",
+    "es": "Las monedas llegan con cada sesión de práctica. Después de practicar, abre el regalo diario gratis en la página de Perfil: cuanto mejor sea tu mejor resultado de hoy, más grande será (hasta ×2).",
+    "fr": "Les pièces viennent de chaque séance d'entraînement. Après l'entraînement, ouvre le cadeau quotidien gratuit sur la page Profil : plus ton meilleur résultat du jour est bon, plus il est grand (jusqu'à ×2).",
+    "ar": "العملات تأتيك من كل جلسة تدريب. بعد التدريب افتح الهدية اليومية المجانية في صفحة حسابي: كلما كانت أفضل نتيجة لك اليوم أعلى، كانت الهدية أكبر (حتى ×2).",
+    "de": "Münzen bekommst du bei jeder Übungseinheit. Öffne nach dem Üben das kostenlose Tagesgeschenk auf der Profilseite: Je besser dein bestes Ergebnis heute, desto größer ist es (bis ×2)."
+  },
+  "One free open a day, after you practise. Its size follows your best result today on 15 notes or more: 80% gives ×1.5, 90% gives ×2.": {
+    "ja": "練習のあと、1日1回無料で開けます。大きさは今日の15音以上のベスト結果で決まります：80%で ×1.5、90%で ×2。",
+    "ko": "연습을 마치면 하루에 한 번 무료로 열 수 있어요. 크기는 오늘 15음 이상에서 낸 최고 결과로 정해져요: 80%면 ×1.5, 90%면 ×2.",
+    "ru": "Открывается бесплатно раз в день, после занятия. Его размер зависит от вашего лучшего результата за сегодня на 15 нотах или больше: 80% даёт ×1.5, 90% — ×2.",
+    "hi": "अभ्यास के बाद रोज़ एक बार मुफ़्त खोलें। इसका आकार आज 15 या ज़्यादा स्वरों पर आपके सबसे अच्छे नतीजे से तय होता है: 80% पर ×1.5, 90% पर ×2।",
+    "es": "Se abre gratis una vez al día, después de practicar. Su tamaño depende de tu mejor resultado de hoy con 15 notas o más: 80% da ×1.5, 90% da ×2.",
+    "fr": "Une ouverture gratuite par jour, après l'entraînement. Sa taille dépend de ton meilleur résultat du jour sur 15 notes ou plus : 80 % donne ×1.5, 90 % donne ×2.",
+    "ar": "تفتحها مجانًا مرة واحدة في اليوم بعد التدريب. حجمها يتبع أفضل نتيجة لك اليوم على 15 نغمة أو أكثر: 80% تعطي ×1.5، و90% تعطي ×2.",
+    "de": "Einmal am Tag kostenlos öffnen, nach dem Üben. Seine Größe richtet sich nach deinem besten Ergebnis heute mit 15 oder mehr Noten: 80 % bringt ×1.5, 90 % bringt ×2."
+  },
+  "Your best today ({0}+ notes): {1}%": {
+    "ja": "今日のベスト（{0}音以上）: {1}%",
+    "ko": "오늘 최고 결과({0}음 이상): {1}%",
+    "ru": "Ваш лучший результат сегодня ({0}+ нот): {1}%",
+    "hi": "आज का सबसे अच्छा नतीजा ({0}+ स्वर): {1}%",
+    "es": "Tu mejor resultado de hoy ({0}+ notas): {1}%",
+    "fr": "Ton meilleur résultat du jour ({0}+ notes) : {1} %",
+    "ar": "أفضل نتيجة لك اليوم ({0}+ نغمة): {1}%",
+    "de": "Dein bestes Ergebnis heute ({0}+ Noten): {1} %"
+  },
+  "Get {0}% on {1}+ notes today → 🪙 {2}": {
+    "ja": "今日{1}音以上で {0}% を取ると → 🪙 {2}",
+    "ko": "오늘 {1}음 이상에서 {0}%를 받으면 → 🪙 {2}",
+    "ru": "Наберите сегодня {0}% на {1}+ нотах → 🪙 {2}",
+    "hi": "आज {1}+ स्वरों पर {0}% लाओ → 🪙 {2}",
+    "es": "Consigue hoy un {0}% con {1}+ notas → 🪙 {2}",
+    "fr": "Fais {0} % sur {1}+ notes aujourd'hui → 🪙 {2}",
+    "ar": "احصل على {0}% على {1}+ نغمة اليوم ← 🪙 {2}",
+    "de": "Schaffe heute {0} % mit {1}+ Noten → 🪙 {2}"
+  },
+  "You finished a session today": {
+    "ja": "今日の練習を1回終えました",
+    "ko": "오늘 연습을 마쳤어요",
+    "ru": "Занятие на сегодня пройдено",
+    "hi": "आज एक अभ्यास पूरा हुआ",
+    "es": "Hoy terminaste una práctica",
+    "fr": "Tu as terminé une séance aujourd'hui",
+    "ar": "أنهيت جلسة تدريب اليوم",
+    "de": "Heute eine Übung abgeschlossen"
+  },
+  "First 3 stars at the song's speed: +{0} 🪙 +{1} EXP": {
+    "ja": "曲の本来の速さで初めての3つ星: +{0} 🪙 +{1} EXP",
+    "ko": "원래 속도로 첫 별 3개: +{0} 🪙 +{1} EXP",
+    "ru": "Первые 3 звезды в темпе песни: +{0} 🪙 +{1} EXP",
+    "hi": "गाने की असली गति पर पहली बार 3 तारे: +{0} 🪙 +{1} EXP",
+    "es": "Primeras 3 estrellas a la velocidad de la canción: +{0} 🪙 +{1} EXP",
+    "fr": "Premières 3 étoiles à la vitesse du morceau : +{0} 🪙 +{1} EXP",
+    "ar": "أول 3 نجوم بسرعة الأغنية الأصلية: +{0} 🪙 +{1} EXP",
+    "de": "Erste 3 Sterne im Tempo des Lieds: +{0} 🪙 +{1} EXP"
   }
 }

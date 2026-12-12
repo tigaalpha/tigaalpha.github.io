@@ -342,20 +342,27 @@ export function useGamification({ session, profile, setProfile }) {
 
   useEffect(() => { setChestAvail(chestAvailable()); }, []);
 
-  function openChestNow() {
+  /* The daily chest in two steps (owner decision 2, 2026-12-11: earned, not rolled). Any tap on a chest button opens the
+     pop-up showing what today's play has earned and what the next tier needs, and pays nothing. Its "Open" button calls
+     openChestNow("reveal"): claimChest() pays exactly what was shown, the pointer moves forward to the earned wedge (it
+     never passes one that was not earned), and the coins and EXP land when it stops. */
+  function openChestNow(step?: any) {
     if (chestOpening || !chestAvailable()) return;   // unlocked only after today's practice (see chestAvailable)
+    if (step !== "reveal") {
+      setChestReward(null); setChestSpinDeg(chestSpinAngle(0)); setChestOpen(true);
+      playUi("click");
+      return;
+    }
     getAC();
-    // resolve the real reward FIRST — the wheel only ever plays back a result
-    // that's already locked in, it never decides the outcome itself
     const r = claimChest();
-    setChestOpen(true); setChestOpening(true); setChestReward(r); setChestSpinDeg(0);
+    setChestOpen(true); setChestOpening(true); setChestReward(r);
     playUi("reward");
-    setTimeout(() => setChestSpinDeg(chestSpinAngle(r.kind)), 30); // next tick so the CSS transition animates from 0°
+    setTimeout(() => setChestSpinDeg(chestSpinAngle(r.tier)), 30); // next tick so the CSS transition animates from the x1 wedge
     setTimeout(() => {
       earnCoins(r.coins); gainExp(r.exp);
       setChestAvail(false); setChestOpening(false);
       playUi("levelup"); mascot("celebrate", 3200);
-    }, 2500);
+    }, 1800);
   }
 
   // on unmount: cancel this timer so we never setState after PianoApp is

@@ -157,10 +157,22 @@ export const RUN_COIN_RUNS = 3;
 export function runCoins(stars) {
   return stars >= 1 ? Math.min(20, 5 + 5 * stars) : 0;
 }
-/* The one chest at the end of a run, by stars (it replaced three separate
-   random bonuses). */
-export function chestChance(stars) {
-  return [0, 0.05, 0.1, 0.2][Math.max(0, Math.min(3, stars || 0))];
+/* The one chest at the end of a run (owner decision 2, 2026-12-11: no dice). It used to be a roll by stars (5 / 10 / 20 %)
+   for one of five prizes (50 EXP + 5 coins, 100 + 10, 75 + 8, 150 + 15, 30 + 3: on average 81 EXP and 8.2 coins). Now it is
+   paid on a deterministic achievement: the FIRST time a song is finished with three stars at the song's own speed, once ever
+   per song (the medal record does not separate hands, so neither does this). Its contents are fixed to the middle one of the
+   old five prizes, 75 EXP and 8 coins, just under the old average.
+   "First" is the medal record (play-along-progress recordMedal, tg_medal_<id>): three stars at full speed is the gold medal
+   (medalOf tier 3, the crown is 4), so the chest is due when a run takes the song's medal from below gold to gold or above.
+   That record only grows and the account sync merges it with max (cloud-sync packmax), so once a device has written gold no
+   merge can un-record it and the chest cannot pay again. Reading the medal and not the best-stars record (review of
+   2026-12-12) gates the chest the way the medals gate silver and up: three stars at half speed does not pay it, and does
+   not use it up either (the stars record would have said "already three stars" when the song was later played at full
+   speed). An AI-made song (meta.custom: a fresh id each time one is made) never pays it. */
+export const SONG_CHEST = { exp: 75, coins: 8, icon: "🎁" };
+export const SONG_CHEST_MEDAL = 3;
+export function songChestDue({ medalPrev = 0, medalNow = 0, custom = false } = {}) {
+  return !custom && (Number(medalPrev) || 0) < SONG_CHEST_MEDAL && (Number(medalNow) || 0) >= SONG_CHEST_MEDAL;
 }
 
 /* ── Playing the same song again (plan 25 · D1) ──
