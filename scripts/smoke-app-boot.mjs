@@ -195,8 +195,10 @@ for (const b of navBtns) {
   if (q(".pw")) {
     // owner 2026-10-10: the warm-up plan card (.todaybar, "F# Major 0/4") was struck out of the Teacher page; the Now card replaces it
     ok("Teacher page has no plan card, the Now card instead (plan 28)", !q(".todaybar") && (!!q(".nowcard")));
-    ok("Teacher page shows the goal bar at the top (plan 26 · P2)", !!q(".chatprog-top"));
-    ok("Teacher page offers the last drill to replay (plan 26 · P5)", !!q(".resumebar"));
+    // owner 2026-10-23 (crossed out on a screenshot): the streak / quest strip (plan 26 · P2, .chatprog-top) and the
+    // "play again" last-drill card (plan 26 · P5, .resumebar) are no longer rendered on the Teacher page (SenseiView gates
+    // both behind `false &&`). The check now pins that decision instead of failing on every run.
+    ok("Teacher page has no goal bar and no last-drill card (owner 2026-10-23; was plan 26 · P2 / P5)", !q(".chatprog-top") && !q(".resumebar"));
     ok("Teacher page shows the most-missed notes (plan 26 · P6)", !!q(".missbar") && qa(".misschip").length === 3);
     /* P7 renders only on a genuinely finished day, which this boot does not
        fake — so its absence here is the correct outcome, asserted so a
