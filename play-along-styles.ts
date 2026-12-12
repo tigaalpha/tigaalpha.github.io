@@ -420,4 +420,171 @@ html[data-theme="dark"] .songov.pl-themed .pl-kindnote{color:#8fe3b8}
   .songov.playal .gpw.wait,.songov.playal .gpb.wait{animation:none;filter:brightness(1.3)}
   .pl-medalslot.new{animation:none}
 }
+/* ── 2026-12-12 · the clean look (owner: "more minimal, more modern, LESS cyberpunk; the colours of the main mode — white when the
+   app is white, dark when it is dark — clean, elegant, easy to look at and easy to understand"; learners 8 to 20) ──
+   The overlay wears .playal .pl-clean during a run and on the result (.pl-night keeps every neon rule above, untouched, for the
+   player who chose the night stages). Everything here is the app's own tokens, so light, dark and the purchasable backgrounds
+   follow, and the Pathway's card language: one hairline (--bd2), one 16 px radius, one shadow scale (--sh1 / --sh2), ONE filled
+   call to action per screen (--clay-btn), the rest quiet. No glow, no gradient text, no full-screen flash; the structure rules
+   above (the sheet view's order, the landscape layout, the running light's motion, the tip line) still apply. */
+.tg .songov.playal.pl-clean{background:var(--bg);color:var(--text);--pl-ink:var(--text);--pl-dim:var(--text2);--pl-faint:var(--muted);--pl-panel:var(--card);--pl-line:var(--bd2);--pl-cyan:var(--clay-ink);--pl-run:#2cc6ff}
+/* the header: the song's name, the two pairs of switches, pause and close — quiet, on the page's own ground */
+.tg .songov.playal.pl-clean .songhdr{background:var(--bg);border-bottom:1px solid var(--bd2);color:var(--text)}
+.tg .songov.playal.pl-clean .songhtitle{color:var(--text);font-weight:600}
+.tg .songov.playal.pl-clean .cbtn{color:var(--text2);background:var(--card);border:1px solid var(--bd4);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-pausebtn{border:1px solid var(--bd4);background:var(--card);color:var(--text);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-mode,.tg .songov.playal.pl-clean .pl-view{border-color:var(--bd4);background:var(--card)}
+.tg .songov.playal.pl-clean .pl-mode button,.tg .songov.playal.pl-clean .pl-view button{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-mode button.on,.tg .songov.playal.pl-clean .pl-view button.on{background:var(--clay-t1);color:var(--clay-ink);box-shadow:inset 0 0 0 1px var(--clay)}
+.tg .songov.playal.pl-clean :is(.pl-mode,.pl-view) button:not(.on) .pl-mode-i,.songov.pl-themed :is(.pl-mode,.pl-view) button:not(.on) .pl-mode-i{filter:grayscale(1);opacity:.62}
+.tg .songov.playal.pl-clean :is(.pl-mode,.pl-view,.pl-pausebtn,.pl-toggle,.pl-link,.pl-drillbtn,.pl-seg) :focus-visible,.tg .songov.playal.pl-clean .pl-pausebtn:focus-visible,.tg .songov.playal.pl-clean .pl-toggle:focus-visible,.tg .songov.playal.pl-clean .pl-link:focus-visible{outline-color:var(--clay)}
+/* the HUD: one calm line — the score, the combo as a small pill, the accuracy; the progress a thin accent line under it */
+.tg .songov.playal.pl-clean .songhud{background:var(--bg);color:var(--muted);border-bottom:0;text-transform:none;letter-spacing:0;font-size:12px;justify-content:center;gap:18px;padding-top:6px;padding-bottom:6px}
+.tg .songov.playal.pl-clean .songhud b{color:var(--text);font-size:18px;font-weight:700;margin-left:4px;text-shadow:none}
+.tg .songov.playal.pl-clean .songhud small{color:var(--muted)}
+.tg .songov.playal.pl-clean .combostat{display:inline-flex;align-items:center;gap:2px;padding:1px 10px;border-radius:999px;border:1px solid var(--bd4);background:var(--card);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .combostat b{font-size:14px;color:var(--text);text-shadow:none}
+.tg .songov.playal.pl-clean .combostat.t2,.tg .songov.playal.pl-clean .combostat.t3,.tg .songov.playal.pl-clean .combostat.t4{border-color:var(--clay-ln);background:var(--clay-t1)}
+.tg .songov.playal.pl-clean .combostat.t2 b,.tg .songov.playal.pl-clean .combostat.t3 b,.tg .songov.playal.pl-clean .combostat.t4 b{color:var(--clay-ink);text-shadow:none}
+.tg .songov.playal.pl-clean .ghoststat.ahead{color:#2f9e6b}.tg .songov.playal.pl-clean .ghoststat.behind{color:#c4452f}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .ghoststat.ahead{color:#4fd39a}html[data-theme="dark"] .tg .songov.playal.pl-clean .ghoststat.behind{color:#ff8a7a}
+.tg .songov.playal.pl-clean .setlistpos{color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .songhud.pl-practicehud,.tg .songov.playal.pl-clean .songhud.pl-drillhud{color:var(--clay-ink);font-size:13px}
+.tg .songov.playal.pl-clean .pl-drillstop{border-color:var(--bd4);background:var(--card);color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .songprog{height:3px;background:var(--bd2)}
+.tg .songov.playal.pl-clean .songprog>div{background:var(--clay);box-shadow:none;border-radius:0 2px 2px 0}
+/* the reading strip: printed music on the app's card (music-engine PlayAlongStaff takes the clean palette) */
+.tg .songov.playal.pl-clean .songstaffwrap{background:var(--card);border-bottom:1px solid var(--bd2)}
+.tg .songov.playal.pl-clean.pl-sheet .songstaffwrap{border-top:1px solid var(--bd2);border-bottom:0}
+/* the stage frame and what is laid over it: small, crisp, never a glow */
+.tg .songov.playal.pl-clean .songstage.shake{animation:none}
+.tg .songov.playal.pl-clean .feverbg{display:none}
+.tg .songov.playal.pl-clean .songstage.fever{box-shadow:inset 0 0 0 2px var(--clay-ln)}
+.tg .songov.playal.pl-clean .feverbadge{top:10px;left:10px;transform:none;padding:3px 10px;border-radius:999px;background:var(--clay-btn,var(--clay));color:#fff;font-size:12px;font-weight:700;letter-spacing:.02em;text-shadow:none;animation:none;box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .songcount{color:var(--text);opacity:.85;font-size:76px;font-weight:700;text-shadow:none}
+.tg .songov.playal.pl-clean .songgo{color:var(--clay-ink);font-size:44px;font-weight:700;text-shadow:none}
+.tg .songov.playal.pl-clean :is(.songannounce,.songbonus){left:0;right:0;margin:0 auto;width:max-content;max-width:86%;padding:6px 14px;border-radius:999px;background:var(--card);border:1px solid var(--bd2);box-shadow:var(--sh2);font-size:15px;font-weight:700;letter-spacing:0;text-shadow:none;text-align:center;animation:pl-calmin 1.1s ease-out forwards}
+.tg .songov.playal.pl-clean .songannounce{color:var(--text);top:16%}
+.tg .songov.playal.pl-clean .songbonus{color:var(--clay-ink);top:24%}
+@keyframes pl-calmin{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
+.tg .songov.playal.pl-clean .looprecap{background:rgba(250,249,245,.9)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .looprecap{background:rgba(13,13,12,.88)}
+.tg .songov.playal.pl-clean .looprecap-stars{color:#e0a800;text-shadow:none}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .looprecap-stars{color:#ffd86b}
+.tg .songov.playal.pl-clean .looprecap-row{color:var(--text)}.tg .songov.playal.pl-clean .looprecap-next{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-hand{background:var(--card);border:1.5px solid var(--hc,var(--bd4));box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-hand-n{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-intro-hint{background:var(--card);border:1px solid var(--clay-ln);color:var(--text);box-shadow:var(--sh2)}
+.tg .songov.playal.pl-clean .bosshud{background:var(--card);border:1px solid var(--bd2);box-shadow:var(--sh1);-webkit-backdrop-filter:none;backdrop-filter:none}
+.tg .songov.playal.pl-clean .bosshud-face{filter:none}
+.tg .songov.playal.pl-clean .bosshud-track{background:var(--bd2)}
+.tg .songov.playal.pl-clean .bosshud-fill{background:var(--clay)}.tg .songov.playal.pl-clean .bosshud-fill.low{background:#d0453a}
+.tg .songov.playal.pl-clean .bosshud-pct{color:var(--text2)}
+.tg .songov.playal.pl-clean .bosshud-spark{display:none}
+.tg .songov.playal.pl-clean .bosshud-down{color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .songsrcbar{background:var(--bg);color:var(--muted)}
+.tg .songov.playal.pl-clean .songsrcbar .pl-tipline{background:var(--card2);color:var(--text);border-top:1px solid var(--bd2)}
+/* the keyboard: a real one in the app's tones — the lit key is the hand's colour (the same shade as the bar falling to it), the
+   running light a solid blue bar (no glow; its motion is the rule above), a pressed key just sinks */
+.tg .songov.playal.pl-clean .gpwrap{background:var(--card2);border-top:1px solid var(--bd2);box-shadow:none;padding-top:3px}
+.tg .songov.playal.pl-clean .gpw{background:#fff;border:1px solid rgba(20,20,19,.16);border-top:0;border-radius:0 0 7px 7px;box-shadow:inset 0 -3px 0 rgba(20,20,19,.06),0 1px 2px rgba(20,20,19,.12)}
+.tg .songov.playal.pl-clean .gpw span{color:#8a867c;font-weight:600}
+.tg .songov.playal.pl-clean .gpb{background:linear-gradient(180deg,#3a3733,#1d1b19);border:1px solid #141413;border-radius:0 0 5px 5px;box-shadow:0 2px 3px rgba(20,20,19,.3)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpwrap{background:var(--card)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw{background:#ecebe6;border-color:rgba(0,0,0,.55);box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw span{color:#6e6a60}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpb{background:linear-gradient(180deg,#2a2825,#0b0b0a);border-color:#000;box-shadow:0 2px 3px rgba(0,0,0,.6)}
+.tg .songov.playal.pl-clean .gpw.lit{background:var(--kc,var(--clay));border-color:transparent;box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
+.tg .songov.playal.pl-clean .gpw.lit span{color:#fff}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw.lit span{color:#0b1620}
+.tg .songov.playal.pl-clean .gpb.lit{background:var(--kc,var(--clay));border-color:transparent;box-shadow:inset 0 -3px 0 rgba(0,0,0,.2)}
+.tg .songov.playal.pl-clean.pl-sheet .gpw.lit,.tg .songov.playal.pl-clean.pl-sheet .gpb.lit{box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
+.tg .songov.playal.pl-clean.pl-sheet .gpw.lit span{color:#0b1620}
+.tg .songov.playal.pl-clean .gpw.pressed{filter:brightness(.95);transform:translateY(1px)}
+.tg .songov.playal.pl-clean .gpw.lit.pressed{filter:brightness(.96)}
+.tg .songov.playal.pl-clean .gpb.pressed{filter:brightness(1.25);transform:translateY(1px)}
+.tg .songov.playal.pl-clean .gpw.pressed::after,.tg .songov.playal.pl-clean .gpb.pressed::after{display:none}
+.tg .songov.playal.pl-clean .gpfinger{background:#fff;color:#141413;box-shadow:0 0 0 1px rgba(20,20,19,.25),0 1px 2px rgba(20,20,19,.25)}
+.tg .songov.playal.pl-clean .gprun{top:-3px;height:5px;border-radius:3px;background:var(--pl-run);box-shadow:0 1px 2px rgba(20,20,19,.25);animation:none}
+.tg .songov.playal.pl-clean .gpw.wrongk::before,.tg .songov.playal.pl-clean .gpb.wrongk::before{text-shadow:none}
+/* a key skin the player bought still colours the lit key (the strip / badge rule of 2026-12-11, app-css.ts): with a skin other
+   than the basic one the lit key takes the skin's colour and the hand moves to a strip along its front edge (and the finger badge) */
+body[data-skin="sunset"] .songov.pl-clean{--pl-skin:#ff7a3d}body[data-skin="neon"] .songov.pl-clean{--pl-skin:#06ffa5}body[data-skin="candy"] .songov.pl-clean{--pl-skin:#ff76d8}
+body[data-skin="gold"] .songov.pl-clean{--pl-skin:#ffd23f}body[data-skin="ocean"] .songov.pl-clean{--pl-skin:#00d4ff}body[data-skin="ice"] .songov.pl-clean{--pl-skin:#a5f3fc}
+body[data-skin="fire"] .songov.pl-clean{--pl-skin:#ff6b35}body[data-skin="galaxy"] .songov.pl-clean{--pl-skin:#a855f7}body[data-skin="jade"] .songov.pl-clean{--pl-skin:#3ddc84}
+body[data-skin="magma"] .songov.pl-clean{--pl-skin:#ff5a1a}body[data-skin="keysakura"] .songov.pl-clean{--pl-skin:#ff8fc0}body[data-skin="void"] .songov.pl-clean{--pl-skin:#a86bff}
+body[data-skin="prism"] .songov.pl-clean{--pl-skin:linear-gradient(180deg,#ff5252,#ffd23f,#06ffa5,#00d4ff,#a855f7,#ff76d8)}
+body[data-skin]:not([data-skin="aqua"]) .tg .songov.playal.pl-clean:not(.pl-sheet) :is(.gpw,.gpb).lit{background:var(--pl-skin,var(--kc));box-shadow:inset 0 -8px 0 var(--kc)}
+body[data-skin]:not([data-skin="aqua"]) .tg .songov.playal.pl-clean:not(.pl-sheet) .gpw.lit span{color:rgba(0,0,0,.62);margin-bottom:6px}
+body[data-skin]:not([data-skin="aqua"]) .tg .songov.playal.pl-clean:not(.pl-sheet) :is(.gpw,.gpb).lit .gpfinger{background:var(--kc);color:#fff}
+/* the pause sheet: one card on a light (or dark) veil, Resume the one filled button */
+.tg .songov.playal.pl-clean .pl-pause{background:rgba(250,249,245,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-pause{background:rgba(13,13,12,.84)}
+.tg .songov.playal.pl-clean .pl-pause.count{background:rgba(250,249,245,.35);-webkit-backdrop-filter:none;backdrop-filter:none}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-pause.count{background:rgba(13,13,12,.35)}
+.tg .songov.playal.pl-clean .pl-pause-card{box-sizing:border-box;padding:16px;border-radius:16px;background:var(--card);border:1px solid var(--bd2);box-shadow:var(--sh2)}
+.tg .songov.playal.pl-clean .pl-pause-t{color:var(--text);font-weight:600}
+.tg .songov.playal.pl-clean .pl-pause-n{color:var(--text);text-shadow:none;font-weight:700}
+/* buttons: the app's own — the filled terracotta for the one thing to do, quiet cards for the rest */
+.tg .songov.playal.pl-clean .songbtn.go{background:var(--clay-btn);color:#fff;border:0;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 16px -10px rgba(185,83,47,.9)}
+.tg .songov.playal.pl-clean .songbtn.ghost{background:var(--card);border:1px solid var(--bd4);color:var(--text2);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-seg{border:1px solid var(--bd4);background:var(--card2)}
+.tg .songov.playal.pl-clean .pl-seg-lbl{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-seg button{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-seg button.on{background:var(--card);color:var(--clay-ink);box-shadow:inset 0 0 0 1px var(--clay),var(--sh1)}
+.tg .songov.playal.pl-clean .pl-toggle{border:1px solid var(--bd4);background:var(--card2);color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-toggle.on{border-color:var(--clay);background:var(--clay-t1);color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .pl-link{color:var(--text2);text-decoration-color:var(--bd5)}
+/* the result: the stars and the one big number first, then ONE "do this next" card (a Pathway card) with the one filled button */
+.tg .songov.playal.pl-clean .songresult{background:var(--bg);color:var(--text)}
+.tg .songov.playal.pl-clean .pl-bigstars span{color:rgba(20,20,19,.14)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-bigstars span{color:rgba(250,249,245,.16)}
+.tg .songov.playal.pl-clean .pl-bigstars span.on{color:#e0a800;text-shadow:none}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-bigstars span.on{color:#ffd86b}
+.tg .songov.playal.pl-clean .pl-res-acc{background:none;-webkit-background-clip:border-box;background-clip:border-box;-webkit-text-fill-color:currentColor;color:var(--text)}
+.tg .songov.playal.pl-clean .pl-res-score{color:var(--muted)}.tg .songov.playal.pl-clean .pl-res-score b{color:var(--text)}
+.tg .songov.playal.pl-clean .pl-res-split{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-res-split span{background:var(--card);border:1px solid var(--bd2);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-res-split b{color:var(--text)}
+.tg .songov.playal.pl-clean .pl-tag{border-color:var(--bd4);color:var(--text2);background:var(--card)}
+.tg .songov.playal.pl-clean .pl-tag.gold{border-color:rgba(224,168,0,.5);color:#8a5c00;background:rgba(255,216,107,.12)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-tag.gold{color:#ffd86b}
+.tg .songov.playal.pl-clean .pl-medalslot small{color:var(--muted)}
+.tg .songov.playal.pl-clean .pl-medal.m4{box-shadow:inset 0 0 0 2px rgba(255,255,255,.45)}
+.tg .songov.playal.pl-clean .pl-res-pay{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-coach{background:var(--card);border:1px solid var(--bd2);border-radius:16px;box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-do-hd{color:var(--clay-ink)}.tg .songov.playal.pl-clean .pl-do.k-stretch .pl-do-hd{color:#8a5c00}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-do.k-stretch .pl-do-hd{color:#ffd86b}
+.tg .songov.playal.pl-clean .pl-do-title{color:var(--text)}
+.tg .songov.playal.pl-clean .pl-do-why{color:var(--text2)}
+.tg .songov.playal.pl-clean .songbtn.go.pl-drillbtn{background:var(--clay-btn);color:#fff;border:0}
+.tg .songov.playal.pl-clean .pl-drillbtn:not(.songbtn){border-color:var(--bd4);background:var(--card2);color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .pl-bar{background:var(--card3);color:#fff;box-shadow:none}
+.tg .songov.playal.pl-clean .pl-bar.ok{background:#2f9e6b}.tg .songov.playal.pl-clean .pl-bar.mid{background:#e0a800;color:#141413}.tg .songov.playal.pl-clean .pl-bar.bad{background:#d0453a}
+.tg .songov.playal.pl-clean .pl-bar.none{background:var(--card3)}
+.tg .songov.playal.pl-clean .pl-bars-cap{color:var(--muted)}
+.tg .songov.playal.pl-clean .pl-rep-line{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-coach .pl-coach-goal,.tg .songov.playal.pl-clean .pl-coach-goal{color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .pl-tip{color:var(--text2)}.tg .songov.playal.pl-clean .pl-tip-badge{background:var(--clay-t2);color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .pl-mood-q{color:var(--text2)}
+.tg .songov.playal.pl-clean .pl-mood-btn{border:1px solid var(--bd4);background:var(--card);color:var(--text);box-shadow:var(--sh1)}
+.tg .songov.playal.pl-clean .pl-mood-thanks{color:var(--muted)}
+.tg .songov.playal.pl-clean .songresult-grid>div{background:var(--card);border:1px solid var(--bd2)}
+.tg .songov.playal.pl-clean .songresult-grid span{color:var(--muted)}.tg .songov.playal.pl-clean .songresult-grid b{color:var(--text)}
+.tg .songov.playal.pl-clean .pl-grades span{background:var(--card2)}
+.tg .songov.playal.pl-clean .pl-grades .g-p{color:var(--clay-ink)}.tg .songov.playal.pl-clean .pl-grades .g-g{color:#0e6d9a}.tg .songov.playal.pl-clean .pl-grades .g-o{color:var(--text2)}.tg .songov.playal.pl-clean .pl-grades .g-m{color:#c4452f}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-grades .g-g{color:#7fd3ff}html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-grades .g-m{color:#ff8a7a}
+.tg .songov.playal.pl-clean .drillcard{background:var(--card);border:1px solid var(--bd2)}
+.tg .songov.playal.pl-clean .drillcard-title,.tg .songov.playal.pl-clean .drillseg-num{color:var(--clay-ink)}
+.tg .songov.playal.pl-clean .drillseg{background:var(--card2);border-color:var(--bd2);color:var(--text)}
+.tg .songov.playal.pl-clean .songanalysis{background:var(--card);border:1px solid var(--bd2)}
+.tg .songov.playal.pl-clean .concertrecap{background:var(--card);border:1px solid var(--bd2)}.tg .songov.playal.pl-clean .concertrecap-title{color:var(--clay-ink);text-shadow:none}
+.tg .songov.playal.pl-clean .pl-pvp{background:var(--card2);border:1px solid var(--bd4);color:var(--text)}
+.tg .songov.playal.pl-clean .pl-code{background:var(--card);border:1px solid var(--bd5);color:var(--text)}
+.tg .songov.playal.pl-clean .pl-roomcode{color:var(--text)}.tg .songov.playal.pl-clean .pl-muted{color:var(--muted)}
+.tg .songov.playal.pl-clean .kshelf-card{background:var(--card);color:var(--text)}
+.tg .songov.playal.pl-clean .pl-practice-done{color:var(--text)}.tg .songov.playal.pl-clean .pl-practice-sub{color:var(--text2)}
+/* the ready screen's stage switch (More options): the same segmented control as the others */
+.songov.pl-themed .pl-lookseg button{min-height:38px}
+@media (prefers-reduced-motion: reduce){.tg .songov.playal.pl-clean :is(.songannounce,.songbonus){animation:none}}
 `;

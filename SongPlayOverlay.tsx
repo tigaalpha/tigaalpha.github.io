@@ -12,6 +12,7 @@ import { barsToSeg } from "./mistake-drill";
 import { useWeekly } from "./play-along-online";
 
 import { pickT, xl, by } from "./lang-extra";
+import { appIsDark, handColorFor, staffPalette } from "./play-along-look";
 import { buildShareUrl } from "./share-links";
 import { track as trackEvent } from "./analytics";
 /** "Song of the week" line for the ready screen: shown only when the chosen song is this week's, with the top of the board. Honour only, pays nothing. */
@@ -38,6 +39,16 @@ function WeeklyLine({ songId, T }: { songId: string; T: (th: string, en: string,
    song, the result screen plays it again. Everything else is folded away
    until it is wanted, and every button leads somewhere inside Play Along. ── */
 const T3 = (lang) => (th, en, zh) => pickT(lang, th, en, zh);
+/* the app's light / dark mode, followed while Play Along is open (App.tsx sets document.documentElement.dataset.theme) */
+function useAppDark() {
+  const [dark, setDark] = useState(() => appIsDark());
+  useEffect(() => {
+    let mo = null;
+    try { mo = new MutationObserver(() => setDark(appIsDark())); mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] }); } catch (e) {}
+    return () => { try { if (mo) mo.disconnect(); } catch (e) {} };
+  }, []);
+  return dark;
+}
 
 /* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
    One row into the unified activity journal (k="share") from the result
@@ -162,11 +173,11 @@ const PaHud = memo(function PaHud({ store, lang, pvpOnline, onStopDrill, practic
     </>
   );
 });
-const PaStaff = memo(function PaStaff({ store, songMeta, handMode, sheet = false }) {
+const PaStaff = memo(function PaStaff({ store, songMeta, handMode, sheet = false, pal = null }) {
   const win = useGameField(store, "songStaffNotes");
   return (
     <div className={`songstaffwrap${handMode === "both" ? " grand" : ""}`}>
-      <PlayAlongStaff notes={win.list} startBeat={win.startBeat} spanBeats={win.spanBeats} margin={win.margin || 0} liveClock={store.staffClock || null} songMeta={songMeta} handMode={handMode} trim={sheet ? 16 : 0} />
+      <PlayAlongStaff notes={win.list} startBeat={win.startBeat} spanBeats={win.spanBeats} margin={win.margin || 0} liveClock={store.staffClock || null} songMeta={songMeta} handMode={handMode} trim={sheet ? 16 : 0} pal={pal} />
     </div>
   );
 });
@@ -255,7 +266,9 @@ const PaHands = memo(function PaHands({ store, handMode, lang }) {
     </div>
   );
 });
-const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
+/* "Clean" as the name of the stage's look ("Clean" in the shared catalog means cleanliness), in every language */
+const LOOK_CLEAN = { th: "เรียบง่าย", en: "Clean", zh: "简洁", ja: "シンプル", ko: "깔끔하게", ru: "Простая", hi: "सादा", es: "Limpio", fr: "Épuré", ar: "بسيط", de: "Schlicht" };
+const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote, tone = "night" }) {
   const lit1 = useGameField(store, "songNextLit");
   const lit2 = useGameField(store, "songNextLit2");
   const fm = useGameField(store, "songFingerMap");
@@ -268,13 +281,15 @@ const PaPiano = memo(function PaPiano({ store, handMode, sheet, onNote }) {
   const litSet = useMemo(() => [lit1, lit2].filter(Boolean), [lit1, lit2]);
   // each lit key glows in its hand's colour, the colour of the bar falling to it (right cyan-blue, left orange); the sheet view
   // has no bars, so its lit keys wear one neon blue instead (owner, 2026-10-01 — the colour is in the styles, `.pl-sheet .gpw.lit`)
+  // the clean look tunes the hand's colour to the mode, the same shade as the bar falling to the key (play-along-look handColorFor)
   const litColors = useMemo(() => {
     if (sheet) return null;
+    const col = (h) => (tone === "night" ? handColor(h) : handColorFor(h, tone === "dark"));
     const m = {};
-    if (lit1) m[lit1] = handColor(hand1);
-    if (lit2) m[lit2] = handColor("left");
+    if (lit1) m[lit1] = col(hand1);
+    if (lit2) m[lit2] = col("left");
     return m;
-  }, [lit1, lit2, hand1, sheet]);
+  }, [lit1, lit2, hand1, sheet, tone]);
   // the running light (owner, 2026-10-01: it must be on the keys in every mode — falling or sheet, backing track or metronome,
   // practice, drills, every hand): along the top of the keys, to the key that is due next. It remembers where it was so
   // that the edge facing the way it goes leads and the other follows — it stretches across, then settles. The memory is
@@ -452,11 +467,16 @@ const PaSetlistBadge = memo(function PaSetlistBadge({ store, lang }) {
   return <div className="setlistpos ready">🎤 {lc.setlistSong} {setlist.idx + 1}/{setlist.total}</div>;
 });
 
-export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songMeta, lang, songPhase, songResult, songCanvasRef, songDataRef, songTempo, setSongTempo, songAutoLoop, setSongAutoLoop, songInputRef, songAnalysisBusy, songAnalysis, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, profile, exitSong, startSongPlay, previewSong, shareCard, shareLine, styleTransform, songTigaTip = null, playAlongHand, changePlayAlongHand, drillPlan, drillActive, drillCleared = [], startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp = "track", setSongAccomp, songView = "fall", setSongView, songBand = 2, setSongBand, songFx = true, setSongFx, songPractice = false, songGfx = "auto", setSongGfx, songIntro, startIntro, skipIntro, sfxMuted, onToggleSfx, onRemind = null }) {
+export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songMeta, lang, songPhase, songResult, songCanvasRef, songDataRef, songTempo, setSongTempo, songAutoLoop, setSongAutoLoop, songInputRef, songAnalysisBusy, songAnalysis, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, profile, exitSong, startSongPlay, previewSong, shareCard, shareLine, styleTransform, songTigaTip = null, playAlongHand, changePlayAlongHand, drillPlan, drillActive, drillCleared = [], startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp = "track", setSongAccomp, songView = "fall", setSongView, songLook = "clean", setSongLook = null, songBand = 2, setSongBand, songFx = true, setSongFx, songPractice = false, songGfx = "auto", setSongGfx, songIntro, startIntro, skipIntro, sfxMuted, onToggleSfx, onRemind = null }) {
   const lc = L[lang];
   const T = T3(lang);
   const store = gameStore;
   const [moreOpen, setMoreOpen] = useState(false);
+  /* the look (owner, 2026-12-12): clean, in the app's own light / dark colours, unless the player chose the night stages */
+  const dark = useAppDark();
+  const night = songLook === "night";
+  const tone = night ? "night" : dark ? "dark" : "light";
+  const staffPal = useMemo(() => (night ? null : staffPalette(dark)), [night, dark]);
   /* the ready screen's "More options" (loop, the bars' labels, the online duel): closed by default and never saved anywhere. Two things open it by themselves, so that nothing that is ON
      is ever out of sight: Loop left on from an earlier song of this visit, and a duel room (opened from here, or by an invitation link) whenever its state changes. */
   const [readyMore, setReadyMore] = useState(() => !!songAutoLoop);
@@ -570,7 +590,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
     // The neon world (.playal) is the game itself. While a song waits to start
     // the screen wears the app's own theme instead — white in light mode, dark
     // in dark mode (owner, 2026-09-30) — and the neon starts with the song.
-    <div className={"songov " + (songPhase === "ready" ? "pl-themed" : "playal") + (sheetView ? " pl-sheet" : "")}>
+    <div className={"songov " + (songPhase === "ready" ? "pl-themed" : "playal " + (night ? "pl-night" : "pl-clean")) + (sheetView ? " pl-sheet" : "")} data-look={night ? "night" : "clean"}>
       <div className="songhdr">
         <div className="songhtitle">{tr(songMeta, lang)}</div>
         <div className="pl-hdr-btns">
@@ -586,7 +606,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
       {songPhase === "playing" && (
         <>
           <PaHud store={store} lang={lang} pvpOnline={pvpOnline} onStopDrill={endDrill} practice={songPractice} />
-          <PaStaff store={store} songMeta={songMeta} handMode={playAlongHand} sheet={sheetView} />
+          <PaStaff store={store} songMeta={songMeta} handMode={playAlongHand} sheet={sheetView} pal={staffPal} />
         </>
       )}
 
@@ -683,6 +703,17 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                         </button>
                       </div>
                       {!sheetView && <LabelMode store={store} lang={lang} />}
+                      {/* the stage behind the notes (owner, 2026-12-12): the clean one in the app's colours by default, or the ten night places, one at random per song */}
+                      {setSongLook && (
+                        <div className="pl-seg pl-lookseg" role="group" aria-label={T("ฉากหลังของเพลง", "The stage behind the notes", "音符后面的舞台")}>
+                          <span className="pl-seg-lbl">{T("ฉาก", "Stage", "舞台")}</span>
+                          {["clean", "night"].map(v => (
+                            <button key={v} className={songLook === v ? "on" : ""} aria-pressed={songLook === v} data-look={v} onClick={() => setSongLook(v)}>
+                              {v === "clean" ? by(LOOK_CLEAN, lang) : T("ฉากกลางคืน", "Night stages", "夜景舞台")}
+                            </button>
+                          ))}
+                        </div>
+                      )}
                       <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
                     </div>
                   </div>
@@ -696,7 +727,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
 
       {songPhase === "playing" && (
         <>
-          <PaPiano store={store} handMode={playAlongHand} sheet={sheetView} onNote={(n) => songInputRef.current({ note: n, freq: null, source: "tap" })} />
+          <PaPiano store={store} handMode={playAlongHand} sheet={sheetView} tone={tone} onNote={(n) => songInputRef.current({ note: n, freq: null, source: "tap" })} />
           <PaSrc store={store} lang={lang} intro={intro} />
         </>
       )}

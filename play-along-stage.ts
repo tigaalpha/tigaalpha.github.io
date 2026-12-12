@@ -36,7 +36,19 @@
    halved. ── */
 
 import { drawFutureScene, FUTURE_PAL } from "./future-scenes";
+import { readStagePalette } from "./play-along-look";
 const TAU = Math.PI * 2;
+
+/* ── the look (owner, 2026-12-12: "more minimal, more modern, LESS cyberpunk, in the colours of the main mode") ──
+   "clean", the default: a calm surface in the app's own colours (play-along-look.ts reads the tokens), lanes as hairlines,
+   the hit-line in the accent, and nothing that moves on its own — no city, wheel, stars, beams or glow. "night": everything
+   below, as it was, the ten places at random (the player's choice in the ready screen's "More options", tg_pa_look).
+   The hook sets the look (and the palette it read from the tokens) before it paints; a world is kept per look, palette
+   and size, so a change of light / dark mode is simply another world, painted once. */
+let LOOK = "clean", PAL = null;
+export function setStageLook(look, pal = null) { LOOK = look === "night" ? "night" : "clean"; if (pal) PAL = pal; else if (LOOK === "clean" && !PAL) { try { PAL = readStagePalette(null); } catch (e) {} } }
+export const stageLook = () => LOOK;
+export const stagePal = () => PAL;
 
 /* ── ten places (owner, 2026-10-12: "ten backdrops, a different one at random for each song") ──
    0 is the neon city below; 1–9 are the hand-drawn futuristic places of future-scenes.ts (also the PvP arena's),
@@ -94,6 +106,7 @@ export function wheelSprite(R, dpr) {
    worldSteps(...) → { world, steps }: the steps are run in order (all at once, or one per idle slice — see paintWorld);
    the world is complete when the last has run. */
 export function worldSteps(W, H, dpr, fx2) {
+  if (LOOK !== "night") return cleanWorldSteps(W, H, dpr, fx2);
   const hz = H * 0.8, wx = W * 0.5, wy = H * 0.3, wR = Math.min(W * 0.42, H * 0.24);
   const cv = canvas(W * dpr, H * dpr), nx = cv.getContext("2d");
   nx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -123,7 +136,24 @@ export function worldSteps(W, H, dpr, fx2) {
   ];
   return { world, steps };
 }
-const worldKey = (W, H, dpr, fx2) => `${W}|${H}|${dpr}|${fx2 ? 1 : 0}|t${THEME}`;
+const worldKey = (W, H, dpr, fx2) => LOOK !== "night" ? `${W}|${H}|${dpr}|${cleanPal().key}` : `${W}|${H}|${dpr}|${fx2 ? 1 : 0}|t${THEME}`;
+function cleanPal() { if (!PAL) PAL = readStagePalette(null); return PAL; }
+/* The clean world: the page's own ground, one very soft gradient toward the keys, painted once. It has no moving parts at any
+   graphics level (no sprites, no wheel, no window layer), so the frame loop draws one bitmap and the bars. */
+function cleanWorldSteps(W, H, dpr, fx2) {
+  const pal = cleanPal();
+  const cv = canvas(W * dpr, H * dpr), nx = cv.getContext("2d");
+  nx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const world: any = { key: worldKey(W, H, dpr, fx2), cv, W, H, dpr, hz: H * 0.8, wx: W * 0.5, wy: H * 0.3, wR: Math.min(W * 0.42, H * 0.24), winTop: 0, win: null, wheel: null, spr: null, stars: [], beacons: [], signs: [], cars: false, bakeMs: 0, clean: true, pal };
+  const steps = [() => {
+    const t0 = performance.now();
+    const g = nx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, pal.stageTop); g.addColorStop(1, pal.stageBot);
+    nx.fillStyle = g; nx.fillRect(0, 0, W, H);
+    world.bakeMs += performance.now() - t0;
+  }];
+  return { world, steps };
+}
 const flush = (world) => world.cv.getContext("2d").getImageData(0, 0, 1, 1);      // a canvas's work is deferred until something reads it: make the bake pay it, not the first frame
 /* A world painted from start to finish, kept by no one (the tests and the profiler use it). */
 export function bakeWorld(W, H, dpr, fx2) {
@@ -157,6 +187,7 @@ export function composeStage(world, L) {
   const { W, H, dpr } = world, cv = canvas(W * dpr, H * dpr), nx = cv.getContext("2d");
   nx.globalCompositeOperation = "copy"; nx.drawImage(world.cv, 0, 0); nx.globalCompositeOperation = "source-over";
   nx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  if (world.clean) return composeClean(nx, cv, world, L);
   const { hitY, noteScale, lanes, octLines } = L, n = lanes.length;
   /* Depth (2026-12-10): the world is the backdrop, the bars are the game. A dark veil over the whole play field, deepest where
      the eye reads (the lower half, down to the hit-line), takes the backdrop's bright shapes (windows, signs, the moon) down
@@ -203,6 +234,42 @@ export function composeStage(world, L) {
   }
   nx.globalCompositeOperation = "source-over"; nx.lineWidth = 1;
   return cv;
+}
+
+/* The clean stage's lanes: a hairline on each edge (one stroked path), a faint fill under a black key's lane, a firmer line
+   where an octave starts (its C), the shelf the keys sit under, and the hit-line in the app's accent with a small pad in the
+   hand's colour where each lane lands. No glow, no blend modes: it reads the same on white and on dark. */
+function composeClean(nx, cv, world, L) {
+  const { W, H } = world, pal = world.pal || cleanPal();
+  const { hitY, lanes, octLines } = L, n = lanes.length;
+  nx.fillStyle = pal.blackLane;
+  for (let i = 0; i < n; i++) { const f = lanes[i]; if (!f.black) continue; const cw = f.w * W; nx.fillRect(f.cx * W - cw / 2, 0, cw, hitY); }
+  nx.beginPath();
+  for (let i = 0; i < n; i++) {
+    const f = lanes[i], cw = f.w * W, cx = Math.round(f.cx * W - cw / 2);
+    nx.moveTo(cx + 0.5, 0); nx.lineTo(cx + 0.5, hitY);
+    nx.moveTo(Math.round(cx + cw) - 0.5, 0); nx.lineTo(Math.round(cx + cw) - 0.5, hitY);
+  }
+  nx.strokeStyle = pal.lane; nx.lineWidth = 1; nx.stroke();
+  if (octLines && octLines.length) {
+    nx.beginPath();
+    for (const fr of octLines) { const ox = Math.round(fr * W) + 0.5; nx.moveTo(ox, 0); nx.lineTo(ox, hitY); }
+    nx.strokeStyle = pal.octave; nx.lineWidth = 1; nx.stroke();
+  }
+  nx.fillStyle = pal.shelf; nx.fillRect(0, hitY, W, H - hitY);
+  nx.fillStyle = pal.hit; nx.fillRect(0, hitY - 1.25, W, 2.5);
+  for (let i = 0; i < n; i++) {
+    const f = lanes[i], cw = f.w * W, px = f.cx * W - cw / 2 + 2;
+    nx.fillStyle = pal.hand(f.hue);
+    nx.globalAlpha = 0.5; nx.beginPath(); roundRectPath(nx, px, hitY - 2.5, Math.max(2, cw - 4), 5, 2.5); nx.fill();
+  }
+  nx.globalAlpha = 1;
+  return cv;
+}
+function roundRectPath(c, x, y, w, h, r) {
+  r = Math.min(r, w / 2, h / 2);
+  c.moveTo(x + r, y); c.lineTo(x + w - r, y); c.arcTo(x + w, y, x + w, y + r, r); c.lineTo(x + w, y + h - r); c.arcTo(x + w, y + h, x + w - r, y + h, r);
+  c.lineTo(x + r, y + h); c.arcTo(x, y + h, x, y + h - r, r); c.lineTo(x, y + r); c.arcTo(x, y, x + r, y, r); c.closePath();
 }
 
 function vignette(cx, W, H) {

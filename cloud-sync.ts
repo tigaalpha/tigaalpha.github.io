@@ -134,7 +134,7 @@ const EXCLUDE = new Set(Object.keys(EXCLUDE_WHY));
 // device-local: preferences about THIS phone, caches, banners, calibration, test and cheat doors, other people's data
 const LOCAL_WHY: Record<string, string> = {
   tg_3d_dbg: "device gfx", tg_3d_tier: "device gfx", tg_3d_tier_auto: "device gfx", tg_gfx_tier: "device gfx", tg_adv_gfx: "device gfx",
-  tg_adv_music: "device sound", tg_pa_gfx: "device gfx", tg_pa_gfx_mode: "device gfx", tg_pa_gfx_ok: "device gfx", tg_pa_stage: "device canvas size",
+  tg_adv_music: "device sound", tg_pa_gfx: "device gfx", tg_pa_gfx_mode: "device gfx", tg_pa_gfx_ok: "device gfx", tg_pa_stage: "device canvas size", tg_pa_look: "device look: the Play Along stage of THIS screen, clean in the app's colours or the night stages (owner 2026-12-12: remembered per device)",
   tg_ah_snd: "device sound", tg_col3d: "test / gfx switch", tg_ranch3d: "test / gfx switch", tg_fpv: "device view mode", tg_ux2: "device ui switch",
   tg_mode: "light / dark of this screen", tg_chat_piano: "device ui", tg_chat_active: "view state", tg_adv_sector: "view state",
   tg_admin_pay_seen: "the admin device in hand must still see a payment", tg_adv_raid: "display copy of a server counter",
