@@ -94,13 +94,16 @@ async function fetchBytes(url: string): Promise<ArrayBuffer | null> {
 }
 /* Fetches and decodes every kept note of the given instruments (about 150-330 KB each). Resolves true when ALL of them are ready; an instrument that fails
    stays unavailable and the rest still load. Safe to call again: a loaded or loading instrument is not fetched twice. */
-export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise<boolean> {
+/* `after` (2026-12-12 review): the instruments are ASKED FOR now (a run that starts later lets them land, as above) but nothing of them is
+   requested before `after` settles: preloadBandSamples() gives the string section the line to itself first. */
+export function loadBandSamples(ctx: BaseAudioContext, insts: string[], after: Promise<unknown> | null = null): Promise<boolean> {
   const jobs = insts.map((name) => {
     if (_insts.has(name)) return Promise.resolve(true);
     const run = _loading.get(name);
     if (run) return run;
     const p = (async () => {
       await idle();                                                               // (asked for during a run: nothing is requested until it is over)
+      if (after) { try { await after; } catch (_e) { /* the head start is over either way */ } }
       const mf = await manifest();
       const spec = mf && mf[name];
       if (!spec || !spec.notes || !spec.notes.length) return false;

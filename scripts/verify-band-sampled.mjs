@@ -647,7 +647,7 @@ async function songKit() {
   const noteMidi = (n) => { const m = /^([A-G][#b]?)(-?\d+)$/.exec(n); if (!m) return null; const pc = me._PCI[m[1].toUpperCase()]; return pc == null ? null : (parseInt(m[2], 10) + 1) * 12 + pc; };
   /* a song the way use-play-along.ts bandArr() and makeBand() hand it to the band: its mood (none when the model is not sure of a dark
      one), its style (its genre, or the one its mood names), its chords with that style's options, its tune */
-  const arr = (song, genre = "") => { const bpb = bpbOf(song.id), g = genre || SONG_GENRES[song.id] || song.sty || ""; let mood = null; try { mood = MOOD.songMood(song, { bpb, genre: g, key: me.detectSongKey(song) }); } catch (e) { mood = null; } if (mood && mood.sure === false) mood = null; return { bpb, mood, style: g || (mood ? mood.style : "") }; };
+  const arr = (song, genre = "") => { const bpb = bpbOf(song.id), g = genre || SONG_GENRES[song.id] || song.sty || ""; let read = null; try { if (!song.drill) read = MOOD.songMood(song, { bpb, genre: g, key: me.detectSongKey(song) }); } catch (e) { read = null; } const mood = read && read.sure === false ? null : read; return { bpb, mood, style: BANDN.bandStyleOf ? BANDN.bandStyleOf(g, read, !!song.drill) : g || (mood ? mood.style : "") }; };      // (bandStyleOf: the rule bandArr plays by, 2026-12-12)
   const cfgOf = (song, maxBars = 16, forceStyle = "") => {
     const a = arr(song, forceStyle), style = forceStyle || a.style, pickup = me.pickupBeatsOf(song.seq, a.bpb) || 0;
     let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...BANDN.bandChordOpts(style, a.mood) });
@@ -695,7 +695,21 @@ async function songKit() {
   const slowest = (list) => list.slice().sort((p, q) => p.s.bpm - q.s.bpm || (p.s.id < q.s.id ? -1 : 1));
   for (const ch of ["tender", "nostalgic", "melancholy"]) { let k = 0; for (const y of slowest(usable.filter((u) => u.a.mood && u.a.mood.character === ch))) { if (k >= 3) break; if (addS("stress " + ch, y)) k++; } }
   { let k = 0; for (const y of slowest(usable.filter((u) => !u.a.mood && BANDN.BAND_STYLES[u.a.style]))) { if (k >= 4) break; if (addS("stress (no mood)", y)) k++; } }
-  SONGLIST = { picks, stress, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id) };
+  /* (2026-12-12 review) the two kinds of song that used to reach the plain band: the first original of the player's catalogue (shard 00,
+     in its own order) with no genre and a dark reading the model is not sure of, and a generated drill (a natural minor scale) */
+  let unsure = null;
+  try {
+    const d = JSON.parse(fs.readFileSync(path.join(PUB, "originals/songs-00.json"), "utf8"));
+    for (const raw of Array.isArray(d.songs) ? d.songs : Object.values(d.songs)) {
+      if (raw.sty || SONG_GENRES[raw.id]) continue;
+      const seq = raw.seq.split(" ").map((t) => { const i = t.indexOf(":"); return [t.slice(0, i), +t.slice(i + 1)]; });
+      const meta = { id: raw.id, seq, bpm: raw.bpm, diff: raw.diff, key: raw.key || "", mode: raw.mode || "", meter: raw.meter || "4/4", original: true };
+      let rd = null; try { rd = MOOD.songMood(meta, { bpb: bpbOf(meta.id), genre: "", key: me.detectSongKey(meta) }); } catch (e) { rd = null; }
+      if (rd && rd.sure === false && seq.filter(([n]) => n !== "R").length >= 24) { unsure = { meta, read: rd }; break; }
+    }
+  } catch (e) { unsure = null; }
+  const drill = me.makeScaleSong ? me.makeScaleSong("A", "A", "natural minor", { th: "", en: "A natural minor", zh: "" }, 84) : null;
+  SONGLIST = { picks, stress, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id), unsure, drill };
   return SONGLIST;
 }
 
@@ -940,7 +954,7 @@ if (want("strings")) {
   const K = await songKit();
   const MF = JSON.parse(fs.readFileSync(path.join(PUB, "band-samples/manifest.json"), "utf8")).instruments;
   const STRSETS = ["strings_ens", "strings_reg", "strings_trem", "strings_pizz", "strings_pizz_rr"];
-  const STRVOICES = ["pad", "bed", "drone", "pedal", "line", "answer", "lament", "pizz", "hold"];
+  const STRVOICES = ["pad", "bed", "drone", "pedal", "line", "answer", "lament", "pizz", "hold"], B_STYLES = Object.keys(BANDN.BAND_STYLES);
   const runStr = (pg, c, o) => pg.evaluate(([cfg, opt]) => window.__strRun(cfg, opt), [c, o || {}]);
   const add = (into, from) => { for (const k of Object.keys(from)) into[k] = (into[k] || 0) + from[k]; };
   const nameOf = (c) => `${c.id.slice(0, 44)} [${c.style}${c.mood ? ", " + c.mood.character : ""}]`;
@@ -970,9 +984,26 @@ if (want("strings")) {
   ok(STRVOICES.every((v) => tot.tags["str:" + v] > 0), `each of the ${STRVOICES.length} string voices sounded in these runs (${STRVOICES.join(", ")})` + (STRVOICES.every((v) => tot.tags["str:" + v] > 0) ? "" : "   NEVER: " + STRVOICES.filter((v) => !(tot.tags["str:" + v] > 0)).join(", ")));
   ok(tremRuns.length >= 10 && tremRuns.every((x) => x.n > 0), `the tremolo is the players' own: every song of a tense, dramatic or mysterious character plays strings_trem at a combo of 12 (${tremRuns.length} runs, fewest ${Math.min(...tremRuns.map((x) => x.n))} notes)`);
 
+  /* 1b ── (2026-12-12 review) the songs that used to get the PLAIN band, and with it its sawtooth string pad: a song with no genre whose
+     dark reading is not sure, and a generated drill. bandStyleOf (play-along-band.ts) gives both a styled band without the mood's
+     devices: with its sets present no OscillatorNode is started for a string voice, and every string note of the log is a recording.
+     Proven able to fail: the same song played as before (style "", the plain band) leaves its pad's notes unplayed by any recording. */
+  {
+    const rows = [];
+    for (const [what, song] of [["an original with no genre and an unsure dark reading", K.unsure && K.unsure.meta], ["a generated drill (a natural minor scale)", K.drill]]) {
+      const c = song ? K.cfgOf(song, 16) : null;
+      if (!c) { ok(false, `${what}: no such song to play (${song ? song.id : "none found"})`); continue; }
+      const runs = [await runStr(page, c, { combo: 12, vamp: true }), await runStr(page, c, { combo: 4 })], old = await runStr(page, { ...c, style: "" }, { combo: 12 });
+      rows.push({ what, c, runs, old });
+      console.log(`   ${pad(what + " (" + c.id + ")", 70)} style "${c.style}", mood ${c.mood ? c.mood.character : "none"}${K.unsure && song === K.unsure.meta ? " (the reading: " + K.unsure.read.character + ", not sure)" : ""}: ${runs.map((r) => `${r.strPlayed} string notes recorded, ${r.strOsc} string oscillators`).join("; ")} · as before (the plain band): ${old.missingN} of ${old.strLog} pad and drone notes played by no recording, ${Object.values(old.osc).reduce((a, b) => a + b, 0)} oscillators`);
+    }
+    ok(rows.length === 2 && rows.every((x) => B_STYLES.includes(x.c.style) && !x.c.mood && x.runs.every((r) => r.strOsc === 0 && r.missingN === 0 && r.strPlayed > 0)), `the songs that used to get the plain band (an original with no genre whose dark reading is not sure; a drill) play a styled band (${rows.map((x) => x.c.style).join(", ")}) without the mood's devices, and their strings are recordings: no string oscillator, every string note of the log played from a string set`);
+    ok(rows.length === 2 && rows.every((x) => x.old.missingN > 0), `switch: the same songs played the way they were (the plain band, style "") -> ${rows.map((x) => x.old.missingN).join(", ")} string notes of the log played by no recording (its sawtooth pad): the check turns red`);
+  }
+
   /* 2 ── the sets absent at Start */
   const find = (style, ch) => K.cover.find((c) => c.why === "coverage" && c.style === style && (c.mood ? c.mood.character : "") === (ch || ""));
-  const WAIT = [find("classical", "tense"), find("romantic", "nostalgic"), find("kids", "joyful"), find("classical", "playful"), find("impressionism", "mysterious"), find("jazz", ""), find("baroque", ""), find("classical", "")].filter(Boolean);
+  const WAIT = [find("classical", "tense"), find("romantic", "nostalgic"), find("kids", "joyful"), find("classical", "playful"), find("impressionism", "mysterious"), find("soul", ""), find("baroque", ""), find("classical", "")].filter(Boolean);
   const lateOf = (c) => BANDN.bandSampleNames(c.style, c.mood).filter((nm) => STRSETS.includes(nm));
   const waitRows = [];
   for (const c of WAIT) {

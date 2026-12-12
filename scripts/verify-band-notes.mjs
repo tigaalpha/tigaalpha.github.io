@@ -178,7 +178,7 @@ function arrangement(song, B = band) {
   const genre = SONG_GENRES[song.id] || song.sty || "";
   let read = null; try { read = moodMod.songMood(song, { bpb, genre, key: me.detectSongKey(song) }); } catch (e) { read = null; }
   const mood = read && read.sure === false ? null : read;      // a dark reading on thin evidence is not played
-  const style = genre || (mood ? mood.style : "");
+  const style = B.bandStyleOf ? B.bandStyleOf(genre, read, !!song.drill) : genre || (mood ? mood.style : "");      // (bandStyleOf: the rule bandArr plays by, 2026-12-12; an older band named by BAND= has none)
   const mel = []; let beat = 0;
   for (const [n, d] of song.seq) { if (n !== "R") { const m = noteMidi(n); if (m != null) mel.push({ beat, dur: d, midi: m }); } beat += d; }
   const barsOf = (st, md) => me.songChordBars(song, pickup, { split: true, primary: true, ...B.bandChordOpts(st, md) });
@@ -229,6 +229,16 @@ function pretendSamples(B, on) {
     B.SMP._setBandSamples(name, bufs, spec.bend || 1.5);
   }
 }
+/* the recorded sets "decoded", all of them but `skip` (a list of names), and the ones put in later (`add`) */
+function pretendSets(B, skip = [], add = null) {
+  if (!add) B.SMP._clearBandSamples();
+  for (const [name, spec] of Object.entries(MANIFEST)) {
+    if (add ? !add.includes(name) : skip.includes(name)) continue;
+    const secs = SECS[name] || 3.1, bufs = new Map();
+    for (const n of spec.notes) bufs.set(n, { duration: secs, sampleRate: 44100, length: Math.round(secs * 44100), numberOfChannels: 1, getChannelData: () => new Float32Array(16) });
+    B.SMP._setBandSamples(name, bufs, spec.bend || 1.5);
+  }
+}
 /* one run. o: hand, combo (a steady one) or plan (a list of { beat, state }), mood (false: the song without its mood), style (override),
    maxBars (the first bars only), deaf (the mutation switch), step (seconds between pumps: the game's is 0.06) */
 const THREW = { n: 0, ex: [] };      // half-beats that threw inside the band (its pump swallows them), over every run of this script
@@ -238,7 +248,7 @@ function drive(a, o = {}, B = band) {
   if (!bars.length) return null;
   let endBeat = a.endBeat, mel = a.mel;
   if (o.maxBars) { bars = bars.filter((b) => b.at < a.pickup + o.maxBars * a.bpb); endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len; mel = a.mel.filter((n) => n.beat < endBeat); }
-  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf, standIn: true });      // (standIn: the string parts are booked whether a recording is loaded or not, as the labs book them: the arrangement with every part in it is the one to hold against the tune)
+  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf, standIn: o.standIn !== false, ...(o.lab ? { lab: o.lab } : {}) });      // (standIn: the string parts are booked whether a recording is loaded or not, as the labs book them: the arrangement with every part in it is the one to hold against the tune. o.standIn false: as the game books them, a string part only from its recording; o.lab: the voices' calls, see section 4)
   b.setState({ combo: o.combo == null ? 12 : o.combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...(o.state || {}) });
   const todo = (o.plan ? o.plan(a.bpb) : []).map((p) => ({ ...p })).sort((x, y) => x.beat - y.beat);
   const entries = [], heard = []; let lastSeen = null;
@@ -254,6 +264,7 @@ function drive(a, o = {}, B = band) {
   globalThis.__BAND_THREW = (e) => { THREW.n++; if (THREW.ex.length < 8) THREW.ex.push(`${a.song.id}: ${e && e.message}`); };
   for (let clock = 0, i = 0; i < 400000 && clock < end; i++, clock += step) {
     while (todo.length && todo[0].beat * a.spb <= clock) b.setState(todo.shift().state);
+    if (o.tick) o.tick(clock);
     globalThis.__BAND_NOW = clock; globalThis.__BAND_OPEN = null; b.pump(clock, (t) => t, 1);
     const lg = b.log; let j = lg.length - 1; while (j >= 0 && lg[j] !== lastSeen) j--;
     for (let k = j + 1; k < lg.length; k++) entries.push(lg[k]);
@@ -509,6 +520,40 @@ function endingDrums(B = band) {
 const endDrumLine = (o) => `the ending's percussion: a cymbal crash is struck with the last chord in ${o.noKitCrash} of ${o.noKit} songs whose band has no drum kit (a style without one, or a mood that plays none), and in ${o.kitCrash} of ${o.kit} songs whose band has one`;
 const grooveLine = (o) => `the human touch (the bass): ${o.down} notes on the first beat of a bar, ${o.downLate} of them off the grid; ${o.off} elsewhere, ${o.offLate} of them late (${(100 * o.offLate / Math.max(1, o.off)).toFixed(0)} %), by ${(o.max * 1000).toFixed(1)} ms at most, ${o.early} early; of ${o.pairs} pairs of songs next to each other in the same style and metre, ${o.same} have the same sequence`;
 const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tune whose last note the band can end on; struck on that note in ${o.onLast} (in ${o.moved} of the ${o.withEnd} it is not the first beat of the last chord); something is booked after the ending in ${o.after}\nthe phrase: ${o.restBars} bars in which the tune comes to rest; the band ends a phrase in ${o.onGrid} of them (${(100 * o.onGrid / Math.max(1, o.restBars)).toFixed(1)} %), a count in fours from the first bar gives ${o.onCount} (${(100 * o.onCount / Math.max(1, o.restBars)).toFixed(1)} %); ${o.shifted} songs counted from another bar; of the ${o.endBars} bars the band ends a phrase in, the tune rests in ${o.endRest} (${(100 * o.endRest / Math.max(1, o.endBars)).toFixed(1)} %)`;
+
+/* ── the strings' arrival (section 4): the three runs of a song, as the game drives it ── */
+const STRSETS = Object.keys(MANIFEST).filter((n) => /^strings_/.test(n));
+function arrival(B, songs) {
+  const o = { songs: 0, other: 0, lateIn: 0, strLate: 0, strNever: 0, matched: 0, diffOther: [], notSub: [] };
+  const key = ([fn, args]) => fn + " " + JSON.stringify(args, (k, v) => (typeof v === "number" ? +v.toFixed(6) : v));
+  const isStr = ([fn, args]) => (fn === "section" && !!(args[3] && args[3].str)) || (fn === "pluck" && !!args[6]);
+  const run = (a, mode) => {
+    const rec = [], at = (a.pickup + 2.5 * a.bpb) * a.spb;
+    pretendSets(B, mode === "start" ? [] : STRSETS);
+    let added = false;
+    const r = drive(a, { standIn: false, lab: { rec }, tick: mode === "late" ? (clock) => { if (!added && clock >= at) { pretendSets(B, [], STRSETS); added = true; } } : null }, B);
+    return r ? rec : null;
+  };
+  for (const s of songs) {
+    const a = ARR.get(s.id); if (!a.style || !B.BAND_STYLES[a.style]) continue;
+    const P = run(a, "start"), L = run(a, "late"), N = run(a, "never");
+    if (!P || !L || !N) continue;
+    o.songs++;
+    const oth = (x) => x.filter((c) => !isStr(c)).map(key);
+    const p0 = oth(P), l0 = oth(L), n0 = oth(N);
+    o.other += p0.length;
+    const firstDiff = (x, y) => { for (let i = 0; i < Math.max(x.length, y.length); i++) if (x[i] !== y[i]) return i; return -1; };
+    for (const [nm, x] of [["arriving in bar 3", l0], ["never", n0]]) { const i = firstDiff(p0, x); if (i >= 0) { o.diffOther.push(`${s.id} (${nm}): call ${i} of ${p0.length}: ${(p0[i] || "nothing").slice(0, 90)} | ${(x[i] || "nothing").slice(0, 90)}`); break; } }
+    const pS = new Map(); for (const c of P.filter(isStr)) { const k = key(c); pS.set(k, (pS.get(k) || 0) + 1); }
+    const lS = L.filter(isStr);
+    if (lS.length) o.lateIn++;
+    o.strLate += lS.length; o.strNever += N.filter(isStr).length;
+    for (const c of lS) { const k = key(c), n = pS.get(k) || 0; if (n > 0) { pS.set(k, n - 1); o.matched++; } else { o.notSub.push(`${s.id}: ${k.slice(0, 140)}`); break; } }
+  }
+  B.SMP._clearBandSamples();
+  return o;
+}
+const arrLine = (o) => `the strings' arrival: ${o.songs} styled songs driven as the game drives them, three times each; ${o.other} calls of the other voices per run in all; the strings entered late in ${o.lateIn} songs with ${o.strLate} string calls after the entry (${o.matched} of them calls of the run that had them from the start); with no strings at all ${o.strNever} string calls; ${o.diffOther.length} songs whose other voices differ, ${o.notSub.length} whose late string calls are not the early run's`;
 
 /* ── what must not move. A pianist on the microphone (pitched false, soft true, the microphone open): unpitched soft drums only, and
    call for call the drums of the band before this round. And the DEFAULT band (a style the table does not know, no mood: a song the
@@ -828,6 +873,15 @@ check("...and style by style for the happy characters: the bounce and the hand p
   const sig = (r) => JSON.stringify([r.entries.map((e) => [e.beat, +e.when.toFixed(6), e.drum, e.parts, e.extras, e.mood, e.notes]), r.heard.map((h) => [h.midi, +h.when.toFixed(6), +h.dur.toFixed(6)])]);
   const again = picks.filter((_, i) => i % 5 === 0), diff = again.filter((s) => { const r = whole.get(s.id); return r && sig(r) !== sig(drive(ARR.get(s.id), {})); });
   check(`the same song driven twice books the identical schedule (${again.length} songs, every time and note compared, the log and what the voices were handed)`, diff.length === 0, diff.slice(0, 5).map((s) => s.id).join(", "));
+  /* ...and the same song is the same song whenever its STRINGS arrive (2026-12-12 review). The game books a string part only from its
+     recording, and a set that is late enters on a bar line. Each song is driven as the game drives it (standIn false, every other
+     recorded set decoded) three times: the string sets there from the start, put in half-way through the third bar, and never. What
+     every voice was handed (lab.rec) is split into the string calls and the others: the others must be the same calls in all three
+     runs, and every string call of the late run must be a call of the run that had them from the start. */
+  const arr = arrival(band, picks);
+  console.log(arrLine(arr));
+  check(`the arrangement does not depend on when the string recordings arrive: the other voices book the identical calls with the strings there from the start, arriving in bar 3 and never (${arr.songs} songs, ${arr.other} calls each), and every string call after a late entry is one of the calls of the song that had them from the start`,
+    arr.songs > 200 && arr.lateIn > 100 && arr.strLate > 1000 && arr.diffOther.length === 0 && arr.notSub.length === 0 && arr.strNever === 0, [...arr.diffOther.slice(0, 4), ...arr.notSub.slice(0, 4)].join(" · "));
   const gr = grooveOf([...whole.values()]);
   console.log(grooveLine(gr));
   check("the human touch is the song's own and the downbeat is firm: the bass is on the grid on the first beat of every bar, a few milliseconds late elsewhere (never early, 7 ms at most), and no two neighbouring songs of a style get the same sequence",
@@ -905,6 +959,16 @@ console.log("\nmutations (each must turn the check red)");
     const from = "=> !kit || (DEAF && DEAF.has(\"low\"))", what = "the default band made to give way in the low register like a styled one (what this round did before the digest caught it)";
     if (!SRC.includes(from)) check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation");
     else { const d = defaultBand(await loadBand(SRC.split(from).join("=> (DEAF && DEAF.has(\"low\"))"), "mut-default")); check(`source: ${what} -> the default band's two digests change`, d.arr !== PINS.dflt.arr && d.snd !== PINS.dflt.snd, `digests ${d.arr} ${d.snd}`); }
+  }
+  /* the strings' arrival (section 4): the three ways it was broken or could be broken again */
+  for (const [tag, from, to, what] of [
+    ["mut-padgate", 'on("c") && !(kit && kit.pad === "comping" && !finale)) {', 'on("c") && !(kit && kit.pad === "comping" && !finale) && (!kit || strCan())) {', "the pad gated on its recording again, its voice leading and the suspension standing still while it rests (the reviewed bug)"],
+    ["mut-noplan", "const plan = (entry, ms, role, at = 0, len = 0) => { for (const m of [].concat(ms)) lowPush(m, entry.beat + (entry.off || 0) + at, len, role); };", "const plan = (entry, ms, role, at = 0, len = 0) => {};", "a resting string part no longer written into the band's memory of its low notes"],
+    ["mut-pizzcount", "const pizzTake = (n) => { const t = PIZZ[((n % 2) + 2) % 2];", "let _pc = 0; const pizzTake = (n) => { const t = PIZZ[_pc++ % 2];", "the pizzicato take chosen by a running count again"],
+  ]) {
+    if (!SRC.includes(from)) { check(`source mutation "${what}"`, false, "the line it changes is no longer in play-along-band.ts: update this mutation"); continue; }
+    const Bm = await loadBand(SRC.split(from).join(to), tag), o = arrival(Bm, picks.filter((s, i) => i % 3 === 0 || ARR.get(s.id).style === "classical"));
+    check(`source: ${what} -> the strings' arrival check fails`, o.diffOther.length + o.notSub.length > 0, `${o.diffOther.length} songs whose other voices differ, ${o.notSub.length} whose late string calls are not the early run's (of ${o.songs})`);
   }
   /* the log, changed: one note of each role moved to where it does not belong, in a run that was clean */
   const victim = mset.map((s) => drive(ARR.get(s.id), {})).filter(Boolean);

@@ -192,6 +192,12 @@ const uniq = (a) => [...new Set(a)];
     const got = partsSet(st);
     check(`M13 ${st} books its extra instruments (${letters})`, letters.split("").every((l) => got.has(l)), [...got].join(""));
   }
+  /* (2026-12-12 review: the string drone is a held bowed fifth: not under the electric piano and the comping of jazz, blues, swing,
+     bossa, soul and neosoul, where it would hold from the first hit to the end; every other style keeps it) */
+  const KEYSTY = ["jazz", "blues", "swing", "bossa", "soul", "neosoul"];
+  const droneN = (st) => rect(st).log.reduce((n, e) => n + (e.notes || []).filter((x) => x[4] === "n").length, 0);
+  const dr = Object.fromEntries(Object.keys(want).map((st) => [st, droneN(st)]));
+  check("the string drone stays out of the electric-piano and comping styles and holds in every other style (notes per style)", KEYSTY.every((st) => dr[st] === 0) && Object.keys(want).filter((st) => !KEYSTY.includes(st)).every((st) => dr[st] > 0), JSON.stringify(dr));
   const dflt = partsSet("");
   check("M13 the default band books no extra instrument", !["w", "e", "h"].some((l) => dflt.has(l)), [...dflt].join(""));
   check("M3 the default band plays NO extra lead line", !/l/.test(parts("")) && !/m/.test(parts("")), parts(""));
