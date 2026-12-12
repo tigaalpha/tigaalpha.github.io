@@ -189,7 +189,7 @@ function tensionLesson(chordType, keyId, keyLabel, fullTitle, lang) {
     goZh = "不必去哪里——它本身已经安定，可以柔和地结束一首歌";
   }
   const T = {
-    th: `⚡ ${fullTitle} · ${keyLabel}\n\nสูตร: ${f.formula}\nโน้ต: ${notesTxt} (${degs})\nต่อยอดจากการ์ด ${card}: ${fromTh}\nลักษณะเสียง: ${f.th}\nไปต่อที่ไหน: ${goTh}\n\n💡 โน้ต 9 ก็คือโน้ตตัวที่ 2 ที่สูงขึ้นไปหนึ่งออกเทฟ ชื่อตัวอักษรเดียวกัน (${ninth})  เล่นแบบ broken ก่อน ไล่ทีละตัวจากล่างขึ้นบนแล้วกลับลงมาที่ราก มือจึงขยับได้โดยไม่ต้องกางนิ้วสุด แล้วค่อยลองกดทั้ง 5 ตัวพร้อมกันแบบ block ฟังสีสันที่ ${ninth} เติมไว้ด้านบน`,
+    th: `⚡ ${fullTitle} · ${keyLabel}\n\nสูตร: ${f.formula}\nโน้ต: ${notesTxt} (${degs})\nต่อยอดจากการ์ด ${card}: ${fromTh}\nลักษณะเสียง: ${f.th}\nไปต่อที่ไหน: ${goTh}\n\n💡 โน้ต 9 ก็คือโน้ตตัวที่ 2 ที่สูงขึ้นไปหนึ่งออกเทฟ ชื่อตัวอักษรเดียวกัน (${ninth}) เล่นแบบ broken ก่อน ไล่ทีละตัวจากล่างขึ้นบนแล้วกลับลงมาที่ราก มือจึงขยับได้โดยไม่ต้องกางนิ้วสุด แล้วค่อยลองกดทั้ง 5 ตัวพร้อมกันแบบ block ฟังสีสันที่ ${ninth} เติมไว้ด้านบน`,
     en: `⚡ ${fullTitle} · ${keyLabel}\n\nFormula: ${f.formula}\nNotes: ${notesTxt} (${degs})\nBuilt on card ${card}: ${fromEn}\nCharacter: ${f.en}\nWhere it goes: ${goEn}\n\n💡 The 9th is the 2nd one octave up — the same letter (${ninth}). Play it broken first, one note at a time from the bottom up and back down to the root, so the hand can move instead of stretching. Then try all five together as a block and listen to the color the ${ninth} adds on top.`,
     zh: `⚡ ${fullTitle} · ${keyLabel}\n\n公式：${f.formula}\n音符：${notesTxt}（${degs}）\n建立在卡片 ${card} 上：${fromZh}\n音色：${f.zh}\n走向：${goZh}\n\n💡 九音就是高一个八度的二音——字母相同（${ninth}）。先分解弹：从下往上一个一个弹，再回到根音，手可以移动，不必硬撑。然后试着把五个音一起按下（块状），听听 ${ninth} 在上方添加的色彩。`,
   };
