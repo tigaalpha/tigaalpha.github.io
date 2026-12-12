@@ -104,6 +104,13 @@ const LOOKAHEAD = 0.35;
    Owner 2026-10-10, again: "another fifteen percent" -> 0.231 -> 0.2657 (+1.2 dB). That alone would take carol (organ) and the
    classical waltz past the 12 dB gate, so the organ drawbars are trimmed to compensate (see organ below). */
 const MASTER = 0.2923;
+/* 2026-12-12 review · a style's own trim of the master, in dB, AFTER the band's compressor. The Baroque band (no drum kit; a harpsichord,
+   the continuo strings, a walking bass) measured the quietest of every style with its recorded voices in (-28.2 LUFS, where the others
+   read -24.6 to -27.7), and 13.6 LU under the player's part of a busy sonata (d_scarlatti_sonata_in_c_major), where the band is held
+   between 5 and 13 LU under it (scripts/verify-band-sampled.mjs `songs`, "heard"). Raising one of its voices does not reach the
+   output: the band's compressor levels it (the continuo pad +1.5 dB moved that song by 0.1 LU, measured). Its songs had 6.7 dB of
+   room under the 12 dB rule (closest: -18.7 dB at the 90th percentile), so the trim spends 1.5 of them. */
+const STYLE_TRIM_DB = { baroque: 1.5 };
 /* mix-and-master constants (see node()): EXC_DRIVE is the gain in front of the exciter's soft clip, EXC_BLEND its level back into
    the mix, BASS_H2/H3 the levels of the bass's own 2nd and 3rd harmonic and BASS_FUND the trim of its fundamental. Set by measurement (scripts/analyze-band-sound.mjs --ab), not by ear. */
 const EXC_DRIVE = 200, EXC_BLEND = 0.15, BASS_H2 = 0.1, BASS_H3 = 0.06, BASS_FUND = 0.9;
@@ -352,6 +359,7 @@ function stack(c, oct) {
 export function createBand(opts) {
   const { bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand } = opts;
   const kit = styleOf(opts.style), bassInst = bassSampleFor(kit);
+  const TRIM = Math.pow(10, ((kit && STYLE_TRIM_DB[opts.style]) || 0) / 20);      // (the style's trim of the master: STYLE_TRIM_DB)
   /* ── the lab's door to the voices (scripts/verify-band-sampled.mjs; the game never passes `opts.lab`) ──
      `lab.rec`: every voice that makes a sound notes its call there, with its arguments: what the band really books for a song.
      `lab.voices`: the voice players themselves, so one such call can be played again alone through the band's own chain, once with
@@ -797,7 +805,7 @@ export function createBand(opts) {
        over is the exact failure Play Along exists to avoid — so the master sits
        where the mask gate allows, not where the loudness wants it. */
     const master = ac.createGain();
-    master.gain.value = BAND_LEVELS[level] * MASTER;
+    master.gain.value = BAND_LEVELS[level] * MASTER * TRIM;
     if (sat) { mix.connect(air); air.connect(sat); sat.connect(comp); }
     else mix.connect(comp);
     /* 2026-12-11 · `top`: a second way into the same chain that the exciter does not listen to (the recorded cymbals: DRUM_HP) */
@@ -2202,7 +2210,7 @@ export function createBand(opts) {
            and carol's p90 to −12.0 dB), so the level went back to where it was.
            The brightness stays; the loudness does not. */
         const pad = kit && kit.pad === "strings" ? { v: 0.044, cutoff: 3600 }     // a string pad opens up over the same notes (0.031 while the pad sat in root position inside the tune and the classical waltz measured -11.7 dB under the player; with the voicing leaving the tune's own pitches free it is 0.044 and the worst string style measures -13.3 dB)
-          : kit && kit.pad === "continuo" ? { v: 0.043, cutoff: 3800 }      // (2026-12-12 review: 0.036 -> 0.043, +1.5 dB. With the recorded section in it (levelled under its saw stand-in, SAMPLE_K) the Baroque band, which has no drum kit, read 13.6 LU under a busy player's part (d_scarlatti_sonata_in_c_major, where 5 to 13 is held: verify-band-sampled.mjs `songs`, "heard"); its closest song to the 12 dB rule was 6.7 dB inside it)
+          : kit && kit.pad === "continuo" ? { v: 0.036, cutoff: 3800 }
           : kit && (kit.pad === "softpad" || kit.pad === "pad") ? { v: 0.03, cutoff: 2400 }
           : { v: 0.04, cutoff: 3100 };                                        // the band as it was before M2
         if (finale && !big) {
@@ -2479,7 +2487,7 @@ export function createBand(opts) {
     ending: FIN,                            // the beat the ending is struck on (null: the first beat of the last chord)
     chordAt,
     setState(s) { Object.assign(state, s); },
-    setLevel(l) { level = l; if (chain) chain.master.gain.value = BAND_LEVELS[level] * MASTER; },
+    setLevel(l) { level = l; if (chain) chain.master.gain.value = BAND_LEVELS[level] * MASTER * TRIM; },
     /* Stop what is booked (pause, a new pass, the end): the master fades and
        is dropped, so notes already booked go silent with it. */
     cut() {
