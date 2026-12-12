@@ -637,6 +637,10 @@ const SIGHT_ROUND = 10; // notes per sight-reading round
 
 
 /* ── Pathway Page ── */
+/* the scale journey of card 01 (round 2, 2026-12-11): the marks and the next step come from scale-progress.ts, the surfaces from ScaleJourney.tsx */
+import { SCALE_PATH, scaleLevel, scaleNext, scaleCounts, scaleRewardOffer } from "./scale-progress";
+import { readScaleMap, scaleName } from "./scale-progress-store";
+import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord, scalesFromMemory } from "./ScaleJourney";
 /* The cards of one group in the order they are shown and numbered: its lessons
    (stages) and its Play Along doors, lessons first unless PATHWAY_ORDER names a
    different order for the group (foundation puts the song door second). */
@@ -650,7 +654,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false }) {   // top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -702,6 +706,29 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const pathDone = pathDoneSet();
   const pathAcc = pathAccMap();   // { stageId: {best,last,lastAt,interval,nextDue} } — .best drives the bronze/silver/gold badge, layered on top of pathDone
   const keyDone = keyDoneMap();   // { stageId: ["c","g",...] } — keys already studied per topic
+  /* ── the scale journey on card 01 (round 2, 2026-12-11) ──
+     One guided step in a tile above the pickers (scaleNext: a check that is ready, else the next step of the ten-step path), the marks of the
+     chosen type on its key tiles, and "🌙 n from memory" on the card's face. Read from storage on every render, like pathDone and keyDone above:
+     the page is drawn again when a practice closes, so a mark earned a moment ago is already here.
+     Owner decision 4 (2026-12-11): while that guided step exists the type and key pickers are folded behind ONE quiet button, "Choose another
+     scale", until this device opens it once (tg_scale_pick_open; a key picked by hand opens it too). "Change key" on the Teacher page still
+     comes back to the key tiles, as before, without opening the fold for good. */
+  const scaleSt = PATHWAY.find(s => s.id === "scale") || null;
+  const scaleMap = readScaleMap();
+  const scaleN = scaleCounts(scaleMap);
+  const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
+  const scaleStep0 = scaleSt && scaleSt.types ? scaleNext(scaleMap, Date.now()) : null;
+  const scaleStep = scaleStep0 && scaleSt.types.some(t => t.id === scaleStep0.typeId) && KEYS_12.some(k => k.id === scaleStep0.keyId) ? scaleStep0 : null;   // a step the Pathway cannot open (an id from a newer build) offers nothing
+  const [pickShown, setPickShown] = useState(() => foldOpened(SCALE_PICK_KEY) || (initialOpenStageId === "scale" && !!initialSelectedType));
+  const scaleFolded = !!scaleStep && !pickShown;
+  function goScaleStep(step) { logUsage("scale", "tile:" + step.kind); if (onScaleStep) onScaleStep(step); }
+  /* the fold opens on the key tiles of the path's own type (Major), where the next key is one tap away; "← select a type" above them leads to the three minor forms */
+  function openScalePickers() {
+    logUsage("scale", "pickers");
+    rememberFold(SCALE_PICK_KEY);
+    setPickShown(true);
+    setSelectedType(scaleSt.types.find(t => t.id === SCALE_PATH[0].typeId) || scaleSt.types[0] || null);
+  }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
   function continueHere() {
@@ -713,6 +740,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   }
   function chooseKey(stage, key) {
     const t = selectedType;
+    if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
     setOpenStageId(null);
     setSelectedType(null);
     onLearn(stage, key, t);
@@ -721,6 +749,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
      the key picker. Rendered inside the grid so it expands right under the tapped
      row, full width. */
   function renderStagePanel(openStage) {
+    const isScale = openStage.id === "scale";
+    const typeHasMark = isScale && !!selectedType && KEYS_12.some(k => scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "left" }) > 0 || scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "right" }) > 0);
     return (
     <div className="keypanel" style={{
       "--ac": openStage.color,
@@ -806,19 +836,47 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                   border: kdone ? "1px solid #d97757" : "1px solid var(--bd4)",
                 }}
                 onClick={() => chooseKey(openStage, k)}>
-                {kdone && <span style={{ position: "absolute", top: "3px", right: "4px", fontSize: "10px", color: "var(--clay-ink)", fontWeight: 900 }}>✓</span>}
+                {/* on the scale card the corners belong to the marks (🔦 🌙 ☀️ per hand), so "this key was opened" is only a faint dot there */}
+                {kdone && (isScale ? <span className="sj-dot" aria-hidden="true" /> : <span style={{ position: "absolute", top: "3px", right: "4px", fontSize: "10px", color: "var(--clay-ink)", fontWeight: 900 }}>✓</span>)}
+                {isScale && selectedType && <ScaleKeyMarks map={scaleMap} typeId={selectedType.id} keyId={k.id} lang={lang} />}
                 <span style={{ fontFamily: "var(--f-app, sans-serif)", fontSize: "16px", fontWeight: 900, color: kdone ? "var(--clay-ink)" : "var(--text)", lineHeight: 1 }}>{k.name}</span>
                 <span style={{ fontSize: "8.5px", fontFamily: "var(--f-app, sans-serif)", fontWeight: 600, color: "var(--muted)", lineHeight: 1 }}>{lang === "th" ? k.th : lang === "zh" ? k.zh : xl(lang, k.name)}</span>
               </button>
               );
             })}
           </div>
+          {typeHasMark && <ScaleMarksLegend lang={lang} />}
           {!selectedType && (
             <div style={{ textAlign: "center", fontSize: "9.5px", color: "var(--muted)", fontFamily: "var(--f-num, monospace)", lineHeight: 1.5 }}>{lc.pickKeyHint}</div>
           )}
         </>
       )}
     </div>
+    );
+  }
+  /* Card 01 open: the guided step is its own full-width row ABOVE the panel and OUTSIDE .keypanel (three test scripts index `.keypanel button`),
+     then either the pickers as they always were or, while they are folded, one quiet button in their place. That button is the only
+     `.keypanel button` of the folded state and carries the key tile's class: it IS the way to the key tiles, and the scripts that walk
+     "card, first panel button, C" (verify-pathway-doors, smoke-guest-trial) reach the same C Major lesson through it. smoke-layout-a
+     taps the first `.keybtn`, which is this button, so its Practice round is now C Major where it was C natural minor: the same 15 notes
+     on the same screen (measured 2026-12-12: its numbers are identical on both routes). */
+  function renderOpenPanel(openStage) {
+    if (openStage.id !== "scale") return renderStagePanel(openStage);
+    const type = scaleStep ? scaleSt.types.find(t => t.id === scaleStep.typeId) : null;
+    return (
+      <Fragment>
+        {scaleStep && (
+          <ScaleStartTile step={scaleStep} lang={lang} fresh={scaleN.lit === 0} notes={scaleDrillLen(type && type.demo, !rewardOn)}
+            reward={rewardOn ? scaleRewardOffer(scaleMap, scaleStep, Date.now()).amount : 0} onGo={goScaleStep} />
+        )}
+        {scaleFolded ? (
+          <div className="keypanel sj-fold" style={{ "--ac": openStage.color }}>
+            <button type="button" className="keybtn sj-more" data-scale-more="1" aria-expanded="false" onClick={openScalePickers}>
+              <span>{pickT(lang, "เลือกสเกลอื่น", "Choose another scale", "选择其他音阶")}</span> <span aria-hidden="true">▾</span>
+            </button>
+          </div>
+        ) : renderStagePanel(openStage)}
+      </Fragment>
     );
   }
   /* The doors into Play Along, in the same grid as the lessons they practise —
@@ -924,6 +982,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
      songs, so the offer was saying what the card beside it already says. */
   return (
     <div className="pathpage">
+      <style>{SCALE_CSS}</style>
       {top}
       {/* "continue where you are" (2026-12-10; the owner decided the same day to KEEP it: one obvious resume action, fewer taps back into the lesson). One slim inline row, only for a
           member and only when the lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps
@@ -992,7 +1051,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                 if (cell.kind === "door") return (
                   <Fragment key={cell.id}>
                     {renderDoor(cell.pc)}
-                    {panelHere && openStage && renderStagePanel(openStage)}
+                    {panelHere && openStage && renderOpenPanel(openStage)}
                   </Fragment>
                 );
                 const st = cell.st;
@@ -1019,14 +1078,17 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     <span className="pcardicon" aria-hidden="true"><Ico e={st.icon} size={26} /></span>
                     <span className="pcardtitle">{tr(st.title, lang)}</span>
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
-                    {nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
+                    {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
+                    {st.id === "scale" && scaleMemN > 0
+                      ? <span className="pcardkeys" data-scale-count={scaleMemN}>{pickT(lang, `🌙 จำได้ ${scaleMemN} สเกล`, `🌙 ${scaleMemN} from memory`, `🌙 凭记忆 ${scaleMemN} 个`)}</span>
+                      : nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
                     <span className="pcardgo">
                       <span className="pcardgo-tx">{cardLabel}</span>
                       <span className="pcardarrow">{isOpen && !isRead ? "▾" : "→"}</span>
                     </span>
                   </button>
 
-                  {panelHere && openStage && renderStagePanel(openStage)}
+                  {panelHere && openStage && renderOpenPanel(openStage)}
                   {/* row-to-row trail segment — was previously only between the 4 group
                       islands, leaving every stage inside a group visually disconnected */}
                   {trailHere && (() => {
@@ -12568,7 +12630,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [uid]);
 
 
-  const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
+  const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
   /* ── the soft invitation after a guest's first value moment (Step 2.4, guest-strips.tsx GuestValueCard) ──
      A value moment: the first finished practice round / lesson drill (practiceResult appears) or the first finished song with at least one star (songPhase "done", stars >= 1). Once per browser
      (tg_guest_value_seen), a guest only, never in the Play build, never while the log-in card is up. It is shown while that result screen is open and goes with it. It spends no free use and
@@ -12788,6 +12850,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       if (first && first.kind === "stage" && !first.st.content) learnTopic(first.st, KEYS_12.find(k => k.id === "C") || KEYS_12[0], first.st.types ? first.st.types[0] : null);
       else setPage("pathway");
     }
+    else if (key === "scale_step") { startScaleStep(tab); }   // one step of the scale journey (a ScaleStep): a check opens the practice with the lights off, anything else the lesson of that scale
     else { setPage("pathway"); }
   }
   /* The Pathway's cards in the order they are numbered (01, 02, ...), and the one after a given card. */
@@ -12807,6 +12870,89 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (!nx) return null;
     const nm = tr(nx.kind === "stage" ? nx.st.title : nx.pc.title, lang);
     return { id: nx.id, label: lang === "th" ? `ต่อไป: ${nm}` : lang === "zh" ? `下一步：${nm}` : xl(lang, `Next: ${nm}`), go: () => openPathCell(nx) };
+  }
+  /* ── The scale journey's glue (round 2, 2026-12-11; scale-progress.ts decides, ScaleJourney.tsx shows) ──
+     startScaleStep(step) starts ONE step: the Pathway's tile, the result's "Next scale" button and the Daily Mentor's card (through
+     handleCoachNavigate("scale_step", step)) all come here.
+       hand first   every fingering below is computed for the hand in state, so a step for the other hand sets the hand and runs after
+                    that render (the effect), never with the old hand's closures.
+       "check"      the later-day check: straight into Practice with the lights off, started cold. No demo, no lesson page, no
+                    markKeyDone (nothing is taught), exactly one counted use for a guest (guestCanStart refuses before anything opens,
+                    startPractice counts it; a lesson's leftover drill credit is not spent on it, see runScaleStep).
+       other kinds  the lesson of that scale on the Teacher page (learnTopic counts a guest's use and refuses there); the Teacher card
+                    then offers the round with the lights on or off by the mark held.
+     The guide of a round rides on lastSeq.current.guide, which the practice hook reads at startPractice ("full" when absent). */
+  function scaleStepParts(step) {
+    const stage = PATHWAY.find(s => s.id === "scale");
+    const type = stage && stage.types && step ? stage.types.find(t => t.id === step.typeId) : null;
+    const key = step ? KEYS_12.find(k => k.id === step.keyId) : null;
+    return stage && type && key ? { stage, type, key } : null;
+  }
+  const scaleStepPendRef = useRef(null);
+  function startScaleStep(step) {
+    if (!scaleStepParts(step)) { setPage("pathway"); return; }   // a step this build cannot open: the Pathway, as any unknown route
+    const want = step.hand === "left" ? "left" : "right";
+    if (hand !== want) { scaleStepPendRef.current = step; setHand(want); return; }
+    runScaleStep(step);
+  }
+  useEffect(() => {
+    const step = scaleStepPendRef.current;
+    if (!step) return;
+    scaleStepPendRef.current = null;
+    if ((step.hand === "left" ? "left" : "right") === hand) runScaleStep(step);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hand]);
+  function runScaleStep(step) {
+    const p = scaleStepParts(step);
+    if (!p) return;
+    if (step.kind !== "check") { learnTopic(p.stage, p.key, p.type); return; }
+    /* A guest's leftover lesson credit (practiceCreditRef: a lesson opened and not practised, e.g. an Interval lesson) belongs to THAT lesson's
+       drill (owner 2026-11-21: a lesson pays for its own drill). A check is not that drill, so it must not ride on it: the credit is set aside
+       for this start and startPractice counts the check as one use. If the guest has no use left the check is refused and the credit is put
+       back, so the refusal takes nothing from the lesson that paid for it. */
+    const credit = isGuest && practiceCreditRef.current;
+    if (credit) practiceCreditRef.current = false;
+    if (!guestCanStart()) { if (credit) practiceCreditRef.current = true; return; }
+    const seq = { ...buildStageDemoSeq(p.stage, p.key, p.type), guide: "off" };
+    clearSeq();
+    setActiveStageId(p.stage.id); setActiveStageType(p.type);
+    /* the keys stay dark: the sequence is handed over without playing it. The Teacher page's chart is set to the same scale, so its
+       Practice button never starts one scale under another one's name afterwards. */
+    const fk = seq.key ? getFingers(seq.key, seq.mode, hand) : seq.fingers;
+    setFingerChart(fk ? { label: seq.label, notes: seq.notes.map((n, i) => ({ note: n, finger: fk[i] != null ? fk[i] : null })), mode: seq.mode, key: seq.key || null, gs: 0 } : null);
+    setHasSeq(true);
+    lastSeq.current = seq;
+    startPractice();
+  }
+  /* The full one-octave scale lesson that is on the Teacher page's keys, or null (a chord, a song, a missed-notes cut, an octave run, a
+     Drill Deck replay): what the Teacher card needs to show that scale's steps, its marks and its black keys. */
+  function teacherScaleSeq() {
+    const sq = lastSeq.current;
+    if (!sq || sq.stageId !== "scale" || sq.mode !== "scale" || sq.isSpot || !sq.keyId || !Array.isArray(sq.notes)) return null;
+    const typeId = sq.scaleType || "major";
+    if (!scaleStepParts({ typeId, keyId: sq.keyId })) return null;
+    return { typeId, keyId: sq.keyId, notes: sq.notes, spelled: sq.spelled || null };
+  }
+  /* the Teacher card's two buttons for a scale: the same Practice as ever, with the lights on ("full") or off ("off") */
+  function startScaleRound(guide) {
+    const sq = lastSeq.current;
+    if (sq && sq.stageId === "scale") lastSeq.current = { ...sq, guide: guide === "off" ? "off" : "full" };
+    startPractice();
+  }
+  /* The scale result's own step button once the scale is played from memory (practiceResult.scale is the hook's ScaleLast; level 2 = 🌙,
+     3 = ☀️): the next step of the ten-step path, never a check (a check is offered once a day by the tile and the Mentor, not chained
+     to a result). null when the whole path is at 🌙: the result then closes the day. The owner's "Next: <card>" button above is untouched. */
+  function scaleNextStep() {
+    const sc = practiceResult && practiceResult.scale;
+    if (!sc || !(sc.level >= 2)) return null;
+    const map = readScaleMap();
+    const cell = SCALE_PATH.find(c => scaleLevel(map, c) < 2);
+    if (!cell || !scaleStepParts(cell)) return null;
+    const level = scaleLevel(map, cell);
+    const step = { ...cell, kind: level === 0 ? "new" : "continue", guide: level === 0 ? "full" : "off", level, gapDays: 0 };
+    const nm = scaleName(cell.typeId, cell.keyId, lang);
+    const label = pickT(lang, `สเกลถัดไป: ${nm}`, `Next scale: ${nm}`, `下一个音阶：${nm}`) + (cell.hand !== sc.hand ? " · " + handWord(cell.hand, lang) : "");
+    return { label, go: () => { playUi("click"); logUsage("nav", "practice-next-scale"); exitPractice(); clearSeq(); startScaleStep(step); } };
   }
   /* "Play with the beat" on the Teacher page of a Hit Chords lesson: the Play Along drill of the very same chords (same key, same
      number of chords). chooseSong opens the ready screen; the run itself is counted as a guest's use when it starts, like any song. */
@@ -14126,6 +14272,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
+          onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
@@ -14313,7 +14460,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: SENSEI (default) ─── */}
-      {page === "sensei" && <div className="sensei-scroll"><SenseiView onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
+      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
@@ -14448,7 +14595,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {hdrGp && <PowerSheet lang={lang} onClose={() => setHdrGp(false)} />}
       {/* PRACTICE MODE overlay — listens to the learner and checks each note */}
-      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
+      {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} guide={practiceGuide} scaleNext={scaleNextStep()} resumeScale={resumeScale} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
 
       {/* PLAY-ALONG overlay — falling-notes song mode */}
       {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} shareCard={shareCard} shareLine={shareLine} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} pvpOnline={pvpOnline} codeInput={codeInput} setCodeInput={setCodeInput} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songLook={songLook} setSongLook={setSongLook} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}
