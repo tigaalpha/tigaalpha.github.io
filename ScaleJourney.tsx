@@ -60,9 +60,26 @@ const markWord = (level: Lvl, lang: string): string =>
   level >= 3 ? pickT(lang, "ยังจำได้ในวันถัดมา", "Kept on a later day", "隔天还记得")
     : level === 2 ? lightsOffWord(lang)
     : pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹");
-/* "+10 🪙 the first time": the first-time reward of a mark, shown BEFORE the round (owner decision 1 of 2026-12-11) */
+/* "+10 🪙 the first time": the first-time reward of a mark, shown BEFORE the round (owner decision 1 of 2026-12-11). Word for word the
+   line the practice screen and its result use for the same reward (firstTimeLine in PracticeOverlay.tsx, one catalogue entry), so the
+   promise made before the round reads exactly like the one met after it. */
 export const firstTimeWord = (amount: number, lang: string): string =>
-  pickT(lang, `+${amount} 🪙 ครั้งแรก`, `+${amount} 🪙 the first time`, `首次 +${amount} 🪙`);
+  pickT(lang, `+${amount} 🪙 ในครั้งแรก`, `+${amount} 🪙 the first time`, `第一次 +${amount} 🪙`);
+
+/* How many SCALES are played from memory (🌙 or ☀️ with either hand), for card 01's face: "🌙 3 from memory" counts scales, the
+   unit the card names (the Thai line says "สเกล"). scaleCounts() counts scale-and-hand pairs (C Major with both hands is 2 there),
+   which is the right number for the journey's own rules and the wrong one for this line. */
+export function scalesFromMemory(map: ScaleMap): number {
+  if (!map || typeof map !== "object") return 0;
+  let n = 0;
+  for (const id of Object.keys(map)) {
+    const cut = id.indexOf("/");
+    if (cut <= 0 || cut === id.length - 1) continue;
+    const typeId = id.slice(0, cut), keyId = id.slice(cut + 1);
+    if (scaleLevel(map, { typeId, keyId, hand: "right" }) >= 2 || scaleLevel(map, { typeId, keyId, hand: "left" }) >= 2) n++;
+  }
+  return n;
+}
 
 export const SCALE_CSS = `
 .atpopup-ok.sj-tile{grid-column:1/-1;display:flex;align-items:center;gap:12px;width:100%;min-height:64px;padding:12px 14px;border-radius:14px;text-align:start;letter-spacing:0;background:var(--pw-go,linear-gradient(180deg,#b85632,#a34a2a));color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 8px 16px -10px rgba(160,70,35,.8);transition:transform .15s}

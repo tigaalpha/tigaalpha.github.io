@@ -24,7 +24,8 @@ import { logUsage } from "./shared-infra";
    which black keys it has, and starts the round with the lights on or off by the mark held (scaleSeq / onScalePractice / guideReady,
    all from PianoApp). Owner decision 4 of the same day: while a lesson is on the keys, the two tool rows that are not the lesson (the
    record bar with the octave select) sit behind one quiet "More tools" button until the learner holds a mark or opens it once
-   (tg_teacher_tools_open). With no lesson on the keys the page is the free keyboard and its tools stay out, as before. ── */
+   (tg_teacher_tools_open), and never while a recording runs or a clip waits. With no lesson on the keys the page is the free keyboard
+   and its tools stay out, as before. ── */
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
 export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady = false, onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
@@ -50,7 +51,10 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
   const planNext = todayPlan && todayPlan.next;
   const merged = !!(hasSeq || (fingerChart && fingerChart.notes));
   const scaleMap = readScaleMap();
-  const toolsShown = !merged || toolsOpen || scaleCounts(scaleMap).lit > 0;
+  /* the tools stay out while they hold something live: a recording that is running (its Stop and its REC dot) or a clip that can be played
+     and critiqued. Both can only have been started while the bar was out (the free keyboard, or opened), so a lesson reaching the keys
+     never hides them midway. */
+  const toolsShown = !merged || toolsOpen || recording || hasClip || scaleCounts(scaleMap).lit > 0;
   const nowEl = (() => {
               const rec = recommendNext();
               const nNotes = fingerChart && fingerChart.notes ? fingerChart.notes.length : 0;
@@ -66,7 +70,10 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
               const scAlt = scMain === "off" ? "full" : "off";
               const scLen = sc ? scaleDrillLen(sc.notes, !guideReady) : 0;
               const scBlack = sc ? scaleBlackKeys(sc.notes, sc.spelled) : [];
-              const scOffer = sc && guideReady ? scaleRewardOffer(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand, guide: scMain }, Date.now()).amount : 0;
+              /* The first-time reward is named here for 🔦 and 🌙 only (level 0 and 1). This page plays the lesson's demo as it opens, so a round
+                 started from it is never cold, and the ☀️ mark with its 40 coins belongs to the later-day check alone ("Keep it" on the Pathway
+                 tile and the Daily Mentor, started cold: spec section 4, step 4). A hand that already holds 🌙 is offered no reward here. */
+              const scOffer = sc && guideReady && scLevel < 2 ? scaleRewardOffer(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand, guide: scMain }, Date.now()).amount : 0;
               if (hasSeq) {
                 return (
                   <div className="nowcard" data-scale-card={sc ? scLevel : undefined}>

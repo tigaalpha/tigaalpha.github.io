@@ -639,7 +639,7 @@ const SIGHT_ROUND = 10; // notes per sight-reading round
 /* the scale journey of card 01 (round 2, 2026-12-11): the marks and the next step come from scale-progress.ts, the surfaces from ScaleJourney.tsx */
 import { SCALE_PATH, scaleLevel, scaleNext, scaleCounts, scaleRewardOffer } from "./scale-progress";
 import { readScaleMap, scaleName } from "./scale-progress-store";
-import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord } from "./ScaleJourney";
+import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord, scalesFromMemory } from "./ScaleJourney";
 /* The cards of one group in the order they are shown and numbered: its lessons
    (stages) and its Play Along doors, lessons first unless PATHWAY_ORDER names a
    different order for the group (foundation puts the song door second). */
@@ -715,6 +715,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const scaleSt = PATHWAY.find(s => s.id === "scale") || null;
   const scaleMap = readScaleMap();
   const scaleN = scaleCounts(scaleMap);
+  const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
   const scaleStep0 = scaleSt && scaleSt.types ? scaleNext(scaleMap, Date.now()) : null;
   const scaleStep = scaleStep0 && scaleSt.types.some(t => t.id === scaleStep0.typeId) && KEYS_12.some(k => k.id === scaleStep0.keyId) ? scaleStep0 : null;   // a step the Pathway cannot open (an id from a newer build) offers nothing
   const [pickShown, setPickShown] = useState(() => foldOpened(SCALE_PICK_KEY) || (initialOpenStageId === "scale" && !!initialSelectedType));
@@ -1077,8 +1078,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     <span className="pcardtitle">{tr(st.title, lang)}</span>
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
                     {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
-                    {st.id === "scale" && scaleN.mem > 0
-                      ? <span className="pcardkeys" data-scale-count={scaleN.mem}>{pickT(lang, `🌙 จำได้ ${scaleN.mem} สเกล`, `🌙 ${scaleN.mem} from memory`, `🌙 凭记忆 ${scaleN.mem} 个`)}</span>
+                    {st.id === "scale" && scaleMemN > 0
+                      ? <span className="pcardkeys" data-scale-count={scaleMemN}>{pickT(lang, `🌙 จำได้ ${scaleMemN} สเกล`, `🌙 ${scaleMemN} from memory`, `🌙 凭记忆 ${scaleMemN} 个`)}</span>
                       : nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
                     <span className="pcardgo">
                       <span className="pcardgo-tx">{cardLabel}</span>
@@ -12740,7 +12741,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                     that render (the effect), never with the old hand's closures.
        "check"      the later-day check: straight into Practice with the lights off, started cold. No demo, no lesson page, no
                     markKeyDone (nothing is taught), exactly one counted use for a guest (guestCanStart refuses before anything opens,
-                    startPractice counts it).
+                    startPractice counts it; a lesson's leftover drill credit is not spent on it, see runScaleStep).
        other kinds  the lesson of that scale on the Teacher page (learnTopic counts a guest's use and refuses there); the Teacher card
                     then offers the round with the lights on or off by the mark held.
      The guide of a round rides on lastSeq.current.guide, which the practice hook reads at startPractice ("full" when absent). */
@@ -12768,7 +12769,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     const p = scaleStepParts(step);
     if (!p) return;
     if (step.kind !== "check") { learnTopic(p.stage, p.key, p.type); return; }
-    if (!guestCanStart()) return;
+    /* A guest's leftover lesson credit (practiceCreditRef: a lesson opened and not practised, e.g. an Interval lesson) belongs to THAT lesson's
+       drill (owner 2026-11-21: a lesson pays for its own drill). A check is not that drill, so it must not ride on it: the credit is set aside
+       for this start and startPractice counts the check as one use. If the guest has no use left the check is refused and the credit is put
+       back, so the refusal takes nothing from the lesson that paid for it. */
+    const credit = isGuest && practiceCreditRef.current;
+    if (credit) practiceCreditRef.current = false;
+    if (!guestCanStart()) { if (credit) practiceCreditRef.current = true; return; }
     const seq = { ...buildStageDemoSeq(p.stage, p.key, p.type), guide: "off" };
     clearSeq();
     setActiveStageId(p.stage.id); setActiveStageType(p.type);

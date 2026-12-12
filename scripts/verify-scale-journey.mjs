@@ -14,12 +14,14 @@
    writes it). The live backend is refused, as for any guest script; the usage inserts are read off the wire.
 
    TWO SWITCHES FOR THE INTEGRATOR. Parts of this journey are built by the other packages of the round:
-     WITH_A   the practice engine (lights off, the scale result line, the first-time reward). Checked automatically: a build
-              with it offers "I know this one: lights off" on the Teacher card. WITH_A=1 forces those checks on (they then FAIL
-              on a build without it, which is the point after the merge), WITH_A=0 forces them off.
-     WITH_C   the Daily Mentor's "Keep it" / "Next on your path" cards. Checked automatically from the seeded Mentor page;
-              WITH_C=1 / WITH_C=0 force it.
-   Every check that waits for one of them prints "BLOCKED" with the reason and is not counted as a pass.
+     WITH_A   the practice engine (lights off, the scale result line, the first-time reward). Found in the BUILD itself: its
+              files hold a sentence only that package ships ("You followed the lights"). Never inferred from what this package's
+              own screens do, so a regression of this package cannot switch its own checks off: when the engine is in the
+              build and the Teacher card does not offer lights off, that is a FAIL. WITH_A=1 forces those checks on, WITH_A=0 off.
+     WITH_C   the Daily Mentor's "Keep it" / "Next on your path" cards, found the same way ("Next on your path"); WITH_C=1 /
+              WITH_C=0 force it.
+   Every check that waits for one of them prints "BLOCKED" with the reason and is not counted as a pass. A section that stops on an
+   exception is a FAIL with its message, and the summary is printed whatever happens.
    Exit 1 with "this check did NOT run" when Playwright / Chromium or dist/ are missing: that is not a pass. */
 import http from "node:http";
 import fs from "node:fs";
@@ -110,6 +112,25 @@ const settle = async (page) => {
     break;
   }
 };
+/* a tap on a button that a late pop-up can cover: "Your first coins!" comes up 2.5 s after the first payout (and again 3 s later while a round
+   is being played), over whatever result is on screen. A learner taps it away and taps again; so does this. Throws when the button cannot
+   be tapped at all, which the section reports as a failure. */
+const tapSure = async (page, sel, tries = 4) => {
+  for (let i = 0; i < tries; i++) {
+    await settle(page);
+    try { await page.click(sel, { timeout: 2500 }); return true; } catch (e) { await page.waitForTimeout(700); }
+  }
+  throw new Error("could not tap " + sel + " (covered or missing)");
+};
+/* the pickers of card 01: the four type tiles by their names, the "←" back to them, the key tiles */
+const TYPE_NAMES = ["Major", "Minor · Natural", "Minor · Harmonic", "Minor · Melodic"];
+const panelButtons = (page) => page.$$eval(".keypanel button", (bs) => bs.map((b) => (b.innerText || "").replace(/\s+/g, " ").trim()));
+const typeButtons = async (page) => (await panelButtons(page)).filter((t) => TYPE_NAMES.some((n) => t.endsWith(n)));
+const pickType = (page, name) => page.evaluate((name) => { const b = [...document.querySelectorAll(".keypanel button")].find((x) => (x.innerText || "").replace(/\s+/g, " ").trim().endsWith(name)); if (b) b.click(); return !!b; }, name);
+const backToTypes = (page) => page.evaluate(() => { const b = [...document.querySelectorAll(".keypanel button")].find((x) => /←/.test(x.textContent || "")); if (b) b.click(); return !!b; });
+/* a key tile's name is its line that is a note name: the marks of a key (🔦 🌙 ☀️) come before it in the tile's text */
+const keyTiles = (page) => page.$$eval(".keygrid .keybtn", (bs) => bs.filter((b) => !b.disabled).map((b) => (b.innerText || "").split("\n").map((x) => x.trim()).find((x) => /^[A-G][♯♭#b]?$/.test(x)) || ""));
+const pickKey = (page, name) => page.evaluate((name) => { const b = [...document.querySelectorAll(".keygrid .keybtn")].find((x) => (x.innerText || "").split("\n").map((t) => t.trim()).includes(name)); if (b) b.click(); return !!b; }, name);
 const openScaleCard = async (page) => { await settle(page); await page.click("#pcard-scale"); await page.waitForSelector(".keypanel, [data-scale-tile]", { timeout: 8000 }); await page.waitForTimeout(450); };
 const tapTile = async (page, wait = 1700) => { await page.click("[data-scale-tile]"); await page.waitForTimeout(wait); await settle(page); };
 const tileText = (page) => text(page, "[data-scale-tile]");
@@ -124,22 +145,33 @@ const C_MAJOR = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0];
 const playWhites = async (page, order = C_MAJOR) => { for (const k of order) { if (await page.$(".practiceov [data-prhero]")) break; await pressKey(page, ".practiceov .pk.w", k); await page.waitForTimeout(130); } await page.waitForSelector(".practiceov [data-prhero]", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(600); await settle(page); };
 const closePractice = async (page) => { const b = await page.$(".practiceov .cbtn"); if (b) await b.click().catch(() => {}); await page.waitForTimeout(500); await settle(page); };
 
-/* ── is the practice engine of this round in the build? (WITH_A) ── */
-let A_MERGED = process.env.WITH_A === "1" ? true : process.env.WITH_A === "0" ? false : null;
-{
-  const { ctx, page } = await visitor();
-  await boot(page); await openScaleCard(page); await tapTile(page);
-  const offered = (await count(page, "[data-scale-go]")) > 0;
-  if (A_MERGED === null) A_MERGED = offered;
-  console.log(`practice engine of this round (WITH_A): ${A_MERGED ? "IN this build" : "NOT in this build"}${process.env.WITH_A ? " (forced by WITH_A=" + process.env.WITH_A + ")" : " (detected: the Teacher card " + (offered ? "offers" : "does not offer") + " lights off)"}`);
-  await ctx.close();
+/* ── which packages of this round are in the build? (WITH_A, WITH_C) ──
+   Read from the built files: dist/bundle holds the files of this build only (swap-bundle keeps older builds' files in the repo's bundle/,
+   not in dist/), and a sentence only one package ships tells whether its code is in. The language chunks (i18n-*.js) are left out: they
+   carry the English keys of the catalogue, which a package may add before or without the code that says them. */
+function bundleHas(needle) {
+  const dir = path.join(DIST, "bundle");
+  const files = [path.join(DIST, "index.html")].concat(fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith(".js") && !/^i18n-/.test(f)).map((f) => path.join(dir, f)) : []);
+  return files.some((f) => { try { return fs.readFileSync(f, "utf8").includes(needle); } catch (e) { return false; } });
+}
+const A_IN_BUILD = bundleHas("You followed the lights");   // the lit round's result sentence: package A's PracticeOverlay only
+const C_IN_BUILD = bundleHas("Next on your path");         // the Mentor card's kicker: package C's MentorCard only
+const A_MERGED = process.env.WITH_A === "1" ? true : process.env.WITH_A === "0" ? false : A_IN_BUILD;
+const C_FORCED = process.env.WITH_C === "1" ? true : process.env.WITH_C === "0" ? false : C_IN_BUILD;
+console.log(`practice engine of this round (WITH_A): ${A_MERGED ? "IN this build" : "NOT in this build"}${process.env.WITH_A ? " (forced by WITH_A=" + process.env.WITH_A + ")" : " (read from the build's files)"}`);
+console.log(`Daily Mentor cards of this round (WITH_C): ${C_FORCED ? "IN this build" : "NOT in this build"}${process.env.WITH_C ? " (forced by WITH_C=" + process.env.WITH_C + ")" : " (read from the build's files)"}`);
+/* a section: its checks, and an exception inside it is a failure with its message, never a crash that loses the summary */
+async function section(name, title, fn) {
+  if (!want(name)) return;
+  console.log("\n" + title);
+  try { await fn(); }
+  catch (e) { const m = String((e && e.message) || e).split("\n")[0].slice(0, 220); fails.push(name + ": the section stopped on an exception: " + m); console.log("  ✗ FAIL: the section stopped on an exception: " + m); }
 }
 const needA = "needs the practice engine of this round (package A); run again after the merge, or with WITH_A=1";
 const needC = "needs the Daily Mentor cards of this round (package C); run again after the merge, or with WITH_C=1";
 
 /* ───────── tile: the fresh guest, card 01, the start tile, the lesson it opens ───────── */
-if (want("tile")) {
-  console.log("\ntile: a fresh guest, the start tile of card 01 and the lesson it opens");
+await section("tile", "tile: a fresh guest, the start tile of card 01 and the lesson it opens", async () => {
   const { ctx, page, errors, posts } = await visitor();
   await boot(page);
   ok((await pageOf(page)) !== "sensei" && await has(page, ".pathpage") && await has(page, "#pcard-scale"), "a fresh guest lands on the Pathway and sees card 01");
@@ -185,13 +217,13 @@ if (want("tile")) {
   ok((await count(page, "[data-more-tools]")) === 1 && (await count(page, ".recbar")) === 0 && (await count(page, ".octsel")) === 0, "Teacher page, no mark yet: the record bar and the octave select are folded behind one \"More tools\" button");
   ok((await text(page, "[data-more-tools]")).includes("More tools"), "...which reads \"More tools\"");
   ok((await count(page, ".fchart")) >= 1 && (await count(page, ".msgs")) >= 1 && (await text(page, ".msgs")).length > 40, "the lesson itself (the finger chart, the lesson text) is not folded");
-  await page.click("[data-more-tools]"); await page.waitForTimeout(400);
+  await tapSure(page, "[data-more-tools]"); await page.waitForTimeout(400);
   await shot(page, "en-teacher-tools-open");
   ok((await count(page, "[data-more-tools]")) === 0 && (await count(page, ".recbar")) === 1 && (await count(page, ".recbar .recbtn")) >= 1 && (await count(page, ".recbar .replaybtn")) === 1, "one tap opens them: Record and Replay are there");
   ok((await count(page, ".octsel select option")) === 4 && await page.evaluate(() => { const s = document.querySelector(".octsel select"); return !!s && !s.disabled; }), "...and the octave select with its four ranges, working");
   ok((await ls(page, "tg_teacher_tools_open")) === "1", "the choice is written down for this device (tg_teacher_tools_open)");
   // the round the main button starts: lights on, the lesson's own drill (no second use)
-  await page.click(".nowcard-go"); await page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(700);
+  await tapSure(page, ".nowcard-go"); await page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(700);
   ok(await has(page, ".practiceov") && (await litKeys(page)) >= 1, "the main button starts a round with a lit key");
   ok((await uses(page)) === "1", "the lesson's own drill is not a second use");
   await playLit(page, 15);
@@ -208,24 +240,17 @@ if (want("tile")) {
   }
   await closePractice(page);
   // "Change key" comes back to the key tiles of that type, as before, and does not open the fold for good
-  await page.click(".senseiback"); await page.waitForTimeout(900); await settle(page);
+  await tapSure(page, ".senseiback"); await page.waitForTimeout(900); await settle(page);
   ok((await pageOf(page)) === "pathway" && (await count(page, ".keygrid .keybtn")) === 12 && (await count(page, "[data-scale-tile]")) === 1, "\"Change key\" returns to the Pathway with card 01 open on its twelve key tiles, the tile above them");
   ok((await ls(page, "tg_scale_pick_open")) === null, "...without marking the pickers as opened by the learner");
   await boot(page); await openScaleCard(page); await tapTile(page, 2300);
   ok((await count(page, "[data-more-tools]")) === 0 && (await count(page, ".recbar")) === 1, "after a reload and a new lesson the tools are still out: opened once, they stay open on this device");
   ok(errors.length === 0, "zero page errors, no React #31" + (errors.length ? ": " + errors[0] : ""));
   await ctx.close();
-}
+});
 
 /* ───────── fold: owner decision 4, the pickers behind "Choose another scale" ───────── */
-if (want("fold")) {
-  console.log("\nfold: the scale type and key pickers behind \"Choose another scale\" (owner decision 4)");
-  const TYPE_NAMES = ["Major", "Minor · Natural", "Minor · Harmonic", "Minor · Melodic"];
-  const panelButtons = (page) => page.$$eval(".keypanel button", (bs) => bs.map((b) => (b.innerText || "").replace(/\s+/g, " ").trim()));
-  const typeButtons = async (page) => (await panelButtons(page)).filter((t) => TYPE_NAMES.some((n) => t.endsWith(n)));
-  const pickType = (page, name) => page.evaluate((name) => { const b = [...document.querySelectorAll(".keypanel button")].find((x) => (x.innerText || "").replace(/\s+/g, " ").trim().endsWith(name)); if (b) b.click(); return !!b; }, name);
-  const backToTypes = (page) => page.evaluate(() => { const b = [...document.querySelectorAll(".keypanel button")].find((x) => /←/.test(x.textContent || "")); if (b) b.click(); return !!b; });
-  const keyTiles = (page) => page.$$eval(".keygrid .keybtn", (bs) => bs.filter((b) => !b.disabled).map((b) => (b.innerText || "").split("\n")[0].trim()));
+await section("fold", "fold: the scale type and key pickers behind \"Choose another scale\" (owner decision 4)", async () => {
   const { ctx, page, errors } = await visitor();
   await boot(page); await openScaleCard(page);
   ok((await count(page, ".keygrid")) === 0 && (await typeButtons(page)).length === 0, "closed by default for a fresh guest: no type tile and no key tile");
@@ -234,43 +259,60 @@ if (want("fold")) {
   ok(!!tr && !!mr && mr.y >= tr.b - 1 && mr.b <= 915, "it sits directly below the guided tile, on the first screen");
   ok(!!tr && !!mr && tr.h > mr.h, "the tile is the big thing, the button the quiet one (" + (tr && Math.round(tr.h)) + " px against " + (mr && Math.round(mr.h)) + " px)");
   ok((await ls(page, "tg_scale_pick_open")) === null, "nothing is remembered before it is opened");
-  // reachability, fold closed. Before this round every scale was 3 taps from the Pathway: card, type, key.
-  let taps = 1;   // the card
-  await page.click("[data-scale-more]"); taps++; await page.waitForTimeout(450);
+  // the first opening, looked at closely
+  await tapSure(page, "[data-scale-more]"); await page.waitForTimeout(450);
   await shot(page, "en-pathway-pickers-open");
-  let keys = await keyTiles(page);
+  const keys = await keyTiles(page);
   ok(keys.length === 12 && keys[0] === "C", "one tap opens the pickers on the twelve key tiles (" + keys.join(" ") + ")");
   ok((await text(page, ".keypanel-head")).includes("Major"), "...of Major, the type of the path");
-  ok(taps + 1 <= 3, "fold closed: a Major scale is " + (taps + 1) + " taps from the Pathway (3 before)");
   ok((await count(page, "[data-scale-tile]")) === 1 && (await count(page, ".keypanel [data-scale-tile]")) === 0, "the guided tile stays above the open pickers, outside .keypanel");
   ok((await ls(page, "tg_scale_pick_open")) === "1", "opening it is written down for this device (tg_scale_pick_open)");
-  ok(await backToTypes(page), "the open panel has its \"← select a type\" button"); taps++; await page.waitForTimeout(350);
+  ok(await backToTypes(page), "the open panel has its \"← select a type\" button"); await page.waitForTimeout(350);
   const types = await typeButtons(page);
   ok(types.length === 4 && TYPE_NAMES.every((n, i) => types[i].endsWith(n)), "the four type tiles keep their names (" + types.join(" | ") + ")");
-  let minorTaps = 0;
-  for (const name of TYPE_NAMES.slice(1)) {
-    await pickType(page, name); await page.waitForTimeout(350);
-    keys = await keyTiles(page);
-    minorTaps = taps + 2;   // the type, then the key
-    ok(keys.length === 12, `fold closed: the twelve keys of ${name} are ${minorTaps} taps from the Pathway (3 before, at most 2 more)`);
-    await backToTypes(page); await page.waitForTimeout(300);
+  /* Reachability, MEASURED (owner decision 4: every scale that was reachable before is reachable in at most two taps more; before this
+     round each one was 3 taps from the Pathway: card, type, key). A tap is counted only when the screen it leads to is the one expected:
+     card 01 shows the folded pickers, "Choose another scale" shows Major's twelve keys, "←" shows the four type tiles, a type shows its own
+     twelve keys. A tap that lands anywhere else makes the count NaN, so a fold that needed an extra tap, or opened on the wrong tiles, fails.
+     The last tap (the key itself) is made for real below, on one scale. Each type is measured from a fresh Pathway with the fold closed. */
+  const onFold = async () => (await count(page, "[data-scale-tile]")) === 1 && (await count(page, "[data-scale-more]")) === 1 && (await count(page, ".keygrid")) === 0;
+  const onTypes = async () => (await count(page, ".keygrid")) === 0 && (await count(page, "[data-scale-more]")) === 0 && (await typeButtons(page)).length === 4;
+  const onKeysOf = async (name) => { const k = await keyTiles(page), h = await text(page, ".keypanel-head"); return k.length === 12 && k[0] === "C" && h.includes(name) && (name !== "Major" || !/Minor/.test(h)); };
+  const realTap = async (act, expect, what, route) => { await act(); await page.waitForTimeout(400); const good = await expect(); route.push(good ? what : what + " (wrong screen)"); return good ? 1 : NaN; };
+  const tapCard = async () => { await settle(page); await page.click("#pcard-scale"); await page.waitForSelector(".keypanel, [data-scale-tile]", { timeout: 8000 }).catch(() => {}); };
+  const measured = {};
+  for (const name of TYPE_NAMES) {
+    await page.evaluate(() => { try { localStorage.removeItem("tg_scale_pick_open"); } catch (e) {} });
+    await boot(page); await settle(page);
+    const route = [];
+    let n = await realTap(tapCard, onFold, "card 01", route);
+    n += await realTap(() => page.click("[data-scale-more]"), () => onKeysOf("Major"), "Choose another scale", route);
+    if (name !== "Major") {
+      n += await realTap(() => backToTypes(page), onTypes, "← select a type", route);
+      n += await realTap(() => pickType(page, name), () => onKeysOf(name), name, route);
+    }
+    measured[name] = n + 1;   // + the key
+    ok(Number.isFinite(n) && n + 1 <= 3 + 2 && (name !== "Major" || n + 1 <= 3), `fold closed: ${name} is ${n + 1} taps from the Pathway, measured (${route.join(" → ")} → the key; 3 before, at most 2 more${name === "Major" ? ", and the path's own type no more than before" : ""})`);
   }
-  ok(minorTaps <= 5, "no scale is more than two taps further away than before");
-  // one of them for real: A natural minor, through the fold
+  ok(TYPE_NAMES.every((n) => measured[n] <= 5), "no scale is more than two taps further away than before (" + TYPE_NAMES.map((n) => n + " " + measured[n]).join(", ") + ")");
+  // the last tap, for real: A natural minor, through the fold (the page shows Minor · Melodic's keys after the loop)
+  await backToTypes(page); await page.waitForTimeout(350);
   await pickType(page, "Minor · Natural"); await page.waitForTimeout(350);
-  await page.evaluate(() => { const b = [...document.querySelectorAll(".keygrid .keybtn")].find((x) => (x.innerText || "").split("\n")[0].trim() === "A"); if (b) b.click(); });
+  ok(await pickKey(page, "A"), "the key tile A of Minor · Natural is there to tap");
   await page.waitForTimeout(1700); await settle(page);
   const ct = await cardText(page);
   ok((await pageOf(page)) === "sensei" && /Minor · Natural/.test(ct) && /· A\b/.test(ct), "a scale picked by hand opens its lesson as before: A natural minor (" + ct.slice(0, 80) + ")");
   ok(ct.includes("15 notes") && ct.includes("Only white keys.") && (await count(page, "[data-scale-pips]")) === 1, "...with the scale card's steps, \"15 notes\" and \"Only white keys.\"");
   ok((await uses(page)) === "1", "...for one use");
-  // remembered after a reload: the pickers are out, exactly as they always were
-  await page.click(".senseiback"); await page.waitForTimeout(700); await settle(page);
-  await boot(page); await openScaleCard(page);
-  ok((await count(page, "[data-scale-more]")) === 0 && (await typeButtons(page)).length === 4, "after a reload the choice is remembered: the type tiles are out at once");
+  // remembered after a reload: the pickers are out, exactly as they always were, and any scale is card, type, key (measured the same way)
+  await tapSure(page, ".senseiback"); await page.waitForTimeout(700); await settle(page);
+  await boot(page); await settle(page);
+  const route = [];
+  let n = await realTap(tapCard, onTypes, "card 01", route);
+  ok(n === 1, "after a reload the choice is remembered: card 01 shows the type tiles at once, no fold button");
   ok((await count(page, "[data-scale-tile]")) === 1, "...under the guided tile");
-  await pickType(page, "Minor · Melodic"); await page.waitForTimeout(350);
-  ok((await keyTiles(page)).length === 12, "fold open: any scale is card, type, key: 3 taps, as before");
+  n += await realTap(() => pickType(page, "Minor · Melodic"), () => onKeysOf("Minor · Melodic"), "Minor · Melodic", route);
+  ok(n + 1 === 3, `fold open: any scale is card, type, key: ${n + 1} taps, measured (${route.join(" → ")} → the key), as before`);
   // every other card is untouched: the Interval card has no tile, no fold, and its key tiles keep the old tick
   await ctx.close();
   const b = await visitor({ seed: { tg_key_done: { interval: ["c"], scale: ["c"] }, tg_scale_pick_open: "1" } });
@@ -286,21 +328,20 @@ if (want("fold")) {
   ok(sc.n === 12 && !sc.tick && sc.dot === 1, "on the scale card the \"opened\" ✓ is a faint dot");
   ok(errors.length === 0 && b.errors.length === 0, "zero page errors" + (errors.concat(b.errors).length ? ": " + errors.concat(b.errors)[0] : ""));
   await b.ctx.close();
-}
+});
 
 /* ───────── marks: a learner's marks on the card face, the tile and the key tiles ───────── */
-if (want("marks")) {
-  console.log("\nmarks: the card face, the next step and the key tiles of a learner who holds marks");
+await section("marks", "marks: the card face, the next step and the key tiles of a learner who holds marks", async () => {
   /* C Major right hand from memory today (🌙), G Major right hand with the lights (🔦), G Major left hand kept on a later day (☀️) */
   const prog = { "major/C": { r: { lit: 90, mem: 90, ld: "@day" } }, "major/G": { r: { lit: 80 }, l: { lit: 80, mem: 88, ld: "@day", kept: 1 } } };
   const { ctx, page, errors } = await visitor({ seed: { tg_scale_prog: prog, tg_key_done: { scale: ["c", "g", "d"] } } });
   await boot(page);
-  ok((await text(page, "#pcard-scale [data-scale-count]")).includes("🌙 2 from memory"), "card 01 reads \"🌙 2 from memory\" (one per scale and hand)");
+  ok((await text(page, "#pcard-scale [data-scale-count]")).includes("🌙 2 from memory"), "card 01 reads \"🌙 2 from memory\" (two scales: C Major and G Major)");
   await openScaleCard(page);
   ok((await page.getAttribute("[data-scale-tile]", "data-scale-tile")) === "continue" && (await tileText(page)).includes("Next: G Major, lights off"), "the tile offers the next step of the path: \"Next: G Major, lights off\" (" + (await tileText(page)) + ")");
   ok((await tileText(page)).includes("right hand · 15 notes"), "...\"right hand · 15 notes\"");
   ok((await count(page, "[data-scale-more]")) === 1 && await has(page, "#pcard-scale [data-scale-count]"), "pickers closed: the count line stays visible on the card");
-  await page.click("[data-scale-more]"); await page.waitForTimeout(450);
+  await tapSure(page, "[data-scale-more]"); await page.waitForTimeout(450);
   await shot(page, "en-pathway-key-marks");
   const m = await page.evaluate(() => {
     const tile = (name) => [...document.querySelectorAll(".keygrid .keybtn")].find((x) => (x.innerText || "").split("\n").map((s) => s.trim()).includes(name));
@@ -324,16 +365,21 @@ if (want("marks")) {
   await ctx.close();
   // the whole path played from memory today: nothing left to offer, so no tile, and the pickers are simply there
   const full = {}; for (const k of ["C", "G", "D", "A", "E"]) full["major/" + k] = { r: { lit: 90, mem: 90, ld: "@day" }, l: { lit: 90, mem: 90, ld: "@day" } };
-  const d = await visitor({ seed: { tg_scale_prog: full } });
+  /* the card face counts SCALES (review 2026-12-12): five scales, each from memory with both hands, are "5", not the ten scale-and-hand
+     pairs; the Thai line names the unit ("จำได้ 5 สเกล"), so a pair count there was a claim the data did not make. In Thai, to read it. */
+  const d = await visitor({ lang: "th", seed: { tg_scale_prog: full } });
   await boot(d.page); await openScaleCard(d.page);
   ok((await count(d.page, "[data-scale-tile]")) === 0 && (await count(d.page, "[data-scale-more]")) === 0 && (await count(d.page, ".keypanel button")) === 4, "path finished and no check ready: no tile, and the type tiles are out as they always were");
-  ok((await text(d.page, "#pcard-scale [data-scale-count]")).includes("🌙 10 from memory"), "the card counts the ten");
+  ok((await d.page.getAttribute("#pcard-scale [data-scale-count]", "data-scale-count")) === "5" && (await text(d.page, "#pcard-scale [data-scale-count]")).includes("จำได้ 5 สเกล"), "the card counts five scales, each played with both hands, not ten hand pairs: \"" + (await text(d.page, "#pcard-scale [data-scale-count]")) + "\"");
   await d.ctx.close();
-}
+  const both = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day" }, l: { lit: 90, mem: 90, ld: "@day" } } } } });
+  await boot(both.page);
+  ok((await text(both.page, "#pcard-scale [data-scale-count]")).includes("🌙 1 from memory"), "C Major from memory with both hands is one scale: \"" + (await text(both.page, "#pcard-scale [data-scale-count]")) + "\"");
+  await both.ctx.close();
+});
 
 /* ───────── check: the later-day check goes straight into Practice ───────── */
-if (want("check")) {
-  console.log("\ncheck: \"Keep it\" opens the practice directly, started cold");
+await section("check", "check: \"Keep it\" opens the practice directly, started cold", async () => {
   const { ctx, page, errors, posts } = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day-2" } } } } });
   await boot(page); await openScaleCard(page);
   ok((await page.getAttribute("[data-scale-tile]", "data-scale-tile")) === "check" && (await tileText(page)).includes("Keep it: C Major"), "a scale played from memory two days ago: the tile reads \"Keep it: C Major\"");
@@ -362,11 +408,10 @@ if (want("check")) {
   ok(await has(l.page, ".practiceov") && /Left/i.test(await text(l.page, ".practiceov .handbtn")), "...and the practice opens for the left hand (" + (await text(l.page, ".practiceov .handbtn")) + ")");
   ok((await uses(l.page)) === "1" && l.errors.length === 0, "one use, zero page errors");
   await l.ctx.close();
-}
+});
 
 /* ───────── gate: a guest with no free use left ───────── */
-if (want("gate")) {
-  console.log("\ngate: three uses spent, the tile raises the invitation and opens nothing");
+await section("gate", "gate: three uses spent, the tile raises the invitation and opens nothing; a lesson's leftover credit is not spent on a check", async () => {
   const a = await visitor({ uses: 3 });
   await boot(a.page); await openScaleCard(a.page);
   await a.page.click("[data-scale-tile]"); await a.page.waitForTimeout(1200);
@@ -382,11 +427,54 @@ if (want("gate")) {
   ok(await has(b.page, "[data-trial-invite]") && !(await has(b.page, ".practiceov")) && (await pageOf(b.page)) !== "sensei" && (await uses(b.page)) === "3", "...[data-trial-invite] comes up, no practice opens, no use is written");
   ok(b.errors.length === 0, "zero page errors" + (b.errors.length ? ": " + b.errors[0] : ""));
   await b.ctx.close();
-}
+  /* A lesson's leftover drill credit (review 2026-12-12): a guest opens an Interval lesson (one use; that lesson pays for its own drill),
+     does not practise it, goes back and taps "Keep it". The check is not that lesson's drill, so it is a use of its own; and when the
+     guest has no use left, the refusal does not take the credit away from the lesson that paid for it. */
+  const check = { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day-2" } } } };
+  const openInterval = async (page) => {
+    await settle(page); await page.click("#pcard-interval"); await page.waitForSelector(".keypanel", { timeout: 8000 }); await page.waitForTimeout(400);
+    if (!(await page.$(".keygrid"))) { await page.locator(".keypanel button").first().click(); await page.waitForTimeout(400); }
+    await page.locator(".keygrid .keybtn").first().click(); await page.waitForTimeout(1700); await settle(page);
+  };
+  const c = await visitor({ seed: check });
+  await boot(c.page); await openInterval(c.page);
+  ok((await pageOf(c.page)) === "sensei" && (await uses(c.page)) === "1", "a guest opens an Interval lesson: one use");
+  await tapSure(c.page, ".senseiback"); await c.page.waitForTimeout(800);
+  await openScaleCard(c.page);
+  ok((await page0Kind(c.page)) === "check", "back on the Pathway, card 01 offers the check");
+  await c.page.click("[data-scale-tile]"); await c.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await c.page.waitForTimeout(900);
+  ok(await has(c.page, ".practiceov") && (await uses(c.page)) === "2", "\"Keep it\" opens the check as a use of its own, not on the Interval lesson's leftover credit (tg_guest_uses " + (await uses(c.page)) + ", want 2)");
+  ok(c.errors.length === 0, "zero page errors" + (c.errors.length ? ": " + c.errors[0] : ""));
+  await c.ctx.close();
+  const d = await visitor({ uses: 2, seed: check });
+  await boot(d.page); await openInterval(d.page);
+  ok((await pageOf(d.page)) === "sensei" && (await uses(d.page)) === "3", "a guest spends the third use on an Interval lesson");
+  await tapSure(d.page, ".senseiback"); await d.page.waitForTimeout(800);
+  await openScaleCard(d.page);
+  await d.page.click("[data-scale-tile]"); await d.page.waitForTimeout(1200);
+  const refused = await has(d.page, "[data-trial-invite]") && !(await has(d.page, ".practiceov"));
+  ok(refused && (await uses(d.page)) === "3", "...then \"Keep it\" raises the invitation: no practice, no use written");
+  if (!refused) await closePractice(d.page);   // the check opened on the lesson's credit (the defect this case is about): close it to go on
+  await d.page.keyboard.press("Escape"); await d.page.waitForTimeout(500);
+  /* back to the Teacher page, where the Interval lesson is still on the keys: through the tab bar where the build shows one, else the
+     drawer's "TIGA CHAT" (it opens the Teacher page with the chat sheet over it; the sheet is closed) */
+  if (await d.page.$("[data-tab='teacher']")) { await d.page.click("[data-tab='teacher']"); }
+  else {
+    await d.page.click(".hamb"); await d.page.waitForTimeout(500);
+    await d.page.evaluate(() => { const b = [...document.querySelectorAll(".drawer .draweritem")].find((x) => /TIGA CHAT/.test(x.innerText || "")); if (b) b.click(); });
+    await d.page.waitForTimeout(700);
+    if (await has(d.page, ".mov.open .cbtn")) await d.page.click(".mov.open .cbtn");
+  }
+  await d.page.waitForTimeout(900); await settle(d.page);
+  const on = (await pageOf(d.page)) === "sensei" && (await count(d.page, ".nowcard-go")) === 1 && !(await count(d.page, "[data-scale-pips]"));
+  if (on) { await tapSure(d.page, ".nowcard-go"); await d.page.waitForSelector(".practiceov", { timeout: 6000 }).catch(() => {}); await d.page.waitForTimeout(600); }
+  ok(on && await has(d.page, ".practiceov") && !(await has(d.page, "[data-trial-invite]")) && (await uses(d.page)) === "3", "...and back on the Teacher page the Interval lesson's own drill still opens on its credit (the refusal took nothing from it)");
+  ok(d.errors.length === 0, "zero page errors" + (d.errors.length ? ": " + d.errors[0] : ""));
+  await d.ctx.close();
+});
 
 /* ───────── teacher: the Teacher card by the mark held ───────── */
-if (want("teacher")) {
-  console.log("\nteacher: the Teacher card of a scale by the mark its hand holds");
+await section("teacher", "teacher: the Teacher card of a scale by the mark its hand holds", async () => {
   // level 1 (🔦): the next step is the same scale with the lights off
   const a = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 80 } } } } });
   await boot(a.page); await openScaleCard(a.page);
@@ -398,11 +486,11 @@ if (want("teacher")) {
   if (A_MERGED) {
     ok((await text(a.page, ".nowcard-go")).includes("Lights off") && (await a.page.getAttribute(".nowcard-go", "data-scale-main")) === "off", "the main button reads \"Lights off\"");
     ok((await text(a.page, "[data-scale-first]")).includes("+20"), "...and the card names its first-time reward (+20)");
-    await a.page.click(".nowcard-go"); await a.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await a.page.waitForTimeout(800);
+    await tapSure(a.page, ".nowcard-go"); await a.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await a.page.waitForTimeout(800);
     ok(await has(a.page, ".practiceov") && (await litKeys(a.page)) === 0, "...and starts a round with no lit key");
     await closePractice(a.page);
     ok((await text(a.page, "[data-scale-go='full']")).includes("With lights"), "the quiet link reads \"With lights\"");
-    await a.page.click("[data-scale-go='full']"); await a.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await a.page.waitForTimeout(800);
+    await tapSure(a.page, "[data-scale-go='full']"); await a.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await a.page.waitForTimeout(800);
     ok(await has(a.page, ".practiceov") && (await litKeys(a.page)) >= 1, "...and starts a round with a lit key");
     await closePractice(a.page);
   } else {
@@ -416,7 +504,7 @@ if (want("teacher")) {
     const z = await visitor();
     await boot(z.page); await openScaleCard(z.page); await tapTile(z.page, 2300);
     ok((await text(z.page, "[data-scale-go='off']")).includes("I know this one: lights off"), "level 0: [data-scale-go=\"off\"] reads \"I know this one: lights off\"");
-    await z.page.click("[data-scale-go='off']"); await z.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await z.page.waitForTimeout(800);
+    await tapSure(z.page, "[data-scale-go='off']"); await z.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await z.page.waitForTimeout(800);
     ok(await has(z.page, ".practiceov") && (await litKeys(z.page)) === 0, "...and starts a round with no lit key");
     ok((await uses(z.page)) === "1" && z.errors.length === 0, "...as the lesson's own drill (one use), zero page errors");
     await z.ctx.close();
@@ -427,8 +515,50 @@ if (want("teacher")) {
   await boot(f.page); await settle(f.page);
   ok((await pageOf(f.page)) === "sensei" && (await count(f.page, ".nowcard-go")) === 0, "a guest who opens the Teacher page with no lesson on the keys gets the free keyboard");
   ok((await count(f.page, "[data-more-tools]")) === 0 && (await count(f.page, ".recbar")) === 1 && (await count(f.page, ".octsel select")) === 1, "...where nothing is folded: the record bar and the octave select are out, with no mark and nothing opened");
-  ok((await ls(f.page, "tg_teacher_tools_open")) === null && f.errors.length === 0, "...and nothing is written down for it; zero page errors" + (f.errors.length ? ": " + f.errors[0] : ""));
+  ok((await ls(f.page, "tg_teacher_tools_open")) === null, "...and nothing is written down for it");
+  /* A recording started there keeps its controls when a lesson then reaches the keys (review 2026-12-12): "More tools" must never hide a
+     running recording (its Stop and its REC dot) nor the clip it leaves (Play, the critique). */
+  await tapSure(f.page, ".recbar .recbtn"); await f.page.waitForTimeout(300);
+  ok((await count(f.page, ".recbar .recdot")) === 1, "Record on the free keyboard: the REC dot is on");
+  await pressKey(f.page, ".sensei-scroll .pk.w", 3); await f.page.waitForTimeout(250); await pressKey(f.page, ".sensei-scroll .pk.w", 4); await f.page.waitForTimeout(250);
+  await tapSure(f.page, ".senseiback"); await f.page.waitForTimeout(800);
+  await openScaleCard(f.page); await tapTile(f.page, 2300);
+  ok((await pageOf(f.page)) === "sensei" && (await count(f.page, "[data-scale-pips]")) === 1, "a lesson reaches the keys (C Major, from the tile) while the recording runs");
+  ok((await count(f.page, ".recbar")) === 1 && (await count(f.page, ".recbar .recdot")) === 1 && /■/.test(await text(f.page, ".recbar .recbtn")) && (await count(f.page, "[data-more-tools]")) === 0, "...and the record bar stays out with ■ Stop and the REC dot: a running recording is never folded away");
+  if (await f.page.$(".recbar .recbtn")) { await tapSure(f.page, ".recbar .recbtn"); await f.page.waitForTimeout(400); }   // Stop (when the bar is there to stop it from)
+  ok((await count(f.page, ".recbar")) === 1 && (await count(f.page, ".recbar .recbtn.ghost")) === 1 && (await count(f.page, ".recbar .recbtn.ai")) === 1 && (await count(f.page, "[data-more-tools]")) === 0, "...after Stop, the clip's Play and critique buttons stay out too");
+  ok(f.errors.length === 0, "zero page errors" + (f.errors.length ? ": " + f.errors[0] : ""));
   await f.ctx.close();
+  /* A hand that already holds 🌙, the day after, opened from its key tile (review 2026-12-12). The Teacher page plays the lesson's demo as it
+     opens, so a round started from it is not the later-day check ("started cold: no demo, no lit warm-up", spec section 4, step 4). The card
+     must not promise that check's reward (☀️, +40); with the practice engine of this round, a lights-off pass from here earns no ☀️, says
+     no "can play from memory" and pays nothing, and the cold check stays on the tile. */
+  const w = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day-1", paid: 2 } } }, tg_scale_pick_open: "1" } });
+  await boot(w.page); await openScaleCard(w.page);
+  ok((await page0Kind(w.page)) === "check", "🌙 held since yesterday: the tile offers the cold check, \"Keep it: C Major\"");
+  if (A_MERGED) ok((await text(w.page, "[data-scale-reward]")).includes("+40"), "...which names its first-time reward (+40)");
+  await pickType(w.page, "Major"); await w.page.waitForTimeout(350);
+  ok(await pickKey(w.page, "C"), "the C tile of Major is there to tap");
+  await w.page.waitForTimeout(2300); await settle(w.page);
+  ok((await pageOf(w.page)) === "sensei" && (await w.page.getAttribute("[data-scale-pips]", "data-scale-pips")) === "2", "it opens the lesson of C Major; the card knows the mark (level 2)");
+  ok((await count(w.page, "[data-scale-first]")) === 0 && !/\+40/.test(await cardText(w.page)), "the Teacher card names no first-time reward for a hand at 🌙: never the +40 of the later-day check (" + (await cardText(w.page)).slice(0, 120) + ")");
+  if (A_MERGED) {
+    ok((await w.page.getAttribute(".nowcard-go", "data-scale-main")) === "off", "...its main button is still \"Lights off\" (practice from memory)");
+    await tapSure(w.page, ".nowcard-go"); await w.page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await w.page.waitForTimeout(800);
+    ok(await has(w.page, ".practiceov") && (await litKeys(w.page)) === 0, "...which starts a round with no lit key");
+    ok((await count(w.page, ".practiceov [data-scale-offer='40']")) === 0, "...whose live screen promises no +40 either");
+    await playWhites(w.page);
+    const body = await text(w.page, ".practiceov");
+    ok(await has(w.page, ".practiceov [data-prhero]") && !body.includes("Still there") && !body.includes("You can play C Major from memory"), "a lights-off pass from the Teacher page is not the later-day check: no ☀️ sentence (" + body.slice(0, 120) + ")");
+    const rec = await w.page.evaluate(() => { try { return JSON.parse(localStorage.getItem("tg_scale_prog") || "{}")["major/C"].r; } catch (e) { return null; } });
+    ok(!!rec && !(rec.kept >= 1) && rec.paid === 2, "...nothing is recorded as kept and nothing more is paid (kept " + (rec && rec.kept) + ", paid " + (rec && rec.paid) + ")");
+    await closePractice(w.page);
+    await tapSure(w.page, ".senseiback"); await w.page.waitForTimeout(800); await settle(w.page);
+    if (!(await w.page.$("[data-scale-tile]"))) await openScaleCard(w.page);
+    ok((await page0Kind(w.page)) === "check" && (await tileText(w.page)).includes("Keep it: C Major"), "...and the cold check is still the tile's step");
+  } else block("level 2 a day later: a lights-off pass from the Teacher page earns no ☀️ and pays no +40", needA);
+  ok(w.errors.length === 0, "zero page errors" + (w.errors.length ? ": " + w.errors[0] : ""));
+  await w.ctx.close();
   // the next key of the path, its black key, and the other hand's own mark
   const g = await visitor({ seed: { tg_scale_prog: { "major/C": { r: { lit: 90, mem: 90, ld: "@day" } }, "major/G": { l: { lit: 80 } } } } });
   await boot(g.page); await openScaleCard(g.page);
@@ -437,16 +567,15 @@ if (want("teacher")) {
   const ct = await cardText(g.page);
   ok(/Major/.test(ct) && /· G\b/.test(ct) && ct.includes("Black keys: F♯."), "G Major's card says \"Black keys: F♯.\" (" + ct.slice(-60) + ")");
   ok((await g.page.getAttribute("[data-scale-pips]", "data-scale-pips")) === "0", "the right hand holds no mark in G");
-  await g.page.click(".nowcard .handbtn"); await g.page.waitForTimeout(500);
+  await tapSure(g.page, ".nowcard .handbtn"); await g.page.waitForTimeout(500);
   ok((await g.page.getAttribute("[data-scale-pips]", "data-scale-pips")) === "1" && (await count(g.page, ".handbtn")) === 1, "the hand button switches to the left hand, whose own mark (🔦) the card then shows");
   ok(g.errors.length === 0, "zero page errors" + (g.errors.length ? ": " + g.errors[0] : ""));
   await g.ctx.close();
-}
+});
 function page0Kind(page) { return page.getAttribute("[data-scale-tile]", "data-scale-tile"); }
 
 /* ───────── langs: Arabic (right to left), Thai, Chinese, German and the other extra languages ───────── */
-if (want("langs")) {
-  console.log("\nlangs: the tile, the steps and the marks in the other languages");
+await section("langs", "langs: the tile, the steps and the marks in the other languages", async () => {
   const prog = { "major/C": { r: { lit: 90, mem: 90, ld: "@day" } }, "major/G": { r: { lit: 80 }, l: { lit: 80, mem: 88, ld: "@day", kept: 1 } } };
   const waitCat = async (page) => { await page.waitForFunction(() => { const t = document.querySelector("[data-scale-tile]"); return !!t && !/Start here|Next:/.test(t.textContent || ""); }, null, { timeout: 12000 }).catch(() => {}); };
   // Arabic at 320 px
@@ -455,7 +584,7 @@ if (want("langs")) {
   const at = await tileText(a.page);
   ok((await count(a.page, "[data-scale-tile]")) === 1 && /[؀-ۿ]/.test(at) && !/Next:|lights off|right hand/.test(at), "Arabic: the tile renders in Arabic (" + at + ")");
   ok((await a.page.evaluate(() => document.documentElement.dir)) === "rtl" && await noSideScroll(a.page), "Arabic: the page is right to left and has no horizontal scroll at 320 px");
-  await a.page.click("[data-scale-more]"); await a.page.waitForTimeout(450);
+  await tapSure(a.page, "[data-scale-more]"); await a.page.waitForTimeout(450);
   await shot(a.page, "ar-320-pathway-key-marks");
   const am = await a.page.evaluate(() => { const rows = [...document.querySelectorAll(".keygrid .sj-marks")]; return { n: rows.length, marks: document.querySelectorAll(".keygrid [data-scale-mark]").length, dirs: rows.map((r) => getComputedStyle(r).direction).join(","), order: rows.every((r) => r.querySelector("[data-scale-slot='l']").getBoundingClientRect().left < r.querySelector("[data-scale-slot='r']").getBoundingClientRect().left) }; });
   ok(am.n === 2 && am.marks === 3 && /^ltr(,ltr)*$/.test(am.dirs) && am.order, "Arabic: the marks render, their row has computed direction ltr (left hand on the left)");
@@ -481,11 +610,10 @@ if (want("langs")) {
     ok(v.errors.length === 0, `${lang}: zero page errors, no React #31` + (v.errors.length ? ": " + v.errors[0] : ""));
     await v.ctx.close();
   }
-}
+});
 
 /* ───────── flow: the whole journey of one scale (needs the practice engine of this round) ───────── */
-if (want("flow")) {
-  console.log("\nflow: with the lights, lights off, the next scale, and the check a day later");
+await section("flow", "flow: with the lights, lights off, the next scale, and the check a day later", async () => {
   if (!A_MERGED) {
     for (const n of [
       "the lit round ends on \"You followed the lights\"; [data-prgo=\"next\"] single, \"Next: Song Practice\", above .practicefoot at 412x915 and 320x568; [data-prgo=\"scale\"] reads \"Now lights off\"",
@@ -498,7 +626,7 @@ if (want("flow")) {
     for (const [w, h] of [[412, 915], [320, 568]]) {
       const { ctx, page, errors } = await visitor({ w, h });
       await boot(page); await openScaleCard(page); await tapTile(page, 2300);
-      await page.click(".nowcard-go"); await page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(700);
+      await tapSure(page, ".nowcard-go"); await page.waitForSelector(".practiceov", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(700);
       await playLit(page, 15);
       const body = await text(page, ".practiceov");
       ok(body.includes("You followed the lights"), `${w}x${h}: the lit round played on the lit keys ends on "You followed the lights"`);
@@ -509,7 +637,7 @@ if (want("flow")) {
       if (w !== 412) { ok(errors.length === 0, `${w}x${h}: zero page errors` + (errors.length ? ": " + errors[0] : "")); await ctx.close(); continue; }
       await shot(page, "en-flow-lit-result");
       // lights off
-      await page.click("[data-prgo='scale']"); await page.waitForTimeout(900);
+      await tapSure(page, "[data-prgo='scale']"); await page.waitForTimeout(900);
       ok(await has(page, ".practiceov") && !(await page.$(".practiceov [data-prhero]")) && (await litKeys(page)) === 0, "a tap on it starts a round with no .pk.lit");
       await playWhites(page);
       await shot(page, "en-flow-mem-result");
@@ -519,12 +647,12 @@ if (want("flow")) {
       ok(mem >= 85, "tg_scale_prog[\"major/C\"].r.mem is 85 or more (" + mem + ")");
       ok((await text(page, "[data-prgo='scale']")).includes("Next scale: G Major"), "after the 🌙 result [data-prgo=\"scale\"] reads \"Next scale: G Major\"");
       // the next scale from the result
-      await page.click("[data-prgo='scale']"); await page.waitForTimeout(2300); await settle(page);
+      await tapSure(page, "[data-prgo='scale']"); await page.waitForTimeout(2300); await settle(page);
       const ct = await cardText(page);
       ok(!(await has(page, ".practiceov")) && (await pageOf(page)) === "sensei" && /Major/.test(ct) && /· G\b/.test(ct), "a tap closes the practice and opens G Major on the Teacher page");
       ok((await uses(page)) === "2", "tg_guest_uses becomes \"2\"");
       // back on the Pathway
-      await page.click(".senseiback"); await page.waitForTimeout(900); await settle(page);
+      await tapSure(page, ".senseiback"); await page.waitForTimeout(900); await settle(page);
       ok((await text(page, "#pcard-scale [data-scale-count]")).includes("🌙 1 from memory"), "back on the Pathway, card 01 shows \"🌙 1 from memory\"");
       ok((await tileText(page)).includes("Next: G Major"), "the tile now reads \"Next: G Major\"");
       const cMark = await page.evaluate(() => { const t = [...document.querySelectorAll(".keygrid .keybtn")].find((x) => (x.innerText || "").split("\n").map((s) => s.trim()).includes("C")); const e = t && t.querySelector("[data-scale-slot='r'] [data-scale-mark]"); return e ? e.getAttribute("data-scale-mark") : null; });
@@ -549,19 +677,16 @@ if (want("flow")) {
       await later.ctx.close();
     }
   }
-}
+});
 
 /* ───────── mentor: the Daily Mentor's buttons reach the same glue (needs the Mentor cards of this round) ───────── */
-if (want("mentor")) {
-  console.log("\nmentor: the Daily Mentor's \"Play it from memory\" and \"Start\" (the scale_step route)");
+await section("mentor", "mentor: the Daily Mentor's \"Play it from memory\" and \"Start\" (the scale_step route)", async () => {
   /* a learner with a little graded practice and no miss (so the Mentor has no mission of its own), and a scale played from memory */
   const log = [{ t: "@now-7200000", d: "@date", k: "song", id: "twinkle", ok: 12, miss: 0, sec: 60 }, { t: "@now-7100000", d: "@date", k: "song", id: "mary", ok: 10, miss: 0, sec: 60 }];
   const probe = await visitor({ page: "coach", seed: { tg_act_log: log, tg_scale_prog: { "major/C": { r: { lit: 93, mem: 93, ld: "@day-2" } } } } });
   await boot(probe.page); await settle(probe.page);
-  const keepBtn = async (page, re) => page.evaluate((src) => { const re = new RegExp(src); const b = [...document.querySelectorAll("button")].find((x) => re.test((x.innerText || "").replace(/\s+/g, " "))); return !!b; }, re.source);
   const tapBtn = async (page, re) => page.evaluate((src) => { const re = new RegExp(src); const b = [...document.querySelectorAll("button")].find((x) => re.test((x.innerText || "").replace(/\s+/g, " "))); if (b) b.click(); return !!b; }, re.source);
-  let C_MERGED = process.env.WITH_C === "1" ? true : process.env.WITH_C === "0" ? false : await keepBtn(probe.page, /Play it from memory/);
-  console.log(`  Daily Mentor cards of this round (WITH_C): ${C_MERGED ? "IN this build" : "NOT in this build"}`);
+  const C_MERGED = C_FORCED;   // read from the build's files (above): a Mentor that stops showing its button is then a FAIL, not a skip
   if (!C_MERGED) {
     block("the Mentor's \"Play it from memory\" button (a seeded check) opens the practice with the lights off for that scale and hand", needC);
     block("the Mentor's \"Start\" button (a seeded new step) opens the Teacher page of that scale", needC);
@@ -581,7 +706,7 @@ if (want("mentor")) {
     await s.ctx.close();
   }
   await probe.ctx.close();
-}
+});
 
 await browser.close(); server.close();
 console.log(`\n${pass} passed, ${fails.length} failed, ${blocked.length} blocked`);
