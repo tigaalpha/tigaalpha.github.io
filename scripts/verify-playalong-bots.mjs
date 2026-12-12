@@ -894,11 +894,22 @@ if (want("ready-theme")) {
       const on = await s.p.$$eval(".songready .songtempobtn.on, .songready .songhandbtn.on", els => els.map(e => e.textContent.trim()));
       rec("ready-settings-work", on.includes("0.75×") && on.length === 2, `selected: ${on.join(", ")}`);
       await s.p.click(".songready .songhandbtn >> nth=0"); await s.p.click(".songready .songtempobtn >> text=1×");
-      // Start: the neon world begins
+      // Start: the run keeps the app's theme (owner, 2026-12-12: "white when the app is white, dark when it is dark") — the clean look
       await start(s.p); await s.p.waitForTimeout(600);
       const g = await s.p.evaluate(() => ({ cls: document.querySelector(".songov").className, bg: getComputedStyle(document.querySelector(".songov")).backgroundColor }));
-      rec("ready-then-neon", /playal/.test(g.cls) && !/pl-themed/.test(g.cls) && lum(g.bg) < 0.05, `once the song starts: "${g.cls}" on ${g.bg}`);
+      rec("ready-then-clean", /playal/.test(g.cls) && /pl-clean/.test(g.cls) && !/pl-night|pl-themed/.test(g.cls) && lum(g.bg) > 0.85, `once the song starts (light mode, the default look): "${g.cls}" on ${g.bg}`);
     }
+    await done(s);
+  }
+  // the neon world is still there for the player who chose the night stages (tg_pa_look, the ready screen's "More options")
+  {
+    const s = await session({ w: 376, h: 700, extraLS: { tg_pa_look: "night" } });
+    await openList(s.p); await openSong(s.p, "Mary");
+    await s.p.waitForSelector(".songready .pl-settings", { timeout: 8000 });
+    const ready = await s.p.evaluate(() => document.querySelector(".songov").className);
+    await start(s.p); await s.p.waitForTimeout(600);
+    const g = await s.p.evaluate(() => ({ cls: document.querySelector(".songov").className, bg: getComputedStyle(document.querySelector(".songov")).backgroundColor }));
+    rec("ready-then-neon", /pl-themed/.test(ready) && /playal/.test(g.cls) && /pl-night/.test(g.cls) && !/pl-themed|pl-clean/.test(g.cls) && lum(g.bg) < 0.05, `night stages chosen: the ready screen is still "${ready}" (the app's theme), once the song starts "${g.cls}" on ${g.bg}`);
     await done(s);
   }
 }
@@ -906,8 +917,9 @@ if (want("ready-theme")) {
 //        it waits, a song only adds its lanes, and its motion is cheap; at the top graphics level it moves (and Fever
 //        brings the beams), at the lowest it is the still picture, and the first frames of a run are not a stall ──
 if (want("stage")) {
-  for (const [mode, w, h] of [["high", 376, 700], ["low", 376, 700]]) {
-    const s = await session({ w, h, extraLS: { tg_pa_gfx_mode: mode } });
+  // the default look (clean, 2026-12-12) has no moving backdrop at any level; the night stages (opt-in) keep theirs at the top level
+  for (const [mode, w, h, look] of [["high", 376, 700, "clean"], ["low", 376, 700, "clean"], ["high", 376, 700, "night"], ["low", 376, 700, "night"]]) {
+    const s = await session({ w, h, extraLS: { tg_pa_gfx_mode: mode, ...(look === "night" ? { tg_pa_look: "night" } : {}) } });
     await openList(s.p); await openSong(s.p, "Twinkle");
     await start(s.p);
     // frame intervals over the first 3.5 s (the count-in, where the backdrop is baked)
@@ -917,9 +929,10 @@ if (want("stage")) {
     await bot(s.p);
     await s.p.waitForTimeout(6500);   // into Fever
     const info = await s.p.evaluate(() => ({ bake: window.__paTest.bake(), gfx: window.__paTest.gfx(), fever: !!document.querySelector(".feverbadge, .songstage.fever") }));
-    await s.p.screenshot({ path: `${OUT}/stage-${mode}.png` });
+    await s.p.screenshot({ path: `${OUT}/stage-${look}-${mode}.png` });
     await stopBot(s.p);
-    rec(`stage-${mode}`, info.bake && info.bake.fx === (mode === "high") && worst < 500 && s.errs.length === 0, `Start's bake ran ${info.bake && info.bake.ms.toFixed(0)} ms (world ${info.bake && info.bake.world.toFixed(0)} ms, ${info.bake && info.bake.prebaked ? "painted on the ready screen" : "painted at Start"}) · moving parts ${info.bake && info.bake.fx} · canvas step ${info.gfx} · slowest frame in the first 3.5 s ${worst.toFixed(0)} ms · errors ${s.errs.length}${s.errs.length ? " " + s.errs[0] : ""}`);
+    const fxWant = look === "night" ? mode === "high" : false;
+    rec(`stage-${look === "night" ? "night-" : ""}${mode}`, info.bake && info.bake.fx === fxWant && info.bake.look === look && worst < 500 && s.errs.length === 0, `look ${info.bake && info.bake.look} · Start's bake ran ${info.bake && info.bake.ms.toFixed(0)} ms (world ${info.bake && info.bake.world.toFixed(0)} ms, ${info.bake && info.bake.prebaked ? "painted on the ready screen" : "painted at Start"}) · moving parts ${info.bake && info.bake.fx} · canvas step ${info.gfx} · slowest frame in the first 3.5 s ${worst.toFixed(0)} ms · errors ${s.errs.length}${s.errs.length ? " " + s.errs[0] : ""}`);
     await done(s);
   }
   // the ready screen paints the world in the browser's idle time, for the size the stage had when a run last began on
@@ -1072,21 +1085,22 @@ if (want("sheet")) {
     await done(s);
   }
   // the staff keeps the verdict: a note you hit turns green, one you missed red, and they slide away in those colours
-  {
-    const s = await session({ w: 412, h: 915, extraLS: { tg_pa_view: "sheet" } });
+  // (the clean look's staff is printed ink on the app's card: its own green and red; the night stages keep the old ones)
+  for (const [look, hitC, missC] of [["clean", "#2f9e6b", "#d0453a"], ["night", "rgba(92,242,200", "rgba(255,107,138"]]) {
+    const s = await session({ w: 412, h: 915, extraLS: { tg_pa_view: "sheet", ...(look === "night" ? { tg_pa_look: "night" } : {}) } });
     await openList(s.p); await openSong(s.p, "Twinkle");
     await start(s.p); await bot(s.p, { skipFrom: 3, skipTo: 4.5 });
-    const seen = await s.p.evaluate(() => new Promise(res => {
+    const seen = await s.p.evaluate(({ hitC, missC }) => new Promise(res => {
       const t0 = performance.now(); let both = null, hit = false, miss = false;
       const id = setInterval(() => {
         const el = document.querySelector(".pastaff-move"); const html = el ? el.innerHTML : "";
-        if (html.includes("rgba(92,242,200")) hit = true; if (html.includes("rgba(255,107,138")) miss = true;
+        if (html.includes(hitC)) hit = true; if (html.includes(missC)) miss = true;
         if ((hit && miss) || performance.now() - t0 > 20000) { clearInterval(id); res({ hit, miss, at: Math.round(performance.now() - t0), missed: window.__paTest.notes().filter(n => n.missed).length, hits: window.__paTest.notes().filter(n => n.hit).length }); }
       }, 250);
-    }));
-    await s.p.screenshot({ path: `${OUT}/sheet-verdicts.png` });
+    }), { hitC, missC });
+    await s.p.screenshot({ path: `${OUT}/sheet-verdicts-${look}.png` });
     await stopBot(s.p);
-    rec("sheet-verdicts-on-the-staff", seen.hit && seen.miss, `on the page after ${seen.at} ms: a hit note in green ${seen.hit}, a missed note in red ${seen.miss} (${seen.hits} hit, ${seen.missed} missed so far)`);
+    rec(`sheet-verdicts-on-the-staff${look === "night" ? "-night" : ""}`, seen.hit && seen.miss, `on the page after ${seen.at} ms: a hit note in green ${seen.hit}, a missed note in red ${seen.miss} (${seen.hits} hit, ${seen.missed} missed so far)`);
     await done(s);
   }
   // the scoring is the same: a clean run is 3 stars and the boss falls, and usage says the run was read from the sheet

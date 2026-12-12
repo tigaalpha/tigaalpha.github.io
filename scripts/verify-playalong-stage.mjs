@@ -19,6 +19,12 @@
        second and is gone after it
      - the lowest graphics level has no moving parts (no sprites, no window
        layer) and the top level has them all
+   All of the above is the NIGHT look (the neon city and the nine places, the
+   player's opt-in since 2026-12-12). The CLEAN look, the default, is checked too:
+     - its world is the app's own ground (light from the light tokens, dark from
+       the dark ones), one bitmap with no moving parts at any level, kept per
+       palette (a change of mode is another world, painted once)
+     - composeStage draws the hit-line in the accent and hairline lanes on a copy
 
    It also prints what a world costs on this machine (informational only:
    the cost of a bake depends on the machine, and a test that timed it would
@@ -44,10 +50,12 @@ const EXE = process.env.CHROMIUM_PATH || (fs.existsSync("/opt/pw-browsers/chromi
 
 const entry = `
 import * as ST from "REAL_STAGE";
-window.ST = ST;
+import * as LK from "REAL_LOOK";
+window.ST = ST; window.LK = LK;
 `;
 const plug = { name: "stage", setup(b) {
   b.onResolve({ filter: /^REAL_STAGE$/ }, () => ({ path: path.resolve("play-along-stage.ts") }));
+  b.onResolve({ filter: /^REAL_LOOK$/ }, () => ({ path: path.resolve("play-along-look.ts") }));
   b.onResolve({ filter: /^ENTRY$/ }, () => ({ path: "entry.js", namespace: "entry" }));
   b.onLoad({ filter: /.*/, namespace: "entry" }, () => ({ contents: entry, loader: "js", resolveDir: path.resolve(".") }));
 } };
@@ -64,6 +72,7 @@ await page.addScriptTag({ content: bundle.outputFiles[0].text });
 
 const r = await page.evaluate(() => {
   const ST = window.ST, out = {};
+  ST.setStageLook("night");          // the checks below are the night stages' (the clean look's are at the end)
   const px = (cv) => { const c = cv.getContext("2d").getImageData(0, 0, cv.width, cv.height).data; let h = 2166136261; for (let i = 0; i < c.length; i += 7) h = Math.imul(h ^ c[i], 16777619); return h >>> 0; };
   const at = (cv, x, y, dpr = 2) => Array.from(cv.getContext("2d").getImageData(Math.round(x * dpr), Math.round(y * dpr), 1, 1).data);
   // count the canvases the module makes, to see whether a half-painted world is started over
@@ -134,6 +143,26 @@ const r = await page.evaluate(() => {
   const empty = { ...top, stars: [], beacons: [] };
   const greens = (t) => { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, 600, 640); ctx.setTransform(2, 0, 0, 2, 0, 0); ST.drawStageFx(ctx, S({ tSec: t, pulse: 0, beatF: -1, beatPhase: 1, downbeat: false, spr: fake, world: empty })); const d = ctx.getImageData(0, 0, 600, 640).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 1] > 100 && d[i] < 60 && d[i + 2] < 60) n++; return n; };
   out.star = { first: greens(0.5), during: greens(7.45), after: greens(8.4), later: greens(14.45), start: greens(0) };
+
+  // ── the clean look: the app's ground, no moving parts, the accent hit-line, one world per palette ──
+  const LK = window.LK, lum = (c) => LK.luminance(c);
+  document.documentElement.dataset.theme = "light";
+  const pl = LK.readStagePalette(null, false), pd = LK.readStagePalette(null, true);
+  ST.setStageLook("clean", pl);
+  const cl = ST.bakeWorld(300, 320, 2, true), cll = ST.bakeWorld(300, 320, 2, false);
+  ST.setStageLook("clean", pd);
+  const cd = ST.bakeWorld(300, 320, 2, true);
+  out.clean = {
+    parts: [!!cl.spr, !!cl.wheel, !!cl.win, !!cll.spr, !!cll.wheel, !!cll.win], flag: !!cl.clean && !!cd.clean,
+    light: lum(at(cl.cv, 150, 40).slice(0, 3)), dark: lum(at(cd.cv, 150, 40).slice(0, 3)), keyDiffers: cl.key !== cd.key,
+  };
+  ST.setStageLook("clean", pl);
+  const cw = ST.paintWorld(300, 320, 2, true), before2 = px(cw.cv);
+  const cs = ST.composeStage(cw, { hitY: 312, noteScale: 1, lanes, octLines: [0.5] });
+  const hit = at(cs, 150, 312).slice(0, 3), acc = LK.rgbOf(pl.hit);
+  out.clean.untouched = px(cw.cv) === before2;
+  out.clean.hit = hit; out.clean.hitNear = Math.abs(hit[0] - acc[0]) + Math.abs(hit[1] - acc[1]) + Math.abs(hit[2] - acc[2]) < 40;
+  out.clean.sameAgain = ST.paintWorld(300, 320, 2, true) === cw;
   return out;
 });
 
@@ -146,6 +175,10 @@ rec("compose-on-a-copy", r.worldUntouched && r.stageSize[0] === r.stageSize[2] &
 rec("levels", r.levels.top[0] && r.levels.top[1] && r.levels.top[2] && r.levels.top[3] >= 3 && r.levels.top[4] <= 9 && !r.levels.low[0] && !r.levels.low[1] && !r.levels.low[2], `top: sprites ${r.levels.top[0]}, wheel ${r.levels.top[1]}, window layer ${r.levels.top[2]}, ${r.levels.top[3]} twinkling stars, ${r.levels.top[4]} mast beacons (chance decides how many) · lowest: sprites ${r.levels.low[0]}, wheel ${r.levels.low[1]}, window layer ${r.levels.low[2]}`);
 rec("moving-parts-draw", !r.threw && Object.values(r.modes).every(Boolean), `${Object.entries(r.modes).map(([k, v]) => k + " " + v).join(" · ")}${r.threw ? " · threw " + r.threw : ""}`);
 rec("shooting-star", r.star.during > 30 && r.star.first === 0 && r.star.start === 0 && r.star.after === 0 && r.star.later > 30, `green pixels at 0 s ${r.star.start}, 0.5 s ${r.star.first}, during the second of the first star (7.45 s) ${r.star.during}, after it (8.4 s) ${r.star.after}, during the second one (14.45 s) ${r.star.later}`);
+const C = r.clean;
+rec("clean-no-moving-parts", C.parts.every(v => !v) && C.flag, `the clean world at the top and the lowest level: sprites / wheel / window layer ${C.parts.join(",")} (all must be false)`);
+rec("clean-follows-mode", C.light > 0.75 && C.dark < 0.06 && C.keyDiffers, `ground luminance in light mode ${C.light.toFixed(3)}, in dark mode ${C.dark.toFixed(3)} · a world per palette ${C.keyDiffers}`);
+rec("clean-compose", C.untouched && C.hitNear && C.sameAgain, `lanes on a copy (world untouched ${C.untouched}) · the hit-line rgb(${C.hit.join(",")}) is the accent ${C.hitNear} · the same world is found again ${C.sameAgain}`);
 rec("no-page-errors", errs.length === 0, errs.length ? errs[0] : "none");
 
 // what it costs here, for the record
