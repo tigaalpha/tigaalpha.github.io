@@ -3,6 +3,8 @@
 
      node scripts/verify-band-mood.mjs            (about three minutes; no browser, no speakers)
      ONLY=model,devices node scripts/verify-band-mood.mjs
+     node scripts/verify-band-mood-mutations.mjs  (about a minute: takes each rule of the model out in turn, in a COPY of the source, and
+                                                   demands that the model section then fails; MOOD_SRC names the copy this script reads)
 
    Owner, 2026-12-10: "the backing track is what controls the player's emotion". Nobody can measure an emotion from here, and this script
    does not claim to. It measures what CAN be measured, with the real code (play-along-mood.ts, play-along-band.ts, songChordBars, the
@@ -37,7 +39,7 @@ const want = (k) => !ONLY.length || ONLY.includes(k);
 const OUT = `node_modules/.tmp-band-mood-${process.pid}`;      // (its own folder: node_modules is shared by every worktree of this repository, and two runs at once deleted each other's bundles)
 rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
 const band = await loadBand();
-execSync(`npx esbuild play-along-mood.ts --bundle --format=esm --platform=node --outfile=${OUT}/mood.js`, { stdio: "pipe" });
+execSync(`npx esbuild ${JSON.stringify(process.env.MOOD_SRC || "play-along-mood.ts")} --bundle --format=esm --platform=node --outfile=${OUT}/mood.js`, { stdio: "pipe" });
 execSync(`npx esbuild music-engine.tsx --bundle --format=esm --platform=node --external:react --outfile=${OUT}/me.js`, { stdio: "pipe" });
 execSync(`npx esbuild songs-data.ts --bundle --format=esm --platform=node --outfile=${OUT}/songs.js`, { stdio: "pipe" });
 const imp = (f) => import(pathToFileURL(join(process.cwd(), OUT, f)).href);
