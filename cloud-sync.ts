@@ -45,6 +45,9 @@ const STRATEGY: Record<string, Mode> = {
   tg_skillsp: "objmax", tg_chat_know: "objmax", tg_sight_best_sprint: "objmax", tg_sight_best_streak: "objmax",
   tg_teacher_outcome_ts: "objmax", tg_adv_ship_car: "objmax",
   tg_note_miss_d: "nestmax", tg_pvp_weak: "nestmax",
+  // the scale marks {"major/C": {r: {lit, mem, ld, kept, paid}}}: every leaf only grows, so the existing recursive numeric max
+  // (mergeNestMax) can only raise a mark or its once-ever paid marker, never lower one (scale-progress.ts)
+  tg_scale_prog: "nestmax",
   tg_read_besttime: "objmin",
   tg_sight_total: "max", tg_eargym_ladder: "max", tg_proof_last: "max",
   tg_plan_tempo: "objmerge",
@@ -70,6 +73,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_pvp_tier: "lww", tg_pvp_squad: "lww", tg_pvp_colorway: "lww", tg_vidsub_lang: "lww", tg_last_song: "lww",
   tg_vmvoice: "lww", tg_vmpoly: "lww", tg_adv_quiz: "lww", tg_adv_weak: "lww", tg_petbag: "lww", tg_petexped: "lww",
   tg_coach_skip_day: "lww", tg_broadcast_seen: "lww", tg_atip_last_delivered: "lww", tg_kid: "lww", tg_goal: "lww",
+  tg_scale_last: "lww",   // the last finished full scale round (scale-progress-store.ts): the newer round wins
   tg_event: "lww", tg_homework: "lww", tg_lessonplan: "lww", tg_adv_load: "lww", tg_adv_energy: "lww", tg_kru: "lww",
   // equipped cosmetics (getEquip / setEquipLS write "tg_" + name)
   tg_skin: "lww", tg_theme: "lww", tg_sticker: "lww", tg_frame: "lww", tg_keyboard: "lww", tg_charModel: "lww",
