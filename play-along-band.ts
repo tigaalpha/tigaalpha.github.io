@@ -159,10 +159,15 @@ const SAMPLE_SINE = 1.9;
    partials), and the grand 6.8 dB more. Levelled to their stand-ins (6.3 and 22) a real song broke the 12 dB rule with them
    (verify-band-sampled.mjs `songs`: -11.9 dB at the 90th percentile, -8.4 dB against the sampled grand the player hears; with the
    sections or the grand left out it read -15.6 and -15.3). So each sits HALFWAY between its stand-in's level and its stand-in's
-   level in the tune's band: the sections 1.7 dB down (5.2), the grand 3.3 dB down (15). */
-const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensemble_1: 7.5, flute: 6.6, brass_section: 18, cello_section: 5.6, violin_section: 5.6, flute_vib: 6.5 };
+   level in the tune's band: the sections 1.7 dB down, the grand 3.3 dB down (15).
+   2026-12-12 · measured again on the band the arranger now writes (more short answers, the bounce, the fills), five notes for every
+   use instead of one. With the energy factor of section() (envMs: a short recorded note no longer measures over its stand-in) the
+   sections read -3.9 to -0.5 dB against their stand-ins at 5.4 (they read -3.0 to +1.2 at 5.2 without it), the font's strings
+   -1.1 to +0.7 at 7.5 (6.9: -1.3 to +2.4), the flute with vibrato -0.4 at 6.5. The grand stays at 15: its five notes read
+   -4.6 dB (median), and at 17 the song closest to the rule broke it against the sampled grand (verify-band-sampled.mjs). */
+const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensemble_1: 7.5, flute: 6.6, brass_section: 18, cello_section: 5.4, violin_section: 5.4, flute_vib: 6.5 };
 /* the plucked and struck instruments (2026-12-04): the gain of one sampled note against the synthesised pluck / stab it replaces (v = 1) */
-const PLUCK_K = { acoustic_guitar_nylon: 8.4, orchestral_harp: 9, pizzicato_strings: 2.6, electric_piano_1: 10.4, glockenspiel: 22, timpani: 18, timpani_rr: 18, acoustic_grand_piano: 17 };
+const PLUCK_K = { acoustic_guitar_nylon: 8.4, orchestral_harp: 9, pizzicato_strings: 2.6, electric_piano_1: 10.4, glockenspiel: 22, timpani: 18, timpani_rr: 18, acoustic_grand_piano: 15 };
 const STAB_K = 1.45;   // a short comping chord of sampled keys against the synthesised stab (its stand-in rings on at full level; the sample decays)
 /* the drum kit: General MIDI key -> gain of the one-shot against the synthesised drum it replaces (scripts/verify-band-sampled.mjs) */
 const DK = "drum_kit";
