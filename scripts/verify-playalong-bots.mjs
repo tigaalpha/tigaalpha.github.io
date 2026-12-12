@@ -15,7 +15,9 @@
    backing track / metronome choice at the top right, the ready screen wears the app's
    theme (light and dark) with its essential settings (speed, hands) open under the
    title, the rarely used ones behind one "More options" button, and Start in
-   reach, and the other pages still open.
+   reach, the run itself in the app's theme too (the clean look, owner
+   2026-12-12; the neon night stages are the opt-in and keep their own checks,
+   see also scripts/verify-playalong-theme.mjs), and the other pages still open.
 
      npm run build && node scripts/verify-playalong-bots.mjs
      ONLY=perfect,drill node scripts/verify-playalong-bots.mjs   # a subset
