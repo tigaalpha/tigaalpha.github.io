@@ -1453,7 +1453,9 @@ const MyClassPage = memo(function MyClassPage({ lang, exp, streak, homework, onL
   };
   const coldStep = !act && !skipped && track.current ? track.current : null;
   const title = act ? (act.kind === "skill" ? tr(SKILL_LABELS[act.skill], lang) : act.label) : null;
-  const start = () => { playUi("click"); haptic(6); try { logUsage("nav", "myclass-start"); } catch (e) {} if (act) { if (act.stepText && onGoStep) onGoStep(act.stepText, act.feature); else onNavigate(act.feature, act.tab); } else if (coldStep) { goStep(coldStep); } else if (nextStep) { nextStep.go(); } };
+  /* the decision's route is decisionGo (mentor-day.ts), the one the Daily Mentor's "Practice now" and the Auto Teaching card's button take:
+     its own tab (a chord topic opens the ear gym's chord tab) and "the Pathway" means the next lesson */
+  const start = () => { playUi("click"); haptic(6); try { logUsage("nav", "myclass-start"); } catch (e) {} if (act) { const g = decisionGo(act); if (g.step && onGoStep) onGoStep(g.step, g.feature, { tab: g.tab, nextLesson: g.nextLesson }); else onNavigate(g.feature, g.tab); } else if (coldStep) { goStep(coldStep); } else if (nextStep) { nextStep.go(); } };
   return (
     <div className="pathpage" data-myclass="1">
       {allDone ? (
@@ -5510,7 +5512,7 @@ function computeCoachStats(profile, lang) {
 function coachStatsToText(s) {
   const weakestTxt = s.weakest.length ? s.weakest.map(w => `${w.label} (${w.rate}% miss over ${w.n} tries)`).join("; ") : "none with enough attempts yet";
   const skillsTxt = s.skills.filter(sk => sk.score != null).map(sk => `${sk.skill}: ${sk.score}/100`).join(", ") || "not enough data yet for any skill";
-  return `Level ${s.level}, ${s.streak}-day streak, ${s.lessonsDone} lessons completed, ${s.badgeCount}/${s.badgeTotal} badges earned, today's quest ${s.questOk ? "done" : "not done yet"}. Last 7 days: practiced ${s.days7}/7 days (${s.min7} min total), accuracy ${s.acc7 == null ? "no data" : s.acc7 + "%"}${s.accPrev != null ? ` (previous week was ${s.accPrev}%)` : ""}. Weakest topics by miss rate across all history: ${weakestTxt}. Skill scores (0-100, higher is better): ${skillsTxt}.`;
+  return `Level ${s.level}, ${s.streak}-day streak, ${s.lessonsDone} lessons completed, ${s.badgeCount}/${s.badgeTotal} badges earned, today's quest ${s.questOk ? "done" : "not done yet"}. Last 7 days: practiced ${s.days7}/7 days (${s.min7} min total), accuracy ${s.acc7 == null ? "no data" : s.acc7 + "%"}${s.accPrev != null ? ` (previous week was ${s.accPrev}%)` : ""}. Weakest topics (in the order the mentor picks from: significance first, recent misses weigh more; each with its miss rate over all history): ${weakestTxt}. Skill scores (0-100, higher is better): ${skillsTxt}.`;
 }
 // Weekly Report Card — a letter grade over the SAME rolling 7-day window
 // Daily Mentor's stats tiles already use (this page has never framed "the
@@ -8417,7 +8419,7 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
 
         {stats.weakest.length > 0 ? (
           <div style={{ marginBottom: 8 }}>
-            <div className="admstu-sec" style={{ marginBottom: 6 }}>📊 {T("จุดที่ควรเก็บ (อัตราพลาด)", "Spots to polish (miss rate)", "待加强项目（错误率）")}</div>
+            <div className="admstu-sec" style={{ marginBottom: 6 }}>📊 {T("จุดที่ควรเก็บ", "Spots to polish", "待加强项目")}</div>
             {stats.weakest.map((w, i) => (
               <div key={i} className="wkrow">
                 <div className="wkbody">

@@ -104,24 +104,31 @@ export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, s
     const L: any = progress.last;
     let lines: string[] = [];
     let next: string | null = null;
-    if (isScale && L && mission.cell) {
-      const nm = cellName(mission.cell), hd = handWord(mission.cell.hand);
-      lines.push(L.guide === "off"
-        ? T(`${nm} ${hd}: ปิดไฟเล่นถูกตั้งแต่ครั้งแรก ${progress.ok} จาก ${progress.n} โน้ต`, `${nm}, ${hd}: ${progress.ok} of ${progress.n} first try, lights off.`, `${nm}，${hd}：关灯弹，${progress.n}个音中${progress.ok}个一次弹对。`)
-        : T(`${nm} ${hd}: เปิดไฟเล่นถูกตั้งแต่ครั้งแรก ${progress.ok} จาก ${progress.n} โน้ต`, `${nm}, ${hd}: ${progress.ok} of ${progress.n} first try, with the lights.`, `${nm}，${hd}：开灯弹，${progress.n}个音中${progress.ok}个一次弹对。`));
-      const gd = Math.floor(Number(L.gapDays) || 0);
-      if (L.event === "kept" && gd >= 1) lines.push(gd === 1
-        ? T("ผ่านไป 1 วันก็ยังจำได้", "Still there after 1 day.", "过了1天依然记得。")
-        : T(`ผ่านไป ${gd} วันก็ยังจำได้`, `Still there after ${gd} days.`, `过了${gd}天依然记得。`));
+    const keptLine = (gd: number) => (gd === 1
+      ? T("ผ่านไป 1 วันก็ยังจำได้", "Still there after 1 day.", "过了1天依然记得。")
+      : T(`ผ่านไป ${gd} วันก็ยังจำได้`, `Still there after ${gd} days.`, `过了${gd}天依然记得。`));
+    if (isScale && mission.cell) {
+      if (L) {
+        const nm = cellName(mission.cell), hd = handWord(mission.cell.hand);
+        lines.push(L.guide === "off"
+          ? T(`${nm} ${hd}: ปิดไฟเล่นถูกตั้งแต่ครั้งแรก ${progress.ok} จาก ${progress.n} โน้ต`, `${nm}, ${hd}: ${progress.ok} of ${progress.n} first try, lights off.`, `${nm}，${hd}：关灯弹，${progress.n}个音中${progress.ok}个一次弹对。`)
+          : T(`${nm} ${hd}: เปิดไฟเล่นถูกตั้งแต่ครั้งแรก ${progress.ok} จาก ${progress.n} โน้ต`, `${nm}, ${hd}: ${progress.ok} of ${progress.n} first try, with the lights.`, `${nm}，${hd}：开灯弹，${progress.n}个音中${progress.ok}个一次弹对。`));
+        const gd = Math.floor(Number(L.gapDays) || 0);
+        if (L.event === "kept" && gd >= 1) lines.push(keptLine(gd));
+      } else {
+        // a finished scale step whose round is not the last one any more (another scale was played since, or it is on another
+        // device): its name, and for a check the gap the marks map recorded; never an invented count
+        lines.push(cellTitle(mission.cell));
+        const kd = Math.floor(Number(progress.keptDays) || 0);
+        if (kd >= 1) lines.push(keptLine(kd));
+      }
       let nx: any = null;
       try { nx = scaleNext(scaleMap, now); } catch (e) { nx = null; }
-      const sameAsDone = nx && nx.typeId === mission.cell.typeId && nx.keyId === mission.cell.keyId && nx.hand === mission.cell.hand && nx.guide === L.guide;
+      const sameAsDone = nx && nx.typeId === mission.cell.typeId && nx.keyId === mission.cell.keyId && nx.hand === mission.cell.hand && !!L && nx.guide === L.guide;
       if (nx && !sameAsDone) {
         const what = cellTitle(nx) + (nx.guide === "off" ? " · " + lightsOff : "");
         next = T(`ครั้งหน้า: ${what}`, `Next time: ${what}.`, `下次：${what}。`);
       }
-    } else if (isScale && mission.cell) {
-      lines.push(cellTitle(mission.cell));   // a finished scale step whose round is not on this device any more: its name, no invented number
     } else {
       const title = missionTitle(mission);
       lines.push(T(`${title}: วันนี้ถูก ${progress.ok} จาก ${progress.n}`, `${title}: ${progress.ok} of ${progress.n} right today.`, `${title}：今天${progress.n}次中对了${progress.ok}次。`));

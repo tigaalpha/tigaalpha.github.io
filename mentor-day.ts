@@ -25,18 +25,24 @@
      cell   the scale and hand of a scale step, null otherwise
      t      when the mission was first shown today: only rows logged AFTER it can finish it
      doneAt when the card first saw it done; from then on the card says "Done for today" whatever the live decision is
-     res    (with doneAt) the numbers it was finished with: { n, ok, before } and, for a scale, { guide, event, gapDays }
+     res    (with doneAt) the numbers it was finished with: { n, ok, before } and, for a scale, { guide, event, gapDays } of the
+            round that finished it, or { keptDays } when only the marks map saw it finished (see s0)
+     s0     (a scale step) the cell's record in tg_scale_prog when the step was shown: { level, ld, kept }. tg_scale_last holds
+            ONE round, so a learner who passes the check and then plays the next scale before coming back would lose the finish;
+            the marks map keeps it: a check is done when its lights-off day (ld) moved to the mission's day, a path step when
+            its mark rose above level. Without the round's own numbers the card then says only the name (and, for a check,
+            "Still there after {ld - ld0} days", which is the gap the map itself recorded), never an invented count.
    Until done the card shows the live decision: a baseline whose id is no longer the live one is replaced, so the card,
    the pop-up and the chat stay one loop.
 
    Honesty (spec §8): Done comes only from rounds logged after the mission was shown. A topic is done at TOPIC_MIN_N (4)
-   graded tries of the same k|id (rows with a `skill` tag, the rhythm / dynamics / technique readings, are not graded
-   tries of the topic), a struggle the same by its label, a skill at SKILL_MIN_N (8) tries that read that skill. A scale
+   graded tries of the same k|id (the rows rankTopics counts for it: a row tagged rhythm or dynamics is not a graded try
+   of the topic, a technique-tagged row is), a struggle the same by its label, a skill at SKILL_MIN_N (8) tries that read that skill. A scale
    check is done by a ScaleLast of the same scale and hand played lights off after the baseline; a path step by the same
    scale and hand with or without the lights. "Before: {ok0} of {n0}" needs 8 or more tries on each side and is never
    shown for a drill (the hand and the lights may differ between the two). tg_memory.mastered is never read. */
 import { skillsOfActivity, asText, TOPIC_MIN_N, SKILL_MIN_N } from "./learner-signal";
-import { scaleDue, scaleNext, scaleCounts, type ScaleMap, type ScaleLast, type ScaleCell, type ScaleStep } from "./scale-progress";
+import { scaleDue, scaleNext, scaleCounts, scaleDay, scaleLevel, type ScaleMap, type ScaleLast, type ScaleCell, type ScaleStep } from "./scale-progress";
 
 export const MENTOR_DAY_KEY = "tg_mentor_day";
 export const COACH_SKIP_KEY = "tg_coach_skip_day";
@@ -50,9 +56,12 @@ export type MentorState = "done" | "skipped" | "mission" | "keep" | "path" | "li
 export type MentorMission = {
   d: string; id: string; kind: MentorKind; k: string | null; eid: string | null; label: string;
   n0: number | null; miss0: number | null; cell: ScaleCell | null; t: number; doneAt: number | null;
-  res?: { n: number; ok: number; before: { ok: number; n: number } | null; guide?: "full" | "off"; event?: string; gapDays?: number };
+  s0?: { level: number; ld: number; kept: number };
+  res?: { n: number; ok: number; before: { ok: number; n: number } | null; guide?: "full" | "off"; event?: string; gapDays?: number; keptDays?: number };
 };
-export type MentorProgress = { done: boolean; n: number; ok: number; before: { ok: number; n: number } | null; last: ScaleLast | null };
+/* keptDays: a check finished by a later-day lights-off pass that only the marks map saw (no round on this device any more):
+   the days between the two passes, as the map recorded them; 0 otherwise */
+export type MentorProgress = { done: boolean; n: number; ok: number; before: { ok: number; n: number } | null; last: ScaleLast | null; keptDays: number };
 export type MentorView = {
   state: MentorState;
   mission: MentorMission | null;     // the baseline in effect (done / mission / keep / path), null otherwise
@@ -66,7 +75,14 @@ const KINDS: MentorKind[] = ["topic", "struggle", "skill", "check", "path"];
 const isObj = (v: any): boolean => !!v && typeof v === "object" && !Array.isArray(v);
 const fin = (v: any): number => (typeof v === "number" && isFinite(v) ? v : 0);
 const isNum = (v: any): v is number => typeof v === "number" && isFinite(v);
-const NO_PROGRESS: MentorProgress = { done: false, n: 0, ok: 0, before: null, last: null };
+const whole = (v: any): number => Math.max(0, Math.floor(fin(v)));
+const NO_PROGRESS: MentorProgress = { done: false, n: 0, ok: 0, before: null, last: null, keptDays: 0 };
+/* one hand's record of one scale in the marks map ({ lit, mem, ld, kept, paid }), or null */
+function cellRec(map: any, c: ScaleCell): any {
+  const e = isObj(map) ? map[c.typeId + "/" + c.keyId] : null;
+  const r = isObj(e) ? e[c.hand === "left" ? "l" : "r"] : null;
+  return isObj(r) ? r : null;
+}
 
 /* The learner's own calendar day, "2026-12-12" (the device's wall clock, like the skip key and scale-progress.ts's scaleDay) */
 export function mentorDayOf(now: number): string {
@@ -101,27 +117,44 @@ export function missionFromDecision(act: any, now: number): MentorMission | null
   };
 }
 
-/* The baseline of a scale step the card offers itself (a check from scaleDue, a path step from scaleNext). */
-export function missionFromStep(step: any, now: number): MentorMission | null {
+/* The baseline of a scale step the card offers itself (a check from scaleDue, a path step from scaleNext). With the marks map
+   it also keeps the cell's state at that moment (s0), so a finish is still seen after another scale was played. */
+export function missionFromStep(step: any, now: number, map?: any): MentorMission | null {
   if (!validCell(step)) return null;
   const kind: MentorKind = step.kind === "check" ? "check" : "path";
   const cell: ScaleCell = { typeId: step.typeId, keyId: step.keyId, hand: step.hand };
   const label = cell.typeId + "/" + cell.keyId;
-  return { d: mentorDayOf(now), id: kind + ":" + label + ":" + (cell.hand === "left" ? "l" : "r"), kind, k: null, eid: null, label, n0: null, miss0: null, cell, t: now, doneAt: null };
+  const m: MentorMission = { d: mentorDayOf(now), id: kind + ":" + label + ":" + (cell.hand === "left" ? "l" : "r"), kind, k: null, eid: null, label, n0: null, miss0: null, cell, t: now, doneAt: null };
+  if (isObj(map)) {
+    const r = cellRec(map, cell) || {};
+    m.s0 = { level: scaleLevel(map, cell), ld: whole(r.ld), kept: whole(r.kept) };
+  }
+  return m;
 }
 
 /* How far today's mission has come, counted ONLY from what was logged after it was shown (mission.t).
    log = the activity log rows ({t, k, id, ok, miss, skill?}); labelOf(row) = the label a struggle is matched by;
-   scaleLast = readScaleLast(). */
-export function missionProgress(mission: any, log: any, labelOf?: any, scaleLast?: any): MentorProgress {
+   scaleLast = readScaleLast(); scaleMap = readScaleMap() (a scale step whose round is no longer the last one). */
+export function missionProgress(mission: any, log: any, labelOf?: any, scaleLast?: any, scaleMap?: any): MentorProgress {
   const m = validMission(mission);
   if (!m) return { ...NO_PROGRESS };
   if (m.kind === "check" || m.kind === "path") {
     const L = scaleLast;
     const same = isObj(L) && validCell(m.cell) && L.typeId === m.cell!.typeId && L.keyId === m.cell!.keyId && L.hand === m.cell!.hand
       && fin(L.t) > m.t && (m.kind === "path" || L.guide === "off");
-    if (!same) return { ...NO_PROGRESS };
-    return { done: true, n: Math.max(0, Math.floor(fin(L.total))), ok: Math.max(0, Math.floor(fin(L.firstTry))), before: null, last: L as ScaleLast };
+    if (same) return { done: true, n: Math.max(0, Math.floor(fin(L.total))), ok: Math.max(0, Math.floor(fin(L.firstTry))), before: null, last: L as ScaleLast, keptDays: 0 };
+    // the round is not the last one any more (another scale was played since): the marks map still knows. Only a PASS moves
+    // it (a failed round writes nothing), so this finds a passed check or a raised mark, never a number it did not record.
+    const s0: any = (m as any).s0;
+    if (!isObj(s0) || !isObj(scaleMap) || !validCell(m.cell)) return { ...NO_PROGRESS };
+    const r = cellRec(scaleMap, m.cell!) || {};
+    if (m.kind === "check") {
+      const ld = whole(r.ld), ld0 = whole(s0.ld);
+      // a lights-off pass on the mission's own day, after the day it was due from
+      if (!(ld > ld0 && ld >= scaleDay(m.t))) return { ...NO_PROGRESS };
+      return { ...NO_PROGRESS, done: true, keptDays: ld0 > 0 && whole(r.kept) > whole(s0.kept) ? ld - ld0 : 0 };
+    }
+    return scaleLevel(scaleMap, m.cell!) > whole(s0.level) ? { ...NO_PROGRESS, done: true } : { ...NO_PROGRESS };
   }
   let n = 0, ok = 0;
   for (const r of Array.isArray(log) ? log : []) {
@@ -131,7 +164,9 @@ export function missionProgress(mission: any, log: any, labelOf?: any, scaleLast
     if (m.kind === "skill") {
       if (skillsOfActivity(r).indexOf(m.label) < 0) continue;
     } else {
-      if (r.skill) continue;                                   // a rhythm / dynamics / technique reading is not a graded try of the topic
+      // exactly the rows rankTopics (learn-plan.ts) leaves out of a topic's own count: a rhythm or dynamics reading. A
+      // technique-tagged row IS a graded try of its topic there (the Camera hand coach logs every round as one), so it is here.
+      if (r.skill === "rhythm" || r.skill === "dynamics") continue;
       if (m.kind === "topic") { if (r.k !== m.k || String(r.id) !== m.eid) continue; }
       else {
         let lab = "";
@@ -144,24 +179,25 @@ export function missionProgress(mission: any, log: any, labelOf?: any, scaleLast
   const need = m.kind === "skill" ? SKILL_MIN_N : TOPIC_MIN_N;
   const before = isNum(m.n0) && isNum(m.miss0) && m.n0 >= BEFORE_MIN_N && n >= BEFORE_MIN_N && m.k !== "drill"
     ? { ok: Math.max(0, m.n0 - m.miss0), n: m.n0 } : null;
-  return { done: n >= need, n, ok, before, last: null };
+  return { done: n >= need, n, ok, before, last: null, keptDays: 0 };
 }
 
 /* What the card saw when the mission finished, kept in the record (res): a later round of ANOTHER scale replaces
    tg_scale_last, and the act log is a capped list, so a finished day must not lose the numbers it was finished with. */
 function resOf(p: MentorProgress): any {
   const L: any = p.last;
-  return { n: p.n, ok: p.ok, before: p.before, ...(L ? { guide: L.guide === "off" ? "off" : "full", event: L.event, gapDays: Math.floor(fin(L.gapDays)) } : {}) };
+  return { n: p.n, ok: p.ok, before: p.before, ...(L ? { guide: L.guide === "off" ? "off" : "full", event: L.event, gapDays: Math.floor(fin(L.gapDays)) } : {}), ...(p.keptDays > 0 ? { keptDays: p.keptDays } : {}) };
 }
 function resProgress(rec: any): MentorProgress {
   const r = isObj(rec.res) ? rec.res : null;
   if (!r) return { ...NO_PROGRESS, done: true };
   const isScale = rec.kind === "check" || rec.kind === "path";
-  const last = isScale && validCell(rec.cell)
-    ? ({ ...rec.cell, id: rec.label, guide: r.guide === "off" ? "off" : "full", accuracy: 0, firstTry: Math.floor(fin(r.ok)), total: Math.floor(fin(r.n)), event: typeof r.event === "string" ? r.event : "none", level: 0, gapDays: Math.floor(fin(r.gapDays)), t: fin(rec.doneAt) } as ScaleLast)
+  // a round only when one was recorded (a finish the marks map saw has no guide and no count: the card then says the name)
+  const last = isScale && validCell(rec.cell) && (r.guide === "off" || r.guide === "full")
+    ? ({ ...rec.cell, id: rec.label, guide: r.guide, accuracy: 0, firstTry: Math.floor(fin(r.ok)), total: Math.floor(fin(r.n)), event: typeof r.event === "string" ? r.event : "none", level: 0, gapDays: Math.floor(fin(r.gapDays)), t: fin(rec.doneAt) } as ScaleLast)
     : null;
   const b = isObj(r.before) && isNum(r.before.ok) && isNum(r.before.n) ? { ok: r.before.ok, n: r.before.n } : null;
-  return { done: true, n: Math.floor(fin(r.n)), ok: Math.floor(fin(r.ok)), before: b, last };
+  return { done: true, n: Math.floor(fin(r.n)), ok: Math.floor(fin(r.ok)), before: b, last, keptDays: isScale && !last ? whole(r.keptDays) : 0 };
 }
 
 /* Which state the card is in, and what to store. Pure: the caller reads storage and hands everything in.
@@ -179,9 +215,14 @@ export function mentorView(input: any = {}): MentorView {
 
   // 1. done: stays for the day, whatever the live decision is now
   if (rec) {
-    const prog = missionProgress(rec, log, inp.labelOf, inp.scaleLast);
-    // the numbers the card first saw stay with the day (res), for when the round they came from is no longer the last one
-    if (rec.doneAt) return out("done", rec, prog.done ? prog : resProgress(rec), null);
+    const prog = missionProgress(rec, log, inp.labelOf, inp.scaleLast, map);
+    // the numbers the card first saw stay with the day (res). A scale step always shows the round that FINISHED it: a later
+    // round of the same scale and hand (a slip after the pass) must not replace "13 of 15" or the ☀️ line. A topic, a
+    // struggle or a skill keeps counting today's tries live.
+    if (rec.doneAt) {
+      if ((rec.kind === "check" || rec.kind === "path") && isObj((rec as any).res)) return out("done", rec, resProgress(rec), null);
+      return out("done", rec, prog.done ? prog : resProgress(rec), null);
+    }
     if (prog.done) { const fin2 = { ...rec, doneAt: now, res: resOf(prog) }; return out("done", fin2, prog, fin2, null, true); }
   }
   // 2. skipped: no baseline is written while the day is skipped
@@ -191,16 +232,16 @@ export function mentorView(input: any = {}): MentorView {
   if (inp.act) { cand = missionFromDecision(inp.act, now); state = "mission"; }
   if (!cand) {
     const due = scaleDue(map, now);
-    if (due) { step = due; cand = missionFromStep(due, now); state = "keep"; }
+    if (due) { step = due; cand = missionFromStep(due, now, map); state = "keep"; }
     else if (scaleCounts(map).lit > 0) {
       const nx = scaleNext(map, now);
-      if (nx) { step = nx; cand = missionFromStep(nx, now); state = "path"; }
+      if (nx) { step = nx; cand = missionFromStep(nx, now, map); state = "path"; }
     }
   }
   if (cand) {
     // the same mission as the stored baseline keeps its baseline; a changed live decision replaces an unfinished one
     const mission = rec && rec.id === cand.id ? rec : cand;
-    return out(state, mission, missionProgress(mission, log, inp.labelOf, inp.scaleLast), mission === rec ? null : cand, step);
+    return out(state, mission, missionProgress(mission, log, inp.labelOf, inp.scaleLast, map), mission === rec ? null : cand, step);
   }
   // 6-7. nothing to offer: the honest cards
   return out(log.length > 0 ? "little" : "new", null, { ...NO_PROGRESS }, null);
@@ -238,7 +279,12 @@ export function skippedToday(): boolean {
 export function skipToday(): void {
   try { localStorage.setItem(COACH_SKIP_KEY, new Date().toDateString()); } catch (e) {}
 }
-/* "Show today's focus again" un-skips the day (it used to call skipToday() again, so the card stayed skipped) */
+/* "Show today's focus again" un-skips the day (it used to call skipToday() again, so the card stayed skipped).
+   It WRITES a value rather than removing the key: tg_coach_skip_day is synced "lww" and is not a key whose deletion travels
+   (cloud-sync.ts TOMBSTONE_OK), so a removal was never pushed and the next pull brought the cloud's "skipped" back within
+   seconds for every signed-in member. "shown <date>" is a newer value that lww carries to every device, and it is not
+   today's toDateString(), so this card and My Class both read it as not skipped. */
+export const UNSKIP_PREFIX = "shown ";
 export function unskipToday(): void {
-  try { localStorage.removeItem(COACH_SKIP_KEY); } catch (e) {}
+  try { localStorage.setItem(COACH_SKIP_KEY, UNSKIP_PREFIX + new Date().toDateString()); } catch (e) {}
 }
