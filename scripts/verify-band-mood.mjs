@@ -248,14 +248,14 @@ if (want("model")) {
   /* Mutation: `f.bpb === 2 ||` put back into marchLike. */
   const in24 = MOOD.songMood({ ...tune("E4", "A4", 0.5), bpm: 140 }, { bpb: 2 }), dottedMarch = MOOD.songMood({ id: "fixture_march", bpm: 132, seq: [].concat(...[0, 1, 2, 3, 4, 5].map(() => [["C4", 0.75], ["C4", 0.25], ["E4", 0.75], ["E4", 0.25], ["G4", 0.5], ["G4", 0.5], ["C5", 1]])) }, { bpb: 4 });
   check("a lively major tune in 2/4 is not a march for its metre alone (a polka, a galop): playful or joyful; dotted rhythms make it triumphant", ["playful", "joyful"].includes(in24.character) && dottedMarch.character === "triumphant", `2/4: ${in24.character} · dotted: ${dottedMarch.character}`);
-  /* 2026-12-12, closing the lane: six pieces named after the two beginner lists were read once more. Mutation: the six entries taken out
-     of MOOD_OVERRIDES (the notes alone read tender, tender, nostalgic, melancholy; the first table said triumphant and melancholy). */
+  /* 2026-12-12, closing the lane: seven pieces named after the two beginner lists were read once more. Mutation: the seven entries taken
+     out of MOOD_OVERRIDES (the notes alone read tender, tender, nostalgic, melancholy and dramatic; the first table said triumphant and melancholy). */
   const closing = [["mozart_string_quartet_no_17_hunt_i_k_458", (m) => isLively(m) && !isDark(m)], ["schumann_freisinn_25_2_free_thinking", (m) => isLively(m) && !isDark(m)],
     ["schubert_der_doppelganger_957_13_double", (m) => m.character === "melancholy" && m.sure], ["schubert_der_zwerg_the_dwarf", (m) => m.character === "tense" && m.sure],
-    ["finlandia", (m) => isCalm(m) && !isDark(m)], ["tristesse_ch", (m) => isCalm(m) && !isDark(m)]].filter(([id]) => byId(id));
+    ["finlandia", (m) => isCalm(m) && !isDark(m)], ["tristesse_ch", (m) => isCalm(m) && !isDark(m)], ["caprice24", (m) => m.character === "spirited"]].filter(([id]) => byId(id));
   const closingWrong = closing.filter(([id, ok]) => !ok(moodOf(byId(id))));
-  check("named at the closing read: the first movement of the \"Hunt\" quartet and Schumann's Freisinn are lively (both are stored on the practice ceiling and read tender), Der Doppelgänger and Der Zwerg get a dark band, the Finlandia hymn and the E major study nicknamed \"Tristesse\" are calm and not dark",
-    closing.length === 6 && !closingWrong.length, closing.map(([id]) => `${id.split("_").slice(0, 3).join("_")}: ${moodOf(byId(id)).character}`).join(" · "));
+  check("named at the closing read: the first movement of the \"Hunt\" quartet and Schumann's Freisinn are lively (both are stored on the practice ceiling and read tender), Der Doppelgänger and Der Zwerg get a dark band, the Finlandia hymn and the E major study nicknamed \"Tristesse\" are calm and not dark, the theme of Paganini's 24th Caprice is a spirited piece and not a storm",
+    closing.length === 7 && !closingWrong.length, closing.map(([id]) => `${id.split("_").slice(0, 3).join("_")}: ${moodOf(byId(id)).character}`).join(" · "));
   const gone = Object.keys(MOOD.MOOD_OVERRIDES).filter((id) => !byId(id));
   check(`every one of the ${Object.keys(MOOD.MOOD_OVERRIDES).length} named pieces is a shipped song and gets the character it is named with (no misspelt id, no name the code overrules)`, !gone.length && Object.entries(MOOD.MOOD_OVERRIDES).every(([id, ch]) => { const m = moodOf(byId(id)); return m.character === ch && m.from === "override" && m.sure === true; }), gone.join(", "));
 }

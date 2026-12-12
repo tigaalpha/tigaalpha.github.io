@@ -143,10 +143,11 @@ export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
      Zwerg" moves in long declaimed notes over a trembling accompaniment the tune does not show), and two names from the first table
      that the stored tune does not bear out: what is stored as "Finlandia" is the hymn (quarter and half notes at 80), not the fast
      section, and the E major melody of the study nicknamed "Tristesse" is wistful, not dark (a nickname is a title word: it does not
-     turn a major-key tune dark). */
+     turn a major-key tune dark). And the theme of Paganini's 24th Caprice (Quasi presto, crisp, in 2/4): a lively minor piece, which
+     the rule for a romantic piece took for a storm. */
   mozart_string_quartet_no_17_hunt_i_k_458: "joyful", schumann_freisinn_25_2_free_thinking: "joyful",
   schubert_der_doppelganger_957_13_double: "melancholy", schubert_der_zwerg_the_dwarf: "tense",
-  finlandia: "tender", tristesse_ch: "nostalgic",
+  finlandia: "tender", tristesse_ch: "nostalgic", caprice24: "spirited",
 };
 /* words in a title that NAME a character. Matched on the English TITLE only (not the id, not the composer in brackets) and as
    whole words or word stems: 2026-12-11 review found /hop/ inside "Chopin", /king/ inside "Erlking", /old / inside "told", /ave/ inside
