@@ -25,7 +25,7 @@ import { pickT } from "./lang-extra";
 import { logUsage } from "./shared-infra";
 import { track } from "./analytics";
 import { TOPIC_MIN_N } from "./learner-signal";
-import { scaleNext, scaleRewardAhead } from "./scale-progress";
+import { scaleNext, scaleRewardOffer } from "./scale-progress";
 import { readScaleMap, readScaleLast, scaleName } from "./scale-progress-store";
 import { mentorView, decisionGo, readMentorDay, saveMentorDay, skippedToday, skipToday, unskipToday, SCALE_ROUND_NOTES } from "./mentor-day";
 
@@ -95,7 +95,7 @@ export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, s
     } catch (e) {}
     return String(m.label || "");
   };
-  const reward = (s: any): number => { try { return s ? scaleRewardAhead(scaleMap, s, s.guide, now) : 0; } catch (e) { return 0; } };
+  const reward = (s: any): number => { try { return s ? scaleRewardOffer(scaleMap, { typeId: s.typeId, keyId: s.keyId, hand: s.hand, guide: s.guide }, now).amount : 0; } catch (e) { return 0; } };
   const skipBtn = <button className="songbtn ghost" data-mentor-skip onClick={skip}>{T("ข้ามวันนี้", "Skip today", "今天跳过")}</button>;
 
   let body = null;

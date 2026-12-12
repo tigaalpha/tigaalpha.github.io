@@ -1,93 +1,98 @@
 /* ── scale-progress-store.ts ──
-   Where the scale marks live on this device, and the learner-facing name of a scale. Every rule is in the pure
-   scale-progress.ts; this file only reads and writes localStorage around it.
-     tg_scale_prog   the ScaleMap (cloud-sync.ts: "nestmax", a recursive numeric max, so no mark and no paid marker regresses)
-     tg_scale_last   the last finished full scale round, a ScaleLast (cloud-sync.ts: "lww", the newer round wins)
-   Every storage failure is silent: a read gives an empty map / null, a failed write changes nothing. A guest's marks stay
-   on this device (a guest has no account to sync to); an explicit Sign out removes both keys with the rest of the
-   synced keys (wipeAfterSignOut in cloud-sync.ts).
-
-   Only a full one-octave scale round may be saved here (never a missed-notes drill, an octave run or a chord drill):
-   the caller (use-practice-mode.ts) decides that, because only it knows what the round was. */
-import { KEYS_12 } from "./music-engine";
+   Where the scale marks live, and what a scale is called. The rules are in scale-progress.ts (pure); this file only reads
+   and writes two localStorage keys and builds one name:
+     tg_scale_prog   the map of marks (cloud-sync.ts "nestmax": every leaf is a number that only grows)
+     tg_scale_last   the last finished full scale round, a ScaleLast (cloud-sync.ts "lww"); the result screen and the
+                     Daily Mentor read it
+   Nothing here pays anything: claimScaleReward() writes down that a first-time reward is settled and returns the amount,
+   and the caller pays it through the path a finished practice session already uses.
+   Where the browser refuses storage, the map and the last round are kept in memory for the page (so a round is not
+   "the first" again and again), and no reward is ever claimed: a payment that cannot be written down is not made. */
+import { recordScaleRound, settleScaleReward, scaleId } from "./scale-progress";
+import type { Guide, ScaleCell, ScaleEvent, ScaleLast, ScaleMap } from "./scale-progress";
 import { PATHWAY } from "./pathway-data";
-import { by } from "./lang-extra";
-import {
-  recordScaleRound, scaleId, scaleRewardUnpaid, markScaleRewardPaid, scaleRec, SCALE_REWARD,
-  type ScaleMap, type ScaleCell, type Guide, type ScaleLast, type ScaleEvent,
-} from "./scale-progress";
+import { KEYS_12 } from "./music-engine";
+import { pickT } from "./lang-extra";
 
-const PROG_KEY = "tg_scale_prog";
-const LAST_KEY = "tg_scale_last";
+export const SCALE_PROG_KEY = "tg_scale_prog";
+export const SCALE_LAST_KEY = "tg_scale_last";
+
 const isObj = (v: any): boolean => !!v && typeof v === "object" && !Array.isArray(v);
-const fin = (v: any): number => (typeof v === "number" && isFinite(v) ? v : 0);
+let memMap: ScaleMap | null = null;     // only used while storage refuses a write
+let memLast: ScaleLast | null = null;
 
-function readJson(key: string): any {
-  try { const raw = localStorage.getItem(key); return raw ? JSON.parse(raw) : null; } catch (e) { return null; }
+function readRaw(key: string): string | null { try { return localStorage.getItem(key); } catch (e) { return null; } }
+/* true only when the value can be read back exactly as written */
+function writeRaw(key: string, raw: string): boolean {
+  try { localStorage.setItem(key, raw); return localStorage.getItem(key) === raw; } catch (e) { return false; }
 }
-/* true only when the value is really in storage afterwards */
-function writeJson(key: string, v: any): boolean {
-  try { const s = JSON.stringify(v); localStorage.setItem(key, s); return localStorage.getItem(key) === s; } catch (e) { return false; }
-}
+function parseObj(raw: string | null): any { try { const v = JSON.parse(raw || "null"); return isObj(v) ? v : null; } catch (e) { return null; } }
 
-/* the learner's scale map ({} when there is none or it cannot be read) */
+/* the map of marks: { "major/C": { r: { lit, mem, ld, kept, paid }, l: { ... } } }; {} when nothing is stored */
 export function readScaleMap(): ScaleMap {
-  const m = readJson(PROG_KEY);
-  return isObj(m) ? m : {};
+  const stored = parseObj(readRaw(SCALE_PROG_KEY));
+  if (stored) return stored;
+  return memMap ? JSON.parse(JSON.stringify(memMap)) : {};
+}
+function writeScaleMap(map: ScaleMap): boolean {
+  const ok = writeRaw(SCALE_PROG_KEY, JSON.stringify(map));
+  memMap = ok ? null : map;
+  return ok;
 }
 
-/* Record one finished FULL one-octave scale round and return what the result screen says about it. tg_scale_prog is
-   written only when the round changed it (a round under its pass mark stores nothing); tg_scale_last always holds the
-   round. firstTry = notes played with no wrong press (from wrongByIdx, never worked back from the percentage). */
+/* One finished FULL one-octave scale round (the caller never sends a missed-notes drill, an octave run or a chord drill).
+   Records it (a round under its pass mark changes no mark, and the map is then not rewritten), stores the round as
+   tg_scale_last and returns it: `event` is the mark THIS round earned ("none" for most rounds), `level` the mark held now,
+   `gapDays` the days since the last lights-off pass when the event is "kept". */
 export function saveScaleRound(round: ScaleCell & { guide: Guide; accuracy: number; firstTry: number; total: number }): ScaleLast {
-  const rd: any = round || {};
   const now = Date.now();
   const before = readScaleMap();
-  const guide: Guide = rd.guide === "off" ? "off" : "full";
-  const accuracy = Math.min(100, Math.max(0, fin(rd.accuracy)));
-  const r = recordScaleRound(before, { typeId: rd.typeId, keyId: rd.keyId, hand: rd.hand, guide, accuracy, now });
-  if (JSON.stringify(r.map) !== JSON.stringify(before)) writeJson(PROG_KEY, r.map);
-  const total = Math.max(0, Math.floor(fin(rd.total)));
+  const res = recordScaleRound(before, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: round.accuracy, now });
+  if (JSON.stringify(res.map) !== JSON.stringify(before)) writeScaleMap(res.map);
   const last: ScaleLast = {
-    typeId: rd.typeId, keyId: rd.keyId, hand: rd.hand, id: scaleId(rd.typeId, rd.keyId), guide, accuracy,
-    firstTry: Math.min(total, Math.max(0, Math.floor(fin(rd.firstTry)))), total,
-    event: r.event, level: r.level, gapDays: r.gapDays, t: now,
+    typeId: round.typeId, keyId: round.keyId, hand: round.hand, id: scaleId(round.typeId, round.keyId),
+    guide: round.guide, accuracy: round.accuracy, firstTry: round.firstTry, total: round.total,
+    event: res.event, level: res.level, gapDays: res.gapDays, t: now,
   };
-  // a round that names no real scale and hand is returned (event "none") but never stored
-  if (typeof rd.typeId === "string" && rd.typeId && typeof rd.keyId === "string" && rd.keyId && (rd.hand === "right" || rd.hand === "left")) writeJson(LAST_KEY, last);
+  memLast = writeRaw(SCALE_LAST_KEY, JSON.stringify(last)) ? null : last;
   return last;
 }
 
-/* the last finished full scale round on this device (or from the account), or null */
+/* the last finished full scale round, or null */
 export function readScaleLast(): ScaleLast | null {
-  const v = readJson(LAST_KEY);
-  if (!isObj(v) || typeof v.typeId !== "string" || typeof v.keyId !== "string" || (v.hand !== "right" && v.hand !== "left") || !(fin(v.t) > 0)) return null;
-  return v as ScaleLast;
+  const v = parseObj(readRaw(SCALE_LAST_KEY)) || memLast;
+  if (!v || typeof v.typeId !== "string" || typeof v.keyId !== "string" || (v.hand !== "right" && v.hand !== "left")) return null;
+  return v;
 }
 
-/* The once-ever first-time reward of the mark this round earned (owner decision 1, 2026-12-11): marks it paid in
-   tg_scale_prog FIRST, then returns the amount to pay now — SCALE_REWARD[event] coins and the same number of EXP — or 0
-   when the event earns no mark, the mark is already paid (on this device or on one merged in), or the payment cannot be
-   recorded (a reward that cannot be recorded would be paid again on the next replay, so it is not paid at all).
-   Pass the ScaleLast saveScaleRound returned. The caller pays through the existing additive coin / EXP path. */
-export function claimScaleReward(round: ScaleCell & { event: ScaleEvent }): number {
-  if (!round || (round.event !== "lit" && round.event !== "mem" && round.event !== "kept")) return 0;
-  const cell: ScaleCell = { typeId: round.typeId, keyId: round.keyId, hand: round.hand };
-  const map = readScaleMap();
-  if (!scaleRewardUnpaid(scaleRec(map, cell), round.event)) return 0;
-  const next = markScaleRewardPaid(map, cell, round.event);
-  if (!writeJson(PROG_KEY, next)) return 0;
-  return SCALE_REWARD[round.event];
+/* The first-time reward of a mark (SCALE_REWARD: 10 / 20 / 40 coins, and the same EXP). Call it once, right after
+   saveScaleRound(), with that round's cell and event: claimScaleReward(last, last.event). It writes the payment down in
+   tg_scale_prog and returns the amount to pay NOW; 0 when the event is "none", the reward was settled before (on this
+   device or on another one), the mark is not held, or the payment could not be written down. */
+export function claimScaleReward(cell: ScaleCell, event: ScaleEvent): number {
+  const res = settleScaleReward(readScaleMap(), cell, event);
+  if (!(res.amount > 0)) return 0;
+  return writeRaw(SCALE_PROG_KEY, JSON.stringify(res.map)) ? res.amount : 0;
 }
 
-/* What the Pathway calls the scale, in the learner's language: the key tile's name (KEYS_12) and the type tile's label
-   (the Scale stage's `types` in pathway-data.ts), "C Major", "F♯ Minor · Natural", "C เมเจอร์", "C大调". The other
-   languages take the type label's catalog translation (by()), the same text the type tile shows. */
+/* What the Pathway calls a scale, in the learner's language: the key as its tile prints it (KEYS_12 name: "C", "F♯",
+   "D♭") and the type as its tile prints it (the scale card's own labels in pathway-data.ts): "C Major", "C เมเจอร์",
+   "C大调", "A Minor · Natural". Thai and English put a space between the two and Chinese does not, exactly as the
+   scale drills of Play Along are named. The other languages translate the English name through the catalogue
+   ("{0} Major" -> "{0}-Dur"); a name with no entry shows its English. */
+const SCALE_STAGE: any = (PATHWAY as any[]).find((s: any) => s && s.id === "scale") || null;
+function typeLabel(typeId: string): any {
+  const types: any[] = SCALE_STAGE && Array.isArray(SCALE_STAGE.types) ? SCALE_STAGE.types : [];
+  const t = types.find((x: any) => x && x.id === typeId);
+  return t && isObj(t.label) ? t.label : null;
+}
+function keyName(keyId: string): string {
+  const id = String(keyId == null ? "" : keyId), low = id.toLowerCase();
+  const k = (KEYS_12 as any[]).find((x: any) => x.id === id) || (KEYS_12 as any[]).find((x: any) => String(x.id).toLowerCase() === low);
+  return k ? k.name : id.replace(/#/g, "♯").replace(/^([A-Ga-g])b$/, "$1♭");
+}
 export function scaleName(typeId: string, keyId: string, lang: string): string {
-  const stage: any = PATHWAY.find((s: any) => s.id === "scale");
-  const type: any = stage && Array.isArray(stage.types) ? stage.types.find((t: any) => t.id === typeId) : null;
-  const key: any = KEYS_12.find((k: any) => k.id === keyId);
-  const keyName = key ? key.name : String(keyId || "");
-  const typeName = type ? (by(type.label, lang) || type.label.en) : String(typeId || "").replace(/_/g, " ");
-  return lang === "zh" ? keyName + typeName : keyName + " " + typeName;
+  const key = keyName(keyId), lab = typeLabel(typeId);
+  if (!lab) return (key + " " + String(typeId == null ? "" : typeId).replace(/_/g, " ")).trim();
+  return pickT(lang, key + " " + lab.th, key + " " + lab.en, key + lab.zh);
 }
