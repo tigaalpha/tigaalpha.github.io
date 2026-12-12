@@ -64,7 +64,7 @@ function readKnowledgeStats() { const tc = teachCardsMod(); return tc ? tc.readK
 function readNoteMissMap() { const tc = teachCardsMod(); return tc ? tc.readNoteMissMap() : {}; }
 function pickTeachCard(args) { const tc = teachCardsMod(); return tc ? tc.pickTeachCard(args) : null; }
 function cardSourceInfo(k) { const tc = teachCardsMod(); return tc ? tc.cardSourceInfo(k) : null; }
-import TeachVisual from "./TeachVisual";
+import { AutoTeachCard, stepPlayWords } from "./AutoTeachCard";   // the Auto Teaching pop-up card (owner 2026-12-12: one answer, one button)
 import { setAccessToken, streamChatCompletion, fetchChatCompletion } from "./ai-backend";
 import { jevTask, jevChoice, jevScore, jevNoul } from "./jev";
 import { withAiCache } from "./ai-cache";
@@ -5611,6 +5611,19 @@ function buildAutoTeachVisual(tip, profile) {
   } catch (e) { return null; }
 }
 
+/* The decision a tip is about (learnerSignal().nextAction), copied onto EVERY tip that leaves generateCoachTip: the model's, the validateTip
+   fallback and the Jev-demoted fallback (owner 2026-12-12 review). The Jev path used to return a bare fallback, so the card's HOW LONG fell
+   back to 5 minutes where Daily Mentor said 10 for the same decision id, and its button had nothing to start but a step whose words resolve
+   to no song or lesson. `decision` is the plain fields the card and its button need, never the whole object. */
+function tipWithDecision(t, decision) {
+  if (!t || typeof t !== "object") return t;
+  const d = decision && typeof decision === "object" ? decision : null;
+  t.decisionId = d ? d.id : null;
+  t.decisionMinutes = d ? d.minutes : null;
+  t.decisionEvidence = d && Array.isArray(d.evidence) ? d.evidence[0] || null : null;
+  t.decision = d ? { id: d.id, kind: d.kind, label: safeStr(d.label), skill: d.skill || null, feature: d.feature || null, tab: d.tab, stepText: d.stepText || null, minutes: d.minutes } : null;
+  return t;
+}
 async function generateCoachTip(lang, profile, decision) {
   const mem = readMemory();
   // Auto-Teach แม่นยำ (แผนข้อ 2): จุดอ่อนเรียงด้วยน้ำหนักความสด (recency half-life 6d)
@@ -5638,7 +5651,11 @@ async function generateCoachTip(lang, profile, decision) {
   // Auto-Teach แม่นยำ (แผนข้อ 1+3): โน้ต pitch-class ที่พลาดจริงล่าสุด — ครูรู้ "โน้ตไหน" ไม่ใช่แค่ "เพลงไหน"
   const noteMissTxt = topNoteMisses(2).map(n => `${n.label}(×${n.count})`).join(", ") || "—";
   const recentTxt = (mem.recent || []).slice(0, 5).map(r => `${r.label} (${r.acc}%)`).join(", ") || "—";
-  const struggleTxt = struggle ? `${struggle.label} (${struggle.acc}%, missed ${struggle.count}x${struggle.ageDays != null ? `, ${struggle.ageDays}d ago` : ""})` : "—";
+  /* a SKILL decision (no topic and no remembered struggle reached the threshold) is the weak spot the model has to write about: it used to
+     hear only "—" here (decidedStruggle is null for a skill) and wrote about something else, while the card's reason was the skill's score */
+  const skillEv = decision && decision.kind === "skill" && decision.evidence ? decision.evidence[0] : null;
+  const skillTxt = skillEv ? `${(SKILL_LABELS[decision.skill] || {}).en || decision.skill} skill, score ${skillEv.score}/100 over ${skillEv.n} tries (every step must practise this skill)` : null;
+  const struggleTxt = skillTxt || (struggle ? `${struggle.label} (${struggle.acc}%, missed ${struggle.count}x${struggle.ageDays != null ? `, ${struggle.ageDays}d ago` : ""})` : "—");
   const profileTxt = coachStatsToText(computeCoachStats(profile, lang));
   const featureKeys = Object.keys(COACH_FEATURE_LABELS).join(", ");
   // Auto-Teach แม่นยำ (แผนข้อ 4): TIGA Piano Model (teaching loop) วิเคราะห์สัญญาณจริงก่อนเสมอ
@@ -5703,15 +5720,11 @@ async function generateCoachTip(lang, profile, decision) {
   obj.strategyId = strat ? strat.name : null;
   // แผน 18 §P3: ป๊อปอัปผูกกับการ์ดในหน้า Mentor ด้วย id เดียวกัน — จะได้รู้ว่า
   // "คำนี้ถูกส่งไปแล้ว" และห้ามยิงซ้ำภายใน 24 ชม. (openAdvice บันทึก id นี้)
-  obj.decisionId = decision ? decision.id : null;
-  obj.decisionMinutes = decision ? decision.minutes : null;
-  obj.decisionEvidence = decision ? decision.evidence[0] : null;
+  tipWithDecision(obj, decision);
   // Auto-Teach แม่นยำ (แผนข้อ 5): ตรวจก่อนแสดงเสมอ — กว้างเกิน/หลุดขอบเขต/โครงไม่ครบ
   // → ใช้ fallback จากข้อมูลจริงแทน ไม่โชว์คำแนะนำสากลเด็ดขาด
   if (!validateTip(obj, Object.keys(COACH_FEATURE_LABELS))) {
-    const fb = buildFallbackTip(lang, struggle, strat, topNoteMisses(2));
-    fb.decisionId = obj.decisionId; fb.decisionMinutes = obj.decisionMinutes; fb.decisionEvidence = obj.decisionEvidence;
-    return fb;
+    return tipWithDecision(buildFallbackTip(lang, struggle, strat, topNoteMisses(2)), decision);
   }
   // ── Jev teach-rank: the validated tip is good on its face; ask Jev (fast,
   // cheap, no-hallucination scoring) whether it fits THIS learner right now.
@@ -5724,7 +5737,7 @@ async function generateCoachTip(lang, profile, decision) {
       { candidates: [obj.steps.join(" / ") + " — target: " + obj.feature] }, 2000);
     if (r.ok && r.answers) {
       const sc = jevScore(r.answers.c0); // 0..3 across the rubric
-      if (sc != null && sc < 1.2) return buildFallbackTip(lang, struggle, strat, topNoteMisses(2));
+      if (sc != null && sc < 1.2) return tipWithDecision(buildFallbackTip(lang, struggle, strat, topNoteMisses(2)), decision);
     }
   } catch (e) { /* keep the tip — Jev unavailable must never hide good advice */ }
   return obj;
@@ -11636,6 +11649,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, []);
   // C1: Friend Challenge — parse ?challenge=songId:score:name from URL
   const { gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef, detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef, battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest, songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef, chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx, songIntro, startIntro, skipIntro, drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf } = usePlayAlong({ lang, isGuest, requireLogin, guestStart, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell: () => setPricingOpen(true), profile, level: levelInfo((profile && profile.exp) || 0).level, plan });
+  /* The hand and the speed the Auto Teaching card's step names ("with your left hand, slowly"), set on the song's ready screen once
+     chooseSong has opened it (goToCoachStep writes this ref). Set from here and not inside the same tap: use-play-along.ts is not touched,
+     and its changePlayAlongHand only re-expands the song it can see, which inside that tap is still the previous one. */
+  const coachSongOptsRef = useRef(null);
+  useEffect(() => {
+    const want = coachSongOptsRef.current;
+    if (!want || !songOpen || !songMeta) return;
+    if (songMeta !== want.song || songPhase !== "ready") { if (songMeta !== want.song) coachSongOptsRef.current = null; return; }
+    coachSongOptsRef.current = null;
+    try { if (want.hand) changePlayAlongHand(want.hand); } catch (e) {}
+    try { if (want.tempo) setSongTempo(want.tempo); } catch (e) {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [songOpen, songMeta, songPhase]);
 
   // ── Auto Teaching (Max-only real-time coaching popup, fires on a timer app-wide) ──
   const [autoTeachDefaultMin, setAutoTeachDefaultMin] = useState(null); // admin platform default, from app_settings
@@ -12137,6 +12163,39 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const atipHintRef = useRef(null);       // the "you used today's free tips" card is a card too
   useEffect(() => { atipHintRef.current = autoTeachUpsellHint; }, [autoTeachUpsellHint]);
   const atipCardUp = !!(autoTeachTip || autoTeachUpsellHint);
+  /* "Not now", the backdrop and Escape: one dismiss (the same events as before: recordTipAction / logUsage "dismiss") */
+  function atipDismiss() {
+    try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {}
+    setAutoTeachTip(null);
+  }
+  const atipDismissRef = useRef(atipDismiss);
+  atipDismissRef.current = atipDismiss;
+  /* The card is a dialog (role=dialog, aria-modal): focus moves into it when it opens (the card itself, not its button, so a key meant
+     for the piano never presses "Start"), Tab stays inside it, Escape is "Not now", and focus goes back where it was when it closes.
+     Keyed on the card being up, nothing else (owner rule 2026-12-12: a pop-up's time belongs to its own state). */
+  const atipTipUp = !!autoTeachTip;
+  useEffect(() => {
+    if (!atipTipUp) return;
+    const prev = document.activeElement;
+    const cardEl = () => document.querySelector(".atpopup .atpopup-card.atip");
+    const t = setTimeout(() => { try { const c = cardEl(); if (c && !c.contains(document.activeElement)) c.focus({ preventScroll: true }); } catch (e) {} }, 80);
+    const onKey = (e) => {
+      const c = cardEl();
+      if (!c) return;
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); if (atipDismissRef.current) atipDismissRef.current(); return; }
+      if (e.key !== "Tab") return;
+      const f = [...c.querySelectorAll("button:not([disabled]), a[href], summary")].filter(x => (typeof x.checkVisibility === "function" ? x.checkVisibility() : x.offsetParent !== null));
+      if (!f.length) return;
+      const a = document.activeElement, first = f[0], last = f[f.length - 1];
+      if (e.shiftKey && (a === first || a === c || !c.contains(a))) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (a === last || !c.contains(a))) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      clearTimeout(t); window.removeEventListener("keydown", onKey, true);
+      try { if (prev && typeof prev.focus === "function" && document.contains(prev) && prev !== document.body) prev.focus({ preventScroll: true }); } catch (e) {}
+    };
+  }, [atipTipUp]);
   useEffect(() => { if (!atipCardUp) return; return () => { atipGoneAtRef.current = Date.now(); }; }, [atipCardUp]);
   /* กติกาการส่งอยู่ใน learner-signal.ts (atipDelivery) เพื่อให้ทดสอบได้จริง
      ไม่ใช่ "หวังว่าลำดับ if ถูก" — send = ส่งเลย · defer = จดค้าง รอจุดพัก ·
@@ -12234,8 +12293,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           if (kcard) { markCardSeen(kcard.id); obj.knowledge = kcard; }
         } catch (e2) {}
         try { obj.visual = buildAutoTeachVisual(obj, profile); } catch (e2) {}
-        /* วงจรปิด (ข้อ 6): decisionId ของการ์ด — หน้า Mentor อ่าน id เดียวกันนี้ (แผน 18 §P3/P4) */
-        if (!obj.decisionId && decision) obj.decisionId = decision.id;
+        /* วงจรปิด (ข้อ 6): decisionId ของการ์ด — หน้า Mentor อ่าน id เดียวกันนี้ (แผน 18 §P3/P4).
+           The id, the minutes, the evidence and the button's target are taken straight from the decision passed in (one mentor loop),
+           whichever object came back from the model (a fallback included). */
+        tipWithDecision(obj, decision);
       }
     } catch (e) { obj = null; /* a missed real-time tip silently skips — not worth an error popup mid-practice */ }
     autoTeachBusyRef.current = false;
@@ -12246,6 +12307,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     else { atipPendingRef.current = obj; atipWatch(); }
   }
   function atipShow(obj) {
+    try { obj.stepAgrees = atipStepAgrees(obj); } catch (e) { obj.stepAgrees = false; }
     setAutoTeachTip(obj);
     try { logAutoTeachTip(obj.weakness, obj.steps.join(" / "), obj.feature, obj.topic); } catch (e) {}
     setAutoTeachUpsellHint(null);   // the free allowance was genuinely used
@@ -12792,12 +12854,18 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     }
     return { type: "feature", feature };
   }
-  function goToCoachStep(text, feature) {
+  /* opts (the Auto Teaching card only; every other caller passes none and nothing changes for it):
+       words      the coach's step: the hand and the speed it names are set on the song's ready screen (stepPlayWords)
+       tab        the decision's own tab when the step leads to a page (the ear gym's chord tab)
+       nextLesson "the Pathway" means the next lesson on it: the card is shown ON the Pathway, so setPage("pathway") did nothing */
+  function goToCoachStep(text, feature, opts = null) {
     playUi("click"); haptic(6); stopPracticeListeners();
     const r = resolveCoachStep(text, feature);
     if (r.type === "song") {
       setPage("studio"); setStudioView("songs");
       chooseSong(r.song);
+      const po = opts && opts.words ? stepPlayWords(opts.words) : null;
+      coachSongOptsRef.current = po && (po.hand || po.tempo) ? { song: r.song, hand: po.hand, tempo: po.tempo } : null;
     } else if (r.type === "stage") {
       if (r.stage.content) { readChapter(r.stage); }
       else {
@@ -12810,9 +12878,59 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         const key = r.key || KEYS_12.find(k => !(keyMap[r.stage.id] || []).includes(k.id.toLowerCase())) || KEYS_12[0];
         learnTopic(r.stage, key, r.stage.types ? r.stage.types[0] : null);
       }
+    } else if (opts && opts.nextLesson && (r.feature === "pathway" || !r.feature)) {
+      openNextLesson();
     } else {
-      handleCoachNavigate(r.feature);
+      handleCoachNavigate(r.feature, opts ? opts.tab : undefined);
     }
+  }
+  /* "The next step on your Pathway": the lesson the Pathway marks "you are here" (the first one not passed yet), opened the way the
+     Mentor's "Start the first lesson" opens card 01: a chapter is read, a lesson is learnt in the first key not studied yet. */
+  function openNextLesson() {
+    const done = pathDoneSet();
+    const st = PATHWAY.find(x => !done.has(x.id));
+    try { logUsage("nav", "coach-next-lesson"); } catch (e) {}
+    if (!st) { setPage("pathway"); return; }
+    if (st.content) { readChapter(st); return; }
+    const keyMap = keyDoneMap();
+    const key = KEYS_12.find(k => !(keyMap[st.id] || []).includes(k.id.toLowerCase())) || KEYS_12[0];
+    learnTopic(st, key, st.types ? st.types[0] : null);
+  }
+  /* Is the model's first step about the decision the card carries? (owner 2026-12-12 review: a tip could say "the C major scale, left hand"
+     while its reason was the Ear Training score, and its button opened the scale.) Yes when the step leads to the same song or lesson the
+     decision leads to, or names the decision's subject and leads nowhere else; for a skill, when the step leads to no song or lesson and the
+     model chose the skill's own page. No decision: nothing to agree with (the card then shows the step and its button follows the step). */
+  function atipStepAgrees(tip) {
+    const d = tip && tip.decision;
+    const step = tip && Array.isArray(tip.steps) ? safeStr(tip.steps[0]) : "";
+    if (!d || !step) return false;
+    const rs = resolveCoachStep(step, tip.feature);
+    if (d.kind === "skill") return rs.type === "feature" && tip.feature === d.feature;
+    const norm = x => String(x || "").toLowerCase().replace(/[^a-z0-9\u0e00-\u0e7f\u4e00-\u9fff]+/g, "");
+    const lab = norm(d.label);
+    const names = lab.length >= 3 && norm(step).includes(lab);
+    const rd = d.stepText ? resolveCoachStep(d.stepText, d.feature) : { type: "feature" };
+    if (rd.type === "song") return (rs.type === "song" && rs.song === rd.song) || (rs.type === "feature" && names);
+    if (rd.type === "stage") return (rs.type === "stage" && rs.stage === rd.stage) || (rs.type === "feature" && names);
+    return rs.type === "feature" && names;
+  }
+  /* The card's ONE big button. It starts the decision the card is about, the place Daily Mentor's "Practice now" goes for the same decision
+     (its stepText through goToCoachStep, a skill's page through handleCoachNavigate), never the model's words alone: a fallback tip's step
+     resolves to no song or lesson and the button used to close the card and leave the learner on the Pathway. The step's own words lead
+     only when they are about that decision (the key, the hand and the speed they name). With no decision: the step, and "the Pathway"
+     is the next lesson. */
+  function atipGo(tip) {
+    const d = tip && tip.decision;
+    const step = tip && Array.isArray(tip.steps) ? safeStr(tip.steps[0]) : "";
+    const agrees = !!(tip && tip.stepAgrees && step);
+    if (d) {
+      if (d.stepText) {
+        const viaStep = agrees && resolveCoachStep(step, d.feature).type !== "feature";
+        goToCoachStep(viaStep ? step : d.stepText, d.feature, { words: agrees ? step : null, tab: d.tab, nextLesson: true });
+      } else handleCoachNavigate(d.feature, d.tab);
+      return;
+    }
+    goToCoachStep(step || safeStr(tip && tip.weakness), tip && tip.feature, { words: step, nextLesson: true });
   }
   // Translates a buildRecommendation()/buildSongResultRecommendation() result into an
   // actual navigation — used by the Play-Along result screen's "what's next" nudge.
@@ -15484,7 +15602,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         );
       })()}
 
-      {/* Auto Teaching 2.0 — coaching card: weakness + the learner's own data chart + a cited รู้ไว้ใช่ว่า micro-lesson + 30s knowledge quiz (plan §4; TTS excluded per owner) */}
+      {/* Auto Teaching 2.0 — coaching card (AutoTeachCard.tsx): what / how long / why + one button on first sight; the learner's own data chart, a cited รู้ไว้ใช่ว่า micro-lesson and the 30s knowledge quiz under "More about this" (plan §4; TTS excluded per owner) */}
       {/* Render-guard: this popup renders at the PianoApp root (outside every
           other SafeZone), so a malformed AI tip used to be able to throw React
           #31 and blank the whole app. SafeZone keeps a bad tip a dismissible
@@ -15520,86 +15638,26 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
       {autoTeachTip && !broadcast && (
         <SafeZone label="ครู TiGA แนะนำ" fallbackText="คำแนะนำข้อความนี้แสดงไม่สำเร็จ — แอปยังใช้งานได้ตามปกติ แตะปิดเพื่อซ่อนกล่องนี้">
-        <div className="atpopup" onClick={() => { try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {} setAutoTeachTip(null); }}>
-          <div className="atpopup-card" onClick={e => e.stopPropagation()}>
-            <div className="atpopup-hd">
-              <span className="atpopup-ic" aria-hidden="true">🎯</span>
-              <div className="atpopup-tt">{lang === "th" ? "ครู TiGA แนะนำ" : lang === "zh" ? "TiGA老师建议" : xl(lang, "Coach TiGA's Tip")}</div>
-              <button className="atpopup-x" onClick={() => { try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {} setAutoTeachTip(null); }} aria-label={xl(lang, "close")}>×</button>
-            </div>
-            <div className="atpopup-weak">{safeStr(autoTeachTip.weakness)}</div>
-            {autoTeachTip.visual && <div style={{ margin: "8px 0 2px", borderRadius: 12, overflow: "hidden" }}><TeachVisual type={autoTeachTip.visual.type} data={autoTeachTip.visual.data} lang={lang} /></div>}
-            {autoTeachTip.knowledge && (() => {
-              const k = autoTeachTip.knowledge;
-              const src = cardSourceInfo(k);
-              const q = k.quiz || null;
-              const KC = by({
-                th: { knowIt: "รู้ไว้ใช่ว่า", quiz: "ควิซ 30 วิ +5💎", ok: "ถูกต้อง! +5 Gems", no: "เกือบแล้ว! คำตอบคือ", streak: "สตรีคความรู้", days: "วัน", timeUp: "หมดเวลา!", source: "ที่มา" },
-                en: { knowIt: "Did you know", quiz: "30s quiz +5💎", ok: "Correct! +5 gems", no: "Close! The answer is", streak: "Knowledge streak", days: "days", timeUp: "Time's up!", source: "Source" },
-                zh: { knowIt: "你知道吗", quiz: "30秒问答 +5💎", ok: "答对了！+5 Gems", no: "就差一点！答案是", streak: "知识连续", days: "天", timeUp: "时间到！", source: "来源" },
-              }, lang) || {};
-              const ks = readKnowledgeStats();
-              return (
-                <div style={{ margin: "10px 0 4px", padding: "10px 12px", borderRadius: 12, background: "var(--card2,rgba(0,0,0,0.03))", border: "1px solid var(--bd2,rgba(0,0,0,0.06))" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <b style={{ fontSize: 11.5, color: "var(--accent)" }}>💡 {KC.knowIt}</b>
-                    {ks.streak > 0 && <span style={{ fontSize: 10.5, color: "var(--muted)" }}>🔥 {KC.streak} {ks.streak} {KC.days}</span>}
-                  </div>
-                  {k.diagram && <div style={{ margin: "6px 0 2px" }}><TeachVisual type={k.diagram.type} data={k.diagram} lang={lang} /></div>}
-                  <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: "var(--text)" }}>{by(k.concept, lang) || k.concept.th}</div>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2, lineHeight: 1.45 }}>{by(k.why, lang) || k.why.th}</div>
-                  {q && !teachQuiz && (
-                    <button type="button" onClick={() => openTeachQuiz(k)} style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 10, border: "none", background: "var(--accent)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>🧠 {KC.quiz}</button>
-                  )}
-                  {q && teachQuiz && teachQuiz.card && teachQuiz.card.id === k.id && (
-                    <div style={{ marginTop: 8 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>{by(q.q, lang) || q.q.th}</span>
-                        {teachQuiz.picked === null && <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 700 }}>{teachQuiz.tleft}s</span>}
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
-                        {q.choices.map((ch, i) => {
-                          const revealed = teachQuiz.picked !== null;
-                          const isRight = i === q.correct;
-                          const bg = revealed ? (isRight ? "rgba(34,197,94,0.16)" : teachQuiz.picked === i ? "rgba(249,115,22,0.16)" : "transparent") : "transparent";
-                          return (
-                            <button key={i} type="button" disabled={revealed} onClick={() => answerTeachQuiz(i)} style={{ textAlign: "left", padding: "7px 10px", borderRadius: 9, border: "1px solid " + (revealed && isRight ? "rgba(34,197,94,0.5)" : "var(--bd2,rgba(0,0,0,0.1))"), background: bg, color: "var(--text)", fontSize: 12, fontWeight: revealed && isRight ? 700 : 500, cursor: revealed ? "default" : "pointer" }}>
-                              {String.fromCharCode(65 + i)}. {by(ch, lang) || ch.th}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {teachQuiz.picked !== null && (
-                        <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: teachQuiz.correct ? "var(--ok,#16a34a)" : "var(--accent)" }}>
-                          {teachQuiz.picked === -1 ? KC.timeUp : teachQuiz.correct ? KC.ok : `${KC.no} ${by(q.choices[q.correct], lang) || q.choices[q.correct].th}`}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {src && src.institution && (
-                    <a href={src.url} target="_blank" rel="noreferrer noopener" style={{ display: "inline-block", marginTop: 8, fontSize: 10.5, color: "var(--muted)", textDecoration: "underline", textUnderlineOffset: 2 }}>📚 {KC.source}: {src.institution}</a>
-                  )}
-                </div>
-              );
-            })()}
-            <ol className="atpopup-steps">
-              {(autoTeachTip.steps || []).map((s, i) => (
-                <li key={i}>
-                  <button type="button" className="atpopup-step"
-                    onClick={() => { try { recordTipAction("follow", autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); goToCoachStep(s, autoTeachTip.feature); }}>
-                    <span className="atpopup-step-tx">{safeStr(s)}</span>
-                    <span className="atpopup-step-go">➜</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => { try { recordTipAction("follow", autoTeachTip && autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); setPage("coach"); }}>
-                {lang === "th" ? "ดูรายละเอียด" : lang === "zh" ? "查看详情" : xl(lang, "Details")}
-              </button>
-              <button className="atpopup-ok" style={{ flex: 1 }} onClick={() => { try { recordTipAction("follow", autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); handleCoachNavigate(autoTeachTip.feature); }}>{lang === "th" ? "เข้าใจแล้ว ลองเลย" : lang === "zh" ? "知道了，试试看" : xl(lang, "Got it, let's try")}</button>
-            </div>
-          </div>
+        {/* owner 2026-12-12: "hard to understand — make it simple". One answer (what · how long · why with the learner's own
+            number), ONE big button that starts it (atipGo: the decision's own target), a quiet "Not now", everything else under ONE
+            disclosure (AutoTeachCard.tsx). The events are the same as before: follow (the button, a step, the Daily Mentor link) /
+            dismiss (Not now, the backdrop, and now Escape). */}
+        <div className="atpopup" onClick={atipDismiss}>
+          <AutoTeachCard
+            tip={autoTeachTip}
+            lang={lang}
+            skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
+            quiz={teachQuiz}
+            kstats={readKnowledgeStats()}
+            source={autoTeachTip.knowledge ? cardSourceInfo(autoTeachTip.knowledge) : null}
+            onGo={() => { const tip = autoTeachTip; try { recordTipAction("follow", tip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); atipGo(tip); }}
+            onStep={s => { const tip = autoTeachTip, d = tip.decision; try { recordTipAction("follow", tip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); goToCoachStep(s, d ? d.feature : tip.feature, { words: s, tab: d ? d.tab : undefined, nextLesson: true }); }}
+            onLater={atipDismiss}
+            onMentor={() => { try { recordTipAction("follow", autoTeachTip && autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); setPage("coach"); }}
+            onMore={() => { try { logUsage("atip", "more"); } catch (e) {} }}
+            onQuiz={openTeachQuiz}
+            onAnswer={answerTeachQuiz}
+          />
         </div>
         </SafeZone>
       )}

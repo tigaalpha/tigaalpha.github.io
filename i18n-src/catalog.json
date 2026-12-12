@@ -54609,5 +54609,195 @@
     "fr": "Scènes de nuit",
     "ar": "مسارح ليلية",
     "de": "Nachtbühnen"
+  },
+  "Coach TiGA": {
+    "ja": "TiGAコーチ",
+    "ko": "TiGA 코치",
+    "ru": "Тренер TiGA",
+    "es": "Coach TiGA",
+    "fr": "Coach TiGA",
+    "hi": "कोच TiGA",
+    "ar": "المدرّب TiGA",
+    "de": "Coach TiGA"
+  },
+  "has a tip for you": {
+    "ja": "きみへのヒントがあるよ",
+    "ko": "너를 위한 팁이 있어요",
+    "ru": "есть совет для тебя",
+    "es": "tiene un consejo para ti",
+    "fr": "a un conseil pour toi",
+    "hi": "आपके लिए एक टिप लाए हैं",
+    "ar": "لديه نصيحة لك",
+    "de": "hat einen Tipp für dich"
+  },
+  "about {0} minutes": {
+    "ja": "約{0}分",
+    "ko": "약 {0}분",
+    "ru": "примерно {0} мин",
+    "es": "unos {0} minutos",
+    "fr": "environ {0} minutes",
+    "hi": "लगभग {0} मिनट",
+    "ar": "حوالي {0} دقيقة",
+    "de": "etwa {0} Minuten"
+  },
+  "Your {0} score is {1} out of 100": {
+    "ja": "{0}のスコアは100点中{1}点",
+    "ko": "{0} 점수는 100점 중 {1}점이에요",
+    "ru": "Твой результат «{0}»: {1} из 100",
+    "es": "Tu puntuación de {0} es {1} de 100",
+    "fr": "Ton score en {0} : {1} sur 100",
+    "hi": "आपका {0} स्कोर 100 में से {1} है",
+    "ar": "نتيجتك في {0} هي {1} من 100",
+    "de": "Dein Wert bei {0}: {1} von 100"
+  },
+  "Start practising": {
+    "ja": "練習をはじめる",
+    "ko": "연습 시작하기",
+    "ru": "Начать занятие",
+    "es": "Empezar a practicar",
+    "fr": "Commencer l'exercice",
+    "hi": "अभ्यास शुरू करें",
+    "ar": "ابدأ التدريب",
+    "de": "Üben starten"
+  },
+  "More about this": {
+    "ja": "もっとくわしく",
+    "ko": "더 알아보기",
+    "ru": "Подробнее",
+    "es": "Más sobre esto",
+    "fr": "En savoir plus",
+    "hi": "इसके बारे में और",
+    "ar": "المزيد عن هذا",
+    "de": "Mehr dazu"
+  },
+  "Coach TiGA noticed": {
+    "ja": "TiGAコーチが気づいたこと",
+    "ko": "TiGA 코치가 발견한 점",
+    "ru": "Тренер TiGA заметил",
+    "es": "Coach TiGA notó",
+    "fr": "Ce que le coach TiGA a remarqué",
+    "hi": "कोच TiGA ने देखा",
+    "ar": "لاحظ المدرّب TiGA",
+    "de": "Coach TiGA ist aufgefallen"
+  },
+  "Step by step": {
+    "ja": "ステップごとに",
+    "ko": "단계별로",
+    "ru": "Шаг за шагом",
+    "es": "Paso a paso",
+    "fr": "Étape par étape",
+    "hi": "क़दम-दर-क़दम",
+    "ar": "خطوة بخطوة",
+    "de": "Schritt für Schritt"
+  },
+  "{0}: {1} of {2} notes right": {
+    "ja": "{0}：{2}音中{1}音正解",
+    "ko": "{0}: {2}개 음 중 {1}개 맞힘",
+    "ru": "{0}: нот сыграно верно — {1} из {2}",
+    "hi": "{0}: {2} में से {1} सुर सही",
+    "es": "{0}: {1} de {2} notas bien",
+    "fr": "{0} : notes justes, {1} sur {2}",
+    "ar": "{0}: النغمات الصحيحة {1} من {2}",
+    "de": "{0}: {1} von {2} Tönen richtig"
+  },
+  "{0}: {1} of {2} answers right": {
+    "ja": "{0}：{2}問中{1}問正解",
+    "ko": "{0}: {2}문제 중 {1}문제 정답",
+    "ru": "{0}: верных ответов — {1} из {2}",
+    "hi": "{0}: {2} में से {1} जवाब सही",
+    "es": "{0}: {1} de {2} respuestas bien",
+    "fr": "{0} : bonnes réponses, {1} sur {2}",
+    "ar": "{0}: الإجابات الصحيحة {1} من {2}",
+    "de": "{0}: {1} von {2} Antworten richtig"
+  },
+  "{0}: today you got {1}% right": {
+    "ja": "{0}：今日の正解率は{1}%",
+    "ko": "{0}: 오늘 정답률 {1}%",
+    "ru": "{0}: сегодня верно {1}%",
+    "hi": "{0}: आज {1}% सही",
+    "es": "{0}: hoy acertaste el {1}%",
+    "fr": "{0} : aujourd'hui, {1} % de réussite",
+    "ar": "{0}: اليوم أصبت بنسبة {1}%",
+    "de": "{0}: heute {1} % richtig"
+  },
+  "{0}: yesterday you got {1}% right": {
+    "ja": "{0}：昨日の正解率は{1}%",
+    "ko": "{0}: 어제 정답률 {1}%",
+    "ru": "{0}: вчера верно {1}%",
+    "hi": "{0}: कल {1}% सही",
+    "es": "{0}: ayer acertaste el {1}%",
+    "fr": "{0} : hier, {1} % de réussite",
+    "ar": "{0}: أمس أصبت بنسبة {1}%",
+    "de": "{0}: gestern {1} % richtig"
+  },
+  "{0}: a few days ago you got {1}% right": {
+    "ja": "{0}：数日前の正解率は{1}%",
+    "ko": "{0}: 며칠 전 정답률 {1}%",
+    "ru": "{0}: несколько дней назад верно {1}%",
+    "hi": "{0}: कुछ दिन पहले {1}% सही",
+    "es": "{0}: hace unos días acertaste el {1}%",
+    "fr": "{0} : il y a quelques jours, {1} % de réussite",
+    "ar": "{0}: قبل بضعة أيام أصبت بنسبة {1}%",
+    "de": "{0}: vor ein paar Tagen {1} % richtig"
+  },
+  "{0}: last time you got {1}% right": {
+    "ja": "{0}：前回の正解率は{1}%",
+    "ko": "{0}: 지난번 정답률 {1}%",
+    "ru": "{0}: в прошлый раз верно {1}%",
+    "hi": "{0}: पिछली बार {1}% सही",
+    "es": "{0}: la última vez acertaste el {1}%",
+    "fr": "{0} : la dernière fois, {1} % de réussite",
+    "ar": "{0}: في المرة الأخيرة أصبت بنسبة {1}%",
+    "de": "{0}: letztes Mal {1} % richtig"
+  },
+  "Let's practise {0}": {
+    "ja": "{0}を練習しよう",
+    "ko": "{0} 연습해 봐요",
+    "ru": "Потренируем: {0}",
+    "hi": "चलो {0} का अभ्यास करें",
+    "es": "Vamos a practicar {0}",
+    "fr": "On travaille : {0}",
+    "ar": "هيا نتدرّب على {0}",
+    "de": "Lass uns {0} üben"
+  },
+  "about 5 minutes": {
+    "ja": "約5分",
+    "ko": "약 5분",
+    "ru": "примерно 5 минут",
+    "hi": "लगभग 5 मिनट",
+    "es": "unos 5 minutos",
+    "fr": "environ 5 minutes",
+    "ar": "حوالي 5 دقائق",
+    "de": "etwa 5 Minuten"
+  },
+  "about 10 minutes": {
+    "ja": "約10分",
+    "ko": "약 10분",
+    "ru": "примерно 10 минут",
+    "hi": "लगभग 10 मिनट",
+    "es": "unos 10 minutos",
+    "fr": "environ 10 minutes",
+    "ar": "حوالي 10 دقائق",
+    "de": "etwa 10 Minuten"
+  },
+  "about 15 minutes": {
+    "ja": "約15分",
+    "ko": "약 15분",
+    "ru": "примерно 15 минут",
+    "hi": "लगभग 15 मिनट",
+    "es": "unos 15 minutos",
+    "fr": "environ 15 minutes",
+    "ar": "حوالي 15 دقيقة",
+    "de": "etwa 15 Minuten"
+  },
+  "Next steps": {
+    "ja": "次のステップ",
+    "ko": "다음 단계",
+    "ru": "Дальше",
+    "hi": "अगले क़दम",
+    "es": "Siguientes pasos",
+    "fr": "Étapes suivantes",
+    "ar": "الخطوات التالية",
+    "de": "Nächste Schritte"
   }
 }

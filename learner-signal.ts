@@ -171,7 +171,7 @@ export function learnerSignal(input = {}) {
       minutes: minutesForMissRate(Math.round(100 - (s.acc || 0))),
       reasonKind: "recent_struggle",
       confidence: null,
-      evidence: [{ kind: "struggle", label: s.label, acc: s.acc, count: s.count, ageDays: s.ageDays, weight: s.weight }],
+      evidence: [{ kind: "struggle", label: s.label, acc: s.acc, count: s.count, ageDays: s.ageDays, weight: s.weight, last: s.last }],   // last: so a screen can say "today" / "yesterday" by the calendar (ageDays is a rolling 24 h count)
     };
   } else {
     // เฉพาะทักษะที่ "ยังไม่ดี" เท่านั้น — ทักษะที่ได้ 100/100 ไม่ใช่คำสั่งให้ฝึก

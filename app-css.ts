@@ -4573,4 +4573,69 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial):is(:hover,:active){transform:none}
 }
 /* PW2-END */
+/* ══════════ the Auto Teaching card (AutoTeachCard.tsx; owner 2026-12-12: "make it simple and easy to understand") ══════════
+   The Pathway / Mentor card language: one hairline, one 16 px radius, one shadow, the clay accent only on the ONE button.
+   First sight = who is talking, what to practise (two lines at most), how long, why, the button and "Not now": it never needs
+   scrolling on a 412x915 phone. "More about this" opens below the button and the card then scrolls inside itself.
+   The button's clay is a step deeper than --clay-btn so its white label is 4.5:1 at the lightest stop (--clay-btn's top stop is 3.9:1). */
+.tg .atpopup-card.atip{box-sizing:border-box;width:100%;max-width:420px;max-height:calc(100dvh - 36px);overflow-y:auto;overscroll-behavior:contain;
+  background:var(--card);border:1px solid var(--bd2);border-radius:16px;padding:18px 18px 6px;box-shadow:var(--sh3);color:var(--text)}
+.tg .atip-hd{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.tg .atip-av{width:40px;height:40px;flex-shrink:0;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:20px;line-height:1;background:var(--clay-t2)}
+.tg .atip-who{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.tg .atip-name{font-family:var(--f-app);font-size:15px;font-weight:600;color:var(--text)}
+.tg .atip-sub{font-family:var(--f-app);font-size:13px;color:var(--muted)}
+.tg .atpopup-card.atip .atip-what{font-family:var(--f-app);font-size:19px;font-weight:600;line-height:1.5;color:var(--text);margin:0 0 10px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+:root:is(:lang(ar),:lang(hi)) .tg .atpopup-card.atip .atip-what{line-height:1.75}
+.tg .atip-facts{list-style:none;margin:0 0 16px;padding:0;display:flex;flex-direction:column;gap:6px}
+.tg .atip-facts li{display:flex;align-items:flex-start;gap:8px;font-family:var(--f-app);font-size:15px;line-height:1.5;color:var(--text2)}
+.tg .atip-facts .atip-ic{width:20px;flex-shrink:0;text-align:center}
+.tg .atip-facts .atip-measured{color:var(--text);font-weight:500}
+.tg .atip-clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tg .atip-btns{display:flex;gap:8px;align-items:stretch}
+.tg .atpopup-card.atip .atip-go{flex:1;width:auto;min-height:52px;border-radius:14px;padding:0 16px;display:flex;align-items:center;justify-content:center;gap:8px;
+  background:linear-gradient(180deg,#b4532f,#a3482a);color:#fff;font-family:var(--f-app);font-size:16.5px;font-weight:600;letter-spacing:0;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 14px -8px rgba(163,72,42,.8)}
+.tg .atpopup-card.atip .atip-go:active{transform:translateY(1px)}
+.tg .atpopup-card.atip .atip-later{width:auto;height:auto;min-height:52px;border-radius:14px;padding:0 14px;background:transparent;border:0;line-height:1.2;
+  color:var(--text2);font-family:var(--f-app);font-size:15px;font-weight:500;white-space:nowrap}
+.tg .atpopup-card.atip .atip-later:hover{background:var(--card2)}
+.tg .atip-more{margin-top:10px;border-top:1px solid var(--bd2)}
+.tg .atip-sum{list-style:none;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;cursor:pointer;font-family:var(--f-app);font-size:14px;color:var(--text2)}
+.tg .atip-sum::-webkit-details-marker{display:none}
+.tg .atip-chev{transition:transform .2s;color:var(--muted)}
+.tg .atip-more[open] .atip-chev{transform:rotate(180deg)}
+.tg .atip-body{display:flex;flex-direction:column;gap:14px;padding:2px 0 10px}
+.tg .atip-lbl{font-family:var(--f-app);font-size:12.5px;font-weight:600;color:var(--muted);margin-bottom:6px}
+.tg .atip-note{font-family:var(--f-app);font-size:14.5px;line-height:1.55;color:var(--text2)}
+.tg .atip-visual{direction:ltr;border-radius:12px;overflow:hidden}
+.tg .atpopup-card.atip .atip-steps{margin:0}
+.tg .atip-fact{padding:12px 13px;border-radius:12px;background:var(--card2);border:1px solid var(--bd2);display:flex;flex-direction:column;gap:6px}
+.tg .atip-fact-hd{display:flex;align-items:center;justify-content:space-between;gap:8px;font-family:var(--f-app);font-size:13px}
+.tg .atip-fact-hd b{color:var(--clay-ink);font-weight:600}
+.tg .atip-fact-hd span{color:var(--muted);font-size:12px}
+.tg .atip-concept{font-family:var(--f-app);font-size:14.5px;font-weight:600;line-height:1.5;color:var(--text)}
+.tg .atip-why2{font-family:var(--f-app);font-size:13.5px;line-height:1.55;color:var(--text2)}
+.tg .atip-quiz{margin-top:4px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--clay-ln);background:var(--card);color:var(--clay-ink);font-family:var(--f-app);font-size:14px;font-weight:600;cursor:pointer}
+.tg .atip-q{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.tg .atip-q-hd{display:flex;justify-content:space-between;align-items:flex-start;gap:8px;font-family:var(--f-app);font-size:13.5px;line-height:1.5;color:var(--text)}
+.tg .atip-q-t{color:var(--muted);font-weight:600;font-size:12.5px;flex-shrink:0}
+.tg .atip-q-list{display:flex;flex-direction:column;gap:6px}
+.tg .atip-choice{text-align:start;min-height:44px;padding:8px 12px;border-radius:10px;border:1px solid var(--bd4);background:var(--card);color:var(--text);font-family:var(--f-app);font-size:13.5px;line-height:1.45;cursor:pointer}
+.tg .atip-choice:disabled{cursor:default}
+.tg .atip-choice.right{border-color:rgba(22,163,74,.6);background:rgba(34,197,94,.14);font-weight:600}
+.tg .atip-choice.wrong{border-color:var(--clay-ln);background:var(--clay-t1)}
+.tg .atip-q-res{font-family:var(--f-app);font-size:13.5px;font-weight:600;line-height:1.5}
+.tg .atip-q-res.ok{color:#15803d}
+.tg .atip-q-res.no{color:var(--clay-ink)}
+html[data-theme="dark"] .tg .atip-q-res.ok{color:#4ade80}
+.tg .atip-src{align-self:flex-start;font-family:var(--f-app);font-size:12px;color:var(--muted);text-decoration:underline;text-underline-offset:2px}
+.tg .atip-mentor{align-self:flex-start;min-height:44px;padding:0;background:none;border:0;color:var(--clay-ink);font-family:var(--f-app);font-size:14px;font-weight:500;cursor:pointer}
+html[dir="rtl"] .tg :is(.atip-mentor span,.atip-steps .atpopup-step-go){display:inline-block;transform:scaleX(-1)}
+@media (prefers-reduced-motion:reduce){.tg .atip-chev{transition:none}}
+/* the card takes the focus when it opens (a dialog), but it is not a control: no ring on the card itself; its buttons keep theirs */
+.tg .atpopup-card.atip:focus{outline:none}
+/* "More about this" open: WHAT is no longer clamped (the step shown there is not repeated in the list below it) */
+.tg .atpopup-card.atip[data-open] .atip-what{display:block;-webkit-line-clamp:unset;overflow:visible}
 `;
