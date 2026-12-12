@@ -1009,6 +1009,10 @@ if (want("strings")) {
   console.log("   download of one song in MB, the player's grand included (no mood / the mood that costs most): " + dl.map((r) => `${r.st} ${mb(r.none)} / ${mb(r.worst)} (${r.at})`).join(" · "));
   const worst = dl.reduce((a, b) => (b.worst > a.worst ? b : a));
   ok(dl.every((r) => r.none <= 4 * 1048576 && r.worst <= 4 * 1048576) && dl.length === K.styles.length, `no song downloads more than 4 MB of instruments, the player's grand included: the largest is ${mb(worst.worst)} MB (${worst.st}, ${worst.at}) over ${K.styles.length} styles and ${K.chars.length} characters; every name is in the manifest`);
+  /* ...and it can fail: the same sum with both readings of the string section asked for by one song (strings_reg on top of
+     strings_ens, the mistake a half-done swap of STRING_SET would make) must cross the ceiling somewhere */
+  { const dlM = K.styles.map((st) => Math.max(...[null, ...K.chars].map((ch) => sizeOf([...BANDN.bandSampleNames(st, ch ? { dev: MOODDEV[ch] } : null), "strings_reg"])))), over = dlM.filter((b) => b > 4 * 1048576).length;
+    ok(over > 0, `switch: one song asking for both readings of the string section -> ${over} of ${K.styles.length} styles go over 4 MB (largest ${mb(Math.max(...dlM))} MB): the download check turns red`); }
 
   /* 5 ── the other reading */
   {

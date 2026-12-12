@@ -142,7 +142,10 @@ check("P18 · the bass harmonics lower the under-250 Hz share in at least 4 of 6
      low-pass's Q as a browser does (decibels of resonance), the exciter (which is not ducked) has a little more to work on, and the same
      duck reads -1.08 dB of the whole band. */
   const dropOld = r.hits.slice(0, 12).map((t) => dbAt(eo.dry, t) - dbAt(ee.dry, t));
-  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1 to -2.5 dB) and are back by 250 ms", mean(drop) < -0.9 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB (against the same band with no hits; with the duck on the pitched bus only, as it was: ${mean(dropOld).toFixed(2)} dB)`);
+  /* the old reference is printed every run (rows[2].off is that render: the baroque band with the stage switched off), so the change of
+     reference above can be read against it: what it holds beyond the duck is the stage's own level on a band with no drums */
+  const eOff = rows[2].off, dropRef = r.hits.slice(0, 12).map((t) => dbAt(ep.dry, t) - dbAt(eOff.dry, t)), backRef = r.hits.slice(0, 12).map((t) => windowDb(ep.dry, SR, t + 0.25, t + 0.4) - windowDb(eOff.dry, SR, t + 0.25, t + 0.4));
+  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1 to -2.5 dB) and are back by 250 ms", mean(drop) < -0.9 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB (against the same band with no hits; with the duck on the pitched bus only, as it was: ${mean(dropOld).toFixed(2)} dB; against the reference before 2026-12-12, the band with no stage at all: dip ${mean(dropRef).toFixed(2)} dB, +250 ms ${mean(backRef).toFixed(2)} dB)`);
 }
 
 /* ── P16 stereo ── */
