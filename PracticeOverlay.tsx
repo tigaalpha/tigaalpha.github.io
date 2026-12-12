@@ -172,8 +172,9 @@ function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, sta
   const name = scaleName(sc.typeId, sc.keyId, lang);
   const lines = []; let step = null;
   const again = (guide) => () => restartPractice({ guide });
-  // what a PASSED round with that guide would pay for the first time (0 when the mark is held or settled): asked from the same functions the claim uses
-  const offer = (guide) => { try { return scaleRewardOffer(readScaleMap(), { typeId: sc.typeId, keyId: sc.keyId, hand: sc.hand, guide }, Date.now()).amount || 0; } catch (e) { return 0; } };
+  // what a PASSED round with that guide would pay for the first time (0 when the mark is held or settled): asked from the same functions the claim uses.
+  // Every step here replays the scale and hand that has just been played, so that round is warm (not started cold) and is never offered the ☀️ 40.
+  const offer = (guide) => { try { return scaleRewardOffer(readScaleMap(), { typeId: sc.typeId, keyId: sc.keyId, hand: sc.hand, guide, warm: true }, Date.now()).amount || 0; } catch (e) { return 0; } };
   const withLights = () => ({ key: "full", label: T3("↻ อีกรอบแบบมีไฟ", "↻ Once more with lights", "↻ 再来一遍，开着灯"), go: again("full"), offer: offer("full") });
   const done = () => ({ key: "done", label: T3("พอแค่นี้สำหรับวันนี้", "Done for today", "今天就到这里"), go: exitPractice });
   if (sc.guide !== "off") {
@@ -213,8 +214,9 @@ function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, sta
     lines.push(T3(`เล่นจากความจำได้ ${f} จาก ${t} โน้ต`, `${f} of ${t} from memory.`, `凭记忆弹对了 ${t} 个音里的 ${f} 个。`));
     step = { key: "relit", label: T3("🔦 ดูไฟอีกสักรอบ", "🔦 One more look with the lights", "🔦 再开灯看一遍"), go: again("full"), offer: offer("full") };
   }
-  const paid = Number(sc.reward) || 0;
-  const reward = paid > 0 ? `+${paid} 🪙 · +${paid} EXP · ` + (sc.event === "kept"
+  // the amounts really credited (an admin-run event multiplies them like every coin and EXP the app pays); the nominal reward when they were not read back
+  const paid = Number(sc.reward) || 0, paidC = Number(sc.rewardCoins) > 0 ? Number(sc.rewardCoins) : paid, paidE = Number(sc.rewardExp) > 0 ? Number(sc.rewardExp) : paid;
+  const reward = paid > 0 ? `+${paidC} 🪙 · +${paidE} EXP · ` + (sc.event === "kept"
     ? T3("ครั้งแรกที่ยังจำได้ในวันหลัง", "first time still there on a later day", "第一次隔天还记得")
     : sc.event === "mem" ? T3("ครั้งแรกที่เล่นแบบปิดไฟ", "first time lights off", "第一次关灯弹") : T3("ครั้งแรกที่เล่นตามไฟ", "first time with the lights", "第一次跟着灯弹")) : null;
   return { lines, reward, paid, step };
@@ -451,11 +453,12 @@ function PracticeResultView({ nextStep = null, guestSave = null, kid = false, pr
     </div>
   );
 }
-export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null, guide = null, scaleNext = null, resumeScale = null, scaleCell = null }) {
+export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHelp = null, kid = false, detail = false, practiceModeRef, chordStyle, practiceTarget, practiceHitIdxs, practiceFingers, lang, practiceLabel, exitPractice, practiceSrc, practiceTune, hand, setHand, practiceIdx, practiceHeard, practiceMiss, practiceStreak = 0, practiceResult = null, restartPractice, practiceHandlerRef, practiceWrongByIdxRef = null, switchPracticeChordStyle, startSpotPractice = null, chordGroupSize = 0, onKeepGoing, showKeepGoing = false, metroBpm = null, onSetTempo = null, onTipUpdate = null, guide = null, scaleNext = null, resumeScale = null, scaleCell = null, scaleWarm = null }) {
   /* Scale journey, round 2. `guide` "off" = lights off: the key to press is not lit, there is no finger and no name, until the first wrong press on
      that note brings them back. `scaleNext` ({ label, go } | null) is the next scale PianoApp offers after a lights-off pass; `resumeScale` restores
      the whole scale after a missed-notes round; `scaleCell` ({ typeId, keyId } | null) is the scale of a full scale round. Where the glue does not pass
-     `guide` / `resumeScale` / `scaleCell`, the practice engine's own copy is read (scaleOnScreen, written by use-practice-mode.ts on every render). */
+     `guide` / `resumeScale` / `scaleCell`, the practice engine's own copy is read (scaleOnScreen, written by use-practice-mode.ts on every render).
+     `scaleWarm` (true | false | null, same fallback): the round was not started cold, so it is never offered the ☀️ reward (review 2026-12-12). */
   const guideNow = guide === "off" || guide === "full" ? guide : (scaleOnScreen.guide === "off" ? "off" : "full");
   const resumeFn = typeof resumeScale === "function" ? resumeScale : (typeof scaleOnScreen.resumeScale === "function" ? scaleOnScreen.resumeScale : null);
   /* What THIS round would pay for the first time if it is passed (owner decision 1: 10 / 20 / 40 coins, once ever per mark of one scale and hand), for the small line beside the
@@ -463,10 +466,11 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
      promises what the claim would then refuse. */
   const cellNow = scaleCell || scaleOnScreen.cell;
   const cellType = cellNow && cellNow.typeId && cellNow.keyId ? String(cellNow.typeId) : "", cellKey = cellType ? String(cellNow.keyId) : "";
+  const warmNow = scaleWarm === true || scaleWarm === false ? scaleWarm : scaleOnScreen.warm === true;
   const offerNow = useMemo(() => {
     if (!cellType || !cellKey || practiceResult) return null;
-    try { const o = scaleRewardOffer(readScaleMap(), { typeId: cellType, keyId: cellKey, hand: hand === "left" ? "left" : "right", guide: guideNow }, Date.now()); return o && o.amount > 0 ? o : null; } catch (e) { return null; }
-  }, [cellType, cellKey, hand, guideNow, !!practiceResult]);
+    try { const o = scaleRewardOffer(readScaleMap(), { typeId: cellType, keyId: cellKey, hand: hand === "left" ? "left" : "right", guide: guideNow, warm: warmNow }, Date.now()); return o && o.amount > 0 ? o : null; } catch (e) { return null; }
+  }, [cellType, cellKey, hand, guideNow, warmNow, !!practiceResult]);
   // plan 28 · C3: a light tap when the right key lands (nothing on a miss; the phone buzzes only if it can)
   const prevIdxRef = useRef(practiceIdx);
   useEffect(() => { if (practiceIdx > prevIdxRef.current) { try { haptic(6); } catch (e) {} } prevIdxRef.current = practiceIdx; }, [practiceIdx]);

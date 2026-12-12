@@ -133,9 +133,14 @@ export function scaleLevel(map: ScaleMap, cell: ScaleCell): Lvl {
      "mem"   the first lights-off pass (🌙)
      "kept"  a lights-off pass on a later day than the last one (☀️); gapDays = whole days since that last pass
      "none"  everything else: a round under its pass mark (nothing is written), a lit pass on a scale that already
-             holds a mark, another lights-off pass on the same day
-   `level` is the mark held after the round; gapDays is 0 unless the event is "kept". */
-export function recordScaleRound(map: ScaleMap, round: ScaleCell & { guide: Guide; accuracy: number; now: number }): { map: ScaleMap; event: ScaleEvent; level: Lvl; gapDays: number } {
+             holds a mark, another lights-off pass on the same day, and a WARM lights-off pass on a later day (below)
+   `level` is the mark held after the round; gapDays is 0 unless the event is "kept".
+   `warm` (optional, added after the contract shipped; absent = false, the contract's first behaviour): the round was NOT
+   started cold, because the same scale was played with the lights or its demo was heard just before it. The later-day
+   check is "one lights-off round started cold" (spec section 4, step 4), so a warm pass on a later day is recorded like a
+   pass on the same day: mem may rise, ld and kept stay as they are (the check stays ready), and no ☀️ is earned. A warm
+   FIRST lights-off pass still earns 🌙: that mark never asked for a cold start. */
+export function recordScaleRound(map: ScaleMap, round: ScaleCell & { guide: Guide; accuracy: number; now: number; warm?: boolean }): { map: ScaleMap; event: ScaleEvent; level: Lvl; gapDays: number } {
   const out: ScaleMap = isObj(map) ? cloneDeep(map) : {};
   if (!validCell(round)) return { map: out, event: "none", level: 0, gapDays: 0 };
   const before = levelOfRec(recOf(out, round));
@@ -154,8 +159,8 @@ export function recordScaleRound(map: ScaleMap, round: ScaleCell & { guide: Guid
     rec.mem = Math.max(fin(rec.mem), acc);
     const today = Math.max(1, scaleDay(round.now)), ld = fin(rec.ld);
     if (!(ld > 0)) { rec.ld = today; event = "mem"; }
-    else if (today > ld) { rec.kept = whole(rec.kept) + 1; gapDays = today - ld; rec.ld = today; event = "kept"; }
-    // the same day (or a clock that went backwards): the pass is real, but it is not a later day
+    else if (today > ld && round.warm !== true) { rec.kept = whole(rec.kept) + 1; gapDays = today - ld; rec.ld = today; event = "kept"; }
+    // the same day (or a clock that went backwards), or a warm round: the pass is real, but it is not the later-day check
   }
   return { map: out, event, level: levelOfRec(rec), gapDays };
 }
@@ -249,10 +254,11 @@ export function settleScaleReward(map: ScaleMap, cell: ScaleCell, event: ScaleEv
 /* What a PASSED round of this scale, hand and guide, played now, would pay for the first time: for the line shown before
    the round ("Lights off: +20 the first time"). { event: "none", amount: 0 } when that round would earn no new mark or
    its reward is settled. It plays the round on a copy and asks the two functions above, so the offer can never
-   promise something the claim then refuses. */
-export function scaleRewardOffer(map: ScaleMap, round: ScaleCell & { guide: Guide }, now: number): { event: ScaleEvent; amount: number } {
+   promise something the claim then refuses. `warm` as in recordScaleRound: a round that will not start cold is
+   never offered the ☀️ reward. */
+export function scaleRewardOffer(map: ScaleMap, round: ScaleCell & { guide: Guide; warm?: boolean }, now: number): { event: ScaleEvent; amount: number } {
   if (!validCell(round)) return { event: "none", amount: 0 };
-  const played = recordScaleRound(map, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: 100, now });
+  const played = recordScaleRound(map, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: 100, now, warm: round.warm === true });
   const amount = played.event === "none" ? 0 : settleScaleReward(played.map, round, played.event).amount;
   return amount > 0 ? { event: played.event, amount } : { event: "none", amount: 0 };
 }

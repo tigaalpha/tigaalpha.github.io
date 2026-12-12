@@ -7,6 +7,7 @@
 //
 //   1. rounds and marks      empty map -> start here; 74 / 75 with lights; 84 / 85 lights off; the same day; the next day;
 //                            the input map is never changed
+//   1b. warm rounds          (review 2026-12-12) a lights-off pass that was not started cold is never ☀️, never offered 40
 //   2. only grows            300 random sequences: no numeric leaf ever shrinks; a recursive numeric max of two devices
 //                            never lowers a mark (and the REAL cloud-sync merge is that max)
 //   3. the later-day check   scaleDue at 1 / 3 / 7 / 14 / 30 days, the more overdue of two; the ten path steps and their
@@ -173,6 +174,29 @@ head("1. rounds and marks");
   t("an unknown guide, an unknown hand, a non-number accuracy or an empty type writes nothing", odd.every((r) => r.event === "none" && r.level === 0 && eq(r.map, {})), odd);
   t("a damaged map (null, a list, a string) is read as empty, never thrown on", [null, [], "x", 7].every((m) => S.scaleLevel(m, C_R) === 0 && S.scaleNext(m, at(0)).kind === "new" && S.scaleDue(m, at(0)) === null && S.recordScaleRound(m, round(C_R, "full", 80, at(0))).level === 1));
   t("the input map was never changed by any call above (every map was frozen)", mutated === 0, mutated);
+}
+
+/* ═══════════ 1b. a round that was not started cold (review 2026-12-12) ═══════════
+   ☀️ is "one lights-off round started cold: no demo, no lit warm-up" (spec section 4, step 4). The practice engine says so with the
+   optional `warm` flag; without it every call behaves exactly as the contract first shipped. */
+head("1b. warm rounds: no ☀️ from a lights-off pass that came straight after the lights or the demo");
+{
+  const held = { "major/C": { r: { lit: 90, mem: 90, ld: S.scaleDay(at(0)), paid: 2 } } };
+  const warm = rec(held, { ...round(C_R, "off", 92, at(3)), warm: true });
+  t("a warm lights-off pass three days later: event none, level stays 2, ld and kept unchanged, mem raised", warm.event === "none" && warm.level === 2 && warm.gapDays === 0 && eq(warm.map, { "major/C": { r: { lit: 90, mem: 92, ld: S.scaleDay(at(0)), paid: 2 } } }), warm);
+  t("so the check is still ready afterwards (scaleDue names it)", (() => { const d = call(S.scaleDue, warm.map, at(3)); return !!d && d.kind === "check" && d.gapDays === 3; })());
+  const cold = rec(held, { ...round(C_R, "off", 92, at(3)), warm: false });
+  const plain = rec(held, round(C_R, "off", 92, at(3)));
+  t("warm: false, and no flag at all, behave as before: kept, gapDays 3", cold.event === "kept" && cold.gapDays === 3 && eq(cold, plain), [cold.event, plain.event]);
+  const firstMem = rec({ "major/C": { r: { lit: 95 } } }, { ...round(C_R, "off", 88, at(0)), warm: true });
+  t("a warm FIRST lights-off pass still earns 🌙 (that mark never asked for a cold start)", firstMem.event === "mem" && firstMem.level === 2 && firstMem.map["major/C"].r.ld === S.scaleDay(at(0)), firstMem);
+  const warmLit = rec({}, { ...round(C_R, "full", 80, at(0)), warm: true });
+  t("a warm lit round is unchanged: 🔦", warmLit.event === "lit" && warmLit.level === 1);
+  const offerWarm = call(S.scaleRewardOffer, held, { ...C_R, guide: "off", warm: true }, at(3));
+  const offerCold = call(S.scaleRewardOffer, held, { ...C_R, guide: "off" }, at(3));
+  t("scaleRewardOffer never promises the ☀️ 40 to a warm round; a cold one is still offered it", eq(offerWarm, { event: "none", amount: 0 }) && eq(offerCold, { event: "kept", amount: 40 }), [offerWarm, offerCold]);
+  t("a warm pass then settles nothing (no mark, no payment)", call(S.settleScaleReward, warm.map, C_R, warm.event).amount === 0);
+  t("the input maps were never changed", mutated === 0, mutated);
 }
 
 /* ═══════════ 2. only grows (acceptance 2) ═══════════ */
@@ -478,6 +502,9 @@ head("5. the store: two keys, the claim, and the name of a scale");
     clockNow = at(0, 10);
     const mem = A.saveScaleRound({ ...C_R, guide: "off", accuracy: 93, firstTry: 14, total: 15 });
     t("lights off 93%: 🌙, claim 20, then 0", mem.event === "mem" && mem.level === 2 && mem.guide === "off" && A.claimScaleReward(mem, mem.event) === 20 && A.claimScaleReward(mem, mem.event) === 0 && A.claimScaleReward(mem, "kept") === 0);
+    clockNow = at(2, 17);
+    const warmPass = A.saveScaleRound({ ...C_R, guide: "off", accuracy: 100, firstTry: 15, total: 15, warm: true });
+    t("saveScaleRound({ ..., warm: true }) two days later: event none, the day is not moved, claim 0 (the cold check stays ready)", warmPass.event === "none" && warmPass.level === 2 && A.readScaleMap()["major/C"].r.ld === S.scaleDay(at(0)) && !("kept" in A.readScaleMap()["major/C"].r) && A.claimScaleReward(warmPass, warmPass.event) === 0, A.readScaleMap());
     clockNow = at(2, 18);
     const kept = A.saveScaleRound({ ...C_R, guide: "off", accuracy: 100, firstTry: 15, total: 15 });
     t("two days later: ☀️ with gapDays 2, claim 40, then 0", kept.event === "kept" && kept.level === 3 && kept.gapDays === 2 && kept.t === clockNow && A.claimScaleReward(kept, kept.event) === 40 && A.claimScaleReward(kept, kept.event) === 0);

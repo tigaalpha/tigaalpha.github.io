@@ -21,8 +21,9 @@ export const SCALE_LAST_KEY = "tg_scale_last";
    wherever PianoApp does not hand it the matching prop: `guide` ("off" = lights off), `cell` (the scale of a full scale round of the scale card, null for
    every other drill) and `resumeScale` (the way back to the whole scale after a missed-notes drill). There is one practice screen at a time, so one record
    is enough. It is plain memory: nothing here is stored or synced. (A property hung on one of the hook's refs would do the same in a production build and
-   throw in a development build, where React seals the object useRef returns.) */
-export const scaleOnScreen: { guide: Guide; cell: { typeId: string; keyId: string } | null; resumeScale: ((guide?: Guide) => boolean) | null } = { guide: "full", cell: null, resumeScale: null };
+   throw in a development build, where React seals the object useRef returns.) `warm` (added after the contract shipped): the round on screen was not started
+   cold (see recordScaleRound), so its live screen never promises the ☀️ reward. */
+export const scaleOnScreen: { guide: Guide; cell: { typeId: string; keyId: string } | null; resumeScale: ((guide?: Guide) => boolean) | null; warm: boolean } = { guide: "full", cell: null, resumeScale: null, warm: false };
 
 const isObj = (v: any): boolean => !!v && typeof v === "object" && !Array.isArray(v);
 let memMap: ScaleMap | null = null;     // only used while storage refuses a write
@@ -50,11 +51,12 @@ function writeScaleMap(map: ScaleMap): boolean {
 /* One finished FULL one-octave scale round (the caller never sends a missed-notes drill, an octave run or a chord drill).
    Records it (a round under its pass mark changes no mark, and the map is then not rewritten), stores the round as
    tg_scale_last and returns it: `event` is the mark THIS round earned ("none" for most rounds), `level` the mark held now,
-   `gapDays` the days since the last lights-off pass when the event is "kept". */
-export function saveScaleRound(round: ScaleCell & { guide: Guide; accuracy: number; firstTry: number; total: number }): ScaleLast {
+   `gapDays` the days since the last lights-off pass when the event is "kept". `warm` (optional): the round was not started cold, so a lights-off pass on
+   a later day is not the later-day check (recordScaleRound). */
+export function saveScaleRound(round: ScaleCell & { guide: Guide; accuracy: number; firstTry: number; total: number; warm?: boolean }): ScaleLast {
   const now = Date.now();
   const before = readScaleMap();
-  const res = recordScaleRound(before, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: round.accuracy, now });
+  const res = recordScaleRound(before, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: round.accuracy, now, warm: round.warm === true });
   if (JSON.stringify(res.map) !== JSON.stringify(before)) writeScaleMap(res.map);
   const last: ScaleLast = {
     typeId: round.typeId, keyId: round.keyId, hand: round.hand, id: scaleId(round.typeId, round.keyId),

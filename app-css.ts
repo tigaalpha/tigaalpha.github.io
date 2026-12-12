@@ -4311,6 +4311,25 @@ html:not([data-theme="dark"]) .pvppage:not(.x3) .pvpgfxbtn{background:var(--card
 /* Korean breaks lines at spaces, never inside a word (a two-syllable noun such as 피아노를 was split 피 | 아노를 in the invitation's headline and in the standard card's title at 320-390 px) */
 :root:lang(ko) #tg-invite-t,:root:lang(ko) [data-login-wall] h1{word-break:keep-all}
 
+/* ── SCALE-A: scale journey, round 2 (2026-12-11) ──
+   The practice screen with the lights off, the turn at the top note, and the scale result's sentence, first-time reward and step.
+   Nothing here moves an existing box: the turn pill floats over the small "play" label for one second, and the result's sentence
+   stands where the three suggestion buttons stood. */
+.practicenow{position:relative}
+.practiceturn{position:absolute;left:50%;top:-8px;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:5px 14px;border-radius:99px;background:var(--card,#fffdfa);border:1.5px solid #d97757;color:var(--clay-ink,#b5532f);font-family:var(--f-app);font-size:14px;font-weight:800;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.16);pointer-events:none;animation:fadein .15s}
+html[data-theme="dark"] .practiceturn{color:#f0a184}
+.practicetip.mem{font-family:var(--f-app);font-size:13px;font-weight:700;color:var(--text2)}
+@media (max-height:640px){.practicetip.mem{display:block}.practicetip.mem .practicetip-more{display:none}}
+.practiceoffer{font-family:var(--f-app);font-size:12px;font-weight:700;color:var(--clay-ink,#b5532f);white-space:nowrap}
+html[data-theme="dark"] .practiceoffer{color:#f0a184}
+.prscalebox{margin:2px 0 0}
+.prscalebox .presultmsg{margin:0 8px 4px}
+.prscale-sub{font-family:var(--f-app);font-size:13.5px;color:var(--text2);margin:0 10px 4px;line-height:1.4}
+.prscale-rw{display:inline-block;margin:4px auto 0;padding:4px 12px;border-radius:99px;background:rgba(255,193,7,.16);border:1px solid rgba(217,154,26,.55);color:var(--text);font-family:var(--f-app);font-size:12.5px;font-weight:700;line-height:1.4}
+.prbig .prscale-offer{display:block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:0;opacity:.85}
+/* the result's buttons are flex items of a scrolling column and carry a fixed minimum height: without this a button with two lines is squeezed back to that minimum and its second line hangs out below it */
+.presultwrap .prbig{flex-shrink:0}
+
 /* ══════════ RIGHT-TO-LEFT: Arabic (owner 2026-11-13). ONE BLOCK: keep it at the very end of this string, after every other rule ══════════
    <html dir="rtl"> is set by main.tsx (first paint, from tg_lang_hint) and by App.tsx (on every language change), both through dirOf() in lang-extra.ts. With it, ordinary pages flow
    right to left by themselves: flex rows and grids start on the right, text-align:start|end follows the direction, chat bubbles flip sides. This block does three things:
@@ -4552,22 +4571,4 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial):is(:hover,:active){transform:none}
 }
 /* PW2-END */
-/* ── SCALE-A: scale journey, round 2 (2026-12-11) ──
-   The practice screen with the lights off, the turn at the top note, and the scale result's sentence, first-time reward and step.
-   Nothing here moves an existing box: the turn pill floats over the small "play" label for one second, and the result's sentence
-   stands where the three suggestion buttons stood. */
-.practicenow{position:relative}
-.practiceturn{position:absolute;left:50%;top:-8px;transform:translateX(-50%);z-index:2;white-space:nowrap;padding:5px 14px;border-radius:99px;background:var(--card,#fffdfa);border:1.5px solid #d97757;color:var(--clay-ink,#b5532f);font-family:var(--f-app);font-size:14px;font-weight:800;line-height:1.3;box-shadow:0 4px 14px rgba(0,0,0,.16);pointer-events:none;animation:fadein .15s}
-html[data-theme="dark"] .practiceturn{color:#f0a184}
-.practicetip.mem{font-family:var(--f-app);font-size:13px;font-weight:700;color:var(--text2)}
-@media (max-height:640px){.practicetip.mem{display:block}.practicetip.mem .practicetip-more{display:none}}
-.practiceoffer{font-family:var(--f-app);font-size:12px;font-weight:700;color:var(--clay-ink,#b5532f);white-space:nowrap}
-html[data-theme="dark"] .practiceoffer{color:#f0a184}
-.prscalebox{margin:2px 0 0}
-.prscalebox .presultmsg{margin:0 8px 4px}
-.prscale-sub{font-family:var(--f-app);font-size:13.5px;color:var(--text2);margin:0 10px 4px;line-height:1.4}
-.prscale-rw{display:inline-block;margin:4px auto 0;padding:4px 12px;border-radius:99px;background:rgba(255,193,7,.16);border:1px solid rgba(217,154,26,.55);color:var(--text);font-family:var(--f-app);font-size:12.5px;font-weight:700;line-height:1.4}
-.prbig .prscale-offer{display:block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:0;opacity:.85}
-/* the result's buttons are flex items of a scrolling column and carry a fixed minimum height: without this a button with two lines is squeezed back to that minimum and its second line hangs out below it */
-.presultwrap .prbig{flex-shrink:0}
 `;

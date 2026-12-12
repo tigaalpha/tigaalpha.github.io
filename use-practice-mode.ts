@@ -9,8 +9,8 @@ import {
   THEORY_REF,
 } from "./music-engine";
 import { teacherJudgeNote, getPianoTuneOffset } from "./piano-guard";
-import { EARN, takeEarn, logPractice, scoreDynamics, pathDoneSet, markPathDone, markPathAccuracy, pathTier, PATH_PASS_ACCURACY, bossDoneSet, markBossDone, BOSS_PASS_ACCURACY, getDueReviews, bumpMemoryStreak } from "./App";
-import { logActivity, readActLog, dayKey, logUsage } from "./shared-infra";
+import { EARN, takeEarn, logPractice, scoreDynamics, pathDoneSet, markPathDone, markPathAccuracy, pathAccMap, pathTier, PATH_PASS_ACCURACY, bossDoneSet, markBossDone, BOSS_PASS_ACCURACY, getDueReviews, bumpMemoryStreak, getCoins } from "./App";
+import { logActivity, readActLog, dayKey, logUsage, readPracticeLog } from "./shared-infra";
 import { accMult } from "./game-power";
 import { buildSpotTarget, SPOT_CAP_NOTES } from "./practice-spot";
 import { recordMemory } from "./ai-chat-context";
@@ -101,6 +101,28 @@ function scaleCellOfSeq(seq) {
   if (typeof seq.scaleType !== "string" || !seq.scaleType || typeof seq.keyId !== "string" || !seq.keyId) return null;
   return { typeId: seq.scaleType, keyId: seq.keyId };
 }
+/* ── Started cold? (review 2026-12-12) ──
+   ☀️ is "one lights-off round started cold: no demo, no lit warm-up" (spec section 4, step 4). A round is WARM when, within SCALE_WARM_MS before it
+   starts, the same scale with the same hand was played on this page (scaleTouchRef in the hook), or the lesson of that scale's key was opened: the
+   Teacher page plays its demo as it opens (learnTopic in App.tsx), and the opening is the "lesson" row "scale/<key>" of the activity log. That row
+   does not say which scale type or hand, so a C minor lesson also warms C major: the rule errs toward NOT claiming ☀️. Half an hour is the
+   sitting; the check that comes days later is untouched by it. */
+const SCALE_WARM_MS = 30 * 60 * 1000;
+/* A replay round of the same startPractice: the Pathway record's best rises (the tier badge) and its review schedule does not move (finishPractice).
+   The record is App.tsx's tg_path_acc ({ best, last, lastAt, interval, nextDue }); with none yet, the ordinary first schedule is written. */
+function raisePathBest(id, accuracy) {
+  try {
+    const m = pathAccMap(), prev = m[id];
+    if (!prev) { markPathAccuracy(id, accuracy); return; }
+    if (!(accuracy > (Number(prev.best) || 0))) return;
+    m[id] = { ...prev, best: accuracy };
+    localStorage.setItem("tg_path_acc", JSON.stringify(m));
+  } catch (e) {}
+}
+function scaleDemoHeard(keyId, now) {
+  const id = "scale/" + String(keyId || "").toLowerCase();
+  try { return readActLog().some(e => e && e.k === "lesson" && e.id === id && typeof e.t === "number" && now - e.t >= 0 && now - e.t < SCALE_WARM_MS); } catch (e) { return false; }
+}
 /* A sequence that already comes back to the note it began on (melodic minor: the lesson lists the way up AND the way
    down, 15 notes) is the whole drill as it stands: mirroring it again made a 29-note drill nobody was taught. */
 function endsWhereItBegan(notes) { return Array.isArray(notes) && notes.length > 2 && notes[0] === notes[notes.length - 1]; }
@@ -182,7 +204,19 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
      scaleSessRef          "major/C|right": the scale session open on this screen (one scale, one hand). A guest's follow-up steps inside
                            it (the missed-notes drill, the return to the whole scale) ride on the use that opened it: see startPractice.
      scaleContRef          set by those two follow-up steps for the very next startPractice, and consumed by it.
-     scaleOffFailsRef      lights-off rounds under the pass mark in this session; two of them end the session warm ("Done for today"). */
+     scaleOffFailsRef      lights-off rounds under the pass mark in this session; two of them end the session warm ("Done for today").
+     scaleTouchRef         "major/C|right" -> when a round of that scale and hand was last played on this page (finished, or left / restarted
+                           with notes played). It outlives the practice screen on purpose: a lit round, then Close, then "Keep it" is still warm.
+     scaleWarmRef          { right, left }: whether this round, played with that hand, was NOT started cold (scaleWarmFor, decided for both hands
+                           when the round starts, so a switch before the first note reads the other one). A warm lights-off pass on a later day is
+                           not the later-day check and earns no ☀️ (review 2026-12-12; spec section 4, step 4: "no demo, no lit warm-up").
+     practiceHandMixRef    the hand was switched after this round's first note: the round is not one hand's evidence, so it changes no mark.
+     practiceSchedRef      the Pathway review schedule (markPathAccuracy) has already moved in this startPractice: a replay round raises the best
+                           only, so one sitting of massed rounds does not push the stage's next review weeks out. */
+  const scaleTouchRef = useRef(new Map());
+  const scaleWarmRef = useRef({ right: false, left: false });
+  const practiceHandMixRef = useRef(false);
+  const practiceSchedRef = useRef(false);
   const practiceRoundDoneRef = useRef(false);
   const practiceGuideRef = useRef("full");
   const practiceUpRef = useRef([]);
@@ -254,6 +288,14 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     }
     if (pf) setPracticeFingers(pf);
   }, [hand, practiceOpen]);
+
+  /* The hand toggle stays live during a round (to look at the other hand's fingers). A switch BEFORE the first note makes the round the new hand's;
+     a switch AFTER it mixes two hands in one round, which then changes no mark and pays no mark (finishPractice), because "you played it with the
+     left hand" would not be what was measured. */
+  useEffect(() => {
+    if (!practiceActiveRef.current || !scaleCellRef.current) return;
+    if (practiceHitsRef.current + practiceMissRef.current > 0 || practiceIdxRef.current > 0) practiceHandMixRef.current = true;
+  }, [hand]);
 
   /* ── PRACTICE MODE ──
      Compare each note the learner plays (mic/MIDI/tap) against the target
@@ -570,6 +612,25 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   // would otherwise read the OLD chordStyle from its own closure before the
   // update lands. Every other caller omits it and gets today's normal
   // behavior (read the current chordStyle state).
+  /* Started cold? (SCALE_WARM_MS above.) The id of one scale and hand, the note that a round of it was played, and the question itself. */
+  function scaleSidOf(cell, h) { return cell ? scaleId(cell.typeId, cell.keyId) + "|" + (h === "left" ? "left" : "right") : ""; }
+  // the full scale round on screen counts as played once one of its notes was pressed (a finished round always counts). It warms its own hand;
+  // a round WITH THE LIGHTS also warms the other hand, because the lights showed the very keys that hand is about to find from memory.
+  function touchScale(finished) {
+    const cell = scaleCellRef.current;
+    if (!cell || !(finished || practiceHitsRef.current + practiceMissRef.current > 0)) return;
+    const now = Date.now();
+    scaleTouchRef.current.set(scaleSidOf(cell, hand), now);
+    if (practiceGuideRef.current !== "off") scaleTouchRef.current.set(scaleSidOf(cell, hand === "left" ? "right" : "left"), now);
+  }
+  function scaleWarmFor(cell, h) {
+    if (!cell) return false;
+    const now = Date.now(), t = scaleTouchRef.current.get(scaleSidOf(cell, h));
+    return (typeof t === "number" && now - t < SCALE_WARM_MS) || scaleDemoHeard(cell.keyId, now);
+  }
+  function scaleWarmBoth(cell) { return { right: scaleWarmFor(cell, "right"), left: scaleWarmFor(cell, "left") }; }
+  const warmFor = (h) => scaleWarmRef.current[h === "left" ? "left" : "right"] === true;
+
   async function startPractice(chordStyleOverride) {
     // IMPORTANT: SenseiView's practice button is wired as onClick={startPractice},
     // so React hands the MouseEvent here as the first argument — truthy, so
@@ -599,7 +660,11 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     if (cell) scaleFullSeqRef.current = { ...seq };   // kept for "Back to the whole scale" while this screen stays open
     else if (!cont) scaleFullSeqRef.current = null;
     if (!cont) scaleOffFailsRef.current = 0;
+    if (practiceActiveRef.current) touchScale(false);   // a scale round left midway for this start was still played
     scaleCellRef.current = cell;
+    scaleWarmRef.current = scaleWarmBoth(cell);   // decided as the round starts: "started cold" is about what came before it
+    practiceHandMixRef.current = false;
+    practiceSchedRef.current = false;                  // this start may move the Pathway review schedule once
     // the guide: lights on unless the sequence asks for lights off. Lights off is a one-note-at-a-time idea (a scale); a missed-notes drill always shows its lights.
     const guide0 = seq.guide === "off" && !seq.isSpot && seq.mode !== "chord" && seq.mode !== "prog" ? "off" : "full";
     practiceGuideRef.current = guide0;
@@ -719,6 +784,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // passes a proper string, but restartPractice is ALSO wired directly to
     // buttons (ผิดพลาด/Play Again), which would smuggle the event in here too.
     const styleR = (chordStyleOverride === "block" || chordStyleOverride === "broken") ? chordStyleOverride : chordStyle;
+    if (practiceActiveRef.current) touchScale(false);   // a scale round restarted midway was still played, with the guide it had (a finished one was noted by finishPractice)
     /* restartPractice({ guide: "off" | "full" }) is the same round again with the lights off or back on (the scale result's "Now lights off" /
        "One more look with the lights"). Only that exact shape changes the guide: a style string or the click event a button hands over leaves it
        as it was. The choice lives in this hook, not on lastSeq, so the next Practice tap on the lesson page starts the way that page asks. */
@@ -730,6 +796,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       if (scaleCellRef.current) scaleFullGuideRef.current = guideR;
     }
     practiceRoundDoneRef.current = false;   // a new round; practicePaidRef is deliberately left alone (a replay pays nothing of the session's own reward)
+    scaleWarmRef.current = scaleWarmBoth(scaleCellRef.current);   // after any round of the same scale and hand it is true: the replay is warm
+    practiceHandMixRef.current = false;
     practiceIdxRef.current = 0;
     // Re-derive the chord-by-chord windows from the CURRENT seq (lastSeq), not
     // from startPractice's closure — a mid-drill Block⇄Broken switch (see
@@ -875,6 +943,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     }
     // leaving a full scale round before its last note (usage: how often lights off is abandoned midway)
     if (practiceActiveRef.current && scaleCellRef.current) { try { logUsage("scale", "exit:" + practiceGuideRef.current); } catch (e) {} }
+    if (practiceActiveRef.current) touchScale(false);   // what was played of it still warms the next round of that scale (scaleTouchRef outlives the screen)
     practicePaidRef.current = false;
     practiceActiveRef.current = false;
     /* The scale session ends with the screen: nothing can be resumed, and a guest's next start is a counted start again.
@@ -926,7 +995,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     if (dyn) logActivity("drill", label || "drill", dyn.ok, dyn.miss, 0, "dynamics");
     const rhythm = scoreRhythm(practiceTimesRef.current);
     if (rhythm) logActivity("drill", label || "drill", rhythm.ok, rhythm.miss, 0, "rhythm");
-    recordMemory(label, accuracy);
+    // the tutor's spaced memory (SM-2-lite: an improving struggle's interval GROWS with every call) hears one round per startPractice, like the Pathway
+    // schedule below: since replay rounds are recorded, calling it for each would stretch the interval x2 per round of one sitting
+    if (firstFinish) recordMemory(label, accuracy);
     // Auto-Teach แม่นยำ (แผนข้อ 1+3): flush โน้ตที่พลาดรอบนี้เข้า memory — ครูจะรู้ว่า "โน้ตไหน" ไม่ใช่แค่ "เพลงไหน"
     try {
       const noteMisses = (practiceNoteMissesRef.current || []).slice(0, 12);
@@ -1046,7 +1117,11 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     if (practiceStageIdRef.current && accuracy >= PATH_PASS_ACCURACY) {
       const wasAlreadyDone = pathDoneSet().has(practiceStageIdRef.current);
       markPathDone(practiceStageIdRef.current);
-      markPathAccuracy(practiceStageIdRef.current, accuracy);
+      /* The review schedule moves ONCE per startPractice (review 2026-12-12). markPathAccuracy multiplies the stored interval on every call (x2.5 at
+         90%+), and since replay rounds are recorded a sitting of four good rounds took a stage from 1 to 50 days. The first passing round of the
+         start schedules; a later round of the same start only raises the best (the tier badge), never the interval. */
+      if (!practiceSchedRef.current) { markPathAccuracy(practiceStageIdRef.current, accuracy); practiceSchedRef.current = true; }
+      else raisePathBest(practiceStageIdRef.current, accuracy);
       if (!wasAlreadyDone) pathUnlocked = { label, tier: pathTier(accuracy) };
     }
 
@@ -1108,27 +1183,41 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        later day ☀️. "First try" is counted from the notes that drew no wrong press (wrongByIdx), never worked back from the percentage.
        The first-time reward of a mark (10 / 20 / 40 coins and the same EXP, owner decision 1) is claimed right here and paid through
        the same earnCoins / gainExp a finished session uses: claimScaleReward writes the payment down next to the mark and returns 0 for
-       every later claim, on this device or after a merge, so a replay, a second device or a ☀️ check a month later pays nothing again. */
+       every later claim, on this device or after a merge, so a replay, a second device or a ☀️ check a month later pays nothing again.
+       Two rounds change no mark (review 2026-12-12): one whose hand was switched after its first note (practiceHandMixRef: it measured
+       neither hand), and, for ☀️ only, one that was not started cold (scaleWarmRef: the store records its later-day pass like a same-day one). */
     let scaleRes = null;
     const cellNow = scaleCellRef.current;
-    if (cellNow && !practiceIsSpotRef.current && total > 0) {
+    if (cellNow && !practiceIsSpotRef.current && total > 0 && !practiceHandMixRef.current) {
       try {
         const handNow = hand === "left" ? "left" : "right", guideNow = practiceGuideRef.current === "off" ? "off" : "full";
         const cell = { typeId: cellNow.typeId, keyId: cellNow.keyId, hand: handNow };
         const relit = Object.keys(wrongByIdxSnap).length;   // notes that drew at least one wrong press (with the lights off: the notes whose light came back)
         const levelBefore = scaleLevel(readScaleMap(), cell);
-        const last = saveScaleRound({ ...cell, guide: guideNow, accuracy, firstTry: Math.max(0, total - relit), total });
+        const warm = warmFor(handNow);
+        const last = saveScaleRound({ ...cell, guide: guideNow, accuracy, firstTry: Math.max(0, total - relit), total, warm });
         const reward = claimScaleReward(last, last.event);
-        if (reward > 0) { earnCoins(reward); gainExp(reward, { reason: "scalemark" }); }   // not a "quest" activity: the round itself already counted once
+        let rewardCoins = 0, rewardExp = 0;
+        if (reward > 0) {
+          /* not a "quest" activity: the round itself already counted once. An admin-run event multiplies every coin and EXP the app pays (earnCoins /
+             gainExp in use-gamification.ts), this bonus included, so the result line states what was really credited, read back from the wallet and
+             from today's EXP log, never the nominal 10 / 20 / 40 when an event changed it (whether an event should boost this bonus is the owner's call). */
+          const dk = dayKey(), expOfDay = () => { try { return Number((readPracticeLog()[dk] || {}).exp) || 0; } catch (e) { return 0; } };
+          const c0 = getCoins(), e0 = expOfDay();
+          earnCoins(reward); gainExp(reward, { reason: "scalemark" });
+          const dc = getCoins() - c0, de = expOfDay() - e0;
+          rewardCoins = dc > 0 ? dc : reward; rewardExp = de > 0 ? de : reward;   // nothing readable (no storage): the amount that was asked for
+        }
         const passed = accuracy >= (guideNow === "off" ? SCALE_MEM_PASS : SCALE_LIT_PASS);
         if (guideNow === "off" && !passed) scaleOffFailsRef.current += 1;
         logUsage("scale", "round:" + guideNow + ":" + (passed ? "pass" : "retry"));
         if (guideNow === "off" && relit > 0) logUsage("scale", "relit:" + relit);
         if (last.level > levelBefore) { logUsage("scale", "mark:" + last.level + ":" + (handNow === "left" ? "l" : "r")); trackEvent("scale_mark", { level: last.level }); }
         if (last.event === "kept") trackEvent("scale_kept", { gap_days: last.gapDays });
-        scaleRes = { ...last, offFails: scaleOffFailsRef.current, reward };
+        scaleRes = { ...last, offFails: scaleOffFailsRef.current, reward, rewardCoins, rewardExp, warm };
       } catch (e) { scaleRes = null; }
     }
+    if (cellNow && !practiceIsSpotRef.current) touchScale(true);   // the next round of this scale and hand is warm (scaleWarmFor)
 
     /* ── TIGA teaching loop (P2 wiring, owner-approved direction): analyze
        this drill with the model alongside the result reveal. Real signals in —
@@ -1264,5 +1353,6 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   scaleOnScreen.guide = practiceGuide === "off" ? "off" : "full";
   scaleOnScreen.resumeScale = resumeScale;
   scaleOnScreen.cell = scaleCellRef.current;
+  scaleOnScreen.warm = warmFor(hand);   // a warm round's live screen never promises the ☀️ reward
   return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
 }

@@ -25,6 +25,10 @@
      - the first-time reward of a mark (owner decision 1): 10 / 20 / 40 coins and EXP, once ever, never without the mark
      - a guest's scale session (owner decision 3): what the hook tells guestStart for each kind of start
      - the usage rows of kind "scale"
+   Section 16 (after the two reviews of 2026-12-12): ☀️ only from a lights-off round started cold (no lit round or
+   demo of that scale in the half hour before it), one move of the Pathway review schedule and of the tutor's memory
+   per startPractice, no mark from a round whose hand was switched after its first note, the reward line states what
+   was really credited (an admin-run event multiplies it), the scale CSS before the right-to-left block.
    What it cannot see: a real phone, a real piano through the microphone, and PianoApp's own guestStart (the browser
    smoke scripts/smoke-guest-trial.mjs plays that part in Chromium).
    Network: the real teaching-loop modules READ the public app_settings table when a network is there (a GET, as the
@@ -48,7 +52,17 @@ export function logPractice() { const r = globalThis.__rec; if (r) r.logPractice
 export function scoreDynamics(v) { return v && v.length ? { ok: 1, miss: 0 } : null; }
 export function pathDoneSet() { return new Set(); }
 export function markPathDone() {}
-export function markPathAccuracy() {}
+/* the Pathway review schedule: recorded, and written the way App.tsx writes it (SM-2-lite: the interval grows x2.5 at 90%+ on every call) */
+export function pathAccMap() { try { return JSON.parse(localStorage.getItem("tg_path_acc") || "{}") || {}; } catch (e) { return {}; } }
+export function markPathAccuracy(id, accuracy) {
+  const r = globalThis.__rec; if (r && r.sched) r.sched.push([id, accuracy]);
+  const m = pathAccMap(), prev = m[id] || null;
+  const factor = accuracy >= 90 ? 2.5 : accuracy >= 75 ? 2 : accuracy >= 50 ? 1.3 : 0.5;
+  const interval = accuracy < 50 ? 1 : Math.min(60, Math.max(1, Math.round(((prev && prev.interval) || 1) * factor)));
+  m[id] = { best: Math.max(accuracy, prev ? prev.best : 0), last: accuracy, lastAt: Date.now(), interval, nextDue: Date.now() + interval * 86400000 };
+  localStorage.setItem("tg_path_acc", JSON.stringify(m));
+}
+export function getCoins() { try { return +(localStorage.getItem("tg_coins") || 0); } catch (e) { return 0; } }
 export function pathTier(a) { return a >= 90 ? "gold" : a >= 75 ? "silver" : a >= 70 ? "bronze" : null; }
 export const PATH_PASS_ACCURACY = 70;
 export function bossDoneSet() { return new Set(); }
@@ -132,10 +146,11 @@ export const TTS_LOCALES = { th: "th-TH", en: "en-US", zh: "zh-CN", ja: "ja-JP",
    paths — those resolve fine from the repo root (esbuild runs there), no stubs needed */
 writeFileSync(`${OUT}/infra-stub.js`, `/* shared-infra / ai-chat-context / ai-backend pieces the hook uses */
 export function logActivity(...a) { const r = globalThis.__rec; if (r) r.activity.push(a); }
-export function readActLog() { return []; }   // the hook passes the previous rounds into planRecordRound; an empty log is a fresh device
+export function readActLog() { return (globalThis.__actLog || []).slice(); }   // the hook passes the previous rounds into planRecordRound (an empty log is a fresh device) and looks for a lesson opened just before a lights-off round
+export function readPracticeLog() { try { return JSON.parse(localStorage.getItem("tg_practice_log") || "{}") || {}; } catch (e) { return {}; } }   // today's EXP, read back after the first-time reward
 export function logUsage(kind, item) { const r = globalThis.__rec; if (r) r.usage.push([kind, String(item)]); }   // usage analytics: recorded, nothing is sent
 export function dayKey(d) { const x = d || new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); }
-export function recordMemory(label, acc) { try { const m = JSON.parse(localStorage.getItem("tg_memory") || "null") || { recent: [] }; m.recent = [{ label, acc, t: dayKey() }, ...(m.recent || []).filter(r => r.label !== label)].slice(0, 12); localStorage.setItem("tg_memory", JSON.stringify(m)); } catch (e) {} }
+export function recordMemory(label, acc) { const r = globalThis.__rec; if (r && r.memory) r.memory.push([label, acc]); try { const m = JSON.parse(localStorage.getItem("tg_memory") || "null") || { recent: [] }; m.recent = [{ label, acc, t: dayKey() }, ...(m.recent || []).filter(r => r.label !== label)].slice(0, 12); localStorage.setItem("tg_memory", JSON.stringify(m)); } catch (e) {} }
 export function readMemory() { try { return JSON.parse(localStorage.getItem("tg_memory") || "null") || { struggles: [], mastered: [], recent: [] }; } catch (e) { return { struggles: [], mastered: [], recent: [] }; } }
 export async function fetchChatCompletion() { const r = globalThis.__rec; if (r) r.chat += 1; return ""; }
 `);
@@ -616,7 +631,7 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
   const { PATHWAY, ME, SP } = real;
 
   const sleep = (ms) => new Promise(r => setTimeout(r, ms));
-  const resetRec = () => { globalThis.__rec = { logPractice: 0, activity: [], usage: [], chat: 0, jev: 0, track: [], notes: [], ui: [] }; return globalThis.__rec; };
+  const resetRec = () => { globalThis.__actLog = []; globalThis.__rec = { logPractice: 0, activity: [], usage: [], chat: 0, jev: 0, track: [], notes: [], ui: [], sched: [], memory: [] }; return globalThis.__rec; };
   const clearStore = () => { for (const k of Object.keys(store)) delete store[k]; };
   const readJSON = (k) => { try { return JSON.parse(store[k] || "null"); } catch (e) { return null; } };
   const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -624,7 +639,10 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
   const tracked = (name) => globalThis.__rec.track.filter(t => t[0] === name).map(t => t[1]);
 
   /* the hook in a real root; every function it is handed is a recorder */
-  async function mountHook({ isGuest = false, hand0 = "right", lang = "en", guestImpl = null } = {}) {
+  /* `wallet`: when set, earnCoins / gainExp also credit the wallet (tg_coins) and today's EXP log (tg_practice_log) times that number, the way
+     use-gamification.ts does during an admin-run event (1 = no event) */
+  const localDay = () => { const x = new Date(); return x.getFullYear() + "-" + String(x.getMonth() + 1).padStart(2, "0") + "-" + String(x.getDate()).padStart(2, "0"); };
+  async function mountHook({ isGuest = false, hand0 = "right", lang = "en", guestImpl = null, wallet = 0 } = {}) {
     const calls = { earn: [], exp: [], log: [], weekly: [], guest: [], gem: 0, results: 0 };
     const h = { api: null, seq: { current: null }, calls, setHand: null, hand: hand0, had: false };
     /* what was paid for a MARK: an earnCoins(n) followed at once by gainExp(n, { reason: "scalemark" }), read from the order of the calls,
@@ -636,7 +654,9 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
       h.setHand = setHand; h.hand = hand;
       h.api = hookMod.usePracticeMode({
         hand, chordStyle, setChordStyle, lastSeq: h.seq, clearSeq: () => {},
-        earnCoins: (n) => { calls.earn.push(n); calls.log.push(["earn", n]); }, gainExp: (n, o) => { calls.exp.push([n, o || {}]); calls.log.push(["exp", n, o || {}]); }, grantPracticeGem: () => { calls.gem += 1; },
+        earnCoins: (n) => { calls.earn.push(n); calls.log.push(["earn", n]); if (wallet) store.tg_coins = String((+(store.tg_coins || 0)) + n * wallet); },
+        gainExp: (n, o) => { calls.exp.push([n, o || {}]); calls.log.push(["exp", n, o || {}]); if (wallet) { const lg = readJSON("tg_practice_log") || {}, k = localDay(); lg[k] = { ...(lg[k] || {}), exp: ((lg[k] || {}).exp || 0) + n * wallet }; store.tg_practice_log = JSON.stringify(lg); } },
+        grantPracticeGem: () => { calls.gem += 1; },
         isGuest, lang, bumpWeekly: (k, n) => calls.weekly.push([k, n]),
         guestStart: (kind, opts) => { calls.guest.push([kind, opts || null]); return guestImpl ? guestImpl(kind, opts) : true; },
       });
@@ -944,31 +964,46 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     ok("lights off 100% the same day: event none, best mem kept (100), nothing paid", r.scale.event === "none" && r.scale.level === 2 && readJSON("tg_scale_prog")["major/C"].r.mem === 100 && eq(pays(), { coins: [10, 20], exp: [10, 20] }), store.tg_scale_prog);
     await checkRow("lights off, 85%+, same day again", r, { lines: ["🌙 From memory again: 15 of 15 first try."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
 
-    // a later day (the last lights-off pass is moved to yesterday): ☀️, paid 40 once
+    // a later day (the last lights-off pass is moved to yesterday), but in THIS sitting: the scale was just played, so the round is warm
+    // (review 2026-12-12: ☀️ is one lights-off round started cold). The pass is recorded like a same-day one: no ☀️, no 40, the check stays ready.
     { const m = readJSON("tg_scale_prog"); m["major/C"].r.ld = today - 1; store.tg_scale_prog = JSON.stringify(m); }
-    {   // before the round the live screen says what it would pay: ☀️ +40
-      const ov = await mountOverlay(OverlayReal, overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" } }));
-      const of = ov.q(".practiceoffer");
-      ok('before a later-day round the practice screen shows "☀️ +40 🪙 the first time"', !!of && of.textContent === "☀️ +40 🪙 the first time", of && of.textContent);
-      await ov.rerender(overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" }, practiceIdx: 1 }));
-      ok("and it leaves the screen once the first key is played", !ov.q(".practiceoffer"));
-      ov.unmount();
-    }
     h.api.restartPractice();
     r = await playRound(h, { 9: 1 });
-    ok("lights off on a later day: ☀️ (level 3, event kept, gapDays 1)", r.scale.event === "kept" && r.scale.level === 3 && r.scale.gapDays === 1 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 94, paid: 3, mem: 100, ld: today, kept: 1 } } }), store.tg_scale_prog);
-    ok("the first ☀️ pays exactly 40 coins and 40 EXP", eq(pays(), { coins: [10, 20, 40], exp: [10, 20, 40] }) && r.scale.reward === 40, JSON.stringify(pays()));
-    await checkRow("lights off, 85%+, a later day", r, { lines: ["☀️ Still there after 1 day. You can play C Major from memory, right hand.", "Play it for someone at home."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: "+40 🪙 · +40 EXP · first time still there on a later day" });
-
-    // three days later again: "kept" comes back, the reward does not
-    { const m = readJSON("tg_scale_prog"); m["major/C"].r.ld = today - 3; store.tg_scale_prog = JSON.stringify(m); }
-    h.api.restartPractice();
-    r = await playRound(h);
-    ok("the next later-day pass: event kept again (kept 2, gapDays 3) and nothing is paid", r.scale.event === "kept" && r.scale.gapDays === 3 && readJSON("tg_scale_prog")["major/C"].r.kept === 2 && eq(pays(), { coins: [10, 20, 40], exp: [10, 20, 40] }) && r.scale.reward === 0, store.tg_scale_prog);
-    await checkRow("lights off, 85%+, three days later", r, { lines: ["☀️ Still there after 3 days. You can play C Major from memory, right hand."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
-    ok("in that whole session the session's own reward was paid once and the three marks once each: 4 earnCoins calls", h.calls.earn.length === 4 && h.calls.exp.length === 4, JSON.stringify(h.calls.earn));
-    ok('GA4: scale_mark for levels 1, 2, 3 and scale_kept with the gap, numbers only', eq(tracked("scale_mark").map(p => p.level), [1, 2, 3]) && eq(tracked("scale_kept").map(p => p.gap_days), [1, 3]), JSON.stringify(rec.track.filter(t => /^scale_/.test(t[0]))));
+    ok("a later-day lights-off pass straight after rounds of the same scale (warm): event none, ld and kept unchanged, nothing paid", r.scale.event === "none" && r.scale.warm === true && r.scale.level === 2 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 94, paid: 2, mem: 100, ld: today - 1 } } }) && eq(pays(), { coins: [10, 20], exp: [10, 20] }) && r.scale.reward === 0, store.tg_scale_prog);
+    ok("and the check is still ready (scaleDue names it)", (() => { const d = SP.scaleDue(readJSON("tg_scale_prog"), Date.now()); return !!d && d.typeId === "major" && d.keyId === "C" && d.hand === "right"; })());
+    await checkRow("lights off, 85%+, a later day but warm", r, { lines: ["🌙 From memory again: 14 of 15 first try."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
+    ok("in that whole session the session's own reward was paid once and the two marks once each: 3 earnCoins calls", h.calls.earn.length === 3 && h.calls.exp.length === 3, JSON.stringify(h.calls.earn));
+    h.api.exitPractice(); await sleep(30);
     h.unmount();
+
+    // the later day itself: a new visit (a fresh page), the check started cold with the lights off: ☀️, paid 40 once
+    {   // before the round the live screen says what it would pay: ☀️ +40 (and nothing when the round would be warm)
+      const ov = await mountOverlay(OverlayReal, overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" } }));
+      const of = ov.q(".practiceoffer");
+      ok('before a cold later-day round the practice screen shows "☀️ +40 🪙 the first time"', !!of && of.textContent === "☀️ +40 🪙 the first time", of && of.textContent);
+      await ov.rerender(overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" }, practiceIdx: 1 }));
+      ok("and it leaves the screen once the first key is played", !ov.q(".practiceoffer"));
+      await ov.rerender(overlayProps({ guide: "off", scaleCell: { typeId: "major", keyId: "C" }, scaleWarm: true }));
+      ok("a warm round's live screen promises no ☀️ reward", !ov.q(".practiceoffer"), ov.q(".practiceoffer") && ov.q(".practiceoffer").textContent);
+      ov.unmount();
+    }
+    const hk = await mountHook();
+    hk.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); hk.api.startPractice();
+    r = await playRound(hk, { 9: 1 });
+    ok("lights off on a later day, started cold: ☀️ (level 3, event kept, gapDays 1)", r.scale.event === "kept" && r.scale.warm === false && r.scale.level === 3 && r.scale.gapDays === 1 && eq(readJSON("tg_scale_prog"), { "major/C": { r: { lit: 94, paid: 3, mem: 100, ld: today, kept: 1 } } }), store.tg_scale_prog);
+    ok("the first ☀️ pays exactly 40 coins and 40 EXP", eq(hk.markPays(), { coins: [40], exp: [40] }) && r.scale.reward === 40, JSON.stringify(hk.markPays()));
+    await checkRow("lights off, 85%+, a later day", r, { lines: ["☀️ Still there after 1 day. You can play C Major from memory, right hand.", "Play it for someone at home."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: "+40 🪙 · +40 EXP · first time still there on a later day" });
+    hk.unmount();
+
+    // three days later again (another cold start): "kept" comes back, the reward does not
+    { const m = readJSON("tg_scale_prog"); m["major/C"].r.ld = today - 3; store.tg_scale_prog = JSON.stringify(m); }
+    const h3 = await mountHook();
+    h3.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h3.api.startPractice();
+    r = await playRound(h3);
+    ok("the next later-day pass: event kept again (kept 2, gapDays 3) and nothing is paid", r.scale.event === "kept" && r.scale.gapDays === 3 && readJSON("tg_scale_prog")["major/C"].r.kept === 2 && eq(h3.markPays(), { coins: [], exp: [] }) && r.scale.reward === 0, store.tg_scale_prog);
+    await checkRow("lights off, 85%+, three days later", r, { lines: ["☀️ Still there after 3 days. You can play C Major from memory, right hand."], button: "Next scale: G Major", extra: { scaleNext: NEXTSCALE }, reward: null });
+    ok('GA4: scale_mark for levels 1, 2, 3 and scale_kept with the gap, numbers only', eq(tracked("scale_mark").map(p => p.level), [1, 2, 3]) && eq(tracked("scale_kept").map(p => p.gap_days), [1, 3]), JSON.stringify(rec.track.filter(t => /^scale_/.test(t[0]))));
+    h3.unmount();
 
     // the left hand has its own record and its own rewards
     const hl = await mountHook({ hand0: "left" });
@@ -1301,6 +1336,169 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     let current = true;
     try { execSync("node scripts/build-i18n-catalogs.mjs --check", { stdio: "pipe" }); } catch (e) { current = false; }
     ok("the generated catalogs (i18n-*.ts) are current", current);
+  }
+
+  /* ── 16. the fixes after the two reviews of 2026-12-12 ──
+     a. ☀️ only from a lights-off round started COLD (spec section 4, step 4: "no demo, no lit warm-up")
+     b. the Pathway review schedule and the tutor's spaced memory move once per startPractice, not once per replay round
+     c. a round whose hand was switched after its first note changes no mark
+     d. the reward line states what was really credited (an admin-run event multiplies coins and EXP)
+     e. the scale CSS sits before the right-to-left block of the stylesheet */
+  console.log("\n16. review fixes: a cold start for ☀️, one schedule move per start, a hand switched mid-round, the amounts credited, the CSS order");
+  {
+    const later3 = () => { clearStore(); resetRec(); store.tg_scale_prog = JSON.stringify({ "major/C": { r: { lit: 90, mem: 90, ld: today - 3, paid: 2 } } }); };
+    const recC = () => readJSON("tg_scale_prog")["major/C"].r;
+    const unchanged = () => eq(recC(), { lit: 90, mem: 90, ld: today - 3, paid: 2 }) || eq(recC(), { lit: 100, mem: 90, ld: today - 3, paid: 2 }) || (recC().ld === today - 3 && !("kept" in recC()) && recC().paid === 2);
+    const lessonRow = (keyLower, minutesAgo) => ({ t: Date.now() - minutesAgo * 60000, d: "", k: "lesson", id: "scale/" + keyLower, ok: 0, miss: 0, sec: 180 });
+    const coldCheck = async (h, wrong = {}) => { h.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); h.api.startPractice(); return playRound(h, wrong); };
+
+    // a. the reviewer's first path: 🌙 held for 3 days, the lesson's Practice with the lights (94%), then "Now lights off" (88%)
+    later3();
+    const a = await mountHook();
+    a.seq.current = scaleSeq("major"); a.api.startPractice();
+    let r = await playRound(a, { 4: 1 });
+    ok("16a lit round of a scale whose check is due: event none, nothing paid", r.scale.event === "none" && r.scale.guide === "full" && eq(a.markPays(), { coins: [], exp: [] }));
+    await checkRow("16a lights on 85%+, check due: the step does not promise the ☀️ 40", r, { lines: ["🔦 You followed the lights: 14 of 15 first try."], button: "Now lights off", offer: null });
+    a.api.restartPractice({ guide: "off" });
+    r = await playRound(a, misses(2));
+    ok("16a then lights off 88%: warm, event none (not kept), ld and kept unchanged, no 40", r.accuracy === 88 && r.scale.warm === true && r.scale.event === "none" && r.scale.gapDays === 0 && unchanged() && eq(a.markPays(), { coins: [], exp: [] }) && r.scale.reward === 0, store.tg_scale_prog);
+    await checkRow("16a the warm lights-off pass", r, { lines: ["🌙 From memory again: 13 of 15 first try."], button: "Done for today", reward: null });
+    ok("16a no scale_kept event, and the check stays ready", tracked("scale_kept").length === 0 && !!SP.scaleDue(readJSON("tg_scale_prog"), Date.now()));
+    a.unmount();
+
+    // the reviewer's second path: a failed cold check, "One more look with the lights", then "Now lights off"
+    later3();
+    const b = await mountHook();
+    r = await coldCheck(b, misses(3));
+    ok("16a a cold check under 85: cold (warm false), nothing stored", r.scale.warm === false && r.scale.event === "none" && unchanged());
+    b.api.restartPractice({ guide: "full" }); await playRound(b);
+    b.api.restartPractice({ guide: "off" }); r = await playRound(b);
+    ok("16a after the look with the lights, lights off 100%: warm, event none, no ☀️, no 40", r.scale.warm === true && r.scale.event === "none" && r.scale.level === 2 && recC().ld === today - 3 && !("kept" in recC()) && eq(b.markPays(), { coins: [], exp: [] }), store.tg_scale_prog);
+    b.unmount();
+
+    // control: the same check started cold on a fresh page passes as ☀️ with its 40
+    later3();
+    const c = await mountHook();
+    r = await coldCheck(c, misses(2));
+    ok("16a control: a cold check 88% three days on: kept, gapDays 3, +40 once", r.scale.warm === false && r.scale.event === "kept" && r.scale.gapDays === 3 && r.scale.level === 3 && eq(c.markPays(), { coins: [40], exp: [40] }) && recC().ld === today && recC().kept === 1, store.tg_scale_prog);
+    c.unmount();
+
+    // the demo: the lesson of that key opened 5 minutes ago (its demo plays as it opens) warms; 31 minutes ago, or another key's lesson, does not
+    later3(); globalThis.__actLog = [lessonRow("c", 5)];
+    const d = await mountHook();
+    r = await coldCheck(d);
+    ok("16a the C lesson opened 5 minutes before (demo heard): warm, event none, no 40", r.scale.warm === true && r.scale.event === "none" && eq(d.markPays(), { coins: [], exp: [] }) && unchanged());
+    d.unmount();
+    later3(); globalThis.__actLog = [lessonRow("c", 31)];
+    const d2 = await mountHook();
+    r = await coldCheck(d2);
+    ok("16a the C lesson opened 31 minutes before: cold, kept, +40", r.scale.warm === false && r.scale.event === "kept" && eq(d2.markPays(), { coins: [40], exp: [40] }));
+    d2.unmount();
+    later3(); globalThis.__actLog = [lessonRow("g", 2)];
+    const d3 = await mountHook();
+    r = await coldCheck(d3);
+    ok("16a the G lesson opened 2 minutes before does not warm C: cold, kept", r.scale.warm === false && r.scale.event === "kept");
+    d3.unmount();
+
+    // a round left or restarted midway was still played
+    later3();
+    const m = await mountHook();
+    m.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); m.api.startPractice(); await sleep(30);
+    for (const n of TARGET15.slice(0, 5)) m.api.handlePlayedNote({ note: n, freq: null, source: "screen" });
+    m.api.restartPractice();
+    r = await playRound(m);
+    ok("16a a lights-off round restarted after 5 notes: the next round is warm (no ☀️)", r.scale.warm === true && r.scale.event === "none" && unchanged());
+    m.unmount();
+    later3();
+    const x = await mountHook();
+    x.seq.current = scaleSeq("major", "C", "right", { guide: "off" }); x.api.startPractice(); await sleep(30);
+    for (const n of TARGET15.slice(0, 3)) x.api.handlePlayedNote({ note: n, freq: null, source: "screen" });
+    x.api.exitPractice(); await sleep(30);
+    r = await coldCheck(x);
+    ok("16a left after 3 notes, then started again: warm (no ☀️)", r.scale.warm === true && r.scale.event === "none" && unchanged());
+    x.unmount();
+
+    // the other hand: its lit round showed the very keys (warm); its lights-off round did not (cold)
+    later3();
+    const ol = await mountHook({ hand0: "left" });
+    ol.seq.current = scaleSeq("major", "C", "left"); ol.api.startPractice(); await playRound(ol);
+    ol.api.exitPractice(); await sleep(30); ol.setHand("right"); await sleep(50);
+    r = await coldCheck(ol);
+    ok("16a a lit round of the LEFT hand just before warms the right hand's check (no ☀️)", r.scale.hand === "right" && r.scale.warm === true && r.scale.event === "none");
+    ol.unmount();
+    later3();
+    const of2 = await mountHook({ hand0: "left" });
+    of2.seq.current = scaleSeq("major", "C", "left", { guide: "off" }); of2.api.startPractice(); await playRound(of2);
+    of2.api.exitPractice(); await sleep(30); of2.setHand("right"); await sleep(50);
+    r = await coldCheck(of2);
+    ok("16a a lights-off round of the left hand does not warm the right hand's check (kept)", r.scale.hand === "right" && r.scale.warm === false && r.scale.event === "kept");
+    of2.unmount();
+
+    // b. the Pathway review schedule (markPathAccuracy, SM-2-lite) and the tutor's memory: once per startPractice
+    clearStore(); let rec = resetRec();
+    const s1 = await mountHook();
+    s1.seq.current = scaleSeq("major"); s1.api.startPractice();
+    await playRound(s1, { 4: 1 });
+    for (const w of [{ 2: 1 }, {}, {}]) { s1.api.restartPractice(); await playRound(s1, w); }
+    let pa = (readJSON("tg_path_acc") || {}).scale || {};
+    ok("16b four passing rounds of one startPractice: markPathAccuracy once (it was 4: interval 1 -> 3 -> 8 -> 20 -> 50)", rec.sched.length === 1 && eq(rec.sched[0], ["scale", 94]), JSON.stringify(rec.sched));
+    ok("16b the stage's interval is what ONE good round gives (3 days)", pa.interval === 3 && pa.last === 94, JSON.stringify(pa));
+    ok("16b a replay round still raises the best (100, the tier badge)", pa.best === 100, JSON.stringify(pa));
+    ok("16b recordMemory once in those four rounds", rec.memory.length === 1 && rec.memory[0][1] === 94, JSON.stringify(rec.memory));
+    s1.api.exitPractice(); await sleep(30);
+    s1.seq.current = scaleSeq("major"); s1.api.startPractice(); await playRound(s1);
+    pa = readJSON("tg_path_acc").scale;
+    ok("16b the next startPractice moves the schedule once more (3 -> 8) and records memory once more", rec.sched.length === 2 && pa.interval === 8 && rec.memory.length === 2, JSON.stringify(pa) + " " + rec.sched.length);
+    s1.unmount();
+    clearStore(); rec = resetRec();
+    const s2 = await mountHook();
+    s2.seq.current = scaleSeq("major"); s2.api.startPractice();
+    await playRound(s2, misses(10));
+    s2.api.restartPractice(); await playRound(s2);
+    s2.api.restartPractice(); await playRound(s2);
+    ok("16b a first round under the stage's pass mark, then two passing replays: scheduled once, by the first passing one", rec.sched.length === 1 && rec.sched[0][1] === 100 && readJSON("tg_path_acc").scale.interval === 3, JSON.stringify(rec.sched));
+    s2.unmount();
+
+    // c. the hand switched after the first note: neither hand's evidence
+    clearStore(); rec = resetRec();
+    const hs = await mountHook();
+    hs.seq.current = scaleSeq("major"); hs.api.startPractice(); await sleep(30);
+    const tg = hs.api.practiceTargetRef.current.slice();
+    for (const n of tg.slice(0, 7)) hs.api.handlePlayedNote({ note: n, freq: null, source: "screen" });
+    hs.setHand("left"); await sleep(50);
+    for (const n of tg.slice(7)) hs.api.handlePlayedNote({ note: n, freq: null, source: "screen" });
+    for (let i = 0; i < 120 && !hs.api.practiceResult; i++) await sleep(25);
+    await sleep(40);
+    r = hs.api.practiceResult;
+    ok("16c a round whose hand was switched after note 7: a result, but scale null; tg_scale_prog and tg_scale_last untouched; no mark paid", !!r && r.scale === null && !("tg_scale_prog" in store) && !("tg_scale_last" in store) && eq(hs.markPays(), { coins: [], exp: [] }) && !usageOf("scale").some(u => /^round:|^mark:/.test(u)), JSON.stringify(usageOf("scale")));
+    {
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r }));
+      ok("16c its result is the ordinary one: no scale sentence, no scale step, no 'left hand' claim", !ov.q(".prscalebox") && !ov.q('[data-prgo="scale"]') && !/left hand/.test(ov.text()) && !!ov.q(".presultmsg"));
+      ov.unmount();
+    }
+    hs.api.restartPractice(); await sleep(30);
+    hs.setHand("right"); await sleep(50);
+    r = await playRound(hs);
+    ok("16c a switch BEFORE the first note: the round is the new hand's (right, its first 🔦, +10)", !!r.scale && r.scale.hand === "right" && r.scale.event === "lit" && eq(hs.markPays(), { coins: [10], exp: [10] }), JSON.stringify(r.scale));
+    hs.unmount();
+
+    // d. what was credited: an admin-run x2 event doubles earnCoins / gainExp, and the line says so
+    for (const [mult, want] of [[2, "+20 🪙 · +20 EXP · first time with the lights"], [1, "+10 🪙 · +10 EXP · first time with the lights"]]) {
+      clearStore(); resetRec();
+      const w = await mountHook({ wallet: mult });
+      w.seq.current = scaleSeq("major"); w.api.startPractice();
+      r = await playRound(w, { 2: 1 });
+      ok(`16d x${mult}: the claim is 10 (once ever), the wallet and today's EXP got ${10 * mult}`, r.scale.reward === 10 && r.scale.rewardCoins === 10 * mult && r.scale.rewardExp === 10 * mult, JSON.stringify({ reward: r.scale.reward, c: r.scale.rewardCoins, e: r.scale.rewardExp }));
+      const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r }));
+      const rw = ov.q(".prscale-rw");
+      ok(`16d x${mult}: the reward line reads "${want}"`, !!rw && rw.textContent === want, rw && rw.textContent);
+      ov.unmount(); w.unmount();
+    }
+
+    // e. the stylesheet: the scale rules are inside the template string and before the right-to-left block (which must stay last)
+    const css = readFileSync("app-css.ts", "utf8");
+    const iA = css.indexOf("/* ── SCALE-A:"), iR = css.indexOf("RIGHT-TO-LEFT: Arabic"), iEnd = css.lastIndexOf("`;");
+    ok("16e app-css.ts: the SCALE-A block is inside the string and before the right-to-left block", iA > 0 && iR > iA && css.indexOf(".presultwrap .prbig{flex-shrink:0}") < iR && iEnd > iR && css.indexOf("SCALE-A", iR) < 0, `SCALE-A at ${iA}, RTL at ${iR}`);
   }
 }
 
