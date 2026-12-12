@@ -584,6 +584,11 @@ html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-grades .g-g{color:#7fd3f
 .tg .songov.playal.pl-clean .pl-roomcode{color:var(--text)}.tg .songov.playal.pl-clean .pl-muted{color:var(--muted)}
 .tg .songov.playal.pl-clean .kshelf-card{background:var(--card);color:var(--text)}
 .tg .songov.playal.pl-clean .pl-practice-done{color:var(--text)}.tg .songov.playal.pl-clean .pl-practice-sub{color:var(--text2)}
+/* the song list in the Pathway's card language (PW2, app-css.ts): one hairline, one 16 px radius, one shadow scale (--sh1 at rest,
+   --sh2 raised), the icon in a 12 px tile */
+.tg .songpage .songcard{border-radius:16px;border:1px solid var(--bd2)}
+.tg .songpage .songcard:hover{border-color:var(--clay-ln);box-shadow:var(--sh2)}
+.tg .songpage .songcard-ic{border-radius:12px}
 /* the ready screen's stage switch (More options): the same segmented control as the others */
 .songov.pl-themed .pl-lookseg button{min-height:38px}
 @media (prefers-reduced-motion: reduce){.tg .songov.playal.pl-clean :is(.songannounce,.songbonus){animation:none}}
