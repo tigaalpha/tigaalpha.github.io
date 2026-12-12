@@ -74,6 +74,7 @@ const STRATEGY: Record<string, Mode> = {
   tg_vmvoice: "lww", tg_vmpoly: "lww", tg_adv_quiz: "lww", tg_adv_weak: "lww", tg_petbag: "lww", tg_petexped: "lww",
   tg_coach_skip_day: "lww", tg_broadcast_seen: "lww", tg_atip_last_delivered: "lww", tg_kid: "lww", tg_goal: "lww",
   tg_scale_last: "lww",   // the last finished full scale round (scale-progress-store.ts): the newer round wins
+  tg_mentor_day: "lww",   // the Daily Mentor's mission of the day and its baseline (mentor-day.ts): the newer record wins
   tg_event: "lww", tg_homework: "lww", tg_lessonplan: "lww", tg_adv_load: "lww", tg_adv_energy: "lww", tg_kru: "lww",
   // equipped cosmetics (getEquip / setEquipLS write "tg_" + name)
   tg_skin: "lww", tg_theme: "lww", tg_sticker: "lww", tg_frame: "lww", tg_keyboard: "lww", tg_charModel: "lww",

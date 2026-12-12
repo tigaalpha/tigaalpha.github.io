@@ -12,7 +12,7 @@ import { memoryContext, homeworkContext, learnerSignalContext, readMemory } from
 import { tigaNow } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5)
 import { streamChatCompletion, fetchChatCompletion } from "./ai-backend";
 import { jevTask, jevNoul } from "./jev";
-import { EXP, EARN, takeEarn, buildAlternatingHistory, curriculumContext, songRecommendationHint, actTopicLabel } from "./App";
+import { EXP, EARN, takeEarn, buildAlternatingHistory, curriculumContext, songRecommendationHint, signalInputs } from "./App";
 import { xl, modelLang } from "./lang-extra";
 /* ── use-chat.ts ──
    Owns the main AI-sensei chat panel: the message list + typed-input box
@@ -478,11 +478,7 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
          tutor that invents a weakness is worse than a silent one. */
       let signalBlock = "";
       try {
-        signalBlock = learnerSignalContext(lang, learnerSignal({
-          log: readActLog(),
-          struggles: (readMemory() || {}).struggles || [],
-          labelOf: e => actTopicLabel(e, lang),
-        }));
+        signalBlock = learnerSignalContext(lang, learnerSignal(signalInputs(lang)));   // the same three inputs the Mentor card and the pop-up read (App.tsx signalInputs)
       } catch (e) { signalBlock = ""; }
       const system = lc.sys + refs + kbContext + studentBlock + coachBlock + signalBlock + memoryContext(lang) + homeworkContext(lang)
         + curriculumContext(lang, { chat: true }) + (songTalk ? songRecommendationHint(lang, { titles: true }) : "") + jevHint + kidPromptBlock(lang);

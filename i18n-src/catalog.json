@@ -449,6 +449,16 @@
     "ar": "+{0} سرعة حركة",
     "de": "+{0} Bewegungstempo"
   },
+  "+{0} 🪙 the first time": {
+    "ja": "初回 +{0} 🪙",
+    "ko": "처음 한 번 +{0} 🪙",
+    "ru": "+{0} 🪙 в первый раз",
+    "es": "+{0} 🪙 la primera vez",
+    "fr": "+{0} 🪙 la première fois",
+    "hi": "पहली बार +{0} 🪙",
+    "ar": "⁦+{0}⁩ 🪙 في المرة الأولى",
+    "de": "+{0} 🪙 beim ersten Mal"
+  },
   ", and covered {0} topic(s). Keep this rhythm going! 💪": {
     "ja": "、{0}個のトピックも学習しました。この調子で続けましょう！💪",
     "ko": ", {0}개 주제도 공부했어요. 이 리듬 계속 가요! 💪",
@@ -5347,6 +5357,16 @@
     "fr": "Avant d'atteindre les étoiles, il nous faut un vaisseau capable de transporter l'humanité, et chaque robot doit comprendre la musique pour travailler en harmonie.",
     "ar": "قبل أن نصل إلى النجوم نحتاج إلى سفينة تحمل البشرية، ويجب أن يفهم كل روبوت الموسيقى ليعمل بانسجام.",
     "de": "Bevor wir die Sterne erreichen, brauchen wir ein Schiff, das die Menschheit tragen kann, und jeder Roboter muss Musik verstehen, um in Harmonie zu arbeiten."
+  },
+  "Before: {0} of {1}.": {
+    "ja": "以前：{1}回中{0}回。",
+    "ko": "이전: {1}번 중 {0}번.",
+    "ru": "Раньше: {0} из {1}.",
+    "es": "Antes: {0} de {1}.",
+    "fr": "Avant : {0} sur {1}.",
+    "hi": "पहले: {1} में से {0}।",
+    "ar": "من قبل: {0} من {1}.",
+    "de": "Vorher: {0} von {1}."
   },
   "Beginner": {
     "ja": "初心者",
@@ -11657,6 +11677,16 @@
     "hi": "हो गया",
     "ar": "تم",
     "de": "Fertig"
+  },
+  "Done for today ✓": {
+    "ja": "今日の練習は完了 ✓",
+    "ko": "오늘 할 일 완료 ✓",
+    "ru": "На сегодня всё ✓",
+    "es": "Listo por hoy ✓",
+    "fr": "C'est fait pour aujourd'hui ✓",
+    "hi": "आज का काम पूरा ✓",
+    "ar": "انتهيت لهذا اليوم ✓",
+    "de": "Für heute erledigt ✓"
   },
   "Done for today! 🎉": {
     "ja": "今日はおしまい！🎉",
@@ -20204,6 +20234,16 @@
     "ar": "وفّر العلف والماء واللقاحات",
     "de": "Sorge für Futter, Wasser und Impfstoffe"
   },
+  "Keep it": {
+    "ja": "忘れないうちに",
+    "ko": "잊지 않게",
+    "ru": "Закрепи",
+    "es": "Mantenlo",
+    "fr": "Garde-le",
+    "hi": "इसे याद रखें",
+    "ar": "حافظ عليه",
+    "de": "Dranbleiben"
+  },
   "Keep the animals working": {
     "ja": "動物たちを働かせ続けよう",
     "ko": "동물들이 계속 일하게 하세요",
@@ -25553,6 +25593,16 @@
     "ar": "الخريطة التالية: ",
     "de": "Nächste Karte: "
   },
+  "Next on your path": {
+    "ja": "次のステップ",
+    "ko": "다음 단계",
+    "ru": "Следующий шаг на твоём пути",
+    "es": "Lo siguiente en tu camino",
+    "fr": "La suite de ton parcours",
+    "hi": "आपके रास्ते का अगला कदम",
+    "ar": "التالي في مسارك",
+    "de": "Als Nächstes auf deinem Weg"
+  },
   "Next practice improved": {
     "ja": "次の練習で上達しました",
     "ko": "다음 연습에서 나아졌어요",
@@ -25602,6 +25652,16 @@
     "hi": "अगली बार कोड टाइप करने की जगह सेंसर को छुएँ — सिर्फ़ इसी डिवाइस पर। पासकोड भी काम करता रहेगा।",
     "ar": "في المرة القادمة المس المستشعر بدل كتابة الرمز، على هذا الجهاز فقط. ويظل رمز المرور يعمل.",
     "de": "Berühre beim nächsten Mal den Sensor, statt den Code einzutippen – nur auf diesem Gerät. Der Passcode funktioniert weiterhin."
+  },
+  "Next time: {0}.": {
+    "ja": "次回：{0}。",
+    "ko": "다음에는: {0}.",
+    "ru": "В следующий раз: {0}.",
+    "es": "La próxima vez: {0}.",
+    "fr": "La prochaine fois : {0}.",
+    "hi": "अगली बार: {0}।",
+    "ar": "في المرة القادمة: {0}.",
+    "de": "Nächstes Mal: {0}."
   },
   "Next to the farm, and away from the reactor's heat.": {
     "ja": "農場の隣で、原子炉の熱から離れた場所。",
@@ -29891,6 +29951,16 @@
     "hi": "असली में बजाएँ",
     "ar": "العبها بجدية",
     "de": "Spiele es richtig"
+  },
+  "Play it from memory": {
+    "ja": "暗記で弾く",
+    "ko": "외워서 치기",
+    "ru": "Сыграть по памяти",
+    "es": "Tócalo de memoria",
+    "fr": "Joue-le de mémoire",
+    "hi": "याद से बजाएँ",
+    "ar": "اعزفها من الذاكرة",
+    "de": "Auswendig spielen"
   },
   "Play it now": {
     "ja": "今すぐ弾く",
@@ -37879,6 +37949,26 @@
     "hi": "अभी जुड़ रहा है — अपने-आप दोबारा कोशिश हो रही है…",
     "ar": "لا يزال الاتصال جاريًا — تتم إعادة المحاولة تلقائيًا…",
     "de": "Verbindung wird noch aufgebaut – neuer Versuch automatisch…"
+  },
+  "Still there after 1 day.": {
+    "ja": "1日たってもまだ覚えている。",
+    "ko": "1일이 지나도 그대로예요.",
+    "ru": "Всё ещё помнишь через 1 день.",
+    "es": "Sigue ahí después de 1 día.",
+    "fr": "Toujours là après 1 jour.",
+    "hi": "1 दिन बाद भी याद है।",
+    "ar": "ما زال معك بعد يوم واحد.",
+    "de": "Nach 1 Tag immer noch da."
+  },
+  "Still there after {0} days.": {
+    "ja": "{0}日たってもまだ覚えている。",
+    "ko": "{0}일이 지나도 그대로예요.",
+    "ru": "Всё ещё помнишь через {0} дн.",
+    "es": "Sigue ahí después de {0} días.",
+    "fr": "Toujours là après {0} jours.",
+    "hi": "{0} दिन बाद भी याद है।",
+    "ar": "ما زال معك بعد {0} أيام.",
+    "de": "Nach {0} Tagen immer noch da."
   },
   "Still weak: ": {
     "es": "Aún le cuesta: ",
@@ -48681,6 +48771,16 @@
     "ar": "متبقٍ",
     "de": "übrig"
   },
+  "left hand": {
+    "ja": "左手",
+    "ko": "왼손",
+    "ru": "левая рука",
+    "es": "mano izquierda",
+    "fr": "main gauche",
+    "hi": "बायाँ हाथ",
+    "ar": "اليد اليسرى",
+    "de": "linke Hand"
+  },
   "lessons": {
     "ja": "レッスン",
     "ko": "레슨",
@@ -48700,6 +48800,16 @@
     "hi": "चलिए",
     "ar": "هيا",
     "de": "lass uns"
+  },
+  "lights off": {
+    "ja": "ライトなし",
+    "ko": "불 끄고",
+    "ru": "без подсветки",
+    "es": "sin luces",
+    "fr": "lumières éteintes",
+    "hi": "बिना रोशनी",
+    "ar": "دون أضواء",
+    "de": "ohne Licht"
   },
   "like": {
     "ja": "みたいな",
@@ -49380,6 +49490,16 @@
     "hi": "दोबारा कोशिश",
     "ar": "إعادة",
     "de": "nochmal"
+  },
+  "right hand": {
+    "ja": "右手",
+    "ko": "오른손",
+    "ru": "правая рука",
+    "es": "mano derecha",
+    "fr": "main droite",
+    "hi": "दायाँ हाथ",
+    "ar": "اليد اليمنى",
+    "de": "rechte Hand"
   },
   "sad and warm — the backbone of every minor chord": {
     "ja": "悲しくて温かい。すべてのマイナーコードの土台です",
@@ -50309,6 +50429,46 @@
     "ar": "{0} دقيقة/يوم",
     "de": "{0} Min./Tag"
   },
+  "{0} notes": {
+    "ja": "{0}音",
+    "ko": "{0}음",
+    "ru": "{0} нот",
+    "es": "{0} notas",
+    "fr": "{0} notes",
+    "hi": "{0} नोट्स",
+    "ar": "{0} نوتة",
+    "de": "{0} Töne"
+  },
+  "{0} notes · lights off": {
+    "ja": "{0}音 · ライトなし",
+    "ko": "{0}음 · 불 끄고",
+    "ru": "{0} нот · без подсветки",
+    "es": "{0} notas · sin luces",
+    "fr": "{0} notes · lumières éteintes",
+    "hi": "{0} नोट्स · बिना रोशनी",
+    "ar": "{0} نوتة · دون أضواء",
+    "de": "{0} Töne · ohne Licht"
+  },
+  "{0} notes · lights off · you played it from memory yesterday": {
+    "ja": "{0}音 · ライトなし · 昨日暗記で弾けた",
+    "ko": "{0}음 · 불 끄고 · 어제 외워서 쳤어요",
+    "ru": "{0} нот · без подсветки · ты сыграл это по памяти вчера",
+    "es": "{0} notas · sin luces · lo tocaste de memoria ayer",
+    "fr": "{0} notes · lumières éteintes · tu l'as joué de mémoire hier",
+    "hi": "{0} नोट्स · बिना रोशनी · आपने इसे कल याद से बजाया",
+    "ar": "{0} نوتة · دون أضواء · عزفتها من الذاكرة أمس",
+    "de": "{0} Töne · ohne Licht · du hast es gestern auswendig gespielt"
+  },
+  "{0} notes · lights off · you played it from memory {1} days ago": {
+    "ja": "{0}音 · ライトなし · {1}日前に暗記で弾けた",
+    "ko": "{0}음 · 불 끄고 · {1}일 전에 외워서 쳤어요",
+    "ru": "{0} нот · без подсветки · ты сыграл это по памяти {1} дн. назад",
+    "es": "{0} notas · sin luces · lo tocaste de memoria hace {1} días",
+    "fr": "{0} notes · lumières éteintes · tu l'as joué de mémoire il y a {1} jours",
+    "hi": "{0} नोट्स · बिना रोशनी · आपने इसे {1} दिन पहले याद से बजाया",
+    "ar": "{0} نوتة · دون أضواء · عزفتها من الذاكرة قبل {1} أيام",
+    "de": "{0} Töne · ohne Licht · du hast es vor {1} Tagen auswendig gespielt"
+  },
   "{0} pieces · all written here · open to everyone": {
     "ja": "{0}曲 · すべてここで作曲 · 誰でも利用可能",
     "ko": "{0}곡 · 모두 여기서 작곡 · 누구나 이용 가능",
@@ -50487,6 +50647,26 @@
     "ar": "دقة أعلى بـ{0}% للحصول على {1} من النجوم{2}",
     "de": "{0}% mehr Genauigkeit – Sterne: {1}{2}"
   },
+  "{0}, {1}: {2} of {3} first try, lights off.": {
+    "ja": "{0}、{1}：ライトなしで{3}音中{2}音を一発で。",
+    "ko": "{0}, {1}: 불 끄고 {3}음 중 {2}음을 한 번에.",
+    "ru": "{0}, {1}: без подсветки {2} из {3} с первой попытки.",
+    "es": "{0}, {1}: {2} de {3} al primer intento, sin luces.",
+    "fr": "{0}, {1} : {2} sur {3} du premier coup, lumières éteintes.",
+    "hi": "{0}, {1}: बिना रोशनी के {3} में से {2} पहली बार में सही।",
+    "ar": "{0}، {1}: {2} من {3} من أول محاولة، دون أضواء.",
+    "de": "{0}, {1}: {2} von {3} beim ersten Versuch, ohne Licht."
+  },
+  "{0}, {1}: {2} of {3} first try, with the lights.": {
+    "ja": "{0}、{1}：ライトありで{3}音中{2}音を一発で。",
+    "ko": "{0}, {1}: 불 켜고 {3}음 중 {2}음을 한 번에.",
+    "ru": "{0}, {1}: с подсветкой {2} из {3} с первой попытки.",
+    "es": "{0}, {1}: {2} de {3} al primer intento, con luces.",
+    "fr": "{0}, {1} : {2} sur {3} du premier coup, avec les lumières.",
+    "hi": "{0}, {1}: रोशनी के साथ {3} में से {2} पहली बार में सही।",
+    "ar": "{0}، {1}: {2} من {3} من أول محاولة، مع الأضواء.",
+    "de": "{0}, {1}: {2} von {3} beim ersten Versuch, mit Licht."
+  },
   "{0}/7 days practiced": {
     "ja": "{0}/7日練習",
     "ko": "{0}/7일 연습",
@@ -50496,6 +50676,16 @@
     "hi": "{0}/7 दिन अभ्यास किया",
     "ar": "أيام التدريب: {0}/7",
     "de": "{0}/7 Tage geübt"
+  },
+  "{0}: {1} of {2} right today.": {
+    "ja": "{0}：今日は{2}回中{1}回正解。",
+    "ko": "{0}: 오늘 {2}번 중 {1}번 정답.",
+    "ru": "{0}: сегодня верно {1} из {2}.",
+    "es": "{0}: hoy {1} de {2} bien.",
+    "fr": "{0} : {1} sur {2} justes aujourd'hui.",
+    "hi": "{0}: आज {2} में से {1} सही।",
+    "ar": "{0}: اليوم {1} من {2} صحيحة.",
+    "de": "{0}: heute {1} von {2} richtig."
   },
   "{0}{1} · {2} Chords": {
     "ja": "{0}{1}・{2}コード",

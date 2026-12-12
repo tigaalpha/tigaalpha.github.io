@@ -14,10 +14,11 @@
 //   confidence < 0.5 must not move a level · deterministic · 3 sources of
 //   evidence ranked hardest-first · no repeat inside 24h · free quota = 2/day
 import { build } from "esbuild";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 
 const dir = mkdtempSync(join(tmpdir(), "smoke-signal-"));
 await build({
@@ -271,6 +272,63 @@ const sig = (o = {}) => S.learnerSignal({ now: NOW, log: [], struggles: [], ...o
   t("celebration: a small line on every activity page and on a page nobody listed",
     [...ACTIVITIES, "some_new_game", null, undefined].every(page => S.celebrationMode({ page, open: false }) === "banner"));
   t("celebration: no arguments, or an `open` nobody looked at → the small line", S.celebrationMode() === "banner" && S.celebrationMode({ page: "pathway" }) === "banner");
+}
+
+/* 15. round 2 (Daily Mentor's day): a topic's nextAction also carries entryK / entryId — the k and id of the act-log rows the
+   topic is made of (rankTopics' top row), so mentor-day.ts counts the tries logged after the mission was shown by those two,
+   never by the label. NOTHING else may change: every other field, for every fixture above, is deep-equal to what the module
+   gave before round 2 (the reference is learner-signal.ts at release-main ac86a23b7, read with git and bundled beside this one). */
+{
+  const REF_COMMIT = "ac86a23b74ae61ce566d2d6aa42a267cea373c23";
+  const ROOT = fileURLToPath(new URL("../../", import.meta.url));
+  const FIX = [
+    { label: "no data", inp: {} },
+    { label: "7 songs", inp: { log: Array.from({ length: 7 }, (_, i) => ev("game", "s" + i, 1, 0)) } },
+    { label: "8 songs", inp: { log: Array.from({ length: 8 }, (_, i) => ev("game", "s" + i, 1, 0)) } },
+    { label: "one miss in 3", inp: { log: [ev("game", "twinkle", 2, 1)], labelOf } },
+    { label: "twinkle 6/17", inp: { log: [ev("game", "twinkle", 6, 4), ev("game", "twinkle", 5, 2, 1)], labelOf } },
+    { label: "a vs b", inp: { log: [ev("game", "a", 8, 2), ev("game", "a", 7, 3), ev("game", "a", 8, 2), ev("game", "a", 8, 2), ev("game", "b", 2, 8), ev("game", "b", 2, 8), ev("game", "b", 1, 9), ev("game", "b", 2, 8)], labelOf } },
+    { label: "ode", inp: { log: [ev("game", "ode", 3, 9), ev("game", "ode", 4, 8), ev("game", "ode", 3, 9), ev("game", "ode", 4, 8)], labelOf } },
+    { label: "fresh struggle", inp: { struggles: [{ label: "chord C", acc: 40, count: 3, last: NOW - DAY }] } },
+    { label: "stale struggle", inp: { struggles: [{ label: "chord C", acc: 40, count: 3, last: NOW - 22 * DAY }] } },
+    { label: "ode + struggle", inp: { log: [ev("game", "ode", 3, 9), ev("game", "ode", 4, 8), ev("game", "ode", 3, 9), ev("game", "ode", 4, 8)], struggles: [{ label: "chord C", acc: 40, count: 3, last: NOW - DAY }], labelOf } },
+    { label: "ear chord 40%", inp: { log: Array.from({ length: 12 }, () => ev("ear", "chord", 2, 3)), labelOf } },
+    { label: "ear chord clean", inp: { log: Array.from({ length: 12 }, () => ev("ear", "chord", 2, 0)), labelOf } },
+    { label: "drill plan", inp: { ability: [{ skill_id: "note_accuracy", ability: 0.25, confidence: 0.8 }, { skill_id: "rhythm", ability: 0.9, confidence: 0.8 }], drills: [{ id: "d3", skill_id: "note_accuracy", level: 3 }, { id: "r3", skill_id: "rhythm", level: 3 }] } },
+    { label: "ear chord 4 rows", inp: { log: [ev("ear", "chord", 6, 4), ev("ear", "chord", 5, 5, 1), ev("ear", "chord", 6, 4, 2), ev("ear", "chord", 6, 4, 3)], labelOf } },
+    { label: "object labels", inp: { log: [ev("ear", "chord", 6, 4), ev("ear", "chord", 5, 5, 1), ev("ear", "chord", 6, 4, 2), ev("ear", "chord", 6, 4, 3)], labelOf: () => ({ th: "ก", en: "e", zh: "z" }) } },
+    { label: "skill route (ear gym, no topic)", inp: { log: [ev("ear", "int", 1, 0), ev("ear", "x1", 1, 2), ev("ear", "x2", 1, 2), ev("ear", "x3", 1, 2), ev("ear", "x4", 0, 2)], labelOf } },
+    { label: "rhythm-tagged rows", inp: { log: [ev("game", "ode", 3, 9, 0, "rhythm"), ev("game", "ode", 3, 9), ev("game", "ode", 4, 8, 1), ev("game", "ode", 2, 2, 2, "dynamics")], labelOf } },
+  ];
+  // the new field itself: equal to the top row of the ranking the topic came from
+  for (const f of FIX) {
+    const a = sig(f.inp).nextAction;
+    if (!a || !String(a.id).startsWith("topic:")) continue;
+    const w = sig(f.inp).weakest;
+    t(`${f.label}: a topic nextAction carries entryK / entryId = the top row's k and id (${a.entryK}|${a.entryId})`, a.entryK === w.entry.k && a.entryId === w.entry.id && typeof a.entryK === "string");
+  }
+  const stAct = sig(FIX[7].inp).nextAction, skAct = sig(FIX[15].inp).nextAction;
+  t("a struggle and a skill nextAction carry no entryK / entryId (only a topic is made of act-log rows)",
+    !!stAct && stAct.id.startsWith("struggle:") && !("entryK" in stAct) && !("entryId" in stAct)
+    && !!skAct && skAct.kind === "skill" && !("entryK" in skAct) && !("entryId" in skAct));
+  // every other field: deep-equal to the module before round 2
+  let REF = null;
+  try {
+    const old = execFileSync("git", ["show", REF_COMMIT + ":learner-signal.ts"], { cwd: ROOT, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    const rdir = mkdtempSync(join(tmpdir(), "smoke-signal-ref-"));
+    writeFileSync(join(rdir, "old.ts"), old.replace(/from "\.\//g, "from " + JSON.stringify(ROOT).slice(0, -1)));
+    await build({ entryPoints: [join(rdir, "old.ts")], bundle: true, platform: "node", format: "esm", outfile: join(rdir, "old.mjs"), logLevel: "error" });
+    REF = await import(pathToFileURL(join(rdir, "old.mjs")).href);
+    rmSync(rdir, { recursive: true, force: true });
+  } catch (e) { REF = null; }
+  if (!REF) console.log("  🟡 the reference (learner-signal.ts at " + REF_COMMIT.slice(0, 9) + ") is not in this clone: the deep-equal checks did NOT run");
+  else {
+    const strip = (o) => { const c = JSON.parse(JSON.stringify(o)); if (c && c.nextAction) { delete c.nextAction.entryK; delete c.nextAction.entryId; } return c; };
+    const bad = FIX.filter((f) => JSON.stringify(strip(sig(f.inp))) !== JSON.stringify(REF.learnerSignal({ now: NOW, log: [], struggles: [], ...f.inp })));
+    t(`all ${FIX.length} fixtures: every field but entryK / entryId is deep-equal to the module before round 2 (decisions identical)`, bad.length === 0);
+    if (bad.length) console.log("     differs: " + bad.map((f) => f.label).join(", "));
+    t("…and the reference really is the old module (it has no entryK)", !("entryK" in (REF.learnerSignal({ now: NOW, log: FIX[6].inp.log, labelOf }).nextAction || {})));
+  }
 }
 
 console.log(`\n${pass} ผ่าน · ${fail} ไม่ผ่าน`);
