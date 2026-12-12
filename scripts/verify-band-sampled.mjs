@@ -677,10 +677,13 @@ async function songKit() {
   if (sd.loadClassicalSongs) { try { await sd.loadClassicalSongs(); } catch (e) { /* the built-in list is enough */ } }
   const { SONGS, SONG_GENRES, SONG_TIMESIG } = sd;
   const bpbOf = (id) => parseInt(String(SONG_TIMESIG[id] || "4/4").split("/")[0], 10) || 4;
+  /* (a song as play-along-progress.ts beatsPerBarOf reads it: a generated piece carries its own meter, the rest read the table; no
+     shipped song has a `meter`, so for them this is bpbOf) */
+  const bpbSong = (s) => parseInt(String((s && s.meter) || SONG_TIMESIG[s && s.id] || "4/4").split("/")[0], 10) || 4;
   const noteMidi = (n) => { const m = /^([A-G][#b]?)(-?\d+)$/.exec(n); if (!m) return null; const pc = me._PCI[m[1].toUpperCase()]; return pc == null ? null : (parseInt(m[2], 10) + 1) * 12 + pc; };
   /* a song the way use-play-along.ts bandArr() and makeBand() hand it to the band: its mood (none when the model is not sure of a dark
      one), its style (its genre, or the one its mood names), its chords with that style's options, its tune */
-  const arr = (song, genre = "") => { const bpb = bpbOf(song.id), g = genre || SONG_GENRES[song.id] || song.sty || ""; let read = null; try { if (!song.drill) read = MOOD.songMood(song, { bpb, genre: g, key: me.detectSongKey(song) }); } catch (e) { read = null; } const mood = read && read.sure === false ? null : read; return { bpb, mood, style: BANDN.bandStyleOf ? BANDN.bandStyleOf(g, read, !!song.drill) : g || (mood ? mood.style : "") }; };      // (bandStyleOf: the rule bandArr plays by, 2026-12-12)
+  const arr = (song, genre = "") => { const bpb = bpbSong(song), g = genre || SONG_GENRES[song.id] || song.sty || ""; let read = null; try { if (!song.drill) read = MOOD.songMood(song, { bpb, genre: g, key: me.detectSongKey(song) }); } catch (e) { read = null; } const mood = read && read.sure === false ? null : read; return { bpb, mood, style: BANDN.bandStyleOf ? BANDN.bandStyleOf(g, read, !!song.drill) : g || (mood ? mood.style : "") }; };      // (bandStyleOf: the rule bandArr plays by, 2026-12-12)
   const cfgOf = (song, maxBars = 16, forceStyle = "") => {
     const a = arr(song, forceStyle), style = forceStyle || a.style, pickup = me.pickupBeatsOf(song.seq, a.bpb) || 0;
     let bars = me.songChordBars(song, pickup, { split: true, primary: true, ...BANDN.bandChordOpts(style, a.mood) });
@@ -728,22 +731,30 @@ async function songKit() {
   const slowest = (list) => list.slice().sort((p, q) => p.s.bpm - q.s.bpm || (p.s.id < q.s.id ? -1 : 1));
   for (const ch of ["tender", "nostalgic", "melancholy"]) { let k = 0; for (const y of slowest(usable.filter((u) => u.a.mood && u.a.mood.character === ch))) { if (k >= 3) break; if (addS("stress " + ch, y)) k++; } }
   { let k = 0; for (const y of slowest(usable.filter((u) => !u.a.mood && BANDN.BAND_STYLES[u.a.style]))) { if (k >= 4) break; if (addS("stress (no mood)", y)) k++; } }
-  /* (2026-12-12 review) the two kinds of song that used to reach the plain band: the first original of the player's catalogue (shard 00,
-     in its own order) with no genre and a dark reading the model is not sure of, and a generated drill (a natural minor scale) */
+  /* (2026-12-12 review) the two kinds of song that used to reach the plain band: the first original of the player's catalogue (index
+     page 001 on, in its own order) with no genre and a dark reading the model is not sure of, and a generated drill (a natural minor
+     scale). (Index page 000 and shard 00 hold the 500 jazz and blues pieces, every one of which names its idiom (`sty`): no song
+     there reaches this rule, which is why an earlier version of this search, which read shard 00 only, found none.) */
   let unsure = null;
   try {
-    /* (a piece is its index row, with the tempo, the titles and the idiom, and its tune from the shard: originals-store.ts) */
-    const d = JSON.parse(fs.readFileSync(path.join(PUB, "originals/songs-00.json"), "utf8")), ix = JSON.parse(fs.readFileSync(path.join(PUB, "originals/index-000.json"), "utf8"));
-    const tunes = new Map((Array.isArray(d.songs) ? d.songs : Object.values(d.songs)).map((x) => [x.id, x]));
-    for (const row of ix.songs || []) {
-      const raw = tunes.get(row.id);
-      if (!raw || row.sty || SONG_GENRES[row.id] || !row.bpm) continue;
-      const seq = raw.seq.split(" ").map((t) => { const i = t.indexOf(":"); return [t.slice(0, i), +t.slice(i + 1)]; });
-      const meta = { id: row.id, seq, bpm: row.bpm, diff: row.diff, th: row.th, en: row.en, zh: row.zh, key: raw.key || "", mode: raw.mode || "", meter: raw.meter || "4/4", original: true };
-      let rd = null; try { rd = MOOD.songMood(meta, { bpb: bpbOf(meta.id), genre: "", key: me.detectSongKey(meta) }); } catch (e) { rd = null; }
-      if (rd && rd.sure === false && seq.filter(([n]) => n !== "R").length >= 24) { unsure = { meta, read: rd }; break; }
+    /* (a piece is its index row, with the tempo, the titles, the idiom and its shard `k`, and its tune from that shard: originals-store.ts
+       loadOriginalSong, field for field) */
+    const shards = new Map();
+    const shard = (k) => { if (!shards.has(k)) { const d = JSON.parse(fs.readFileSync(path.join(PUB, `originals/songs-${String(k).padStart(2, "0")}.json`), "utf8")); shards.set(k, new Map((Array.isArray(d.songs) ? d.songs : Object.values(d.songs)).map((x) => [x.id, x]))); } return shards.get(k); };
+    for (let page = 1; page <= 4 && !unsure; page++) {
+      const ix = JSON.parse(fs.readFileSync(path.join(PUB, `originals/index-${String(page).padStart(3, "0")}.json`), "utf8"));
+      for (const row of ix.songs || []) {
+        if (row.sty || SONG_GENRES[row.id] || row.k == null) continue;
+        const raw = shard(row.k).get(row.id);
+        if (!raw || typeof raw.seq !== "string") continue;
+        const seq = raw.seq.split(" ").map((t) => { const i = t.indexOf(":"); return [t.slice(0, i), +t.slice(i + 1)]; });
+        const meta = { id: raw.id, seq, bpm: raw.bpm ?? row.bpm, diff: raw.diff ?? row.diff, th: row.th, en: row.en, zh: row.zh, key: raw.key || "", mode: raw.mode || "", meter: raw.meter || "4/4", original: true };
+        if (!meta.bpm) continue;
+        let rd = null; try { rd = MOOD.songMood(meta, { bpb: bpbSong(meta), genre: "", key: me.detectSongKey(meta) }); } catch (e) { rd = null; }
+        if (rd && rd.sure === false && seq.filter(([n]) => n !== "R").length >= 24) { unsure = { meta, read: rd }; break; }
+      }
     }
-  } catch (e) { unsure = null; }
+  } catch (e) { console.log("   (the search for an unsure original failed: " + (e && e.message) + ")"); unsure = null; }
   const drill = me.makeScaleSong ? me.makeScaleSong("A", "A", "natural minor", { th: "", en: "A natural minor", zh: "" }, 84) : null;
   SONGLIST = { picks, stress, cover, styles, chars, cfgOf, byId: (id) => SONGS.find((s) => s.id === id), unsure, drill };
   return SONGLIST;
