@@ -14,7 +14,9 @@
    have (yesterday, the C major drill of Play Along: 6 of 10 notes right); the model's answer is stubbed.
 
      facts     (no browser; reads the SOURCE of this checkout, not DIST) the real atipFacts() of AutoTeachCard.tsx: a topic, a struggle, a skill, no decision, a number the
-               model wrote (no why line then), a fallback's real number, broken evidence, object-shaped fields.
+               model wrote (no why line then), a fallback's real number, broken evidence, object-shaped fields; the reason's
+               subject and unit (notes / answers), today / yesterday by the calendar across midnight, WHAT from the decision
+               when the step is not about it, and stepPlayWords() (the hand and speed words in th / en / zh / ar).
      card      on first sight (the disclosure closed): WHAT to practise, HOW LONG, WHY with the learner's own number from
                the log ("6 of 10"); exactly two buttons above the fold, exactly one of them filled (the primary); a friendly
                header that says who is talking; the decision id is carried; no raw {th,en,zh} object (React #31); it fits a
@@ -33,6 +35,20 @@
      ar        Arabic: right-to-left text from the catalog, the chart stays direction ltr, no errors.
      wide      a 1280x800 screen: the card stays a card (not wider than 440 px), centred.
      guest     a guest gets no card and the app asks the model for nothing (a long absence is a trigger: it is seeded).
+   After the review of the same day (each of these failed, or could not be seen, on the first version of the card):
+     go        ...and on that ready screen the hand and the speed the step names are set: Left, 0.75x ("left hand, slowly").
+     fallback  the model's answer is generic, so the app's own fallback tip shows: the button still LEAVES the Pathway and
+               opens the practice the decision names; how long is the decision's 10 minutes; the reason has its subject.
+     jev       Jev scores the model's tip 0.6 and demotes it: the demoted card keeps the decision's minutes and number, and
+               the Daily Mentor card, opened from it, gives the same decision the same minutes.
+     skill     ear gym rows below the topic threshold make a SKILL decision (Ear Training, 33/100) while the model writes
+               about the C major scale: the card says what the decision is about, its button opens the ear gym, and the
+               model was told about the skill.
+     nodecision  no practice on record and a generic answer: "the next step on your Pathway" opens the next lesson; the
+               level donut is left out of the disclosure.
+     keys      the dialog takes the focus, Tab stays inside it, Escape is "Not now" (and logs dismiss).
+     (more     ...opening it does not scroll the card: who is talking, WHAT and the button stay in view; the step shown as
+               WHAT is not repeated under it.)
 
      npm run build && node scripts/verify-atip-card.mjs
      ONLY=card,more node scripts/verify-atip-card.mjs
@@ -103,9 +119,19 @@ function practiceLog() {
 }
 
 /* A stubbed MEMBER (Premium, so the free allowance does not get in the way) on the Pathway; their tip interval is 6 s. */
-async function member({ lang = "en", mode = "light", w = 412, h = 915, tip = null } = {}) {
+/* the learner's missed notes of that drill (recordNoteMisses writes them during the run): the chart under the disclosure */
+const NOTE_MISS = { F: 2, E: 1, D: 1 };
+/* the model's answer when it is too generic for validateTip(): the app's own fallback tip shows instead */
+const GENERIC = { weakness: "You need more practice", steps: ["Keep practicing every day", "Practice regularly with songs"], feature: "pathway" };
+/* three ear gym rows of 1 right and 2 wrong, each on a different exercise: no exercise reaches 4 tries, so the decision is the SKILL (Ear Training, 33/100) */
+function earLog() {
+  const y = new Date(Date.now() - 86400000);
+  const d = y.getFullYear() + "-" + String(y.getMonth() + 1).padStart(2, "0") + "-" + String(y.getDate()).padStart(2, "0");
+  return ["int", "chord", "scale"].map((id, i) => ({ t: y.getTime() + i * 1000, d, k: "ear", id, ok: 1, miss: 2, sec: 30 }));
+}
+async function member({ lang = "en", mode = "light", w = 412, h = 915, tip = null, log = null, jev = null, noteMiss = NOTE_MISS } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: w < 700, hasTouch: w < 700, serviceWorkers: "block", locale: "en-US" });
-  const state = { tips: 0, usage: [] };
+  const state = { tips: 0, usage: [], prompts: [] };
   const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
   const profile = { id: UID, name: "Tester", full_name: "Tester", onboarded: true, lang, exp: 400, coins: 50, gems: 0, is_admin: false, admin_tier: 0, banned: false, created_at: "2025-01-01T00:00:00Z", plan: "premium", plan_until: "2099-01-01T00:00:00Z", last_active: ymd(new Date()), streak: 1, auto_teach_interval_min: 0.1 };
   const answer = tip || TIPS[lang] || TIPS.en;
@@ -113,17 +139,17 @@ async function member({ lang = "en", mode = "light", w = 412, h = 915, tip = nul
     const req = r.request(), url = req.url();
     if (/\/functions\/v1\/piano-chat/.test(url)) {
       let body = {}; try { body = req.postDataJSON() || {}; } catch (e) {}
-      if (body.feature === "coach-tip") state.tips++;
+      if (body.feature === "coach-tip") { state.tips++; state.prompts.push(String(body.message || "")); }
       return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ text: JSON.stringify(answer) }) }).catch(() => {});
     }
-    if (/\/functions\/v1\/piano-jev/.test(url)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ ok: false, reason: "disabled" }) });
+    if (/\/functions\/v1\/piano-jev/.test(url)) return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(jev != null ? { ok: true, answers: { c0: { type: "score", score: jev } } } : { ok: false, reason: "disabled" }) });
     if (/\/functions\/v1\//.test(url)) return r.fulfill({ status: 500, contentType: "application/json", body: "{}" });
     if (/\/rest\/v1\/usage_events/.test(url) && req.method() === "POST") { try { const b = req.postDataJSON(); for (const row of [].concat(b || [])) state.usage.push(row.kind + "/" + row.item_id); } catch (e) {} return r.fulfill({ status: 201, contentType: "application/json", body: "[]" }); }
     if (/\/rest\/v1\/profiles/.test(url) && req.method() === "GET") return r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(profile) });
     if (/\/auth\/v1\//.test(url)) return r.fulfill({ status: 200, contentType: "application/json", body: "{}" });
     return r.fulfill({ status: 200, contentType: "application/json", body: "[]" });
   });
-  await ctx.addInitScript(({ ref, uid, edu, lang, mode, log }) => {
+  await ctx.addInitScript(({ ref, uid, edu, lang, mode, log, noteMiss }) => {
     try {
       if (!localStorage.getItem("__seeded")) {
         localStorage.setItem("__seeded", "1");
@@ -134,13 +160,14 @@ async function member({ lang = "en", mode = "light", w = 412, h = 915, tip = nul
         localStorage.setItem("tg_edu_seen", edu);
         localStorage.setItem("tg_plan", "premium"); localStorage.setItem("tg_premium", "1"); localStorage.setItem("tg_paid_activated", "1");
         localStorage.setItem("tg_act_log", JSON.stringify(log));
+        if (noteMiss) localStorage.setItem("tg_note_miss", JSON.stringify(noteMiss));
         localStorage.setItem(`sb-${ref}-auth-token`, JSON.stringify({ access_token: "stub.access.token", token_type: "bearer", expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, refresh_token: "stub-refresh", user: { id: uid, aud: "authenticated", role: "authenticated", email: "tester@example.com", app_metadata: {}, user_metadata: {}, created_at: "2025-01-01T00:00:00Z" } }));
         localStorage.setItem("tg_sync_owner", uid);
       }
     } catch (e) {}
     try { navigator.mediaDevices.getUserMedia = () => Promise.reject(new Error("no mic")); } catch (e) {}
     try { Object.defineProperty(navigator, "requestMIDIAccess", { value: () => Promise.reject(new Error("no midi")), configurable: true }); } catch (e) {}
-  }, { ref: REF, uid: UID, edu: EDU_SEEN, lang, mode, log: practiceLog() });
+  }, { ref: REF, uid: UID, edu: EDU_SEEN, lang, mode, log: log || practiceLog(), noteMiss });
   const p = await ctx.newPage();
   const errs = [];
   p.on("pageerror", e => errs.push(String(e && e.message || e).slice(0, 240)));
@@ -246,6 +273,19 @@ async function openMore(p) {
   return p.evaluate(() => !!(document.querySelector(".atpopup details") || {}).open);
 }
 
+/* where the learner is after a tap: the page, and on a song's ready screen its title and the hand / speed chosen there */
+function landed() {
+  const ready = document.querySelector(".songready");
+  const on = (sel) => ((document.querySelector(sel + ".on") || {}).innerText || "").replace(/\s+/g, " ").trim();
+  return { page: sessionStorage.getItem("tiga_page"), card: !!document.querySelector(".atpopup .atpopup-card"), ready: !!ready, title: ((ready || {}).innerText || "").replace(/\s+/g, " ").slice(0, 80), hand: on(".songhandbtn"), speed: on(".songtempobtn") };
+}
+async function tapGo(p) {
+  const go = await p.$(".atpopup [data-atip-go]");
+  if (go) await go.click();
+  await p.waitForTimeout(1800);
+  return { tapped: !!go, at: await p.evaluate(landed) };
+}
+
 async function section(name, fn) {
   if (!want(name)) return;
   console.log("\n── " + name + " ──");
@@ -259,27 +299,55 @@ await section("facts", async () => {
   const { build } = require("esbuild");
   const out = path.join(os.tmpdir(), "verify-atip-facts-" + process.pid + ".mjs");
   await build({ entryPoints: [src], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "silent", jsx: "automatic" });
-  const { atipFacts } = await import(pathToFileURL(out).href);
+  const { atipFacts, stepPlayWords } = await import(pathToFileURL(out).href);
   fs.rmSync(out, { force: true });
+  if (typeof stepPlayWords !== "function") rec("AutoTeachCard.tsx exports stepPlayWords() (the hand and speed a step names)", false, "not exported: the version before the review");
   const steps = ["Play the C major scale down with your left hand, slowly", "Open Twinkle Twinkle"];
-  let f = atipFacts({ steps, weakness: "The way down slips at the thumb", decisionMinutes: 10, decisionEvidence: { kind: "topic", label: "C Major", n: 10, miss: 4, rate: 40 } }, "en");
-  rec("a topic decision: what = the first step, \"about 10 minutes\", why = \"So far you got 6 of 10 right\" (measured)", f.what === steps[0] && f.how === "about 10 minutes" && f.why === "So far you got 6 of 10 right" && f.measured && f.note === "The way down slips at the thumb", JSON.stringify([f.how, f.why, f.note]));
-  f = atipFacts({ steps, weakness: "x y z w", decisionMinutes: 5, decisionEvidence: { kind: "struggle", label: "Twinkle", acc: 62, count: 3, ageDays: 1 } }, "en");
-  rec("a remembered struggle: \"Yesterday you got 62% right\"", f.why === "Yesterday you got 62% right" && f.measured, f.why);
-  f = atipFacts({ steps, weakness: "x y z w", decisionEvidence: { kind: "struggle", acc: 62, ageDays: 4 } }, "th");
-  rec("...in Thai, four days ago, and no minutes from a decision: \"ประมาณ 5 นาที\" (the decision unit's smallest step)", f.why === "4 วันก่อนเล่นถูก 62%" && f.how === "ประมาณ 5 นาที", `${f.why} · ${f.how}`);
-  f = atipFacts({ steps, weakness: "x y z w", decisionMinutes: 10, decisionEvidence: { kind: "skill", skill: "rhythm", score: 48, n: 20 } }, "en", (sk) => (sk === "rhythm" ? "Rhythm" : ""));
-  rec("a low skill: \"Your Rhythm score is 48 out of 100\"", f.why === "Your Rhythm score is 48 out of 100" && f.measured, f.why);
+  const topic = { id: "topic:C Major", kind: "topic", label: "C Major", feature: "play_along", stepText: "C Major", minutes: 10 };
+  const topicEv = { kind: "topic", label: "C Major", n: 10, miss: 4, rate: 40 };
+  let f = atipFacts({ steps, weakness: "The way down slips at the thumb", decision: topic, decisionMinutes: 10, decisionEvidence: topicEv, stepAgrees: true }, "en");
+  rec("a topic decision, the step about it: what = the first step, \"about 10 minutes\", why = \"C Major: 6 of 10 notes right\" (its subject and what was counted)", f.what === steps[0] && f.how === "about 10 minutes" && f.why === "C Major: 6 of 10 notes right" && f.measured && f.note === "The way down slips at the thumb", JSON.stringify([f.what.slice(0, 20), f.how, f.why, f.note]));
+  rec("...and the steps under the disclosure do not repeat the one shown as WHAT", Array.isArray(f.rest) && f.rest.length === 1 && f.rest[0] === steps[1], JSON.stringify(f.rest));
+  f = atipFacts({ steps, weakness: "x y z w", decision: topic, decisionMinutes: 10, decisionEvidence: topicEv, stepAgrees: false }, "en");
+  rec("a step NOT about the decision: WHAT is the decision itself (\"Practise \\\"C Major\\\"\"), so the button starts what the card says", f.what === "Practise \"C Major\"" && f.why === "C Major: 6 of 10 notes right", `${f.what} · ${f.why}`);
+  f = atipFacts({ steps, weakness: "x y z w", decision: { ...topic, label: "Ear gym · int", feature: "ear_training" }, decisionEvidence: { kind: "topic", label: "Ear gym · int", n: 9, miss: 6 }, stepAgrees: false }, "th");
+  rec("the ear gym counts ANSWERS, not notes (th: \"ตอบถูก 3 จาก 9 ข้อ\")", f.why === "Ear gym · int: ตอบถูก 3 จาก 9 ข้อ", f.why);
+  f = atipFacts({ steps, weakness: "x y z w", decision: topic, decisionEvidence: topicEv, stepAgrees: true }, "th");
+  rec("a drill / song counts NOTES (th: \"เล่นถูก 6 จาก 10 โน้ต\", never \"ครั้ง\")", f.why === "C Major: เล่นถูก 6 จาก 10 โน้ต", f.why);
+  /* today / yesterday by the CALENDAR: Saturday 09:00, sessions on Friday 22:00, Thursday 10:00, Saturday 08:00 */
+  const now = new Date(2026, 11, 12, 9, 0).getTime();
+  const struggle = (last) => atipFacts({ steps, weakness: "x y z w", decision: { kind: "topic", label: "Twinkle", feature: "pathway", stepText: "Twinkle", minutes: 5 }, decisionEvidence: { kind: "struggle", label: "Twinkle", acc: 62, count: 3, ageDays: 0, last } }, "en", undefined, now).why;
+  rec("a struggle from last night (Fri 22:00, it is Sat 09:00, 11 h ago): \"yesterday\", not \"today\"", struggle(new Date(2026, 11, 11, 22, 0).getTime()) === "Twinkle: yesterday you got 62% right", struggle(new Date(2026, 11, 11, 22, 0).getTime()));
+  rec("...Thursday 10:00 (47 h ago): not \"yesterday\" (\"a few days ago\")", struggle(new Date(2026, 11, 10, 10, 0).getTime()) === "Twinkle: a few days ago you got 62% right", struggle(new Date(2026, 11, 10, 10, 0).getTime()));
+  rec("...Saturday 08:00: \"today\"; and with no time on record: \"last time\"", struggle(new Date(2026, 11, 12, 8, 0).getTime()) === "Twinkle: today you got 62% right" && struggle(undefined) === "Twinkle: last time you got 62% right", `${struggle(new Date(2026, 11, 12, 8, 0).getTime())} · ${struggle(undefined)}`);
+  const skill = { id: "skill:ear_training", kind: "skill", skill: "ear_training", label: "ear_training", feature: "ear_training", stepText: null, minutes: 10 };
+  f = atipFacts({ steps, weakness: "x y z w", decision: skill, decisionMinutes: 10, decisionEvidence: { kind: "skill", skill: "ear_training", score: 33, n: 9 }, stepAgrees: false }, "en", (sk) => (sk === "ear_training" ? "Ear Training" : ""));
+  rec("a skill decision with a step about something else: WHAT \"Let's practise Ear Training\", why \"Your Ear Training score is 33 out of 100\"", f.what === "Let's practise Ear Training" && f.why === "Your Ear Training score is 33 out of 100" && f.measured, `${f.what} · ${f.why}`);
   f = atipFacts({ steps, weakness: "The way down slips at the thumb" }, "en");
-  rec("no decision: the coach's own words, no number (and not called measured)", f.why === "The way down slips at the thumb" && !f.measured && !/\d/.test(f.why), String(f.why));
+  rec("no decision: the first step, the coach's own words as why, no number (and not called measured)", f.what === steps[0] && f.why === "The way down slips at the thumb" && !f.measured && !/\d/.test(f.why), String(f.why));
   f = atipFacts({ steps, weakness: "Bar 3 is wrong 40% of the time" }, "en");
   rec("no decision and the model wrote a number: NO why line on first sight (the words stay under the disclosure)", f.why === null && f.note === "Bar 3 is wrong 40% of the time", `why ${f.why} · note ${f.note}`);
   f = atipFacts({ steps, weakness: "\"Twinkle\" is still shaky (62% accuracy)", fallback: true }, "en");
-  rec("a tip the app built from the records itself (fallback) keeps its real number", f.why === "\"Twinkle\" is still shaky (62% accuracy)", String(f.why));
-  f = atipFacts({ steps, weakness: "x y z w", decisionEvidence: { kind: "topic", n: NaN, miss: 4 } }, "en");
+  rec("a tip the app built from the records itself (fallback, no decision) keeps its real number", f.why === "\"Twinkle\" is still shaky (62% accuracy)", String(f.why));
+  f = atipFacts({ steps, weakness: "x y z w", decision: topic, decisionEvidence: { kind: "topic", label: "C Major", n: NaN, miss: 4 } }, "en");
   rec("broken evidence (n not a number) gives no number at all", f.measured === false && !/NaN|undefined/.test(String(f.why)), String(f.why));
   f = atipFacts({ steps: [{ th: "เล่นสเกล", en: "Play the scale" }, 7], weakness: { th: "ก", en: "b" } }, "en");
   rec("object-shaped model fields become text, never an object (React #31)", typeof f.what === "string" && f.steps.every(x => typeof x === "string") && typeof f.note === "string", JSON.stringify(f.steps));
+  if (typeof stepPlayWords === "function") {
+    const w = (t) => JSON.stringify(stepPlayWords(t));
+    const cases = [
+      ["Play the C major scale down with your left hand, slowly", { hand: "left", tempo: 0.75 }],
+      ["เล่นสเกล C เมเจอร์ขาลงด้วยมือซ้าย ช้า ๆ", { hand: "left", tempo: 0.75 }],
+      ["用左手慢慢弹 C 大调音阶下行", { hand: "left", tempo: 0.75 }],
+      ["اعزف سلم C الكبير نزولاً بيدك اليسرى ببطء", { hand: "left", tempo: 0.75 }],
+      ["Open Twinkle Twinkle in Play Along at 70% speed", { hand: null, tempo: 0.75 }],
+      ["Right hand first, then the left hand", { hand: null, tempo: null }],
+      ["Play hands together until you reach 80% accuracy", { hand: "both", tempo: null }],
+      ["Play it very slowly", { hand: null, tempo: 0.5 }],
+    ];
+    const bad = cases.filter(([t, want]) => w(t) !== JSON.stringify(want));
+    rec("stepPlayWords(): the hand and the speed a step names, in th / en / zh / ar; nothing named, nothing set; an accuracy % is not a speed", bad.length === 0, bad.map(([t]) => `"${t.slice(0, 30)}" -> ${w(t)}`).join(" | ") || `${cases.length} cases`);
+  }
 });
 
 /* ═══════════ card + more + later: English, light, a phone ═══════════ */
@@ -295,7 +363,7 @@ await section("card", async () => {
   rec("...and exactly one of them is filled (the primary, the clay one)", btns.filter(b => b.filled).length === 1 && btns.filter(b => b.filled)[0].go === true, btns.filter(b => b.filled).map(b => b.text).join(" | "));
   rec("WHAT: the card names the practice (the first step: the C major scale, left hand)", !!m.whatText && /C major/i.test(m.whatText) && /left hand/i.test(m.whatText), m.whatText || "no [data-atip-what]");
   rec("HOW LONG: \"about 10 minutes\" (the decision unit's own minutes for a 40 % miss rate)", /about 10 minutes/i.test(m.how), m.how || "no [data-atip-how]");
-  rec("WHY: the learner's own number from the practice log (6 of 10 right), nothing invented", /\b6\b/.test(m.why) && /\b10\b/.test(m.why) && !/%/.test(m.why), m.why || "no [data-atip-why]");
+  rec("WHY: the learner's own number from the practice log, with its subject and what was counted (\"C Major: 6 of 10 notes right\"), nothing invented", /\b6\b/.test(m.why) && /\b10\b/.test(m.why) && !/%/.test(m.why) && /C Major/.test(m.why) && /notes/.test(m.why), m.why || "no [data-atip-why]");
   rec("the header says who is talking (Coach TiGA), in a friendly line", /Coach TiGA/i.test(m.hd), m.hd || "no [data-atip-who]");
   rec("the card carries the decision id of the Daily Mentor's decision unit", m.decision === "topic:C Major", String(m.decision));
   rec("ONE disclosure, closed by default", m.disclosures === 1 && m.detOpen === false, `${m.disclosures} disclosure(s), open ${m.detOpen}`);
@@ -324,9 +392,17 @@ await section("card", async () => {
     };
   });
   rec("the disclosure opens", opened === true);
-  rec("...to the learner's own chart (direction ltr)", !!more && more.chart && more.chartDir === "ltr", more ? `chart ${more.chart}, direction ${more.chartDir}` : "no disclosure");
+  /* opening it does not scroll the card: who is talking, WHAT and the whole button stay in view (it used to scroll the <details> to the top and cut the button) */
+  const stay = await p.evaluate(() => {
+    const card = document.querySelector(".atpopup .atpopup-card"); if (!card) return null;
+    const cr = card.getBoundingClientRect();
+    const inView = (sel) => { const e = card.querySelector(sel); if (!e) return false; const r = e.getBoundingClientRect(); return r.top >= cr.top - 1 && r.bottom <= cr.bottom + 1 && r.top >= 0 && r.bottom <= innerHeight; };
+    return { scrollTop: Math.round(card.scrollTop), who: inView("[data-atip-who]"), what: inView("[data-atip-what]"), go: inView("[data-atip-go]") };
+  });
+  rec("...without scrolling the card: who is talking, WHAT and the whole button are still in view", !!stay && stay.scrollTop === 0 && stay.who && stay.what && stay.go, JSON.stringify(stay));
+  rec("...to the learner's own chart, the notes they missed (direction ltr)", !!more && more.chart && more.chartDir === "ltr", more ? `chart ${more.chart}, direction ${more.chartDir}` : "no disclosure");
   rec("...the \"Did you know\" fact, its source and the quiz", !!more && more.fact && more.quiz && more.source, more ? `fact ${more.fact} · quiz ${more.quiz} · source ${more.source}` : "");
-  rec("...and the steps, every one still a way in", !!more && more.steps.length === 2, more ? more.steps.join(" | ") : "");
+  rec("...and the next step, still a way in; the step already shown as WHAT is not repeated", !!more && more.steps.length === 1 && !more.steps.some(t => m.whatText && t.slice(0, 30) === m.whatText.slice(0, 30)), more ? more.steps.join(" | ") : "");
   const cOpen = await p.evaluate(contrast);
   rec("light, the disclosure open: every text is 4.5:1 or more", cOpen && cOpen.min >= 4.5, cOpen ? `lowest ${cOpen.min} (${cOpen.worst.map(w => `"${w.text}" ${w.ratio}`).join(", ")})` : "");
   const qb = await p.$(".atpopup [data-atip-quiz]");
@@ -358,13 +434,11 @@ await section("card", async () => {
 await section("go", async () => {
   const s = await member({ lang: "en" }), p = s.p;
   if (!(await waitCard(p))) { rec("go: the card came up", false, "no card"); await s.ctx.close(); return; }
-  const go = await p.$(".atpopup [data-atip-go]");
-  if (go) await go.click();
-  await p.waitForTimeout(1800);
-  const where = await p.evaluate(() => ({ page: sessionStorage.getItem("tiga_page"), card: !!document.querySelector(".atpopup .atpopup-card"), ready: !!document.querySelector(".songready"), title: ((document.querySelector(".songready") || {}).innerText || "").replace(/\s+/g, " ").slice(0, 80) }));
+  const { tapped: go, at: where } = await tapGo(p);
   await shot(p, "en-go-landed");
   /* goToCoachStep() reads the step's own words: "the C major scale" is the song "C Major Scale" of Play Along, opened on its ready screen */
   rec("the one big button starts exactly the practice the card names: the C Major Scale, on its ready screen in Play Along", !!go && where.page === "studio" && where.ready && /C Major Scale/.test(where.title) && !where.card, go ? `page ${where.page} · ready screen ${where.ready} "${where.title.slice(0, 40)}" · card still up ${where.card}` : "no [data-atip-go]");
+  rec("...with the hand and the speed the step names: \"left hand, slowly\" = Left, 0.75x on the ready screen", where.hand === "Left" && /0\.75/.test(where.speed), `hand "${where.hand}" · speed "${where.speed}"`);
   const out = await p.evaluate(() => { try { const l = JSON.parse(localStorage.getItem("tg_atip_outcomes") || "[]"); return l[l.length - 1] || null; } catch (e) { return null; } });
   rec("...and logs follow (usage atip/follow, the outcome row's action)", s.state.usage.includes("atip/follow") && !!out && out.action === "follow", `usage ${s.state.usage.filter(u => /^atip/.test(u)).join(",")} · action ${out ? out.action : "none"}`);
   rec("go: no page errors", s.errs.length === 0, s.errs.join(" | "));
@@ -380,7 +454,7 @@ for (const [name, lang, mode] of [["th", "th", "light"], ["th", "th", "dark"], [
     const m = await p.evaluate(measure);
     const c = await p.evaluate(contrast);
     if (lang === "th") {
-      rec(`th ${mode}: what, how long (นาที) and why with the number (6 จาก 10)`, !!m.whatText && /สเกล/.test(m.whatText) && /10 นาที/.test(m.how) && /6/.test(m.why) && /10/.test(m.why), `${m.whatText} · ${m.how} · ${m.why}`);
+      rec(`th ${mode}: what, how long (นาที) and why with the number and what was counted (6 จาก 10 โน้ต)`, !!m.whatText && /สเกล/.test(m.whatText) && /10 นาที/.test(m.how) && /6 จาก 10 โน้ต/.test(m.why), `${m.whatText} · ${m.how} · ${m.why}`);
       rec(`th ${mode}: two buttons above the fold, one filled`, m.controls.length === 2 && m.controls.filter(b => b.filled).length === 1, m.controls.map(b => b.text).join(" | "));
       rec(`th ${mode}: it fits 412x915 with no scrolling`, m.rect.top >= 0 && m.rect.bottom <= m.vh && !m.scrolls, `top ${m.rect.top} bottom ${m.rect.bottom} of ${m.vh}, scroll ${m.sh}/${m.ch}`);
     }
@@ -404,8 +478,9 @@ await section("long", async () => {
   rec("a 200-character step is clamped to two lines on first sight", m.whatLines != null && m.whatLines <= 2.1 && m.whatClamped === true, `${m.whatLines} line(s), clamped ${m.whatClamped}`);
   rec("...and the card still fits 412x915 with no scrolling", m.rect.top >= 0 && m.rect.bottom <= m.vh && !m.scrolls, `top ${m.rect.top} bottom ${m.rect.bottom} of ${m.vh}, scroll ${m.sh}/${m.ch}`);
   await openMore(p);
-  const full = await p.evaluate(() => [...document.querySelectorAll(".atpopup [data-atip-step]")].some(e => /stopping on F each time/.test(e.innerText)));
-  rec("...the whole step can still be read under the disclosure", full);
+  await shot(p, "en-long-open");
+  const full = await p.evaluate(() => { const w = document.querySelector(".atpopup [data-atip-what]"); return !!w && /stopping on F each time/.test(w.innerText) && w.scrollHeight <= w.clientHeight + 1; });
+  rec("...and the whole step can be read once \"More about this\" is open (WHAT unclamped in place, not repeated below)", full);
   rec("long: no page errors", s.errs.length === 0, s.errs.join(" | "));
   await s.ctx.close();
 });
@@ -420,6 +495,7 @@ await section("ar", async () => {
   const arabic = (t) => /[؀-ۿ]/.test(t || "");
   rec("Arabic: the page is right to left and the card's own words are Arabic (header, how long, button)", m.dir === "rtl" && arabic(m.hd) && arabic(m.how) && m.controls.every(b => arabic(b.text)), `dir ${m.dir} · ${m.hd} · ${m.how} · ${m.controls.map(b => b.text).join(" | ")}`);
   rec("Arabic: two buttons above the fold, it fits", m.controls.length === 2 && m.rect.top >= 0 && m.rect.bottom <= m.vh && !m.scrolls, `${m.controls.length} buttons, bottom ${m.rect.bottom}`);
+  rec("Arabic: 10 minutes takes the plural (\"حوالي 10 دقائق\", not \"10 دقيقة\")", /10 دقائق/.test(m.how), m.how);
   await openMore(p);
   await p.waitForTimeout(300);
   await shot(p, "ar-light-open");
@@ -447,6 +523,91 @@ await section("zh", async () => {
   if (!(await waitCard(p))) { rec("zh: the card came up", false, "no card"); await s.ctx.close(); return; }
   const m = await p.evaluate(measure);
   rec("zh: Chinese header and how long, two buttons, no raw object, no errors", /TiGA/.test(m.hd) && /分钟/.test(m.how) && m.controls.length === 2 && !m.raw && s.errs.length === 0, `${m.hd} · ${m.how} · ${s.errs.join(" | ")}`);
+  await s.ctx.close();
+});
+
+/* ═══════════ fallback: a generic model answer, so the app's own tip shows ═══════════ */
+await section("fallback", async () => {
+  const s = await member({ lang: "en", tip: GENERIC }), p = s.p;
+  if (!(await waitCard(p))) { rec("fallback: the card came up", false, "no card"); await s.ctx.close(); return; }
+  await shot(p, "en-fallback-closed");
+  const m = await p.evaluate(measure);
+  rec("fallback: the card names the decision's practice, how long is the decision's 10 minutes, the reason is the log's number with its subject", /C Major/.test(m.whatText || "") && /about 10 minutes/.test(m.how) && /C Major: 6 of 10 notes right/.test(m.why) && m.decision === "topic:C Major", `${m.whatText} · ${m.how} · ${m.why} · ${m.decision}`);
+  const { tapped, at } = await tapGo(p);
+  await shot(p, "en-fallback-landed");
+  rec("fallback: the one big button LEAVES the Pathway and opens the practice the decision names (a ready screen in Play Along)", tapped && at.page !== "pathway" && at.ready && /C Major/.test(at.title) && !at.card, `page ${at.page} · ready ${at.ready} "${at.title.slice(0, 40)}"`);
+  rec("fallback: no page errors", s.errs.length === 0, s.errs.join(" | "));
+  await s.ctx.close();
+});
+
+/* ═══════════ jev: the model's tip demoted by Jev (score 0.6 < 1.2) ═══════════ */
+await section("jev", async () => {
+  const s = await member({ lang: "en", jev: 0.6 }), p = s.p;
+  if (!(await waitCard(p))) { rec("jev: the card came up", false, "no card"); await s.ctx.close(); return; }
+  await shot(p, "en-jev-closed");
+  const m = await p.evaluate(measure);
+  rec("jev-demoted tip: it keeps the decision's minutes (about 10) and its number (6 of 10 notes), not the 5-minute default and the fallback's words", /about 10 minutes/.test(m.how) && /6 of 10 notes right/.test(m.why) && m.decision === "topic:C Major", `${m.how} · ${m.why} · ${m.decision}`);
+  /* the same decision on the Daily Mentor card, opened from the card itself */
+  await openMore(p);
+  const mentor = await p.$(".atpopup [data-atip-mentor]");
+  if (mentor) { await mentor.scrollIntoViewIfNeeded().catch(() => {}); await mentor.click(); }
+  await p.waitForTimeout(1500);
+  const mc = await p.evaluate(() => { const t = (document.body.innerText || "").replace(/\s+/g, " "); const i = t.indexOf("Today's focus"); return i < 0 ? "" : t.slice(i, i + 160); });
+  const mm = mc.match(/(\d+)\s*min\b/);
+  rec("...and the Daily Mentor card gives the same decision the same minutes", !!mentor && /C Major/.test(mc) && !!mm && mm[1] === "10", mc.slice(0, 120) || "no Mentor card");
+  rec("jev: no page errors", s.errs.length === 0, s.errs.join(" | "));
+  await s.ctx.close();
+});
+
+/* ═══════════ skill: a skill decision, the model writing about something else ═══════════ */
+await section("skill", async () => {
+  const s = await member({ lang: "en", log: earLog(), noteMiss: null }), p = s.p;
+  if (!(await waitCard(p))) { rec("skill: the card came up", false, "no card"); await s.ctx.close(); return; }
+  await shot(p, "en-skill-closed");
+  const m = await p.evaluate(measure);
+  rec("skill: WHAT is the decision (Ear Training), not the model's C major scale; the reason is the skill's own score", /Ear Training/.test(m.whatText || "") && !/C major/i.test(m.whatText || "") && /Ear Training score is 33 out of 100/.test(m.why) && m.decision === "skill:ear_training", `${m.whatText} · ${m.why} · ${m.decision}`);
+  rec("skill: the model was told the weak spot is the Ear Training skill (it used to hear \"—\")", s.state.prompts.some(t => /Ear Training skill, score 33\/100/.test(t)), (s.state.prompts[0] || "").match(/Weak spot:[^\n]*/) ? (s.state.prompts[0] || "").match(/Weak spot:[^\n]*/)[0] : "no prompt");
+  const { tapped, at } = await tapGo(p);
+  await shot(p, "en-skill-landed");
+  rec("skill: the one big button opens the ear gym (where the decision says to practise)", tapped && at.page === "eargym" && !at.card, `page ${at.page}`);
+  rec("skill: no page errors", s.errs.length === 0, s.errs.join(" | "));
+  await s.ctx.close();
+});
+
+/* ═══════════ nodecision: nothing on record, a generic answer ═══════════ */
+await section("nodecision", async () => {
+  const s = await member({ lang: "en", tip: GENERIC, log: [], noteMiss: null }), p = s.p;
+  if (!(await waitCard(p))) { rec("nodecision: the card came up", false, "no card"); await s.ctx.close(); return; }
+  await shot(p, "en-nodecision-closed");
+  const m = await p.evaluate(measure);
+  rec("no decision: no number on the card (nothing measured yet), no decision id", !/\d/.test(m.why || "") && !m.decision, `why "${m.why}" · decision "${m.decision}"`);
+  await openMore(p);
+  const donut = await p.evaluate(() => [...document.querySelectorAll(".atpopup [data-atip-visual]")].map(e => e.getAttribute("data-atip-visual")));
+  rec("the level donut (\"38% · Lv 3\", not about this practice) is left out of the disclosure", !donut.includes("donut") && !donut.includes(""), JSON.stringify(donut));
+  await p.evaluate(() => { const d = document.querySelector(".atpopup details"); if (d) d.open = false; });
+  const { tapped, at } = await tapGo(p);
+  await shot(p, "en-nodecision-landed");
+  rec("\"the next step on your Pathway\": the button opens the next lesson (it used to close the card and stay on the Pathway)", tapped && at.page !== "pathway" && !at.card, `page ${at.page}`);
+  rec("nodecision: no page errors", s.errs.length === 0, s.errs.join(" | "));
+  await s.ctx.close();
+});
+
+/* ═══════════ keys: a dialog that takes the focus, keeps Tab, closes on Escape ═══════════ */
+await section("keys", async () => {
+  const s = await member({ lang: "en" }), p = s.p;
+  if (!(await waitCard(p))) { rec("keys: the card came up", false, "no card"); await s.ctx.close(); return; }
+  await p.waitForTimeout(300);
+  const inCard = () => p.evaluate(() => { const c = document.querySelector(".atpopup .atpopup-card"); return !!c && c.contains(document.activeElement); });
+  rec("the card (role=dialog, aria-modal) takes the focus when it opens", await inCard(), await p.evaluate(() => document.activeElement ? document.activeElement.tagName + "." + document.activeElement.className : "none"));
+  let stayed = true;
+  for (let i = 0; i < 6; i++) { await p.keyboard.press("Tab"); if (!(await inCard())) { stayed = false; break; } }
+  rec("...Tab stays inside it", stayed);
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(600);
+  const gone = await p.evaluate(() => !document.querySelector(".atpopup .atpopup-card"));
+  const out = await p.evaluate(() => { try { const l = JSON.parse(localStorage.getItem("tg_atip_outcomes") || "[]"); return l[l.length - 1] || null; } catch (e) { return null; } });
+  rec("...and Escape is \"Not now\": it closes and logs dismiss", gone && s.state.usage.includes("atip/dismiss") && !!out && out.action === "dismiss", `gone ${gone} · usage ${s.state.usage.filter(u => /^atip/.test(u)).join(",")}`);
+  rec("keys: no page errors", s.errs.length === 0, s.errs.join(" | "));
   await s.ctx.close();
 });
 

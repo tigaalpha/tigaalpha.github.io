@@ -182,7 +182,12 @@ export function AutoTeachCard({ tip, lang, skillLabel, quiz, kstats, source, onG
       {/* Opening it does not scroll the card: the card grows (up to the screen) from where it is, so who is talking, WHAT, WHY and the
           button stay where the learner was reading (it used to scroll the whole <details> into view and cut the button at the top). */}
       {hasMore && (
-        <details className="atip-more" onToggle={e => { if (e.currentTarget.open) { try { onMore && onMore(); } catch (er) {} } }}>
+        <details className="atip-more" onToggle={e => {
+          const det = e.currentTarget;
+          /* open: WHAT shows its whole text in place (it is clamped to two lines on first sight and not repeated below) */
+          try { const c = det.closest(".atip"); if (c) c.toggleAttribute("data-open", det.open); } catch (er) {}
+          if (det.open) { try { onMore && onMore(); } catch (er) {} }
+        }}>
           <summary className="atip-sum">
             <span>{T("ดูเพิ่มเติมเรื่องนี้", "More about this", "了解更多")}</span>
             <span className="atip-chev" aria-hidden="true">▾</span>

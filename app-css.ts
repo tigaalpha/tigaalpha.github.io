@@ -4636,4 +4636,6 @@ html[dir="rtl"] .tg :is(.atip-mentor span,.atip-steps .atpopup-step-go){display:
 @media (prefers-reduced-motion:reduce){.tg .atip-chev{transition:none}}
 /* the card takes the focus when it opens (a dialog), but it is not a control: no ring on the card itself; its buttons keep theirs */
 .tg .atpopup-card.atip:focus{outline:none}
+/* "More about this" open: WHAT is no longer clamped (the step shown there is not repeated in the list below it) */
+.tg .atpopup-card.atip[data-open] .atip-what{display:block;-webkit-line-clamp:unset;overflow:visible}
 `;
