@@ -158,6 +158,10 @@ export function learnerSignal(input = {}) {
       cause: topic.cause,
       confidence: null,                    // ยังไม่มีแบบจำลองความมั่นใจของ act log — ไม่แต่ง
       evidence: [{ kind: "topic", label: topic.label, n: topic.n, miss: topic.miss, rate: topic.rate }],
+      /* the act-log rows this topic is made of (k|id): the Daily Mentor's day (mentor-day.ts) counts the tries logged after the
+         mission was shown by these two, never by the label (a label is in the learner's language and may change) */
+      entryK: topic.entry.k,
+      entryId: topic.entry.id,
     };
   } else if (struggles.length) {
     const s = { ...struggles[0], label: asText(struggles[0].label) };
