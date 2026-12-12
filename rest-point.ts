@@ -37,8 +37,10 @@ export function overlayOpenNow(ignore?: string): boolean {
 }
 
 /* For the Auto Teaching card: a celebration or an EXP toast on screen means something has just happened; it is not a
-   rest point until they are gone (the toast rule is plan 28 · A2, kept). */
+   rest point until they are gone (the toast rule is plan 28 · A2, kept). The song and practice layers are named only as
+   a short cut: a tip can wait through a whole song, and one class lookup is cheaper than looking at the screen three
+   times a second. Leaving them out would change nothing (the look finds them). */
 export function restBlockedByOverlay(): boolean {
-  try { if (document.querySelector(".lvup, .lvmini, .exptoast")) return true; } catch (e) { return true; }
+  try { if (document.querySelector(".lvup, .lvmini, .exptoast, .songov, .practiceov")) return true; } catch (e) { return true; }
   return overlayOpenNow();
 }

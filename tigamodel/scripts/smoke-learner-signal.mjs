@@ -200,18 +200,77 @@ const sig = (o = {}) => S.learnerSignal({ now: NOW, log: [], struggles: [], ...o
     sig({ log, labelOf }).evidence.every(e => e && Number.isFinite(e.n) && Number.isFinite(e.miss) && Number.isFinite(e.rate)));
 }
 
-/* 14. when the tip is allowed to appear (owner 2026-10-02: never on top of a
-   game in progress — a card across the falling notes costs the learner the
-   moment AND the tutor's credibility; it waits for the activity to end) */
+/* 14. when the tip is allowed to appear.
+   Owner 2026-10-02: never on top of a game in progress (a card across the falling notes costs the learner the moment
+   AND the tutor's credibility; it waits for the activity to end).
+   Owner 2026-12-12: "it must NOT appear while someone is using a learning feature; it should appear AFTER the
+   learning". The rule is an ALLOW rule now: a rest point is a page on a short list, with nothing open over it, where no
+   key was played and no answer judged for a few seconds, and the learner has been there about a second. Everything
+   else, a page nobody has written yet included, is "not now". */
 {
-  t("mid-song → defer, never send", S.atipDelivery({ blocked: true }) === "defer");
-  t("when the activity ends → send", S.atipDelivery({ blocked: false }) === "send");
-  t("an unread card is never covered by another", S.atipDelivery({ blocked: false, tipShown: true }) === "skip");
-  t("an in-flight fetch is never doubled", S.atipDelivery({ blocked: false, busy: true }) === "skip");
-  t("blocked AND unread → still skip (don't queue work behind an open card)",
-    S.atipDelivery({ blocked: true, tipShown: true }) === "skip");
-  t("no arguments at all → send (the old default: fire when nothing blocks)",
-    S.atipDelivery() === "send");
+  const REST = { page: "pathway", open: false, inputAgoMs: 60000, restForMs: 5000 };
+  t("at a rest point (the Pathway, nothing open, quiet, settled) → send", S.atipDelivery(REST) === "send");
+  t("every rest page sends when it is quiet", S.REST_PAGES.every(page => S.atipDelivery({ ...REST, page }) === "send"));
+  t("the rest pages are the Pathway, the Mentor page, profile and their like — never the Teacher page",
+    ["pathway", "coach", "profile"].every(x => S.REST_PAGES.includes(x)) && !S.REST_PAGES.includes("sensei"));
+  // every activity kind defers: the Teacher page (lesson / demo / own playing), ear gym, reading, the boss challenges,
+  // video lessons, games, the arena (duels, Adventure, Alien Hunt), the pet's training
+  const ACTIVITIES = ["sensei", "eargym", "reading", "challenging", "videos", "gamepage", "pvp", "pet", "blog"];
+  t("every activity page defers, however quiet it is", ACTIVITIES.every(page => S.atipDelivery({ ...REST, page }) === "defer"));
+  t("a page that does not exist yet defers (safe by default)", S.atipDelivery({ ...REST, page: "some_new_game" }) === "defer");
+  t("no page at all defers", S.atipDelivery({ ...REST, page: null }) === "defer" && S.atipDelivery({ ...REST, page: undefined }) === "defer");
+  t("no arguments at all → defer (it used to send: unknown is no longer a rest point)", S.atipDelivery() === "defer");
+  // a rest page with something open over it: a song, a practice round, sight-reading, the camera, the voice tutor, a
+  // quiz, a lesson, a result screen, a celebration, any other dialog — the caller reports one fact: open
+  t("a rest page with something open over it defers", S.atipDelivery({ ...REST, open: true }) === "defer");
+  t("`open` must be a looked-at false: unknown counts as open", S.atipDelivery({ ...REST, open: undefined }) === "defer" && S.atipDelivery({ ...REST, open: null }) === "defer" && S.atipDelivery({ page: "pathway", inputAgoMs: 60000, restForMs: 5000 }) === "defer");
+  t("a key pressed 1 s ago defers", S.atipDelivery({ ...REST, inputAgoMs: 1000 }) === "defer");
+  t("a key pressed just under the quiet time defers, at the quiet time it sends", S.atipDelivery({ ...REST, inputAgoMs: S.REST_QUIET_MS - 1 }) === "defer" && S.atipDelivery({ ...REST, inputAgoMs: S.REST_QUIET_MS }) === "send");
+  t("nothing played yet in this visit (null) is quiet", S.atipDelivery({ ...REST, inputAgoMs: null }) === "send");
+  t("just arrived at the rest point → defer; about a second later → send",
+    S.atipDelivery({ ...REST, restForMs: 0 }) === "defer" && S.atipDelivery({ ...REST, restForMs: S.REST_SETTLE_MS - 1 }) === "defer" && S.atipDelivery({ ...REST, restForMs: S.REST_SETTLE_MS }) === "send");
+  t("how long at the rest point is not known → defer", S.atipDelivery({ ...REST, restForMs: null }) === "defer" && S.atipDelivery({ ...REST, restForMs: undefined }) === "defer");
+  t("the settle time is about a second, the quiet time a few seconds", S.REST_SETTLE_MS >= 700 && S.REST_SETTLE_MS <= 1200 && S.REST_QUIET_MS >= 3000 && S.REST_QUIET_MS <= 6000);
+  t("a caller that knows it must not interrupt still defers", S.atipDelivery({ ...REST, blocked: true }) === "defer");
+  t("an unread card is never covered by another", S.atipDelivery({ ...REST, tipShown: true }) === "skip");
+  t("an in-flight fetch is never doubled", S.atipDelivery({ ...REST, busy: true }) === "skip");
+  t("mid-activity AND unread → still skip (don't queue work behind an open card)",
+    S.atipDelivery({ ...REST, page: "sensei", open: true, tipShown: true }) === "skip");
+  t("never two in a row: a card that left the screen 5 s ago → skip; well after the gap → send",
+    S.atipDelivery({ ...REST, sinceTipMs: 5000 }) === "skip" && S.atipDelivery({ ...REST, sinceTipMs: S.ATIP_MIN_GAP_MS }) === "send" && S.atipDelivery({ ...REST, sinceTipMs: null }) === "send");
+
+  // the pending tip fires ONCE at the next rest point: the watch of App.tsx, replayed over a session on a fixed clock
+  // (the same pure function decides every step; what is simulated is only "a tip is due" + "look again in 300 ms")
+  const session = [
+    // t (ms), page, open, last key at (ms, null = none)
+    [0,     "studio",  true,  0],      // a song is open and a key has just been played: a tip comes due here
+    [9000,  "studio",  true,  8900],   // still playing
+    [12000, "studio",  true,  11000],  // the result screen (still open over the page)
+    [15000, "studio",  false, 11000],  // closed: the song list, a rest point from now
+    [20000, "studio",  false, 11000],
+    [40000, "sensei",  false, 39000],  // the Teacher page, playing
+    [50000, "pathway", false, 39000],  // a rest point again, long after
+  ];
+  const at = (ms) => [...session].reverse().find(r => r[0] <= ms);
+  let pending = true, restSince = 0, goneAt = null, shownAt = [], firstSendMs = null;
+  for (let ms = 0; ms <= 60000; ms += 300) {
+    const [, page, open, key] = at(ms);
+    const here = { page, open, inputAgoMs: key == null ? null : ms - key };
+    if (!S.isRestPoint(here)) restSince = 0; else if (!restSince) restSince = ms || 1;
+    if (!pending) continue;
+    const plan = S.atipDelivery({ ...here, restForMs: restSince ? ms - restSince : 0, sinceTipMs: goneAt == null ? null : ms - goneAt });
+    if (plan === "send") { pending = false; shownAt.push(ms); if (firstSendMs == null) firstSendMs = ms; goneAt = ms + 2000; }
+  }
+  t("a tip due during a song is shown once, at the rest point after it", shownAt.length === 1);
+  t("...about a second after arriving there (not during the song, not over its result screen)",
+    firstSendMs >= 15000 + S.REST_SETTLE_MS && firstSendMs <= 15000 + S.REST_SETTLE_MS + 600);
+
+  // the level-up / new-badge celebration reads the same list: the large card only where nothing is going on
+  t("celebration: a card on a rest page with nothing open", S.REST_PAGES.every(page => S.celebrationMode({ page, open: false }) === "card"));
+  t("celebration: a small line over a song / practice / result screen (something open)", S.celebrationMode({ page: "studio", open: true }) === "banner");
+  t("celebration: a small line on every activity page and on a page nobody listed",
+    [...ACTIVITIES, "some_new_game", null, undefined].every(page => S.celebrationMode({ page, open: false }) === "banner"));
+  t("celebration: no arguments, or an `open` nobody looked at → the small line", S.celebrationMode() === "banner" && S.celebrationMode({ page: "pathway" }) === "banner");
 }
 
 console.log(`\n${pass} ผ่าน · ${fail} ไม่ผ่าน`);
