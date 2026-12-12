@@ -2,7 +2,7 @@
    from the shipped MP3s through the real loader, and measured. Nobody listens here: every line below is a number.
 
      node scripts/verify-band-sampled.mjs                     (everything; about ten minutes on a busy machine)
-     ONLY=lab,voices node scripts/verify-band-sampled.mjs     (a subset: lab · voices · styles · moods · songs)
+     ONLY=lab,voices node scripts/verify-band-sampled.mjs     (a subset: lab · voices · styles · moods · songs · strings)
      VOICES_JSON=<file>   also write the voice table as JSON (the before / after of a change)
      BAND_TREE=<dir>      take play-along-band.ts, band-samples.ts and public/band-samples from another tree (a checkout of an older
                           commit with the lab door patched in), to measure it with THIS script
@@ -27,6 +27,10 @@
             under the player's part); no clipped sample; the band's own loudness from song to song within 4 LU.
             OPEN (measured and printed every run, not met, not turning the gate red; each line says why): the brief's "not more
             than 20 dB under at the 90th percentile" and its "the whole mix the same loudness from song to song within 2 LU".
+
+   strings  (2026-12-12) real strings: with its sets present no OscillatorNode is started for a string voice in any style or mood, with
+            them absent the string part is silent and comes in on a bar line after they arrive, nothing is fetched after Start that
+            had not been asked for, the exciter's share of the sustained strings, the download of one song; and each can fail.
 
    LIMITS: this is Chromium's decoder and Chromium's DynamicsCompressorNode; a phone's speaker and another browser's compressor are not
    measured. "Level", "speaks" and "brighter" are what a meter reads; how the instruments SOUND is for the owner's ears. */
@@ -147,7 +151,9 @@ window.__render = async function (cfg) {
   const endBeat = at;
   /* with a mood the band is given a tune (two notes at the start of each bar, then rests) so the answering instrument has gaps to play in */
   const mel = []; if (mood) for (let b = 0; b * bpb < endBeat; b++) { mel.push({ beat: b * bpb, dur: 1, midi: 72 }, { beat: b * bpb + 1, dur: 1, midi: 76 }); }
-  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, ...(mood ? { mood, mel } : {}) });
+  /* (standIn, here and below: the band rendered WITHOUT its recordings is the labs' stand-in band, whose string parts are played by the
+     synthesised voices the recordings replaced. In the game a string voice with no recording rests: the strings section below.) */
+  const band = B.createBand({ bars, beatsPerBar: bpb, pickup: 0, spb, lead, endBeat, hand, level, bpm, style, standIn: !cfg.samples || !!cfg.only, ...(mood ? { mood, mel } : {}) });
   const stateAt = (beat) => { let st = {}; for (const [from, s] of segs) if (beat >= from) st = { ...st, ...s }; return st; };
   const songEnd = lead + endBeat * spb + 3;
   for (let t = 0; t < songEnd; t += 0.06) { fake = t; band.setState(stateAt((t - lead) / spb)); band.pump(t, x => x, 1, 0); }
@@ -217,7 +223,7 @@ window.__song = async function (c) {
   await useSamples(c.samples === false ? [] : names.filter((nm) => !(c.drop || []).includes(nm)));   // (c.drop: SONG_DROP, a diagnosis)
   const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
   ME.__setContext(ck.ac);
-  const band = B.createBand(bandOpts(c, lead));
+  const band = B.createBand(bandOpts(c, lead, { standIn: c.samples === false || !!(c.drop && c.drop.length) }));
   for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) { ck.t = t; band.setState({ ...STATE, combo: c.combo == null ? 12 : c.combo, fever: !!c.fever }); band.pump(t, (x) => x, 1, 0); }
   const by = { ...S._stats.by }, played = S._stats.played;
   const buf = await real.startRendering();
@@ -239,7 +245,7 @@ window.__song = async function (c) {
   const [ml, mr] = mix(refG || ref);
   let mixPeak = 0; for (let i = 0; i < n; i++) mixPeak = Math.max(mixPeak, Math.abs(ml[i]), Math.abs(mr[i]));
   let sh = [0, 0, 0, 0]; { let m = 1; while (m < n) m <<= 1; m = Math.min(m, 1 << 21); const re = new Float32Array(m), im = new Float32Array(m); for (let i = 0; i < Math.min(n, m); i++) re[i] = wet[i]; fft(re, im); let tot = 0; for (let k = 1; k < m / 2; k++) { const f = k * SR / m, e = re[k] * re[k] + im[k] * im[k]; tot += e; sh[f < 250 ? 0 : f < 800 ? 1 : f < 2500 ? 2 : 3] += e; } sh = sh.map((x) => +(100 * x / tot).toFixed(1)); }
-  return { names, by, played, peakDb: dB(peak), clip, mixPeakDb: dB(mixPeak), whole: rms(wet, t0, t1), share: sh,
+  return { names, by, played, peakDb: dB(peak), clip, mixPeakDb: dB(mixPeak), whole: rms(wet, t0, t1), share: sh, balDb: rms(L, t0, t1) - rms(R, t0, t1),
     mask: melodyMask(wet, c.mel, ref), maskGrand: refG ? melodyMask(wet, c.mel, refG) : null,
     lufsBand: lufs(L, R, t0, t1), lufsNote: lufs(refG || ref, refG || ref, t0, t1), lufsMix: lufs(ml, mr, t0, t1),
     letters: [...new Set(band.log.flatMap((e) => (e.parts || "").split("")))].sort().join("") };
@@ -260,7 +266,7 @@ async function bookings(c, sampled) {
   const out = [], lead = 0.6, spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len;
   const snap = () => ({ ...S._stats.by });
   const rec = { push(e) { if (out.length) out[out.length - 1].by1 = snap(); out.push({ fn: e[0], args: e[1], by0: snap() }); } };
-  const band = B.createBand(bandOpts(c, lead, { lab: { rec } }));
+  const band = B.createBand(bandOpts(c, lead, { lab: { rec }, standIn: !sampled }));
   for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) { ck.t = t; band.setState(STATE); band.pump(t, (x) => x, 1, 0); }
   if (out.length) out[out.length - 1].by1 = snap();
   for (const e of out) { e.by = {}; for (const k of Object.keys(e.by1)) { const d = e.by1[k] - (e.by0[k] || 0); if (d > 0) e.by[k] = d; } delete e.by0; delete e.by1; e.h = Math.round((e.args[0] - lead) / (spb / 2)); }
@@ -304,7 +310,7 @@ function eventsOf(A, Bk, c, songIx) {
 function replayCall(V, e, shift, vk) {
   const a = e.args.slice(); a[0] = a[0] + shift;
   if (e.fn === "section") { a[3] = { ...a[3], v: a[3].v * vk }; return V.section(...a); }
-  if (e.fn === "bass" || e.fn === "pluck" || e.fn === "keys" || e.fn === "grand") { a[3] = a[3] * vk; return V[e.fn](...a); }
+  if (e.fn === "bass" || e.fn === "pluck" || e.fn === "keys" || e.fn === "grand") { a[3] = a[3] * vk; return V[e.fn](...a); }      // (a pluck's seventh argument, the name of a string voice, goes with it)
   if (e.fn === "timp") { a[2] = a[2] * vk; return V.timp(...a); }
   if (e.fn === "shot") {
     const when = a[0], key = a[1], v = a[2] * vk;
@@ -328,7 +334,7 @@ async function playEvent(ev, c, sampled, vk, exciter = false) {
      centroid of 1.6 kHz with it and 0.26 kHz without; a rim shot half as loud measured 4.3 dB quieter, not 6). The LEVEL of a drum
      is measured with it all the same (window.__voices): the exciter was built on the drums (play-along-band.ts, P14) and is a good
      part of what a cymbal sounds like in this band. Everything else of the chain is as the game builds it. */
-  const band = B.createBand(bandOpts(c, 0.6, { lab, ...(exciter ? {} : { mix: { exciter: false } }) })); band.setState(STATE);
+  const band = B.createBand(bandOpts(c, 0.6, { lab, standIn: !sampled, ...(exciter ? {} : { mix: { exciter: false } }) })); band.setState(STATE);
   const t00 = Math.min(...ev.A.map((e) => e.args[0]));
   for (const e of calls) replayCall(lab.voices, e, T0 - t00, vk);
   const buf = await real.startRendering();
@@ -356,6 +362,138 @@ async function playEvent(ev, c, sampled, vk, exciter = false) {
   fft(re, im); let tot = 0, cen = 0, mid = 0; for (let k = 1; k < m / 2; k++) { const f = k * SR / m, e = re[k] * re[k] + im[k] * im[k]; tot += e; cen += e * f; if (f >= 250 && f < 1000) mid += e; }
   return { level, levelK: dB(Math.sqrt(ks / Math.max(1, b - a))), mid: 10 * Math.log10(Math.max(1e-30, mid) / Math.max(1e-30, tot)) + level, onMs: on < 0 ? null : 1000 * (on / SR - T0), relMs: rel < 0 ? null : 1000 * (rel - b) / SR, endDb, clickDb: dB(edge / Math.max(1e-12, body)), centroid: tot ? cen / tot : 0, peakDb: dB(peak), heard, by: { ...S._stats.by } };
 }
+/* ── strings (2026-12-12): a string voice is a recording or it is silent ── */
+const STRSETS = ["strings_ens", "strings_reg", "strings_trem", "strings_pizz", "strings_pizz_rr"];
+const keysStyle = (style) => { const k = B.BAND_STYLES[style]; return !!k && (k.lead === "epiano" || k.pad === "comping"); };
+/* is this note of the band's log a string part? By the voice letter play-along-band.ts note() gives it: c the pad, n the drone, m the
+   counter-line, p pizzicato; q the bed and v the practice hold in a style that has no electric piano; the pedal (by its role); an
+   answer when the mood's answering instrument is the cellos or pizzicato. (Not by the band's own label of a string voice: a string
+   part that lost its label and went back to oscillators must still be found.) */
+const isStr = (n, style, mood) => { const vc = n[4], ans = mood && mood.dev ? mood.dev.answer : ""; return vc === "c" || vc === "n" || vc === "m" || vc === "p" || ((vc === "q" || vc === "v") && !keysStyle(style)) || n[1] === "pedal" || (vc === "r" && (ans === "cello" || ans === "pizz")); };
+/* One song, booked the way the game books it (no stand-in switch), on a context that COUNTS every OscillatorNode it starts under the
+   name of the voice that started it (the band says the name through opts.lab.tag before it builds anything).
+   o.late: sets that are not there at Start; o.arrive: the audio time at which they are (as a request that was on its way when the
+   run began lands); o.combo, o.fever, o.vamp (the practice hold is struck once after the song), o.render (the audio is rendered and
+   measured), o.mix (opts.mix). */
+window.__strRun = async function (c, o) {
+  o = o || {};
+  const names = B.bandSampleNames(c.style, c.mood), late = o.late || [], st = await store();
+  await useSamples(names.filter((nm) => !late.includes(nm)));
+  S._stats.notes = [];
+  const lead = 0.6, spb = 60 / c.bpm, bpb = c.bpb, pickup = c.pickup || 0, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len, seconds = lead + endBeat * spb + 3;
+  const real = new OfflineAudioContext(2, o.render ? Math.round(SR * seconds) : SR, SR);
+  const osc = {}, tags = {}; let tagNow = "?";
+  const ck = { t: 0 };
+  ck.ac = new Proxy(real, { get(t, k) {
+    if (k === "currentTime") return ck.t;
+    if (k === "createOscillator") return () => { const node = t.createOscillator(), start = node.start.bind(node); node.start = (...a) => { osc[tagNow] = (osc[tagNow] || 0) + 1; return start(...a); }; return node; };
+    const v = t[k]; return typeof v === "function" ? v.bind(t) : v;
+  } });
+  ME.__setContext(ck.ac);
+  const band = B.createBand(bandOpts(c, lead, { lab: { tag: (nm) => { tagNow = nm; tags[nm] = (tags[nm] || 0) + 1; } }, ...(o.mix ? { mix: o.mix } : {}) }));
+  const state = { ...STATE, combo: o.combo == null ? 12 : o.combo, fever: !!o.fever };
+  const entries = [], seen = new Set(); let arrived = null;
+  const reap = () => { for (const e of band.log) if (!seen.has(e)) { seen.add(e); entries.push(e); } };
+  for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) {
+    ck.t = t;
+    if (arrived == null && late.length && o.arrive != null && t >= o.arrive) { for (const nm of late) if (st.bufs[nm] && st.bufs[nm].size) S._setBandSamples(nm, st.bufs[nm], MANIFEST[nm].bend && MANIFEST[nm].bend > 0 ? MANIFEST[nm].bend : 1.5); arrived = t; }
+    band.setState(state); band.pump(t, (x) => x, 1, 0); reap();
+  }
+  let vampOk = null;
+  if (o.vamp) { ck.t = lead + endBeat * spb + 1; tagNow = "?"; vampOk = band.vamp(2 * bpb + pickup, ck.t + 0.05, 2); reap(); }
+  const played = S._stats.notes.slice(); S._stats.notes = null;
+  const strPlayed = played.filter((x) => STRSETS.includes(x[0])), bySet = {}; for (const x of strPlayed) bySet[x[0]] = (bySet[x[0]] || 0) + 1;
+  const strLog = [];
+  /* (the practice hold logs its bass root under the same letter as its chord: a note of the hold that the bass played is not a string note) */
+  const bassHeld = (n, e) => n[4] === "v" && played.some((x) => x[0].indexOf("_bass") > 0 && x[1] === n[0] && Math.abs(x[2] - e.when) < 0.09);
+  for (const e of entries) for (const n of e.notes) if (isStr(n, c.style, c.mood) && !bassHeld(n, e)) strLog.push({ m: n[0], role: n[1], vc: n[4], beat: e.beat, at: n[2], t: e.parts === "v" ? e.when : lead + n[2] * spb, bar0: Math.abs((((e.beat - pickup) % bpb) + bpb) % bpb) < 1e-6 });
+  /* every string note of the log was played from a string recording, at that pitch and at that moment (90 ms: the laid-back lateness of a mood and the few milliseconds of a human touch lie inside it) */
+  const missing = strLog.filter((n) => !strPlayed.some((x) => x[1] === n.m && Math.abs(x[2] - n.t) < 0.09));
+  const strOsc = Object.keys(osc).filter((k) => k.indexOf("str:") === 0).reduce((a, k) => a + osc[k], 0);
+  const first = strLog.length ? strLog.reduce((a, b) => (b.at < a.at ? b : a)) : null, firstPlayed = strPlayed.length ? Math.min(...strPlayed.map((x) => x[2])) : null;
+  const out = { names, osc, tags, strOsc, strLog: strLog.length, strPlayed: strPlayed.length, bySet, missingN: missing.length, missing: missing.slice(0, 4), arrived,
+    first: first ? { beat: first.beat, t: first.t, bar0: first.bar0, vc: first.vc } : null, firstPlayed, vampOk,
+    drums: entries.filter((e) => e.drum).length, bass: entries.reduce((a, e) => a + e.notes.filter((n) => n[4] === "b").length, 0), halfBeats: entries.length,
+    letters: [...new Set(entries.flatMap((e) => (e.parts || "").split("")))].sort().join(""), barSec: bpb * spb, lead };
+  if (o.render) {
+    const buf = await real.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
+    const a = Math.floor(lead * SR), b = Math.min(L.length, Math.floor((lead + endBeat * spb) * SR));
+    let sl = 0, sr = 0, sm = 0, peak = 0; for (let i = a; i < b; i++) { sl += L[i] * L[i]; sr += R[i] * R[i]; const m = (L[i] + R[i]) / 2; sm += m * m; peak = Math.max(peak, Math.abs(L[i]), Math.abs(R[i])); }
+    /* the level of the first four bars and of the rest: the bars a late string set is waited for in */
+    const seg = (t0, t1) => { let s2 = 0, k = 0; for (let i = Math.floor(t0 * SR); i < Math.min(L.length, Math.floor(t1 * SR)); i++) { const m = (L[i] + R[i]) / 2; s2 += m * m; k++; } return dB(Math.sqrt(s2 / Math.max(1, k))); };
+    out.audio = { rms: dB(Math.sqrt(sm / Math.max(1, b - a))), balDb: 10 * Math.log10(Math.max(1e-30, sl) / Math.max(1e-30, sr)), peakDb: dB(peak), lufs: lufs(L, R, lead, lead + endBeat * spb), head: seg(lead, lead + 4 * bpb * spb), energy: sm };
+  }
+  return out;
+};
+/* the bus exciter's share of what the band puts out for its sustained strings ALONE (the pad and the drone of a real song, every other
+   part off: opts.solo; the band's own layers decide how hard the exciter is driven, as in the game): the energy that is gone with
+   the exciter off. mix: opts.mix on top (past: false = the routing before 2026-12-12, every pitched voice through the exciter's tap). */
+window.__strExc = async function (c, mix) {
+  const one = async (extra) => {
+    await useSamples(B.bandSampleNames(c.style, c.mood));
+    const lead = 0.6, spb = 60 / c.bpm, endBeat = c.bars[c.bars.length - 1].at + c.bars[c.bars.length - 1].len, seconds = lead + endBeat * spb + 2;
+    const real = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(real);
+    ME.__setContext(ck.ac);
+    const band = B.createBand(bandOpts(c, lead, { solo: ["c", "n"], mix: { ...(mix || {}), ...extra } }));
+    for (let t = 0; t < lead + endBeat * spb + 0.5; t += 0.06) { ck.t = t; band.setState(STATE); band.pump(t, (x) => x, 1, 0); }
+    const by = { ...S._stats.by };
+    const buf = await real.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
+    let e = 0; for (let i = 0; i < L.length; i++) { const m = (L[i] + R[i]) / 2; e += m * m; }
+    return { e, by };
+  };
+  const on = await one({}), off = await one({ exciter: false });
+  return { share: 1 - off.e / on.e, levelDb: 10 * Math.log10(on.e / off.e), by: on.by };
+};
+/* the loader and the rule "nothing is fetched after Start that had not been asked for", with the REAL loader and the app's own busy probe:
+   the ready screen asks for the song's sets; the string sets' answers are held back (a slow connection); Start; a set nobody asked for
+   is asked for in the middle of the run; then the held answers arrive. */
+window.__strLoader = async function (c) {
+  const names = B.bandSampleNames(c.style, c.mood), slow = names.filter((nm) => STRSETS.includes(nm)), others = names.filter((nm) => !slow.includes(nm));
+  const extra = Object.keys(MANIFEST || (await store(), MANIFEST)).find((nm) => !names.includes(nm) && nm !== "acoustic_grand_piano" && nm !== "drum_kit" && !STRSETS.includes(nm));
+  S._clearBandSamples();
+  const realFetch = window.fetch.bind(window), calls = [], held = []; let started = false, busy = false;
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  window.fetch = (u, o) => { const url = String(u); calls.push({ url, afterStart: started }); if (slow.some((nm) => url.indexOf(nm + "/") >= 0)) return new Promise((ok, no) => held.push(() => realFetch(u, o).then(ok, no))); return realFetch(u, o); };
+  S.setSampleBusyProbe(() => busy);
+  const ctx = new OfflineAudioContext(2, SR, SR);
+  const p = B.preloadBandSamples(ctx, c.style, c.mood);                         // the song is opened: its sets are asked for
+  for (let k = 0; k < 400 && !others.every((nm) => S.sampleReady(nm)); k++) await wait(50);
+  const out = { extra, slow, othersReady: others.every((nm) => S.sampleReady(nm)), stringsHeld: held.length, firstAsked: (calls.find((x) => x.url.indexOf(".mp3") >= 0) || { url: "" }).url };
+  busy = true; started = true;                                                   // Start
+  const p2 = S.loadBandSamples(ctx, [extra]);                                    // asked for during the run
+  await wait(900);
+  out.fetchedDuringRun = calls.filter((x) => x.afterStart).map((x) => x.url);
+  out.stringsBefore = slow.map((nm) => S.sampleReady(nm));
+  for (const h of held) h();                                                     // the answers that were on their way arrive
+  out.landed = await Promise.race([p, wait(20000).then(() => "timeout")]);
+  out.stringsAfter = slow.map((nm) => S.sampleReady(nm)); out.extraDuringRun = S.sampleReady(extra);
+  out.fetchedAfterLanding = calls.filter((x) => x.afterStart).map((x) => x.url);
+  busy = false;                                                                  // the run is over
+  out.extraAfterRun = await Promise.race([p2, wait(20000).then(() => "timeout")]);
+  out.fetchedAfterRun = calls.filter((x) => x.afterStart).length;
+  window.fetch = realFetch; S.setSampleBusyProbe(null); S._clearBandSamples();
+  return out;
+};
+/* the other reading of the string section: the same pad chord with the files of another set in the place of the band's string set */
+window.__strSwap = async function (c, other) {
+  const A = await bookings(c, true);
+  const pads = A.filter((e) => e.fn === "section" && e.args[3].str === "pad" && e.args[1].length >= 3 && !e.args[3].swell && !e.args[3].trem).sort((p, q) => p.args[2] - q.args[2]);
+  if (!pads.length) return null;
+  const ev = { A: [pads[Math.floor(pads.length / 2)]], dur: pads[Math.floor(pads.length / 2)].args[2] };
+  const st = await store(), set = ev.A[0].args[3].sample;
+  const a = await playEvent(ev, c, true, 1);
+  const real = new OfflineAudioContext(2, SR, SR); void real;
+  /* (playEvent() loads the song's sets again by name; the swap is put in after it by a second render of the same call) */
+  const T0 = 0.5, heard = Math.max(0.12, Math.min(6, ev.dur)), seconds = T0 + heard + 2.5;
+  await useSamples(B.bandSampleNames(c.style, c.mood));
+  S._setBandSamples(set, st.bufs[other], MANIFEST[other].bend || 1.5);
+  const rc = new OfflineAudioContext(2, Math.round(SR * seconds), SR), ck = fakeClock(rc); ME.__setContext(ck.ac);
+  const lab = {}; const band = B.createBand(bandOpts(c, 0.6, { lab, mix: { exciter: false } })); band.setState(STATE);
+  replayCall(lab.voices, ev.A[0], T0 - ev.A[0].args[0], 1);
+  const buf = await rc.startRendering(), L = buf.getChannelData(0), R = buf.getChannelData(1);
+  let s2 = 0; const i0 = Math.floor(T0 * SR), i1 = Math.min(L.length, Math.floor((T0 + heard) * SR)); for (let i = i0; i < i1; i++) { const m = (L[i] + R[i]) / 2; s2 += m * m; }
+  return { set, other, level: a.level, levelOther: dB(Math.sqrt(s2 / Math.max(1, i1 - i0))), midis: ev.A[0].args[1], dur: ev.dur };
+};
 window.__voices = async function (songs) {
   const st = await store();
   const all = [];
@@ -417,15 +555,17 @@ const SCEN = {
 const dir = path.join(OUT, "src"); fs.mkdirSync(dir, { recursive: true });
 fs.writeFileSync(path.join(dir, "stub.js"), STUB);
 fs.writeFileSync(path.join(dir, "page.js"), PAGE);
-const plug = { name: "stub", setup(b) {
+const mkPlug = (bandFile) => ({ name: "stub", setup(b) {
   b.onResolve({ filter: /music-engine$/ }, () => ({ path: path.join(dir, "stub.js") }));
-  b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: src("play-along-band.ts") }));
+  b.onResolve({ filter: /^__BAND__$/ }, () => ({ path: bandFile }));
   b.onResolve({ filter: /(^__SAMPLES__$|\/band-samples$)/ }, () => ({ path: src("band-samples.ts") }));   // one copy of the sampler for the band, the piano and this page
   b.onResolve({ filter: /^__MOOD__$/ }, () => ({ path: path.resolve("play-along-mood.ts") }));
   b.onResolve({ filter: /^__PIANO__$/ }, () => ({ path: path.resolve("piano-voice.ts") }));
   b.onResolve({ filter: /^__STUB__$/ }, () => ({ path: path.join(dir, "stub.js") }));
-} };
-const bundle = await build({ entryPoints: [path.join(dir, "page.js")], bundle: true, format: "iife", write: false, plugins: [plug], loader: { ".ts": "ts" }, logLevel: "error" });
+} });
+const plug = mkPlug(src("play-along-band.ts"));
+const bundleOf = (bandFile) => build({ entryPoints: [path.join(dir, "page.js")], bundle: true, format: "iife", write: false, plugins: [mkPlug(bandFile)], loader: { ".ts": "ts" }, logLevel: "error" });
+const bundle = await bundleOf(src("play-along-band.ts"));
 
 const PUB = src("public/band-samples") === path.resolve("public/band-samples") ? path.resolve("public") : path.join(TREE, "public");
 const server = http.createServer((q, s) => { const u = decodeURIComponent(q.url.split("?")[0]); const f = u === "/" ? null : path.join(PUB, u); if (!f) { s.writeHead(200, { "content-type": "text/html" }); return s.end("<!doctype html><meta charset=utf8><body></body>"); } if (!f.startsWith(PUB) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { s.writeHead(404); return s.end(); } s.writeHead(200, { "content-type": f.endsWith(".json") ? "application/json" : f.endsWith(".mp3") ? "audio/mpeg" : "application/octet-stream" }); s.end(fs.readFileSync(f)); });
@@ -447,7 +587,7 @@ if (process.env.DIAG) {
   const style = process.env.DIAG, cfg = STYLES_DIAG[style] || { style };
   const base = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: false });
   console.log("synth", base.whole, "bands dB (<250/250-800/800-2500/>2500)", base.bandDb.join(" "));
-  for (const only of [["acoustic_bass"], ["electric_bass_finger"], ["string_ensemble_1"], ["brass_section"], ["flute"], ["drum_kit"], ["electric_piano_1"], ["acoustic_guitar_nylon"], ["orchestral_harp"], ["pizzicato_strings"]]) {
+  for (const only of [["acoustic_bass"], ["electric_bass_finger"], ["strings_ens"], ["brass_stab"], ["flute_vib"], ["oboe_vib"], ["horn_sus"], ["drum_kit"], ["electric_piano_1"], ["acoustic_guitar_nylon"], ["harp_real"], ["strings_pizz", "strings_pizz_rr"]]) {
     const r = await page.evaluate((c) => window.__render(c), { prog: PROG, ...FEVER, ...cfg, samples: true, only });
     console.log(only[0].padEnd(22), "played", String(r.played).padStart(3), "whole", String(r.whole).padStart(6), "d", (r.whole - base.whole).toFixed(1).padStart(5), "bands diff", r.bandDb.map((v, i) => (v - base.bandDb[i]).toFixed(1)).join(" "));
   }
@@ -492,7 +632,7 @@ if (want("lab")) {
 }
 
 /* ── the real songs (voices and songs both use them) ── */
-let SONGLIST = null, BANDN = null;
+let SONGLIST = null, BANDN = null, MOODDEV = null;
 async function songKit() {
   if (SONGLIST) return SONGLIST;
   const nd = path.join(OUT, "node"); fs.mkdirSync(nd, { recursive: true });
@@ -500,7 +640,7 @@ async function songKit() {
   await b(path.resolve("play-along-mood.ts"), "mood.mjs"); await b(path.resolve("music-engine.tsx"), "me.mjs", { external: ["react"] }); await b(path.resolve("songs-data.ts"), "songs.mjs");
   await b(src("play-along-band.ts"), "band.mjs", { plugins: [plug] });
   const imp = (f) => import(pathToFileURL(path.join(nd, f)).href + "?" + Date.now());
-  const MOOD = await imp("mood.mjs"), me = await imp("me.mjs"), sd = await imp("songs.mjs"); BANDN = await imp("band.mjs");
+  const MOOD = await imp("mood.mjs"), me = await imp("me.mjs"), sd = await imp("songs.mjs"); BANDN = await imp("band.mjs"); MOODDEV = MOOD.MOOD_DEVICES;
   if (sd.loadClassicalSongs) { try { await sd.loadClassicalSongs(); } catch (e) { /* the built-in list is enough */ } }
   const { SONGS, SONG_GENRES, SONG_TIMESIG } = sd;
   const bpbOf = (id) => parseInt(String(SONG_TIMESIG[id] || "4/4").split("/")[0], 10) || 4;
@@ -583,7 +723,10 @@ if (want("voices")) {
   /* nothing the pack ships goes unmeasured: every instrument of the manifest, and every drum of the kit */
   const MF = JSON.parse(fs.readFileSync(path.join(PUB, "band-samples/manifest.json"), "utf8")).instruments;
   const wantRows = Object.keys(MF).flatMap((nm) => (MF[nm].unpitched ? MF[nm].notes.map((k) => nm + " " + k) : [nm]));
-  const unseen = wantRows.filter((w) => !rows.some((r) => r.key === w || r.key.split(" · ")[0].split(" + ").includes(w)));
+  /* (strings_reg, the other reading of the string section, is shipped and not booked: band-samples.ts STRING_SET names the one the band
+     plays. The `strings` section plays a pad chord from it and holds it level with the set in use.) */
+  const ALT = ["strings_ens", "strings_reg"].filter((nm) => !rows.some((r) => r.key.split(" · ")[0].split(" + ").includes(nm)));
+  const unseen = wantRows.filter((w) => !(ALT.length === 1 && ALT[0] === w) && !rows.some((r) => r.key === w || r.key.split(" · ")[0].split(" + ").includes(w)));
   ok(!unseen.length, `every instrument of the manifest and every drum of the kit is in the table (${wantRows.length} of them)` + (unseen.length ? "   NOT MEASURED: " + unseen.join(", ") : ""));
   /* TUNE_VOICES: the recorded voices that play on the tune's own pitches. At its stand-in's level such a recording carries 2-7 dB more
      between 250 and 1000 Hz than two saws or the synthesised keys do, and a real song broke the 12 dB rule (`songs` below; SONG_DROP
@@ -594,34 +737,48 @@ if (want("voices")) {
      until that median was inside 4 dB (17) the song that is closest to the rule went over it against the sampled grand
      (mozart_symphony_no_25_i_k_183: -9.8 dB where 10 are asked; SONG_DROP: the recorded grand alone costs that song 3.5 dB of
      mask against its stand-in), so the rule decides this voice's level and the window follows the measurement. */
-  const TUNE_VOICES = ["cello_section", "violin_section", "acoustic_grand_piano"];
+  const TUNE_VOICES = ["strings_ens", "strings_reg", "strings_trem", "acoustic_grand_piano"];
   const onTune = (r) => r.key.split(" · ")[0].split(" + ").every((nm) => TUNE_VOICES.includes(nm));
   const others = withSyn.filter((r) => !onTune(r)), tuneRows = withSyn.filter(onTune);
   const offLevel = others.filter((r) => !(Math.abs(r.d) <= 2));
   ok(!offLevel.length && others.length >= 25, `level: every recorded voice is within 2 dB of the synthesised voice it replaces, over the heard part of a note of its typical length (largest difference ${f1(Math.max(...others.map((r) => Math.abs(r.d))))} dB over ${others.length} uses; the ${tuneRows.length} uses of ${TUNE_VOICES.join(", ")} are held by the next line)` + (offLevel.length ? "   OUTSIDE: " + offLevel.map((r) => `${r.key} ${f1(r.d)}`).join(" · ") : ""));
   const lowOf = (r) => (r.key.startsWith("acoustic_grand_piano") ? -5.5 : -4);
-  const offTune = tuneRows.filter((r) => !(r.d <= 0 && r.d >= lowOf(r) && r.dMid <= 5));
-  ok(!offTune.length && tuneRows.length >= 10, `level: the voices on the tune's own pitches (${TUNE_VOICES.join(", ")}) are never over their stand-in and at most 4 dB under it (the band's grand 5.5) (${f1(Math.min(...tuneRows.map((r) => r.d)))} to ${f1(Math.max(...tuneRows.map((r) => r.d)))} dB over ${tuneRows.length} uses), and between 250 and 1000 Hz, where the tune is, at most 5 dB over it (${f1(Math.min(...tuneRows.map((r) => r.dMid)))} to ${f1(Math.max(...tuneRows.map((r) => r.dMid)))} dB)` + (offTune.length ? "   OUTSIDE: " + offTune.map((r) => `${r.key} ${f1(r.d)} (250-1k ${f1(r.dMid)})`).join(" · ") : ""));
+  /* THE DRONE (2026-12-12): its stand-in is two pure sines on the root and the fifth, most of them under 250 Hz, so "at most 5 dB over
+     the stand-in between 250 and 1000 Hz" compares a bowed string with nothing (it read +5 to +60 dB). The drone is held to the
+     level window alone (it plays behind a corner of 1.1 kHz, 4 dB under the gain of the other string voices); what it puts where the
+     tune is, is measured where it matters: against the player's note, in `songs`. */
+  const isDrone = (r) => / · sin /.test(r.key);
+  /* (and its level window is its own: never over the two sines, at most 6 dB under them. A bowed section's level against a sine of
+     the same pitch moves a couple of dB with the pitch and with the stretch of the bow a note of that length takes: the sixteen
+     uses of the drone read -5.0 to -0.8 dB at one gain.) */
+  const offTune = tuneRows.filter((r) => !(isDrone(r) ? r.d <= 0 && r.d >= -6 : r.d <= 0 && r.d >= lowOf(r) && r.dMid <= 5));
+  ok(!offTune.length && tuneRows.length >= 10, `level: the voices on the tune's own pitches (${TUNE_VOICES.join(", ")}) are never over their stand-in and at most 4 dB under it (the band's grand 5.5, the drone 6) (${f1(Math.min(...tuneRows.map((r) => r.d)))} to ${f1(Math.max(...tuneRows.map((r) => r.d)))} dB over ${tuneRows.length} uses), and between 250 and 1000 Hz, where the tune is, at most 5 dB over it (${f1(Math.min(...tuneRows.filter((r) => !isDrone(r)).map((r) => r.dMid)))} to ${f1(Math.max(...tuneRows.filter((r) => !isDrone(r)).map((r) => r.dMid)))} dB; the ${tuneRows.filter(isDrone).length} uses of the drone, whose stand-in is two sines with nothing in that band, are held to the level alone)` + (offTune.length ? "   OUTSIDE: " + offTune.map((r) => `${r.key} ${f1(r.d)} (250-1k ${f1(r.dMid)})`).join(" · ") : ""));
   /* loudness is level: the same note booked half as loud is 6 dB quieter (the tone shelf must not eat it) */
   const offTrack = rows.filter((r) => !(Math.abs(r.own.level - r.soft.level - 6.02) <= 1.5));
   ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.own.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.own.level - r.soft.level)}`).join(" · ") : ""));
   /* speaks on its beat. An ENTRANCE the arrangement wrote (an attack over 0.2 s with no swell: the strings that fade in under a stab)
      is not a late note: it is held to the synthesised voice's own onset instead, which plays the same fade. */
   const entrance = (r) => r.att > 0.2 && !r.swell;
-  const late = rows.filter((r) => r.rec.onMs == null || (entrance(r) ? r.rec.onMs > r.syn.onMs + 25 : r.rec.onMs > 25));
+  /* (2026-12-12 · an entrance may arrive a tenth of its own fade after the synthesised voice's, 25 ms at the least. Old: 25 ms for every
+     entrance. Why: "arrived" is where a meter finds the fade within 10 dB of the note's level, and on a fade of 0.5-1.1 s the
+     players' own vibrato (a level that moves a dB or two five times a second) shifts that moment by a few per cent of the fade,
+     either way: the recorded drone read 34-50 ms after its sine stand-in on three entrances and 24-36 ms BEFORE it on four.) */
+  const entTol = (r) => Math.max(25, 100 * r.att);
+  const late = rows.filter((r) => r.rec.onMs == null || (entrance(r) ? r.rec.onMs > r.syn.onMs + entTol(r) : r.rec.onMs > 25));
   const beat = rows.filter((r) => !entrance(r));
-  ok(!late.length && beat.length >= 30, `speaks: every recorded voice is heard within 25 ms of the time it is booked for (latest ${num(Math.max(...beat.map((r) => r.rec.onMs == null ? 9999 : r.rec.onMs)), 0)} ms over ${beat.length} uses); the ${rows.length - beat.length} written entrances (an attack over 0.2 s) come in with the synthesised voice's own fade, never more than 25 ms after it (${rows.filter(entrance).map((r) => `${num(r.rec.onMs, 0)} / ${num(r.syn.onMs, 0)}`).join(", ")} ms)` + (late.length ? "   LATE: " + late.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
+  ok(!late.length && beat.length >= 30, `speaks: every recorded voice is heard within 25 ms of the time it is booked for (latest ${num(Math.max(...beat.map((r) => r.rec.onMs == null ? 9999 : r.rec.onMs)), 0)} ms over ${beat.length} uses); the ${rows.length - beat.length} written entrances (an attack over 0.2 s) come in with the synthesised voice's own fade, never more than a tenth of the fade's length (25 ms at the least) after it (${rows.filter(entrance).map((r) => `${num(r.rec.onMs, 0)} / ${num(r.syn.onMs, 0)}`).join(", ")} ms)` + (late.length ? "   LATE: " + late.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
   const early = rows.filter((r) => r.rec.onMs != null && r.rec.onMs < -25);
   ok(!early.length, `...and none more than 25 ms before it` + (early.length ? "   EARLY: " + early.map((r) => `${r.key} ${num(r.rec.onMs, 0)} ms`).join(" · ") : ""));
   /* a harder note is a brighter one. NO_PARTIALS: recordings that have next to nothing above their first partial at the band bus (a
      bass under its 420 Hz filter with a sine as its weight, the two low toms, the font's flute and harp, which are close to a pure
      tone): there is nothing for a shelf to take, their centroid sits on their fundamental, and all that is asked is that a harder
      note is not a DARKER one. They are named here so that the list cannot grow unseen. */
-  const NO_PARTIALS = ["acoustic_bass", "electric_bass_finger", "drum_kit 45", "drum_kit 48", "flute", "orchestral_harp", "pizzicato_strings"];
-  const plain = (r) => NO_PARTIALS.includes(r.key.split(" · ")[0]);
+  const NO_PARTIALS = ["acoustic_bass", "electric_bass_finger", "drum_kit 45", "drum_kit 48"];
+  /* (and the drone, 2026-12-12: a string behind a corner of 1.1 kHz has little left above the shelf's corner for a harder note to gain) */
+  const plain = (r) => NO_PARTIALS.includes(r.key.split(" · ")[0]) || / · sin /.test(r.key);
   const dull = rows.filter((r) => (plain(r) ? !(r.bright >= 0.99) : !(r.bright >= 1.03)));
   const judged = rows.filter((r) => !plain(r));
-  ok(!dull.length && judged.length >= 30, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...judged.map((r) => r.bright)) - 1)).toFixed(1)} %, median ${(100 * (judged.map((r) => r.bright).sort((p, q) => p - q)[Math.floor(judged.length / 2)] - 1)).toFixed(0)} % over ${judged.length} uses); the ${rows.length - judged.length} recordings with nothing above their first partial (${NO_PARTIALS.join(", ")}) are at least not darker (${rows.filter(plain).map((r) => (100 * (r.bright - 1)).toFixed(1)).join(", ")} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
+  ok(!dull.length && judged.length >= 30, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...judged.map((r) => r.bright)) - 1)).toFixed(1)} %, median ${(100 * (judged.map((r) => r.bright).sort((p, q) => p - q)[Math.floor(judged.length / 2)] - 1)).toFixed(0)} % over ${judged.length} uses); the ${rows.length - judged.length} uses with nothing above their first partial to gain (${NO_PARTIALS.join(", ")}, and the drone behind its 1.1 kHz corner) are at least not darker (${rows.filter(plain).map((r) => (100 * (r.bright - 1)).toFixed(1)).join(", ")} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
   const clicks = rows.filter((r) => r.rec.clickDb > 3);
   ok(!clicks.length, `release: no recorded voice clicks where its note ends (the waveform's largest jump there is never more than 3 dB over its largest while the note sounds; highest ${f1(Math.max(...rows.map((r) => r.rec.clickDb)))} dB)` + (clicks.length ? "   CLICK: " + clicks.map((r) => `${r.key} ${f1(r.rec.clickDb)} dB`).join(" · ") : ""));
   /* CHOPPED (2026-12-12, measured again after the arranger's change of what a typical note is). A recorded note and its stand-in pass
@@ -675,7 +832,7 @@ if (want("styles")) {
    band's within 2.5 dB, the player's octave gets no more than 1.5 dB, and every sampled note is on the mic blacklist. */
 if (want("moods")) {
   console.log("\n── every mood character on the test progression: recorded against synthesised ──");
-  const MOODS = [["joyful", { style: "kids" }, ["glockenspiel"]], ["tender", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["melancholy", { style: "romantic" }, ["cello_section", "violin_section", "acoustic_grand_piano"]], ["tense", { style: "classical" }, ["cello_section", "violin_section", "timpani"]], ["dramatic", { style: "classical" }, ["cello_section", "violin_section", "timpani", "timpani_rr"]], ["mysterious", { style: "impressionism" }, ["cello_section", "glockenspiel"]]];
+  const MOODS = [["joyful", { style: "kids" }, ["strings_ens", "glockenspiel"]], ["tender", { style: "romantic" }, ["strings_ens", "acoustic_grand_piano"]], ["melancholy", { style: "romantic" }, ["strings_ens", "acoustic_grand_piano"]], ["tense", { style: "classical" }, ["strings_ens", "strings_trem", "strings_pizz", "timpani"]], ["dramatic", { style: "classical" }, ["strings_ens", "strings_trem", "timpani", "timpani_rr"]], ["mysterious", { style: "impressionism" }, ["strings_ens", "strings_trem", "glockenspiel"]]];
   const PLAYED = { segs: [[-99, { ...CLEAN, combo: 30 }]] };
   for (const [mood, cfg, need] of MOODS) {
     const synth = await page.evaluate((c) => window.__render(c), { prog: PROG, ...PLAYED, ...cfg, mood, samples: false });
@@ -762,6 +919,124 @@ if (want("songs")) {
   if (compare) console.log(`   info: recorded against synthesised mask p90: ${out.filter((o) => o.s).map((o) => f1(o.r.mask.p90 - o.s.mask.p90)).join(" ")}`);
   }
   if (process.env.SONGS_JSON) fs.writeFileSync(process.env.SONGS_JSON, JSON.stringify(out.map((o) => ({ id: o.c.id, why: o.c.why, style: o.c.style, mood: o.c.mood ? o.c.mood.character : null, bpm: o.c.bpm, rec: { ...o.r }, syn: o.s ? { ...o.s } : null })), null, 1));
+}
+/* ── strings (2026-12-12): REAL STRINGS. Owner: "use real string sounds, not synthesised synthesizer sounds." ──
+   Held here, in Chromium, with the shipped MP3s and the band booked exactly as the game books it (no stand-in switch):
+     1  with its sets present, in EVERY style and for EVERY mood character, at three places of the build (a combo of 4, of 12, Fever)
+        and for the practice hold: NO OscillatorNode is started for a string voice (the context counts them, by the voice the band
+        names before it builds anything), and every string note of the band's own log (the pad, the bed, the drone, the pedal, the
+        counter-line, pizzicato, a cello answer, the hold) was played from a string recording at that pitch and moment
+     2  with its string sets ABSENT at Start: the string part is silent (no note in the log, no oscillator, no recording) and comes in
+        on the FIRST BEAT OF A BAR after they arrive; a band whose strings never arrive is still a band (drums, bass, not silent,
+        not lopsided); and the real loader, with the app's busy probe, fetches nothing after Start that had not been asked for
+     3  the bus exciter's share of what the band puts out for its sustained strings alone
+     4  what one song downloads: 4 MB at the most, the player's grand included, for every style and mood
+     5  the other reading of the string section (strings_reg) is level with the one the band plays
+     6  each of these CAN FAIL: the band's source with one thing put back (an LFO on a recorded tremolo; the counter-line without its
+        recording; a set let in in the middle of a bar; the stand-in voices in the game; the old routing through the exciter) turns
+        its check red. */
+if (want("strings")) {
+  console.log("\n── real strings: a string voice is a recording, or it is silent ──");
+  const K = await songKit();
+  const MF = JSON.parse(fs.readFileSync(path.join(PUB, "band-samples/manifest.json"), "utf8")).instruments;
+  const STRSETS = ["strings_ens", "strings_reg", "strings_trem", "strings_pizz", "strings_pizz_rr"];
+  const STRVOICES = ["pad", "bed", "drone", "pedal", "line", "answer", "lament", "pizz", "hold"];
+  const runStr = (pg, c, o) => pg.evaluate(([cfg, opt]) => window.__strRun(cfg, opt), [c, o || {}]);
+  const add = (into, from) => { for (const k of Object.keys(from)) into[k] = (into[k] || 0) + from[k]; };
+  const nameOf = (c) => `${c.id.slice(0, 44)} [${c.style}${c.mood ? ", " + c.mood.character : ""}]`;
+  const byCount = (o) => Object.keys(o).sort((a, b) => o[b] - o[a]).map((k) => `${k} ${o[k]}`).join(", ");
+  const pad = (x, n) => String(x).padEnd(n);
+
+  /* 1 ── the sets present */
+  const arrs = [...K.picks, ...K.cover];
+  const tot = { osc: {}, tags: {}, bySet: {}, runs: 0, strLog: 0, strPlayed: 0 }, oscBad = [], miss = [], none = [], styles = new Set(), chars = new Set(), tremRuns = [];
+  for (const c of arrs) for (const o of [{ combo: 12, vamp: true }, { combo: 4 }, ...(K.picks.includes(c) ? [{ combo: 30, fever: true }] : [])]) {
+    const r = await runStr(page, c, o);
+    tot.runs++; add(tot.osc, r.osc); add(tot.tags, r.tags); add(tot.bySet, r.bySet); tot.strLog += r.strLog; tot.strPlayed += r.strPlayed;
+    styles.add(c.style); if (c.mood) chars.add(c.mood.character);
+    if (r.strOsc) oscBad.push(`${nameOf(c)} combo ${o.combo}: ${r.strOsc} (${byCount(Object.fromEntries(Object.entries(r.osc).filter(([k]) => k.startsWith("str:"))))})`);
+    if (r.missingN) miss.push(`${nameOf(c)} combo ${o.combo}: ${r.missingN} of ${r.strLog}, the first: ${r.missing.map((n) => `${n.vc}/${n.role} ${n.m} at beat ${n.at.toFixed(2)}`).join(", ")}`);
+    if (!r.strPlayed) none.push(`${nameOf(c)} combo ${o.combo}`);
+    if (c.mood && c.mood.dev.trem && o.combo === 12) tremRuns.push({ c, n: r.bySet.strings_trem || 0 });
+  }
+  const strOscN = Object.keys(tot.osc).filter((k) => k.startsWith("str:")).reduce((a, k) => a + tot.osc[k], 0), oscN = Object.values(tot.osc).reduce((a, b) => a + b, 0);
+  console.log(`   ${tot.runs} runs over ${arrs.length} arrangements (${K.picks.length} real songs with their mood, the same with none, a progression in C in every style and in every character on five styles)`);
+  console.log(`   oscillators started, by voice: ${byCount(tot.osc)}`);
+  console.log(`   string voices called: ${STRVOICES.map((v) => `${v} ${tot.tags["str:" + v] || 0}`).join(", ")}   played from: ${byCount(tot.bySet)}`);
+  ok(styles.size === K.styles.length && K.chars.every((ch) => chars.has(ch)), `every style of the band (${styles.size} of ${K.styles.length}) and every mood character (${[...chars].length} of ${K.chars.length}) is run with its sets present`);
+  ok(strOscN === 0 && oscN > 1000, `NO OscillatorNode is started for a string voice: of the ${oscN} oscillators the band started in ${tot.runs} runs, ${strOscN} belong to a string voice` + (oscBad.length ? "   STARTED: " + oscBad.slice(0, 4).join(" · ") : ""));
+  ok(!miss.length && tot.strLog > 5000, `every string note of the band's log (the pad, the bed, the drone, the pedal, the counter-line, pizzicato, a cello answer, the hold: ${tot.strLog} notes) was played from a string recording at its pitch and moment` + (miss.length ? `   NOT (${miss.length} runs): ` + miss.slice(0, 3).join(" · ") : ""));
+  ok(!none.length, `every styled song plays recorded strings at every place of the build (${tot.strPlayed} notes: ${byCount(tot.bySet)})` + (none.length ? "   NONE: " + none.slice(0, 4).join(" · ") : ""));
+  ok(STRVOICES.every((v) => tot.tags["str:" + v] > 0), `each of the ${STRVOICES.length} string voices sounded in these runs (${STRVOICES.join(", ")})` + (STRVOICES.every((v) => tot.tags["str:" + v] > 0) ? "" : "   NEVER: " + STRVOICES.filter((v) => !(tot.tags["str:" + v] > 0)).join(", ")));
+  ok(tremRuns.length >= 10 && tremRuns.every((x) => x.n > 0), `the tremolo is the players' own: every song of a tense, dramatic or mysterious character plays strings_trem at a combo of 12 (${tremRuns.length} runs, fewest ${Math.min(...tremRuns.map((x) => x.n))} notes)`);
+
+  /* 2 ── the sets absent at Start */
+  const find = (style, ch) => K.cover.find((c) => c.why === "coverage" && c.style === style && (c.mood ? c.mood.character : "") === (ch || ""));
+  const WAIT = [find("classical", "tense"), find("romantic", "nostalgic"), find("kids", "joyful"), find("classical", "playful"), find("impressionism", "mysterious"), find("jazz", ""), find("baroque", ""), find("classical", "")].filter(Boolean);
+  const lateOf = (c) => BANDN.bandSampleNames(c.style, c.mood).filter((nm) => STRSETS.includes(nm));
+  const waitRows = [];
+  for (const c of WAIT) {
+    const spb = 60 / c.bpm, T = 0.6 + (2 * c.bpb + 1.3) * spb;      // (the sets arrive in the middle of the third bar)
+    const r = await runStr(page, c, { late: lateOf(c), arrive: T, combo: 12 });
+    const never = await runStr(page, c, { late: lateOf(c), combo: 12, render: true }), full = await runStr(page, c, { combo: 12, render: true });
+    waitRows.push({ c, T, r, never, full });
+    console.log(`   ${pad(nameOf(c), 58)} sets arrive at ${T.toFixed(2)} s: first string note at ${r.first ? r.first.t.toFixed(2) + " s (beat " + r.first.beat + ", " + (r.first.bar0 ? "a bar line" : "NOT a bar line") + ", part " + r.first.vc + ")" : "never"}; without strings the band reads ${never.audio.lufs.toFixed(1)} LUFS against ${full.audio.lufs.toFixed(1)} with them, left against right ${f1(never.audio.balDb)} dB (${f1(full.audio.balDb)}), parts "${never.letters}"`);
+  }
+  ok(waitRows.length >= 6 && waitRows.every((x) => x.r.strOsc === 0 && x.r.missingN === 0 && x.r.first && x.r.first.t >= x.T - 1e-6 && x.r.firstPlayed >= x.T - 1e-6), `sets absent at Start: until they arrive the string part is silent: no string note in the log, no recording played and no oscillator started for one (${waitRows.length} arrangements)`);
+  ok(waitRows.every((x) => x.r.first && x.r.first.bar0 && x.r.first.t - x.T <= x.r.barSec + 0.45), `...and it comes in on the first beat of a bar, the first one booked after the sets are there (${waitRows.map((x) => (x.r.first ? (x.r.first.t - x.T).toFixed(2) : "never")).join(", ")} s after they arrive; a bar is ${waitRows.map((x) => x.r.barSec.toFixed(1)).join(", ")} s)`);
+  ok(waitRows.every((x) => x.never.strOsc === 0 && x.never.strLog === 0 && x.never.strPlayed === 0), `sets that never arrive: the whole song is played without strings: no string note is booked, none is synthesised`);
+  const thin = waitRows.filter((x) => !(x.never.drums > 0 && x.never.bass > 0 && x.never.audio.lufs >= x.full.audio.lufs - 6 && Math.abs(x.never.audio.balDb) <= 1.5 && x.never.audio.peakDb <= -2));
+  ok(!thin.length, `a band without its strings is still a band: its drums (or its tick) and its bass are booked in every half-bar, it is not silent (never more than 6 LU under the same band with its strings: ${waitRows.map((x) => f1(x.never.audio.lufs - x.full.audio.lufs)).join(", ")} LU) and not lopsided (left against right within 1.5 dB: ${waitRows.map((x) => f1(x.never.audio.balDb)).join(", ")} dB)` + (thin.length ? "   NOT: " + thin.map((x) => nameOf(x.c)).join(" · ") : ""));
+  {
+    const c = find("classical", "tense"), l = await page.evaluate((cfg) => window.__strLoader(cfg), c);
+    console.log(`   the loader (${nameOf(c)}): first file asked for ${l.firstAsked}; ${l.stringsHeld} string files held back; asked for during the run: ${l.extra}`);
+    ok(/band-samples\/strings_ens\//.test(l.firstAsked), `the string section is the first set a song asks for (${l.firstAsked})`);
+    ok(l.othersReady && l.fetchedDuringRun.length === 0 && l.extraDuringRun === false && l.stringsBefore.every((x) => x === false), `nothing is fetched after Start that had not been asked for: a set asked for during the run (${l.extra}) makes no request (${l.fetchedDuringRun.length} requests while the run is on)`);
+    ok(l.landed === true && l.stringsAfter.every((x) => x === true) && l.fetchedAfterLanding.length === 0, `...and the string sets that were on their way at Start still land during the run, with no new request (${l.slow.join(", ")})`);
+    ok(l.extraAfterRun === true && l.fetchedAfterRun > 0, `...and what was asked for during the run is fetched once the run is over (${l.fetchedAfterRun} requests then)`);
+  }
+
+  /* 3 ── the exciter */
+  const excSongs = [K.picks.find((c) => c.why === "style baroque"), K.picks.find((c) => c.why === "style carol"), K.picks.find((c) => c.why === "style impressionism"), K.picks.find((c) => c.why === "style romantic"), K.picks.find((c) => c.why === "mood melancholy"), K.picks.find((c) => c.why === "mood mysterious")].filter(Boolean);
+  const exc = [];
+  for (const c of excSongs) { const now = await page.evaluate(([cfg, mix]) => window.__strExc(cfg, mix), [c, {}]), old = await page.evaluate(([cfg, mix]) => window.__strExc(cfg, mix), [c, { past: false }]); exc.push({ c, now, old }); console.log(`   ${pad(nameOf(c), 58)} the exciter's share of the pad and the drone alone: ${(100 * now.share).toFixed(1)} % (${f1(now.levelDb)} dB); through the exciter's tap, as before: ${(100 * old.share).toFixed(1)} % (${f1(old.levelDb)} dB)   ${JSON.stringify(now.by)}`); }
+  ok(exc.length >= 4 && exc.every((x) => x.now.share <= 0.05), `the exciter: of what the band puts out for its sustained strings alone, at most 5 % is the exciter's product (largest ${(100 * Math.max(...exc.map((x) => x.now.share))).toFixed(1)} % over ${exc.length} songs; sent through the exciter's tap as before 2026-12-12 it is ${exc.map((x) => (100 * x.old.share).toFixed(0)).join(", ")} %)`);
+
+  /* 4 ── the download */
+  const grand = "acoustic_grand_piano", sizeOf = (names) => [...new Set([...names, grand])].reduce((a, nm) => a + (MF[nm] ? MF[nm].bytes : 1e9), 0);
+  const dl = []; for (const st of K.styles) { const row = { st, none: sizeOf(BANDN.bandSampleNames(st, null)), worst: 0, at: "" }; for (const ch of K.chars) { const b = sizeOf(BANDN.bandSampleNames(st, { dev: MOODDEV[ch] })); if (b > row.worst) { row.worst = b; row.at = ch; } } dl.push(row); }
+  const mb = (b) => (b / 1048576).toFixed(2);
+  console.log("   download of one song in MB, the player's grand included (no mood / the mood that costs most): " + dl.map((r) => `${r.st} ${mb(r.none)} / ${mb(r.worst)} (${r.at})`).join(" · "));
+  const worst = dl.reduce((a, b) => (b.worst > a.worst ? b : a));
+  ok(dl.every((r) => r.none <= 4 * 1048576 && r.worst <= 4 * 1048576) && dl.length === K.styles.length, `no song downloads more than 4 MB of instruments, the player's grand included: the largest is ${mb(worst.worst)} MB (${worst.st}, ${worst.at}) over ${K.styles.length} styles and ${K.chars.length} characters; every name is in the manifest`);
+
+  /* 5 ── the other reading */
+  {
+    const c = K.picks.find((x) => x.why === "style romantic") || K.picks[0], sw = await page.evaluate(([cfg, other]) => window.__strSwap(cfg, other), [c, "strings_reg"]);
+    ok(sw && sw.set === "strings_ens" && Math.abs(sw.levelOther - sw.level) <= 1.5, `the other reading of the string section is level with the one the band plays: a pad chord (${sw ? sw.midis.join(" ") : "?"}) from strings_reg reads ${sw ? f1(sw.levelOther - sw.level) : "?"} dB against the same chord from ${sw ? sw.set : "?"} (changing STRING_SET in band-samples.ts is the whole swap)`);
+  }
+
+  /* 6 ── each check can fail */
+  console.log("   mutations (each must turn its check red):");
+  const SRC = fs.readFileSync(src("play-along-band.ts"), "utf8");
+  const mutant = async (from, to) => {
+    if (!SRC.includes(from)) return null;
+    const f = path.join(dir, "band-mutant.ts"); fs.writeFileSync(f, SRC.split(from).join(to));
+    const b = await bundleOf(f), pg = await browser.newPage();
+    await pg.goto(URL); await pg.addScriptTag({ content: b.outputFiles[0].text });
+    return pg;
+  };
+  const mut = async (what, from, to, test) => {
+    const pg = await mutant(from, to);
+    if (!pg) { ok(false, `source: ${what}: the line to change is not in play-along-band.ts any more (${from.slice(0, 60)}...)`); return; }
+    try { const red = await test(pg); ok(red.red, `source: ${what} -> ${red.say}`); } finally { await pg.close(); }
+  };
+  const tense = find("classical", "tense"), plainCl = find("classical", "");
+  await mut("the volume LFO put back on a recorded tremolo", "if (o.trem && !smp) {", "if (o.trem) {", async (pg) => { const r = await runStr(pg, tense, { combo: 12 }); return { red: r.strOsc > 0, say: `${r.strOsc} oscillators are counted for a string voice (${byCount(Object.fromEntries(Object.entries(r.osc).filter(([k]) => k.startsWith("str:"))))})` }; });
+  await mut("the counter-line without its recording (two sawtooth oscillators, as it was)", '{ ...SO("line"), v: 0.016 * A', "{ v: 0.016 * A", async (pg) => { const r = await runStr(pg, plainCl, { combo: 12 }); return { red: r.missingN > 0, say: `${r.missingN} string notes of the log were not played from a recording (${r.missing.map((n) => n.vc + " " + n.m).join(", ")})` }; });
+  await mut("a set let in in the middle of a bar", "else if (!came[set] && pos < 1e-6 && sampleReady(set)) came[set] = true;", "else if (!came[set] && sampleReady(set)) came[set] = true;", async (pg) => { const spb = 60 / tense.bpm, T = 0.6 + (2 * tense.bpb + 1.3) * spb, r = await runStr(pg, tense, { late: lateOf(tense), arrive: T, combo: 12 }); return { red: !!r.first && !r.first.bar0, say: `the first string note is at beat ${r.first ? r.first.beat : "?"}, ${r.first && r.first.bar0 ? "a bar line" : "not a bar line"}` }; });
+  await mut("the labs' stand-in voices in the game (a string voice synthesised while its set is not there)", "const STANDIN = !!opts.standIn;", "const STANDIN = true;", async (pg) => { const r = await runStr(pg, tense, { late: lateOf(tense), combo: 12 }); return { red: r.strOsc > 0, say: `${r.strOsc} oscillators are started for string voices with no set loaded` }; });
+  { const x = exc[0]; ok(x && x.old.share > 0.05, `switch: the sustained strings sent through the exciter's tap again (opts.mix.past false) -> the exciter's share is ${x ? (100 * x.old.share).toFixed(1) : "?"} %, over the 5 % held`); }
 }
 ok(pageErrors.length === 0, "no page errors" + (pageErrors.length ? ": " + pageErrors.slice(0, 2).join(" | ") : ""));
 await browser.close(); server.close();

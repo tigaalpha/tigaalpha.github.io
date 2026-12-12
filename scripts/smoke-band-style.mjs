@@ -111,7 +111,7 @@ function run(cfg) {
   const spb = 60 / bpm;
   const b = band.createBand({
     bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead: 0,
-    endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel,
+    endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel, standIn: true,      // (standIn: no sample is loaded here; the string parts are booked as the labs book them, see play-along-band.ts)
   });
   b.setState({ combo, fever, mega: fever, pitched: true, soft: false, micOpen: true });
   REC().osc.length = REC().noise.length = REC().marks.length = 0;
@@ -304,7 +304,7 @@ const uniq = (a) => [...new Set(a)];
 function script(cfg) {
   const { bpb = 4, bars_ = 8, style = "", bpm = 120, hand = "right", lead = 0, mel = null, init = {}, steps = [] } = cfg;
   const spb = 60 / bpm;
-  const b = band.createBand({ bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead, endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel });
+  const b = band.createBand({ bars: bars(bars_, ROOTS, bpb), beatsPerBar: bpb, pickup: 0, spb, lead, endBeat: bars_ * bpb, hand, level: 2, bpm, style, mel, standIn: true });
   b.setState({ combo: 12, fever: false, mega: false, pitched: true, soft: false, micOpen: true, ...init });
   REC().osc.length = REC().noise.length = REC().marks.length = 0;
   const todo = steps.map((s) => ({ ...s })).sort((x, y) => x.beat - y.beat);
@@ -494,7 +494,7 @@ const extrasOf = (es) => es.map((e) => e.extras).join("");
   const chords = (names, bpb) => names.map((nm, i) => ({ root: TRI[nm][0], pcs: TRI[nm][1], at: i * bpb, len: bpb }));
   function fx({ names, bpb = 4, style, mood, mel, bpm = 100, combo = 12, state = {}, deaf = null, endBeat = null }) {
     const spb = 60 / bpm, bs = chords(names, bpb), end = endBeat == null ? names.length * bpb : endBeat;
-    const b = band.createBand({ bars: bs, beatsPerBar: bpb, pickup: 0, spb, lead: 0, endBeat: end, hand: "right", level: 2, bpm, style, mel, mood, deaf });
+    const b = band.createBand({ bars: bs, beatsPerBar: bpb, pickup: 0, spb, lead: 0, endBeat: end, hand: "right", level: 2, bpm, style, mel, mood, deaf, standIn: true });
     b.setState({ combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...state });
     const entries = []; let last = null;
     for (let clock = 0, i = 0; i < 6000 && clock < (end + 2) * spb; i++, clock += 0.06) {

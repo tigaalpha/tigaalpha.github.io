@@ -618,7 +618,10 @@ export function renderBand(band, cfg) {
   const dest = ctx.createGain();
   ctx.outNode = dest;
   globalThis.__LAB = { ac: ctx, bus: dest };
-  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand, level, bpm, style, mel, feverBars, ...extra });
+  /* `standIn` (2026-12-12): this lab cannot decode an MP3, and in the game a string voice whose recording is not loaded RESTS. Here the
+     string parts are booked all the same and played by the synthesised voices the recordings replaced, each of which the recording
+     is levelled against in Chromium (scripts/verify-band-sampled.mjs `voices`): the lab keeps measuring the whole arrangement. */
+  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand, level, bpm, style, mel, feverBars, standIn: true, ...extra });
   b.setState({ combo, fever, mega, pitched: true, soft: false, micOpen: true });
   const songLen = lead + (endBeat + 1) * spb;
   /* `hits`: times (s) at which the game would call band.duck() — a Perfect, a stinger, a crowd swell */

@@ -1,25 +1,37 @@
-/* band-samples.ts — a small sampler for the Play Along backing band (owner, 2026-10-31: the backing track has to be as good as the
-   produced backing tracks of the leading piano-learning apps, or we cannot compete).
+/* band-samples.ts — a small sampler for the Play Along backing band (owner, 2026-10-31: the backing track has to stand beside a
+   produced backing track).
 
    A band built only from oscillators and noise sounds like a synthesiser, whatever the arrangement; a produced backing track plays
-   recorded or sampled instruments. This module plays real instrument samples (the FluidR3_GM soundfont, CC BY 3.0, see
-   public/band-samples/CREDITS.md and scripts/build-band-samples.mjs) through the band's own bus: only every third note of each
-   instrument is kept, and the nearest kept note is bent by at most one semitone with playbackRate.
+   recorded or sampled instruments. This module plays real instrument samples (recordings of players from VSCO-2 Community Edition,
+   CC0, and a few instruments of the FluidR3_GM soundfont, CC BY 3.0: see public/band-samples/CREDITS.md and
+   scripts/build-band-samples.mjs) through the band's own bus: a note is kept every second to fourth semitone, and the nearest kept
+   note is bent to the pitch asked for with playbackRate (by at most the manifest's `bend`).
 
    Rules this file obeys:
    - NOTHING is fetched from a third party: the files are the app's own (public/band-samples/), fetched when a song with a backing track is
-     opened, never before, and a failure just means the band keeps its synthesised voice (every caller asks `sampleReady()` first).
-   - It is an addition: a style, an instrument or a browser that cannot use it plays the old synthesised band exactly.
+     opened, never before, and a failure just means the band keeps its synthesised voice (every caller asks `sampleReady()` first);
+     a STRING voice has no synthesised voice any more (2026-12-12): its part rests until its recording is there (play-along-band.ts).
+   - It is an addition: a song with no style, or a browser that cannot use it, plays the old synthesised band exactly.
    - The caller owns mic-safety: a pitched sample is a pitched sound, so the band blacklists its pitch for the mic exactly as it does for the
      synthesised voices (this file only plays what it is told to).
    - Nothing allocates per frame: buffers are decoded once per instrument and shared. */
 
-export const BAND_SAMPLES_CREDIT = "Instrument samples: FluidR3_GM soundfont via gleitz/midi-js-soundfonts, CC BY 3.0";
-export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "string_ensemble_1" | "electric_piano_1" | "acoustic_guitar_nylon" | "brass_section" | "flute" | "orchestral_harp" | "pizzicato_strings" | "acoustic_grand_piano" | "drum_kit"
-  | "cello_section" | "violin_section" | "flute_vib" | "glockenspiel" | "timpani" | "timpani_rr";
-/* 2026-12-10: six sets of RECORDINGS of real players (VSCO-2 Community Edition, CC0, see CREDITS.md): a cello and a violin section bowing a
-   sustained note with vibrato, a flute with vibrato, a glockenspiel, timpani in two round-robin takes. They are sampled as the players were
-   recorded (every third or fourth note), so the manifest gives each a `bend`: how many semitones the nearest kept note may be moved. */
+export const BAND_SAMPLES_CREDIT = "Instrument samples: VSCO-2 Community Edition (Versilian Studios), CC0 1.0; FluidR3_GM soundfont via gleitz/midi-js-soundfonts, CC BY 3.0";
+export type SampleInst = "acoustic_bass" | "electric_bass_finger" | "electric_piano_1" | "acoustic_guitar_nylon" | "acoustic_grand_piano" | "drum_kit"
+  | "flute_vib" | "glockenspiel" | "timpani" | "timpani_rr"
+  | "strings_ens" | "strings_reg" | "strings_trem" | "strings_pizz" | "strings_pizz_rr" | "horn_sus" | "oboe_vib" | "brass_stab" | "harp_real";
+/* 2026-12-10: RECORDINGS of real players (VSCO-2 Community Edition, CC0, see CREDITS.md): a flute with vibrato, a glockenspiel, timpani
+   in two round-robin takes. They are sampled as the players were recorded (every third or fourth note), so the manifest gives each a
+   `bend`: how many semitones the nearest kept note may be moved.
+   2026-12-12 (owner: "use REAL string sounds, not synthesised synthesizer sounds"): the strings. `strings_ens` is the string section
+   of the band, cellos, violas and violins LAYERED on every note and crossed over by register; `strings_reg` is the same notes read
+   the other way, ONE section per note; `strings_trem` a tremolo the players bowed; `strings_pizz` / `strings_pizz_rr` pizzicato in
+   two takes. With them a recorded French horn, oboe, concert harp and staccato brass. The soundfont's string ensemble, pizzicato,
+   brass, harp and flute and the two separate section sets of 2026-12-10 are gone. */
+/* THE STRING SECTION, in ONE place. Every sustained string voice of the band (the pad, the bed, the drone, the pedal, the counter-line,
+   the cello answer, the practice hold) plays this set and no other. "strings_reg" is the other reading (the owner is auditioning
+   both): changing this one word is the whole swap. The two sets have the same notes, the same length and the same level. */
+export const STRING_SET: SampleInst = "strings_ens";
 /* 2026-12-04: two more sets live here. `acoustic_grand_piano` is the PLAYER's own piano (piano-voice.ts plays it; the modelled voice there is what
    sounds until it is loaded). `drum_kit` is the soundfont's standard kit as one-shots, one file per General MIDI drum key (36 kick, 37 side stick,
    38 snare, 39 clap, 41 / 45 / 48 toms, 42 / 46 hats, 49 crash, 51 ride, 54 tambourine): a drum is asked for by its exact key and never bent
@@ -115,9 +127,10 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[]): Promise
 export function sampleReady(name: string): boolean { return _insts.has(name); }
 /* One song's instruments are kept decoded, not every song's of the session: decoded audio is large (a song's set is about 100 MB of
    PCM on a phone), and nothing used to release it until the page closed. Called when a song is opened with the names it needs; the
-   player's grand and the drum kit always stay (every song uses them). A note that is still sounding keeps its buffer through its own
-   source node. Never while a run is on. */
-const KEEP_ALWAYS = ["acoustic_grand_piano", "drum_kit"];
+   player's grand, the drum kit and the string section always stay (every styled song uses them; the strings are asked for first and,
+   once a session has them, the next song's string part does not have to wait). A note that is still sounding keeps its buffer
+   through its own source node. Never while a run is on. */
+const KEEP_ALWAYS: string[] = ["acoustic_grand_piano", "drum_kit", STRING_SET];
 export function trimBandSamples(keep: string[]) {
   if (busyNow() || !keep || !keep.length) return 0;
   let n = 0;
@@ -162,7 +175,8 @@ export function _clearBandSamples() { _insts.clear(); _loading.clear(); _manifes
 export function _unloadBandSample(name: string) { _insts.delete(name); }
 
 /** for the tests: how many notes were played from a sample (and which instrument) */
-export const _stats: { played: number; by: Record<string, number> } = { played: 0, by: {} };
+/* (`notes`: a test may put an array here; every note played from a sample is then noted in it: [instrument, midi, when]) */
+export const _stats: { played: number; by: Record<string, number>; notes: Array<[string, number, number]> | null } = { played: 0, by: {}, notes: null };
 export type SampleNote = { stop: (when?: number) => void; nodes: AudioNode[] };
 /* One note: `midi` pitch, starting at `when` on the audio clock, held for `dur` seconds, `vel` 0..1 loudness (linear gain), sent to `dest`.
    attack / release in seconds. Returns null when the instrument is not loaded or the pitch is out of reach. */
@@ -170,8 +184,10 @@ export type SampleNote = { stop: (when?: number) => void; nodes: AudioNode[] };
    o.trim: start at the sound's own onset (sampleOnset) instead of the first decoded sample;
    o.shelf: [Hz, dB], a high shelf between the sample and its gain: what is above the corner is turned down (or up) by that much. It is
    how a softer note is made a darker one without its level moving much (the corner sits above the note's first partials);
-   o.hp: a high-pass corner in Hz (12 dB an octave, no peak): what a cymbal is given so that nothing of it lies where a pitch is read. */
-export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean; detune?: AudioNode | null; lp?: number; shelf?: [number, number] | null; hp?: number } = {}): SampleNote | null {
+   o.hp: a high-pass corner in Hz (12 dB an octave, no peak): what a cymbal is given so that nothing of it lies where a pitch is read;
+   o.from: start this many seconds into the recording (a sustained set holds one level from its first sample: two voices that hold the
+   same pitch at the same moment, the drone under the pad, are then two different stretches of the bow and not one waveform twice). */
+export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean; detune?: AudioNode | null; lp?: number; shelf?: [number, number] | null; hp?: number; from?: number } = {}): SampleNote | null {
   const inst = _insts.get(name);
   if (!inst) return null;
   let best = inst.notes[0], d = 1e9;
@@ -179,11 +195,11 @@ export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string,
   if (d > inst.bend) return null;
   const buf = inst.bufs.get(best);
   if (!buf) return null;
-  _stats.played++; _stats.by[name] = (_stats.by[name] || 0) + 1;
+  _stats.played++; _stats.by[name] = (_stats.by[name] || 0) + 1; if (_stats.notes) _stats.notes.push([name, midi, when]);
   const src = ctx.createBufferSource();
   src.buffer = buf;
   src.playbackRate.value = o.rate && o.rate > 0 ? o.rate : Math.pow(2, (midi - best) / 12);
-  const skip = o.trim ? sampleOnset(buf) : 0;
+  const on0 = o.trim ? sampleOnset(buf) : 0, skip = on0 + (o.from && o.from > 0 ? Math.min(o.from, Math.max(0, buf.duration - on0 - 1)) : 0);
   const g = ctx.createGain();
   const atk = Math.max(0.002, o.attack == null ? 0.006 : o.attack), rel = Math.max(0.02, o.release == null ? 0.12 : o.release);
   const t0 = Math.max(when, ctx.currentTime), hold = Math.max(atk + 0.01, dur);

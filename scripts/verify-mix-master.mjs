@@ -123,8 +123,17 @@ check("P18 · the bass harmonics lower the under-250 Hz share in at least 4 of 6
   const o2 = renderBand(band, cfgOf(P[0], { extra: { mix: { ...OFF, kick: true } } })), o3 = renderBand(band, cfgOf(P[0], { extra: { mix: { ...OFF } } }));
   const sa = measure(o2.dry), sb = measure(o3.dry);
   check("P05 · the sidechain duck costs under 0.6 dB of average level", Math.abs(sa.rmsDb - sb.rmsDb) < 0.6, `${(sa.rmsDb - sb.rmsDb).toFixed(2)} dB`);
+  /* 2026-12-12 · THE REFERENCE of this check was changed, not its limits (they are the ones of 2026-12-10 below).
+     old: the band with the stage and with hits, against the band with NO stage at all (no exciter, no bass harmonics, no ducks);
+     new: against the SAME band, the same stage, with no hits: the only thing that differs between the two renders is the hits.
+     why: the old pair differs by the exciter's own level first of all (+2.2 dB on this band since the lab renders the air shelf as
+     a browser does; it read "dip +3.19 dB, +250 ms +3.06 dB"), which says nothing about a duck. While the lab's shelf was wrong
+     the exciter was 13 dB too quiet in it and that difference could not be seen.
+     And the MIX changed with it: the reward duck now reaches the exciter's return as well (play-along-band.ts hitDuck, exDk). With
+     the old mix this reference reads -0.8 dB: the pitched bus stepped back 2 dB and the band's own fizz did not. */
   const ep = renderBand(band, cfgOf(P[2], { hits: r.hits }));      // baroque: no drums at all, so the band is purely pitched
-  const ee = renderBand(band, cfgOf(P[2], { extra: { mix: { ...OFF } } }));
+  const ee = renderBand(band, cfgOf(P[2]));
+  const eo = renderBand(band, cfgOf(P[2], { hits: r.hits, extra: { mix: { excDuck: false } } }));      // the duck as it was: the pitched bus only
   const dbAt = (buf, t) => windowDb(buf, SR, t + 0.012, t + 0.04);
   const drop = r.hits.slice(0, 12).map((t) => dbAt(ep.dry, t) - dbAt(ee.dry, t));
   const back = r.hits.slice(0, 12).map((t) => windowDb(ep.dry, SR, t + 0.25, t + 0.4) - windowDb(ee.dry, SR, t + 0.25, t + 0.4));
@@ -132,11 +141,16 @@ check("P18 · the bass harmonics lower the under-250 Hz share in at least 4 of 6
   /* 2026-12-10 · re-measured: -1.2 -> -0.9. The duck itself has not changed (LAB_LINEAR_Q=1 still reads -1.32 dB); the lab now renders a
      low-pass's Q as a browser does (decibels of resonance), the exciter (which is not ducked) has a little more to work on, and the same
      duck reads -1.08 dB of the whole band. */
-  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1 to -2.5 dB) and are back by 250 ms", mean(drop) < -0.9 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB`);
+  const dropOld = r.hits.slice(0, 12).map((t) => dbAt(eo.dry, t) - dbAt(ee.dry, t));
+  check("P05 · on a band with no drums (baroque) the pitched voices measurably dip 12-40 ms after a hit (about -1 to -2.5 dB) and are back by 250 ms", mean(drop) < -0.9 && mean(drop) > -3.2 && Math.abs(mean(back)) < 0.5, `dip ${mean(drop).toFixed(2)} dB, +250 ms ${mean(back).toFixed(2)} dB (against the same band with no hits; with the duck on the pitched bus only, as it was: ${mean(dropOld).toFixed(2)} dB)`);
 }
 
 /* ── P16 stereo ── */
-/* 2026-12-10 · re-measured: 0.9 -> 0.88 (two styles read 0.89 once the lab renders filter resonance as a browser does; 0.90 and 0.91 before) */
+/* 2026-12-10 · re-measured: 0.9 -> 0.88 (two styles read 0.89 once the lab renders filter resonance as a browser does; 0.90 and 0.91 before)
+   2026-12-12 · the limit stands; the MIX was changed. Once the lab's air shelf was right, the two styles with no drum kit (baroque,
+   carol) read 0.81 and 0.80: their centred bass had been 13 dB too heavy in the lab's sum and had hidden how far apart the pitched
+   voices sat (a lead at +0.45 against a pad at -0.4 is a correlation of 0.78 by itself). The pitched voices' positions are now 0.7
+   of what they were (play-along-band.ts PAN): 0.90 and 0.94. */
 check("P16 · stereo: the band's two channels stay related (correlation 0.88 or more) and nothing cancels on one speaker (mono loss -0.5 dB or better)", rows.every((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return s.corr >= 0.88 && s.monoLossDb >= -0.5; }), rows.map((r) => { const s = stereoStats(r.st.dryL, r.st.dryR); return `${s.corr.toFixed(2)}/${s.monoLossDb.toFixed(2)}`; }).join(" "));
 check("P16 · through the room the two ears are decorrelated a little (correlation under that of the dry band) and still do not cancel (mono loss -1.0 dB or better)", rows.every((r) => { const a = stereoStats(r.st.dryL, r.st.dryR), b = stereoStats(r.st.wetL, r.st.wetR); return b.corr < a.corr && b.monoLossDb >= -1.0; }));
 /* 2026-12-04: within 1 dB held only for the sine-only lab (0.2-0.7 dB). The real voices are rich and panned, and an equal-power pan costs a

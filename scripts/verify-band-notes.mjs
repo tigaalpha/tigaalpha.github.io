@@ -218,7 +218,7 @@ let picks;
 }
 
 /* ── driving the band ── */
-const SECS = { cello_section: 6.5, violin_section: 6.5, flute_vib: 4.5, glockenspiel: 3.2, timpani: 3, timpani_rr: 3 };
+const SECS = { strings_ens: 5.5, strings_reg: 5.5, strings_trem: 4.5, strings_pizz: 1.8, strings_pizz_rr: 1.8, horn_sus: 4.5, oboe_vib: 4, brass_stab: 1.3, harp_real: 2.6, flute_vib: 4.5, glockenspiel: 3.2, timpani: 3, timpani_rr: 3 };
 const MANIFEST = JSON.parse(readFileSync("public/band-samples/manifest.json", "utf8")).instruments;
 function pretendSamples(B, on) {
   B.SMP._clearBandSamples();
@@ -238,7 +238,7 @@ function drive(a, o = {}, B = band) {
   if (!bars.length) return null;
   let endBeat = a.endBeat, mel = a.mel;
   if (o.maxBars) { bars = bars.filter((b) => b.at < a.pickup + o.maxBars * a.bpb); endBeat = bars[bars.length - 1].at + bars[bars.length - 1].len; mel = a.mel.filter((n) => n.beat < endBeat); }
-  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf });
+  const b = B.createBand({ bars, beatsPerBar: a.bpb, pickup: a.pickup, spb: a.spb, lead: 0, endBeat, hand: o.hand || "right", level: 2, bpm: a.song.bpm, style, mel, mood, deaf: o.deaf, standIn: true });      // (standIn: the string parts are booked whether a recording is loaded or not, as the labs book them: the arrangement with every part in it is the one to hold against the tune)
   b.setState({ combo: o.combo == null ? 12 : o.combo, fever: false, mega: false, pitched: true, soft: false, micOpen: true, recent: 1, ...(o.state || {}) });
   const todo = (o.plan ? o.plan(a.bpb) : []).map((p) => ({ ...p })).sort((x, y) => x.beat - y.beat);
   const entries = [], heard = []; let lastSeen = null;
@@ -572,7 +572,7 @@ const MUTANTS = [
   ["mut-tonic", "if (((c.root % 12) + 12) % 12 !== M.tonic) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "if (true) {\n          for (const pc of [M.tonic, (M.tonic + 7) % 12])", "the pedal under every bar, the tonic's included", /^belongs$/],
 ];
 /* ── the checks ── */
-const ANS_RANGE = { glock: [86, 100], pizz: [60, 76], horn: [53, 67], cello: [43, 60], flute: [72, 88] };
+const ANS_RANGE = { glock: [86, 100], pizz: [60, 76], horn: [48, 61], cello: [43, 60], flute: [72, 88] };      // (2026-12-12: the horn answers where the recorded horn plays, play-along-band.ts HORN_TOP)
 /* the longest time (beats) a span sounds together with a note of the tune a pitch-class semitone from the pitch `m` */
 function together(mel, m, start, len) {
   const em = endMaxOf(mel);
