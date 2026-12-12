@@ -609,7 +609,8 @@ if (want("medals")) {
   }
   const st = await s.p.evaluate((id) => ({ medal: localStorage.getItem("tg_medal_" + id), runs: JSON.parse(localStorage.getItem("tg_pa_runs") || "{}") }), id);
   rec("medal-crown-once", /New Crown medal! \+130 🪙 \+500 EXP/.test(runs[0].tags) && !/medal!/.test(runs[1].tags) && st.medal === "4", `run 1: "${runs[0].tags}" · run 2 new medal: ${/medal!/.test(runs[1].tags)} · stored ${st.medal}`);
-  rec("run-coins-3-a-day", runs.slice(0, 3).every(r => /\+20 🪙/.test(r.pay)) && !/🪙/.test(runs[3].pay) && /3 times today/.test(runs[3].pay) && st.runs[id] === 4, runs.map((r, i) => `run ${i + 1}: ${r.pay}`).join(" | "));
+  // a clean run pays runCoins(3 stars) = 20, times accMult(100 %) = 3 (game-power.ts, owner 2026-10-17: a near-perfect round pays triple)
+  rec("run-coins-3-a-day", runs.slice(0, 3).every(r => /\+60 🪙/.test(r.pay)) && !/🪙/.test(runs[3].pay) && /3 times today/.test(runs[3].pay) && st.runs[id] === 4, runs.map((r, i) => `run ${i + 1}: ${r.pay}`).join(" | "));
   await done(s);
   // at 75% speed, 3 stars keep bronze (silver and up need the real speed)
   const w = await session({ extraLS: { tg_pa_testhook: "1" } });
