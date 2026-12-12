@@ -582,8 +582,9 @@ await section("nodecision", async () => {
   const m = await p.evaluate(measure);
   rec("no decision: no number on the card (nothing measured yet), no decision id", !/\d/.test(m.why || "") && !m.decision, `why "${m.why}" · decision "${m.decision}"`);
   await openMore(p);
-  const donut = await p.evaluate(() => [...document.querySelectorAll(".atpopup [data-atip-visual]")].map(e => e.getAttribute("data-atip-visual")));
-  rec("the level donut (\"38% · Lv 3\", not about this practice) is left out of the disclosure", !donut.includes("donut") && !donut.includes(""), JSON.stringify(donut));
+  /* the donut is the level ring: "NN% · Lv N · Progress" (TeachVisual); read by what it shows, not by an attribute an older build did not have */
+  const donut = await p.evaluate(() => [...document.querySelectorAll(".atpopup .atip-visual")].map(e => (e.getAttribute("data-atip-visual") || "") + ":" + (e.innerText || "").replace(/\s+/g, " ").trim().slice(0, 30)));
+  rec("the level donut (\"38% · Lv 3\", not about this practice) is left out of the disclosure", !donut.some(t => /^donut:|\bLv\s*\d/.test(t)), JSON.stringify(donut));
   await p.evaluate(() => { const d = document.querySelector(".atpopup details"); if (d) d.open = false; });
   const { tapped, at } = await tapGo(p);
   await shot(p, "en-nodecision-landed");
