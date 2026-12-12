@@ -514,7 +514,17 @@ const shapeLine = (o) => `the ending: ${o.withEnd} of ${o.songs} songs have a tu
    this tree's own (the older log wrote the last chord's two soundings down once, so the two logs cannot be compared; the sound can). If the SOUND digest moves and the ARRANGEMENT
    digest does not, a voice was changed (a drum, a synthesised instrument): re-take the pin on purpose, and run
    scripts/verify-playalong-mic-band.mjs. If the arrangement digest moves, the arranger changed what that player hears. ── */
-const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "91bd10dc90a041db9909ba07" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "7f7271c1ffa3e15445bccfc9" } };
+/* 2026-12-12 · the two SOUND pins re-taken on purpose (old: pianist 91bd10dc90a041db9909ba07, default band 7f7271c1ffa3e15445bccfc9).
+   What moved them, found by writing out the trace of all 400 runs with this tree's band and with release-main's (BAND=release-main)
+   and comparing them run by run: not one line of the old trace was removed or changed, and no source was added (no oscillator, no
+   noise, no sample started or stopped that was not before). Every added line is AUTOMATION: the pitched bus is now built twice
+   (the second one, past the exciter's tap, carries the sustained recorded voices: play-along-band.ts node()), so the kick duck,
+   the reward duck and the arrangement's filter are written to both; the echo is built twice and both delay times follow the tempo;
+   the reward duck also reaches the exciter's return. For a pianist and for a song with no style the second bus and the second
+   echo carry nothing. What the trace cannot see and did change, for every band: the exciter's return (two high-pass stages at
+   3.4 kHz where one at 3 kHz was: P14) and the pitched voices' stereo positions (0.7 of what they were: P16); for a pianist that
+   is the exciter's product of the soft drums, above the detector's 2.6 kHz (scripts/verify-playalong-mic-band.mjs holds it). */
+const PINS = { pianist: { arr: "795bd5b77f5ec3acda13ca57", snd: "c6fcd5fc0cbd58228cda8643" }, dflt: { arr: "7d25fa2c5e1e3679cc3bf04e", snd: "e10e32d714b8e94475411504" } };
 function digest(B, over) {
   const set = new Set(), seen = new Set();
   for (const s of usable) { const a = ARR.get(s.id), k = `${a.style}|${a.bpb}`; if (!seen.has(k)) { seen.add(k); set.add(s.id); } }
