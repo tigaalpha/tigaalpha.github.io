@@ -124,7 +124,7 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
    a pianist is still read correctly (none of it plays for them: unpitched drums only), and for a tapper with the full band no band note
    is ever read as a key. */
 {
-  const MOODS = [["joyful", "kids"], ["playful", "folk"], ["triumphant", "romantic"], ["tender", "romantic"], ["nostalgic", "folk"], ["melancholy", "romantic"], ["tense", "classical"], ["dramatic", "classical"], ["mysterious", "impressionism"]];
+  const MOODS = [["joyful", "kids"], ["playful", "folk"], ["triumphant", "romantic"], ["spirited", "folk"], ["tender", "romantic"], ["nostalgic", "folk"], ["melancholy", "romantic"], ["tense", "classical"], ["dramatic", "classical"], ["mysterious", "impressionism"]];
   const pj = []; for (const [mood, style] of MOODS) for (const k of Object.keys(MELODIES)) pj.push({ mood, style, k });
   const pr = await Promise.all(pj.map(j => play(j.k, { input: "mic", accomp: "track", spGain: gainFor(j.k, 12), style: j.style, mood: j.mood }).then(r => ({ ...j, ...r }))));
   const tr = await Promise.all(pj.map(j => play(j.k, { input: "tap", accomp: "track", spGain: gainFor(j.k, 12), style: j.style, mood: j.mood }).then(r => ({ ...j, ...r }))));
