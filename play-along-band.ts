@@ -1270,8 +1270,11 @@ export function createBand(opts) {
       const es = ac.createGain(); es.gain.value = 0.3;
       sg.connect(panTo(pan)); sg.connect(es); es.connect(c.send);
       const tn = toneOf(inst, fr, v);
-      playSample(ac, sg, inst, m, when, dur + 0.25, v * (PLUCK_K[inst] || 2) * tn.mk, { attack: 0.002, release: 0.22, trim: true, shelf: tn.shelf });
-      suppress(fr, when, dur + 0.35, 3);   // (the recording is faded out by dur + 0.47 s: the mark, with its own 0.15 s, lasts to dur + 0.5 s; it was dur + 0.45 s)
+      /* (2026-12-12: the recording is faded out by dur + 0.45 s, where the microphone's mark below ends: suppress() adds 0.15 s to what
+         it is given. The fade was 0.22 s and ran 20 ms past the mark. The mark itself is not moved: its length is the length the
+         arranger plans the note's ring with, and scripts/verify-band-notes.mjs holds the two equal.) */
+      playSample(ac, sg, inst, m, when, dur + 0.25, v * (PLUCK_K[inst] || 2) * tn.mk, { attack: 0.002, release: 0.2, trim: true, shelf: tn.shelf });
+      suppress(fr, when, dur + 0.3, 3);
       return;
     }
     const g = ac.createGain();
@@ -1366,8 +1369,12 @@ export function createBand(opts) {
     const { ac } = audioBus(), inst = take % 2 ? "timpani_rr" : "timpani";
     if (sampleReady(inst) && inReach(inst, m)) {
       const tn = toneOf(inst, mtof(m), v);
-      playSample(ac, node().pit, inst, m, when, 1.5, v * 0.05 * PLUCK_K[inst] * tn.mk, { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0, shelf: tn.shelf });   // (the low-pass alone moved nothing that could be measured: a timpani has almost nothing above 900 Hz; the shelf sits just over its principal tone)
-      suppress(mtof(m), when, 1.9, 3);   // (the stroke is faded out between 1.5 and 2 s: the mark lasts to 2.05 s; it was 1.75 s, set when the recording played 18 dB lower)
+      /* (2026-12-12: held for 1.2 s and faded over 0.5 s, so the stroke is over at 1.7 s, inside the microphone's mark below (1.75 s).
+         It was held 1.5 s and ran to 2 s, a quarter of a second past the mark, at a gain that has since gone up 18 dB (PLUCK_K). A
+         timpani stroke is 20 dB under its level 0.75 s after it is struck (verify-band-sampled.mjs `voices`), so the shorter hold takes
+         away nothing that was heard. The mark is not moved: the arranger plans with its length.) */
+      playSample(ac, node().pit, inst, m, when, 1.2, v * 0.05 * PLUCK_K[inst] * tn.mk, { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0, shelf: tn.shelf });   // (the low-pass alone moved nothing that could be measured: a timpani has almost nothing above 900 Hz; the shelf sits just over its principal tone)
+      suppress(mtof(m), when, 1.6, 3);
       return true;
     }
     tom(when, 72, 0.75 * v);
