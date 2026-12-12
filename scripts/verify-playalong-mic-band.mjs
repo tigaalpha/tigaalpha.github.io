@@ -160,6 +160,15 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
   const REAL = [["tense", "classical"], ["nostalgic", "romantic"], ["mysterious", "impressionism"], ["playful", "classical"], ["", "baroque"], ["tender", "carol"], ["melancholy", "romantic"], ["triumphant", "classical"]];
   const strN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k.startsWith("strings_")).reduce((a, [, v]) => a + v, 0);
   const pitchedN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k !== "drum_kit").reduce((a, [, v]) => a + v, 0);
+  /* (a third tune for the tapper's runs only: phrases that end on a held note and a rest of two or three beats. The two tunes above
+     have a note on every beat, so the voices that play where the tune rests or holds, the wind lines (the oboe, the flute) and the
+     answers (the flute, the glockenspiel, the horn), were never booked in front of the detector) */
+  const RM = { bpm: 96, prog: ["C", "C", "F", "F", "C", "G", "G", "C", "C", "C", "C", "C"], notes: [
+    ...[[0, 60], [1, 62], [2, 64]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 3, midi: 65, len: 1.3 },
+    ...[[8, 67], [9, 65], [10, 64]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 11, midi: 62, len: 1.3 },
+    ...[[16, 60], [17, 64], [18, 67]].map(([b, m]) => ({ beat: b, midi: m, len: 0.42 })), { beat: 19, midi: 72, len: 1.9 }] };
+  const rmRms = (await runCfg({ seconds: secondsOf(RM), melody: RM.notes, prog: RM.prog, bpm: RM.bpm, input: "mic", accomp: "track", spGain: 1, measure: true, pianoRms: 0 })).spRms;
+  const playRM = (extra) => runCfg({ seconds: secondsOf(RM), melody: RM.notes, prog: RM.prog, bpm: RM.bpm, pianoRms: PIANO, spGain: PIANO * Math.pow(10, 12 / 20) / rmRms, ...extra });
   const heardBy = {}, loaded = new Set();
   for (const [mood, style] of REAL) {
     const names = namesOf(style, mood), SETS = setsFor(names);
@@ -169,6 +178,7 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
       pr.push(await play(k, { input: "mic", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
       tr.push(await play(k, { input: "tap", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
     }
+    tr.push(await playRM({ input: "tap", accomp: "track", style, ...(mood ? { mood } : {}), sets: SETS }));
     for (const r of tr) for (const [k, v] of Object.entries(r.sampled || {})) heardBy[k] = (heardBy[k] || 0) + v;
     const notes = pr.reduce((a, r) => a + r.notes, 0), hits = pr.reduce((a, r) => a + r.hits, 0), wrong = pr.reduce((a, r) => a + r.wrong, 0);
     const others = (r) => Object.entries(r.sampled).filter(([k]) => !k.startsWith("strings_")).map(([k, v]) => k + " " + v).join(", ");
@@ -178,7 +188,7 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
   /* every recorded voice these songs ask for is heard by the detector at least once (a tapper's run: the band in full) */
   const never = [...loaded].filter((n) => !(heardBy[n] > 0));
   console.log(`   recorded sets played in front of the microphone (a tapper's runs): ${Object.entries(heardBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + v).join(", ")}${never.length ? "; loaded and never booked in these short songs: " + never.join(", ") : ""}`);
-  ok(["horn_sus", "oboe_vib", "harp_real", "flute_vib", "timpani", "acoustic_grand_piano", "strings_ens", "strings_trem", "strings_pizz"].every((n) => heardBy[n] > 0), `the recorded horn, oboe, harp, flute, timpani, the band's grand and the three kinds of string were each played in front of the detector (${["horn_sus", "oboe_vib", "harp_real", "flute_vib", "timpani", "acoustic_grand_piano", "strings_ens", "strings_trem", "strings_pizz"].map((n) => n + " " + (heardBy[n] || 0)).join(", ")})`);
+  ok(!never.length && loaded.size >= 14, `every recorded set these ${REAL.length} bands ask for (${loaded.size}: the horn, the oboe, the harp, the flute, the glockenspiel, the timpani, the brass, the basses, the kit, the band's grand and the three kinds of string) was played in front of the detector in a tapper's run` + (never.length ? "   NEVER: " + never.join(", ") : ""));
 }
 
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
