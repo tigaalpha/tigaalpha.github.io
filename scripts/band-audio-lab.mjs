@@ -17,9 +17,10 @@
                    really there, and every brightness number below would be a
                    lie. Triangle is a leaky integrator on a band-limited square,
                    which is how a subtractive synthesiser makes one.
-     · filters      RBJ cookbook biquads (lowpass, highpass, bandpass), the
-                   coefficients WebKit computes, re-solved every 64 samples so a
-                   filter sweep stays a sweep.
+     · filters      the Web Audio specification's biquads (lowpass, highpass,
+                   bandpass, the two shelves: biquadCoeffs below, held against
+                   Chromium by scripts/verify-band-sampled.mjs), re-solved every
+                   64 samples so a filter sweep stays a sweep.
      · noise        one deterministic table (the app's own _accNoise is
                    Math.random, so the measurement would otherwise move run to
                    run — here every number is repeatable).
@@ -214,6 +215,57 @@ class Gain extends N {
   }
 }
 
+/* The coefficients of a BiquadFilterNode as the Web Audio specification writes them ([b0, b1, b2, a1, a2], all over a0): exported so
+   scripts/verify-band-sampled.mjs can hold every type against Chromium's own getFrequencyResponse().
+   LOW-PASS and HIGH-PASS (found 2026-12-10): the API reads Q in DECIBELS of resonance at the corner ("for this filter type, this value is
+   not a traditional Q, but is a resonance value in decibels"; the coefficients use 10^(Q/20)); only the band-pass, the notch, the all-pass
+   and the peaking filter take a plain Q. This lab used the plain Q for every type, so a band filter written `Q = 0.6` was rendered as a
+   soft, peak-less roll-off while a browser plays it with a 1.7 dB resonance at the corner (plain Q 1.07), and a filter inside a
+   feedback loop that is stable here can ring in a browser (the first version of the band's hall did: play-along-band.ts node()).
+   LAB_LINEAR_Q=1 renders the old way, to compare. A negative value is legal and means "no peak".
+   SHELVES (found 2026-12-11 by the independent review): the specification gives a shelf no Q at all (slope S = 1, so
+   alpha_S = sin(w0) / 2 * sqrt 2), b1 of the high shelf is -2A((A-1) + (A+1) cos w0) and the low shelf has denominators of its own.
+   What stood here for the high shelf had the cosine missing from b1 and the Q in its alpha, and the low shelf borrowed the high
+   shelf's denominators. For the band's only shelf (`air`: +4.5 dB above 4.2 kHz, the first node of its bus) that was not a treble lift
+   but +13.7 dB on everything under 4 kHz and nothing above 8 kHz: the whole band reached the saturator and the compressor 13.7 dB hot
+   and without its air, so every level, peak, brightness and mask number this lab gave was off (the band about 3-4 dB too loud after the
+   compressor, peaks too low, the top of the spectrum missing). LAB_OLD_SHELF=1 renders the old way, to compare. */
+export function biquadCoeffs(type, f, q, gainDb = 0, sr = SR) {
+  const w0 = 2 * Math.PI * Math.min(Math.max(20, f), sr * 0.47) / sr, cw = Math.cos(w0), sw = Math.sin(w0);
+  if ((type === "lowpass" || type === "highpass") && !process.env.LAB_LINEAR_Q) q = Math.pow(10, q / 20);
+  const alpha = sw / (2 * Math.max(1e-4, q));
+  let b0, b1, b2, a0, a1, a2;
+  if (type === "highshelf" || type === "lowshelf") {
+    const A = Math.pow(10, gainDb / 40);
+    if (process.env.LAB_OLD_SHELF) {
+      const beta = 2 * Math.sqrt(A) * alpha;
+      if (type === "highshelf") { b0 = A * ((A + 1) + (A - 1) * cw + beta); b1 = -2 * A * (A - 1) - beta * (A + 1); b2 = A * ((A + 1) + (A - 1) * cw - beta); }
+      else { b0 = A * ((A + 1) - (A - 1) * cw); b1 = 2 * A * (A - 1); b2 = A * ((A + 1) - (A - 1) * cw); }
+      a0 = A + 1 - (A - 1) * cw + beta; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = A + 1 - (A - 1) * cw - beta;
+    } else {
+      const k = 2 * Math.sqrt(A) * (sw / 2) * Math.SQRT2;                     // 2 * sqrt(A) * alpha_S, S = 1
+      if (type === "highshelf") {
+        b0 = A * ((A + 1) + (A - 1) * cw + k); b1 = -2 * A * ((A - 1) + (A + 1) * cw); b2 = A * ((A + 1) + (A - 1) * cw - k);
+        a0 = (A + 1) - (A - 1) * cw + k; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = (A + 1) - (A - 1) * cw - k;
+      } else {
+        b0 = A * ((A + 1) - (A - 1) * cw + k); b1 = 2 * A * ((A - 1) - (A + 1) * cw); b2 = A * ((A + 1) - (A - 1) * cw - k);
+        a0 = (A + 1) + (A - 1) * cw + k; a1 = -2 * ((A - 1) + (A + 1) * cw); a2 = (A + 1) + (A - 1) * cw - k;
+      }
+    }
+    return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+  }
+  if (type === "highpass") { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; }
+  else if (type === "bandpass") { b0 = alpha; b1 = 0; b2 = -alpha; }
+  else { b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; }
+  a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
+  return [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
+}
+/* |H| in dB of such a filter at `hz` (for the comparison with a browser) */
+export function biquadDb(c, hz, sr = SR) {
+  const w = 2 * Math.PI * hz / sr, c1 = Math.cos(w), s1 = Math.sin(w), c2 = Math.cos(2 * w), s2 = Math.sin(2 * w);
+  return 20 * Math.log10(Math.hypot(c[0] + c[1] * c1 + c[2] * c2, c[1] * s1 + c[2] * s2) / Math.hypot(1 + c[3] * c1 + c[4] * c2, c[3] * s1 + c[4] * s2));
+}
+
 class Biquad extends N {
   constructor(ctx) {
     super(ctx, "filter");
@@ -225,33 +277,7 @@ class Biquad extends N {
      kind ("filter") would otherwise shadow */
   get type() { return this.filterType; }
   set type(v) { this.filterType = v; }
-  coeffs(f, q) {
-    const w0 = 2 * Math.PI * Math.min(Math.max(20, f), SR * 0.47) / SR, cw = Math.cos(w0), sw = Math.sin(w0);
-    /* FOUND 2026-12-10: for a LOW-PASS and a HIGH-PASS the Web Audio API reads Q in DECIBELS of resonance at the corner ("for this filter
-       type, this value is not a traditional Q, but is a resonance value in decibels"; the coefficients use 10^(Q/20)); only the band-pass,
-       the notch, the all-pass and the peaking filter take a plain Q. This class used the plain Q for every type, so a band filter written
-       `Q = 0.6` was rendered here as a soft, peak-less roll-off while a browser plays it with a 1.7 dB resonance at the corner (plain Q
-       1.07), and a filter inside a feedback loop that is stable here can ring in a browser (the first version of the band's hall did:
-       play-along-band.ts node()). LAB_LINEAR_Q=1 renders the old way, to compare. A negative value is legal and means "no peak". */
-    if ((this.filterType === "lowpass" || this.filterType === "highpass") && !process.env.LAB_LINEAR_Q) q = Math.pow(10, q / 20);
-    const alpha = sw / (2 * Math.max(1e-4, q));
-    let b0, b1, b2, a0, a1, a2;
-    if (this.filterType === "highpass") { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; }
-    else if (this.filterType === "bandpass") { b0 = alpha; b1 = 0; b2 = -alpha; }
-    else if (this.filterType === "highshelf" || this.filterType === "lowshelf") {
-      const A = Math.pow(10, this.gain.at(this.ctx.currentTime) / 40);
-      const beta = 2 * Math.sqrt(A) * alpha;
-      if (this.filterType === "highshelf") { b0 = A * ((A + 1) + (A - 1) * cw + beta); b1 = -2 * A * (A - 1) - beta * (A + 1); b2 = A * ((A + 1) + (A - 1) * cw - beta); }
-      else { b0 = A * ((A + 1) - (A - 1) * cw); b1 = 2 * A * (A - 1); b2 = A * ((A + 1) - (A - 1) * cw); }
-      a0 = A + 1 - (A - 1) * cw + beta; a1 = 2 * ((A - 1) - (A + 1) * cw); a2 = A + 1 - (A - 1) * cw - beta;
-      this.c = [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
-      return;
-    }
-    else { b0 = (1 - cw) / 2; b1 = 1 - cw; b2 = (1 - cw) / 2; }
-    /* the RBJ cookbook's shelf terms, which is why a0/a1/a2 are written below */
-    a0 = 1 + alpha; a1 = -2 * cw; a2 = 1 - alpha;
-    this.c = [b0 / a0, b1 / a0, b2 / a0, a1 / a0, a2 / a0];
-  }
+  coeffs(f, q) { this.c = biquadCoeffs(this.filterType, f, q, this.gain.at(this.ctx.currentTime)); }
   run(t0) {
     const b = this.out, CH = 64, st = this.s[this.ch];
     b.fill(0);
@@ -592,7 +618,10 @@ export function renderBand(band, cfg) {
   const dest = ctx.createGain();
   ctx.outNode = dest;
   globalThis.__LAB = { ac: ctx, bus: dest };
-  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand, level, bpm, style, mel, feverBars, ...extra });
+  /* `standIn` (2026-12-12): this lab cannot decode an MP3, and in the game a string voice whose recording is not loaded RESTS. Here the
+     string parts are booked all the same and played by the synthesised voices the recordings replaced, each of which the recording
+     is levelled against in Chromium (scripts/verify-band-sampled.mjs `voices`): the lab keeps measuring the whole arrangement. */
+  const b = band.createBand({ bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand, level, bpm, style, mel, feverBars, standIn: true, ...extra });
   b.setState({ combo, fever, mega, pitched: true, soft: false, micOpen: true });
   const songLen = lead + (endBeat + 1) * spb;
   /* `hits`: times (s) at which the game would call band.duck() — a Perfect, a stinger, a crowd swell */

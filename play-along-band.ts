@@ -40,7 +40,7 @@
    All sound goes through the app's sound bus, so the app-wide mute silences
    the band too. ── */
 import { audioBus, _accMarkSuppress, _accNoise, _sfxMuted, _micSafe, hfPing, playCrowd } from "./music-engine";
-import { loadBandSamples, sampleReady, sampleRange, sampleSeconds, playSample, trimBandSamples } from "./band-samples";
+import { loadBandSamples, sampleReady, sampleRange, sampleSeconds, playSample, trimBandSamples, STRING_SET } from "./band-samples";
 
 /* ── 2026-12-04 · a produced band (owner: "the backing track and the piano must sound professional") ──
    What this round added, all of it for a STYLED song only (a style the table below does not know still books and sounds exactly
@@ -75,6 +75,27 @@ import { loadBandSamples, sampleReady, sampleRange, sampleSeconds, playSample, t
    and by more real instruments: recorded cello and violin sections with their own vibrato, a recorded flute, glockenspiel and timpani
    (band-samples.ts, VSCO-2 CE), a hall of its own with a mood-dependent tail, drum hits that are never twice the same.
    A caller that passes no mood, a style the table does not know and a pianist on the microphone get the band exactly as it was. */
+
+/* ── 2026-12-12 · REAL STRINGS (owner, after listening: "better, but the STRINGS above all: use real string sounds, not synthesised
+   synthesizer sounds") ──
+   What the measurements said of the band he heard: by level its strings were sawtooth oscillators (the pad of most styles, the pad
+   of every style until its files had arrived, the counter-line of the classical and romantic styles, the drone), the sampled strings
+   sat 14-24 dB under them, the "tremolo" was a volume wobble, and a third of what a recorded section put out was the bus exciter's
+   clipping. Now, for every STYLED song:
+     - every string voice is a recording of players (band-samples.ts: STRING_SET, the layered ensemble; one constant chooses it): the
+       pad of EVERY style, the bed, the drone, the pedal, the counter-line, the cello answer, the practice hold, and a cello under the
+       bass's lament step. The tremolo is the one the players bowed (strings_trem) over a sustained cello pedal; pizzicato is the
+       sections plucking, two takes in turn; a swell rides the level AND opens the voice's filter as it grows.
+     - A STRING VOICE IS NEVER A SYNTHESIZER, NOT EVEN FOR A MOMENT. While its set has not arrived the part RESTS (the band is its
+       drums, its bass and the style's keyboard or guitar) and it enters on the first bar line after the set is ready (`came`, play()).
+       Nothing is fetched for it after Start (band-samples.ts holds every request while a run is on). The oscillator string voices are
+       still in section() and pluck(), but only as the labs' STAND-IN (`opts.standIn`: the offline lab cannot decode an MP3, and
+       scripts/verify-band-sampled.mjs levels every recording against the voice it replaced); the game never passes it.
+     - the sustained recorded voices (the strings, the flute, the oboe, the horn) reach the mix PAST the exciter's tap (node(): the
+       second pitched bus), and so does the hall's return.
+     - the horn, the oboe, the harp and the brass stabs are recordings too (horn_sus, oboe_vib, harp_real, brass_stab), the flute is
+       the recorded one in every song; until they are loaded those four play their synthesised voice, as every non-string voice does.
+   A song with no style plays the plain band exactly as before, its oscillator pad included (it never used a sample). */
 export const BAND_LEVELS = [0, 0.55, 1, 1.35];   // off, soft, normal, full
 const LOOKAHEAD = 0.35;
 /* the band's master gain. Owner 2026-10-10: "the backing track is too quiet, ten percent louder" — 0.21 -> 0.231 (+0.83 dB).
@@ -86,6 +107,13 @@ const MASTER = 0.2923;
 /* mix-and-master constants (see node()): EXC_DRIVE is the gain in front of the exciter's soft clip, EXC_BLEND its level back into
    the mix, BASS_H2/H3 the levels of the bass's own 2nd and 3rd harmonic and BASS_FUND the trim of its fundamental. Set by measurement (scripts/analyze-band-sound.mjs --ab), not by ear. */
 const EXC_DRIVE = 200, EXC_BLEND = 0.15, BASS_H2 = 0.1, BASS_H3 = 0.06, BASS_FUND = 0.9;
+/* the exciter's return: the corner of the high-pass its product comes back through, and how many second-order stages it has (node()).
+   2026-12-12 · 3 kHz and one stage until now. What a clipper hands back is mostly the band it was fed (1.3-2.6 kHz) and only then its
+   harmonics, and one 12 dB stage at 3 kHz let that through: once the lab's shelf was right (verify-band-sampled.mjs `lab`), the
+   stage moved the band's 800-2500 Hz, the player's octave and the range the microphone reads, by 3.3 to 8.9 points of the whole
+   mix where 0.7 is the limit (scripts/verify-mix-master.mjs, P14). Two stages at 3.4 kHz: the share of 800-2500 Hz no longer rises
+   in any style (see the gate's line), and the product is what it was described as: harmonics above the tune. */
+const EXC_HZ = 3400, EXC_STAGES = 2;
 /* ...and ten percent more again (owner, 2026-10-10). The three numbers that decide the mix have no room left for a plain gain
    increase — the classical waltz and carol sat 0.3 and 0.8 dB above the 12 dB gate — and the voices that decide them are the ones
    that live in the player's octave (the section() voices: pads, strings, organ, celesta, horn, wind, sax, vibes). So this time the
@@ -147,41 +175,120 @@ const styleOf = (s) => BAND_STYLES[s] || null;      // null = the default rock b
    sample at all, so "a style the table does not know plays exactly the old band" still holds. SAMPLE_K matches each instrument's level to the synthesised voice it replaces
    (calibrated by scripts/verify-band-sampled.mjs against the layer levels and the 12 dB rule). */
 const SAMPLE_SINE = 1.9;
-const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensemble_1: 1.1, flute: 1, brass_section: 1.1, cello_section: 1.1, violin_section: 1.1, flute_vib: 1 };   // (the recorded sections are levelled against the soundfont voice they replace when they are built: scripts/build-band-samples.mjs)
+/* 2026-12-11 · every one of these gains was MEASURED again, one note at a time (scripts/verify-band-sampled.mjs, `voices`: one note of
+   each recorded instrument, alone, through the band's own chain in Chromium, against the synthesised voice it replaces; the level
+   over the length the band really books it for). What stood here had been set on the level of the WHOLE band, which the bass and the
+   drums decide: the recorded strings, brass, flute, harp, glockenspiel, timpani and the low piano played 12-48 dB under the voices
+   they replaced and the kit 3-21 dB over. The sustained sets are files of one level now (manifest `rms`), so one gain holds for a
+   short note and a held one.
+   THE VOICES THAT PLAY ON THE TUNE'S OWN PITCHES (the recorded cello and violin sections, and the band's grand below): at the same
+   level as its stand-in a recorded section carries 2-6 dB more between 250 and 1000 Hz, where the tune is (two saws spread a note
+   over its fundamental, below that band for a cello's notes, and a long row of partials above it; a section's sound is its first few
+   partials), and the grand 6.8 dB more. Levelled to their stand-ins (6.3 and 22) a real song broke the 12 dB rule with them
+   (verify-band-sampled.mjs `songs`: -11.9 dB at the 90th percentile, -8.4 dB against the sampled grand the player hears; with the
+   sections or the grand left out it read -15.6 and -15.3). So each sits HALFWAY between its stand-in's level and its stand-in's
+   level in the tune's band: the sections 1.7 dB down, the grand 3.3 dB down (15).
+   2026-12-12 · measured again on the band the arranger now writes (more short answers, the bounce, the fills), five notes for every
+   use instead of one. With the energy factor of section() (envMs: a short recorded note no longer measures over its stand-in) the
+   sections read -3.9 to -0.5 dB against their stand-ins at 5.4 (they read -3.0 to +1.2 at 5.2 without it), the font's strings
+   -1.1 to +0.7 at 7.5 (6.9: -1.3 to +2.4), the flute with vibrato -0.4 at 6.5. The grand stays at 15: its five notes read
+   -4.6 dB (median), and at 17 the song closest to the rule broke it against the sampled grand (verify-band-sampled.mjs).
+   2026-12-12 · the layered string sets take the sections' gain (they are files of the same level, -20 dBFS over the body; one pad
+   note came out at -44.1 dB against the sections' -44.2 with it), the recorded horn, oboe and staccato brass their own, each
+   measured against its stand-in by the same table. */
+const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, strings_ens: 5.4, strings_reg: 5.4, strings_trem: 3.5, flute_vib: 6.5, oboe_vib: 6, horn_sus: 8.5, brass_stab: 16 };
 /* the plucked and struck instruments (2026-12-04): the gain of one sampled note against the synthesised pluck / stab it replaces (v = 1) */
-const PLUCK_K = { acoustic_guitar_nylon: 2.2, orchestral_harp: 2.2, pizzicato_strings: 2.2, electric_piano_1: 2.0, glockenspiel: 1.3, timpani: 2.2, timpani_rr: 2.2, acoustic_grand_piano: 2.0 };
+const PLUCK_K = { acoustic_guitar_nylon: 8.4, harp_real: 7.3, strings_pizz: 4.3, strings_pizz_rr: 3.8, electric_piano_1: 10.4, glockenspiel: 22, timpani: 18, timpani_rr: 18, acoustic_grand_piano: 15 };
+const STAB_K = 1.45;   // a short comping chord of sampled keys against the synthesised stab (its stand-in rings on at full level; the sample decays)
 /* the drum kit: General MIDI key -> gain of the one-shot against the synthesised drum it replaces (scripts/verify-band-sampled.mjs) */
 const DK = "drum_kit";
-const DRUM_K = { 36: 1.0, 37: 0.5, 38: 0.5, 39: 0.4, 41: 0.6, 45: 0.6, 48: 0.6, 42: 0.25, 46: 0.24, 49: 0.22, 51: 0.115, 54: 0.3 };
+const DRUM_K = { 36: 0.48, 37: 0.017, 38: 0.2, 39: 0.032, 41: 0.24, 45: 0.41, 48: 0.41, 42: 0.166, 46: 0.75, 49: 0.41, 51: 0.49, 54: 0.159 };
+/* the recorded cymbals, hats and tambourine (2026-12-11). A recorded cymbal has a body between 1 and 3 kHz that the synthesised one
+   (noise from 7 kHz up) never had. That is the band the bus exciter listens to, and the exciter gives back the same hash whatever it
+   is fed: measured alone, a recorded open hat at the level of the synthesised one read 10 dB over it at the bus, most of it hash,
+   and a recorded ride left the whole jazz band 3.3 dB brighter above 2.5 kHz than the band every gate was measured on. It is also
+   the range the microphone's pitch detector reads (up to 2.6 kHz), where a ride's ping is close to a pitch. So these five are
+   (1) played from DRUM_HP up, and (2) sent to the mix PAST the exciter's tap (node(): `top`), as the synthesised cymbals in effect
+   always were: they keep their own top and add no hash of their own. */
+const DRUM_HP = { 42: 3000, 46: 3000, 49: 3000, 51: 3000, 54: 3000 };
+/* ── a harder note is a brighter one, a softer one darker (2026-12-11) ──
+   A recorded note played quieter is only the same recording turned down; a player who plays softer also loses upper partials. So a
+   recorded note gets a high shelf that turns down what lies above its first partials by 6 dB for every halving of its loudness under
+   the loudness the voice plays out at, 12 dB at the most, and by nothing at that loudness and over: never brighter than the
+   recording, so the band's share above the player's octave cannot grow with it. What the shelf takes from the note's LEVEL is given
+   back (a part of the shelf's dB, measured per instrument: scripts/verify-band-sampled.mjs prints how a note four times as loud
+   tracks), so a soft note is darker and as loud as it was booked.
+   TONE: instrument -> [the shelf's corner as a multiple of the note's pitch, the loudness at which the recording plays as it is, the
+   part of the shelf's dB given back as level]. DRUM_TONE: drum key -> [corner in Hz, the same part]; a drum plays out at 0.8. */
+const TONE = {
+  strings_ens: [3, 0.06, 0.3], strings_reg: [3, 0.06, 0.3], strings_trem: [3, 0.06, 0.3], brass_stab: [2.5, 0.06, 0.34], horn_sus: [2.5, 0.06, 0.3],
+  flute_vib: [1.6, 0.03, 0.1], oboe_vib: [4, 0.03, 0.25],
+  acoustic_guitar_nylon: [1.5, 0.05, 0.34], harp_real: [1.2, 0.05, 0.2], strings_pizz: [1.2, 0.03, 0.38], strings_pizz_rr: [1.2, 0.03, 0.38], glockenspiel: [1.5, 0.04, 0.55],
+  electric_piano_1: [1.5, 0.04, 0.35], acoustic_grand_piano: [2.5, 0.03, 0.12], timpani: [2.5, 0.8, 0.06], timpani_rr: [2.5, 0.8, 0.06],
+  acoustic_bass: [1.6, 0.09, 0], electric_bass_finger: [1.6, 0.09, 0],
+};
+/* the recorded bass's GROWL (2026-12-11). A sine carries the weight of a sampled bass note (SAMPLE_SINE) and the recording lies 17-24 dB
+   under it, so what reached the bus was a sine with a trace of a bass: 10-14 dB less than the synthesised bass between 250 and
+   1000 Hz, and a style whose band is little more than the bass (impressionism) had a hole there. The recording's partials from the
+   second up are lifted by this many dB (a shelf at 1.6 times the pitch; the velocity shelf of TONE is added to it), which brings the
+   electric bass to within 5 dB of the saw there. The upright bass of the font has almost nothing above its third partial (-20 dB and
+   less in the files; 16 dB of shelf moved the band's 250-800 Hz by nothing), so it stays a round bass: no shelf makes a saw of it.
+   The fundamental, and with it the level and the evenness of the line, stays the sine's. */
+const BASS_GROWL = { acoustic_bass: 9, electric_bass_finger: 9 };
+const DRUM_TONE = { 36: [170, 0], 41: [120, 0], 45: [135, 0], 48: [175, 0], 37: [2600, 0.45], 38: [2400, 0], 39: [2600, 0.32], 42: [6000, 0.65], 46: [5000, 0.39], 49: [5000, 0.41], 51: [5000, 0.58], 54: [6000, 0.64] };
+const toneDb = (v, ref) => Math.max(-12, Math.min(0, 6 * Math.log2(Math.max(1e-6, v) / ref)));
+/* seconds of a recording that are skipped at its start. The bowed tremolo is cut where its first stroke begins, and a stroke takes
+   30-45 ms to come within 10 dB of the level the tremolo holds (scripts/verify-band-sampled.mjs `voices`: heard 29-44 ms after its
+   beat); started 25 ms into the stroke it is heard as soon as the sustained section is. */
+const SPEAK_SKIP = { strings_trem: 0.025 };
+/* the level of the synthesised tremolo against the same voice held (its LFO moves the gain between 0.36 and 0.96: the root mean square
+   of 0.66 + 0.3 sin): what the sustained section plays at when it holds a tremolo voice's chord in place of the tremolo set */
+const TREM_MEAN = Math.sqrt(0.66 * 0.66 + 0.3 * 0.3 / 2);
+/* ── the same ENERGY over the note as the stand-in (2026-12-12) ──
+   A recorded section note speaks at once (section(): it opens in 6 ms and blooms), the synthesised voice it replaces fades in over
+   its attack, and an exponential fade-in is 20 dB and more under its level for three quarters of its length. Over a held chord
+   that is nothing; over a short note it is a good part of the note: at the same gain a recorded answer of 0.6 s under an attack of
+   0.16 s measured 2.4 dB MORE than its stand-in, the same voice as a chord of 1.4 s 0.5 dB more (scripts/verify-band-sampled.mjs,
+   `voices`), and "the level of the voice it replaces" is the level over the part of the note that is heard. So the recorded note is
+   given the gain at which its envelope carries the energy of the stand-in's envelope: envMs() is the mean square of an envelope
+   written as [seconds, from, to, exponential?] pieces, and the factor is the root of the two envelopes' ratio (never over 1, never
+   under 0.6: a note cannot get louder by speaking sooner, and nothing is thinned to a third). */
+const envMs = (segs) => { let s = 0; for (const [len, v0, v1, ex] of segs) { if (!(len > 0)) continue; s += len * (v0 === v1 ? v0 * v0 : ex ? (v1 * v1 - v0 * v0) / (2 * Math.log(v1 / v0)) : (v0 * v0 + v0 * v1 + v1 * v1) / 3); } return s; };
+/* what playSample() is given for one note: its shelf, and `mk`, the factor that gives its level back */
+const toneOf = (inst, hz, v) => { const t = TONE[inst]; if (!t) return { shelf: null, mk: 1 }; const db = toneDb(v, t[1]); return { shelf: [hz * t[0], db], mk: Math.pow(10, (-db * t[2]) / 20) }; };
 /* a number in 0..1 from two integers, the same every time: what humanises the band without a random number */
 const hsh = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 const bassSampleFor = (kit) => (kit && (kit.bass === "walk" || kit.bass === "pedal" || kit.bass === "bossa") ? "acoustic_bass" : "electric_bass_finger");
 /* which sampled instrument plays the style's `epiano` lead and its soft bed, and which plays its comping (bossa comps on a nylon guitar) */
 const keysInstOf = (kit) => (kit && (kit.lead === "epiano" || kit.pad === "comping") ? "electric_piano_1" : null);
 const compInstOf = (kit) => (kit && kit.pad === "comping" ? (kit.drums === "bossa" ? "acoustic_guitar_nylon" : "electric_piano_1") : null);
-/* does this mood's pad play the recorded string sections (a string style, or a mood whose devices are sustained strings)? */
-const moodStrings = (kit, d) => !!(kit && d && (kit.pad === "strings" || d.swell || d.trem || d.answer === "cello" || d.bass === "pedal"));
+/* the string sets (2026-12-12). STR: the sustained section every string voice plays (band-samples.ts STRING_SET: the one place to
+   swap the layered ensemble for the by-register reading); TREM: the tremolo the players bowed; PIZZ: pizzicato, two takes played in
+   turn. HARP / HORN / OBOE / BRASS: the other recorded voices, with the highest note each can play (HARP_TOP, HORN_TOP: the arranger
+   keeps their notes under it, so no note of a harp roll or a horn chord is left to an oscillator). */
+const STR = STRING_SET, TREM = "strings_trem", PIZZ = ["strings_pizz", "strings_pizz_rr"];
+const HARP = "harp_real", HORN = "horn_sus", OBOE = "oboe_vib", FLUTE = "flute_vib", BRASS = "brass_stab", HARP_TOP = 90, HORN_TOP = 61;
+/* What one song downloads (the player's grand comes on top: scripts/verify-band-sampled.mjs holds the sum under 4 MB for every style
+   and mood). The string section is FIRST: its requests are issued first, so the string part waits as short a time as it can. */
 export function bandSampleNames(style, mood = null) {
   const kit = styleOf(style); if (!kit) return [];
   const d = mood && mood.dev ? mood.dev : null;
-  const out = [bassSampleFor(kit), "brass_section"], ex = kit.extra || [];
-  /* 2026-12-10 · a song with a mood plays the RECORDED sections and flute in place of the soundfont's (never both: the download stays
-     under about 3 MB a song), plus what its devices need: a glockenspiel, timpani, the grand for the low piano figure */
-  if (moodStrings(kit, d)) out.push("cello_section", "violin_section");
-  else if (kit.pad === "strings") out.push("string_ensemble_1");
-  if (ex.includes("flute") || (d && d.answer === "flute")) out.push(d ? "flute_vib" : "flute");
+  const out = [STR, bassSampleFor(kit), BRASS], ex = kit.extra || [];
+  if (d && d.trem) out.push(TREM);
+  if (kit.pizz || (d && d.answer === "pizz")) out.push(PIZZ[0], PIZZ[1]);
+  if (ex.includes("flute") || (d && d.answer === "flute")) out.push(FLUTE);
+  if (ex.includes("oboe")) out.push(OBOE);
+  if (ex.includes("horn") || (d && d.answer === "horn")) out.push(HORN);
   if (d && d.answer === "glock") out.push("glockenspiel");
-  if (d && d.answer === "pizz" && !kit.pizz) out.push("pizzicato_strings");
   if (d && d.build === "timp") out.push("timpani", "timpani_rr");
   if (d && d.piano) out.push("acoustic_grand_piano");
   if (kit.drums !== "none") out.push(DK);
   if (keysInstOf(kit) === "electric_piano_1" || compInstOf(kit) === "electric_piano_1") out.push("electric_piano_1");
   if (kit.lead === "pluck" || ex.includes("strum") || compInstOf(kit) === "acoustic_guitar_nylon") out.push("acoustic_guitar_nylon");
-  if (ex.includes("harp")) out.push("orchestral_harp");
-  if (kit.pizz) out.push("pizzicato_strings");
+  if (ex.includes("harp")) out.push(HARP);
   return out;
 }
-/** Fetch and decode the instruments a style uses (call when the ready screen opens, never in the middle of a song). Resolves true when all are ready; false is fine: the synth plays. */
+/** Fetch and decode the instruments a style uses (call when the song is opened and when the backing track is chosen, never in the middle of a song). Resolves true when all are ready; false is fine: a voice whose set is missing plays its synthesised voice, a STRING voice rests until its set is there. */
 /* (2026-12-10 review: the instruments of the song before this one are let go first, so a session keeps one song's decoded set, not all of them) */
 export function preloadBandSamples(ctx, style, mood = null) { const n = bandSampleNames(style, mood); if (n.length) { try { trimBandSamples(n); } catch (_e) { /* nothing to trim */ } } return n.length ? loadBandSamples(ctx, n) : Promise.resolve(true); }
 const inReach = (name, m) => { const r = sampleRange(name); return !!r && m >= r[0] && m <= r[1]; };
@@ -200,19 +307,42 @@ function stack(c, oct) {
    density, never the pitch), style (a key of BAND_STYLES). */
 export function createBand(opts) {
   const { bars, beatsPerBar: bpb, pickup, spb, lead, endBeat, hand } = opts;
-  const kit = styleOf(opts.style), bassInst = bassSampleFor(kit), padInst = kit && kit.pad === "strings" ? "string_ensemble_1" : null;
+  const kit = styleOf(opts.style), bassInst = bassSampleFor(kit);
+  /* ── the lab's door to the voices (scripts/verify-band-sampled.mjs; the game never passes `opts.lab`) ──
+     `lab.rec`: every voice that makes a sound notes its call there, with its arguments: what the band really books for a song.
+     `lab.voices`: the voice players themselves, so one such call can be played again alone through the band's own chain, once with
+     the recording loaded and once without it. That is how a recorded voice is measured against the synthesised voice it replaces
+     (level over the heard part of the note, the time it takes to speak, brightness, release). Nothing here changes what is played. */
+  const LAB = opts.lab || null;
+  const labRec = LAB && LAB.rec ? (fn, args) => { LAB.rec.push([fn, args]); } : null;
+  /* `lab.tag`: every voice that can start an oscillator says its name there first ("str:pad", "str:line", ... for a string voice;
+     "section", "bass", "pluck", "drum", ... for the others). A lab that counts the OscillatorNodes a context starts knows by it
+     which voice each belongs to (scripts/verify-band-sampled.mjs `strings`: a string voice must start none). */
+  const tag = LAB && typeof LAB.tag === "function" ? LAB.tag : null;
   /* 2026-12-10 · the mood (play-along-mood.ts). M: the profile; MD: its device set. Only a STYLED song has one here (use-play-along.ts gives
      a song with no genre the style its mood names), so "a style the table does not know plays the old band" holds whatever is passed. */
   const M = kit && opts.mood && opts.mood.dev ? opts.mood : null, MD = M ? M.dev : null;
   const keyPcs = M ? new Set((M.scale || []).map((x) => ((x % 12) + 12) % 12)) : null;
   const LATE = MD ? Math.max(0, MD.late || 0) / 1000 : 0;
-  const realStrings = moodStrings(kit, MD);
-  /* the recorded section for a pitch: cellos under A3, violins from there up (both must be loaded, or the pad keeps one voice for all its notes) */
-  const strFor = (m) => (m < 57 ? "cello_section" : "violin_section");
-  const strSample = () => (realStrings && sampleReady("cello_section") && sampleReady("violin_section") ? strFor : padInst);
+  /* ── 2026-12-12 · the recorded string parts WAIT FOR THEIR SET AND ENTER ON A BAR LINE ──
+     `came[set]`: has that set entered? Asked on the first beat the band plays in full (true: it was there; false: the part is
+     waiting), and from then on a waiting set comes in only on a bar line (play()). isIn(): may a part play from that set now.
+     strSet(): the sustained set a voice plays: the players' own tremolo for a tremolo voice once that set is in, the sustained
+     section otherwise (a real section holding the chord, never a volume LFO). STANDIN (`opts.standIn`, the labs only): the parts
+     are booked whatever is loaded, and a voice whose recording is missing plays the synthesised voice it replaced. */
+  const STANDIN = !!opts.standIn;
+  const came: any = {};
+  const isIn = (set) => !!kit && (STANDIN || (came[set] === true && sampleReady(set)));
+  const strCan = () => isIn(STR);
+  const strSet = (trem = false) => (trem && isIn(TREM) ? TREM : STR);
+  /* the options of a string voice: its set and its name (the name is what makes section() and pluck() treat it as one) */
+  const SO = (name, trem = false) => (kit ? { sample: strSet(trem), str: name } : {});
+  /* the two pizzicato takes in turn, by a counter that starts again with the arrangement: the same song, the same takes */
+  let pizzN = 0;
+  const pizzTake = () => { const t = PIZZ[pizzN++ % 2]; return t === PIZZ[1] && !isIn(PIZZ[1]) ? PIZZ[0] : t; };
   /* The mix-and-master stage (P05 · P14 · P18). All on; `opts.mix` switches one off, which is how the offline lab
      measures each of them against the band without it (scripts/analyze-band-sound.mjs --ab). The game never passes it. */
-  const MX: any = { duck: true, kick: true, exciter: true, bassEnh: true, excDrive: EXC_DRIVE, excBlend: EXC_BLEND, h2: BASS_H2, h3: BASS_H3, fund: BASS_FUND, ...(opts.mix || {}) };
+  const MX: any = { duck: true, kick: true, exciter: true, bassEnh: true, excDrive: EXC_DRIVE, excBlend: EXC_BLEND, h2: BASS_H2, h3: BASS_H3, fund: BASS_FUND, past: true, excHz: EXC_HZ, excStages: EXC_STAGES, ...(opts.mix || {}) };
   /* M4 — the tempo decides how busy the band is, never what it plays. A slow
      ballad at 52 bpm and a shuffle at 180 bpm were given the same sixteenth-note
      hats. Derived from the song's own bpm, so the same song always books the
@@ -385,7 +515,11 @@ export function createBand(opts) {
     const pb = pbOf(bar), q = ((pb % PH) + PH) % PH, t = q + pos / bpb, x = t / PH;
     let db = MD.dyn * (Math.pow(x, 1.4) - 0.65);
     if ((pb >= PH || (pb >= 0 && PO >= 2)) && t < 2 && bar < lastBar) db += (MD.dyn + MD.release) * Math.pow(1 - t / 2, 1.5);
-    if (q === PH - 1 && bar > 0 && bar < lastBar - 1) db += MD.build === "hush" ? -6 * Math.max(0, Math.min(1, (pos / bpb - 0.25) * 2)) : (MD.build === "swell" ? 0.5 : MD.release * 0.5) * (pos / bpb);
+    if (q === PH - 1 && bar > 0 && bar < lastBar - 1) db += MD.build === "hush" ? -6.5 * Math.max(0, Math.min(1, (pos / bpb - 0.25) * 2)) : (MD.build === "swell" ? 0.5 : MD.release * 0.5) * (pos / bpb);
+    /* (2026-12-12 · the hush sinks 6.5 dB, not 6. The gate that holds it (scripts/verify-band-mood.mjs: the hushed half-bar 2 dB or
+       more under the same half of the bar before, which the phrase's own crescendo takes 3 dB back from) read 2.05 dB, and 1.86 dB
+       with the exciter off: the exciter's level, which does not follow the band, was a part of that number. With the sustained
+       strings sent past the exciter it read 1.92.) */
     if (lastBar >= 2 * PH && bar >= lastBar - PH) db += 0.6;          // the last section: a little more of everything
     return db;
   }
@@ -496,7 +630,7 @@ export function createBand(opts) {
   const lows = [];
   const lowFree = (m, at, len, tol, only = "") => !kit || (DEAF && DEAF.has("low")) || !lows.some((x) => Math.abs(x[0] - m) === 1 && (!only || x[3] === only) && Math.min(x[2], at + len) - Math.max(x[1], at) > tol);
   let lastAns = -99;                  // 2026-12-10 · the beat the last answering figure started on
-  const resetArr = () => { lows.length = 0; vl.sus = null; lastAns = -99; shotN = 0; lvl = -1; pendBar = -1; feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1; vl.pad = vl.x = vl.m = vl.w0 = vl.w1 = vl.q = vl.k = vl.p = vl.lam = null; vl.dir = {}; vl.n = {}; };
+  const resetArr = () => { lows.length = 0; vl.sus = null; lastAns = -99; shotN = 0; pizzN = 0; lvl = -1; pendBar = -1; feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1; vl.pad = vl.x = vl.m = vl.w0 = vl.w1 = vl.q = vl.k = vl.p = vl.lam = null; vl.dir = {}; vl.n = {}; };
   /* the chord's seventh (2026-12-04): the pitch nearest `near` inside [lo, hi] that is the bar's fourth pitch class and not within a semitone
      of a note the player plays over it; null when the chord has none or there is no room */
   function seventhNear(c, near, lo, hi, avoid = null) {
@@ -613,28 +747,50 @@ export function createBand(opts) {
     master.gain.value = BAND_LEVELS[level] * MASTER;
     if (sat) { mix.connect(air); air.connect(sat); sat.connect(comp); }
     else mix.connect(comp);
+    /* 2026-12-11 · `top`: a second way into the same chain that the exciter does not listen to (the recorded cymbals: DRUM_HP) */
+    const top = ac.createGain(); top.gain.value = 1; top.connect(sat ? air : comp);
     /* 2026-12-10 · mdG: the phrase's loudness (moodDb), after the compressor. Only built for a song with a mood: without one the chain is
        the one it always was. */
     const mdG = MD ? ac.createGain() : null;
     if (mdG) { comp.connect(mdG); mdG.connect(master); } else comp.connect(master);
     master.connect(bus);
-    const send = ac.createGain(); send.gain.value = 1;
-    const delay = ac.createDelay(1.2); delay.delayTime.value = 0.75 * spb;
-    const fb = ac.createGain(); fb.gain.value = 0.3;
-    const dark = ac.createBiquadFilter(); dark.type = "lowpass"; dark.frequency.value = 2600;
-    send.connect(delay); delay.connect(dark); dark.connect(fb); fb.connect(delay); dark.connect(mix);
+    /* (2026-12-12: the echo is built twice, the same delay, feedback and tone: `send` returns to the mix, `sendB` to `top`, past the
+       exciter's tap. A voice that reaches the mix past the exciter sends its echo past it too: a string chord's echo driven into a
+       clipper is the hash its dry sound was sent around.) */
+    const mkEcho = (out) => {
+      const send = ac.createGain(); send.gain.value = 1;
+      const delay = ac.createDelay(1.2); delay.delayTime.value = 0.75 * spb;
+      const fb = ac.createGain(); fb.gain.value = 0.3;
+      const dark = ac.createBiquadFilter(); dark.type = "lowpass"; dark.frequency.value = 2600;
+      send.connect(delay); delay.connect(dark); dark.connect(fb); fb.connect(delay); dark.connect(out);
+      return { send, delay };
+    };
+    const { send, delay } = mkEcho(mix), echoB = mkEcho(top);
     /* P06 · the pitched voices (pads, strings, bass, plucks, the style's lead) reach the mix through their own small bus — a low-pass
        and a gain, both wide open until a miss: the drums go straight to the mix and never pass through it, so the beat is never lost. */
-    const pit = ac.createBiquadFilter(); pit.type = "lowpass"; pit.frequency.value = 20000; pit.Q.value = 0.5;
-    const pitG = ac.createGain(); pitG.gain.value = 1;
-    /* arrangement · a second low-pass after it, owned by the arrangement (the intro's opening filter, the Fever pre-drop): a miss
-       automates `pit`, the arrangement automates `arr`, so neither cancels the other's ramps. Wide open (20 kHz) until used. */
-    const arr = ac.createBiquadFilter(); arr.type = "lowpass"; arr.frequency.value = 20000; arr.Q.value = 0.707;
+    /* arrangement · a second low-pass after it (`arr`), owned by the arrangement (the intro's opening filter, the Fever pre-drop): a
+       miss automates `pit`, the arrangement automates `arr`, so neither cancels the other's ramps. Wide open (20 kHz) until used. */
     /* P05 · two gains on the end of the pitched bus, before it reaches the mix (the drums never pass through them):
        dkH ducks for a REWARD (a Perfect, a stinger, a crowd swell — band.duck()), dkK ducks for the KICK (booked with the kick, on
        the audio clock). Two nodes and not one, because an AudioParam cannot be driven from "now" and from "ahead" at once. */
-    const dkH = ac.createGain(), dkK = ac.createGain();
-    pit.connect(pitG); pitG.connect(arr); arr.connect(dkH); dkH.connect(dkK); dkK.connect(mix);
+    /* ── 2026-12-12 · the pitched bus is built TWICE, node for node. The first reaches the mix, where the exciter listens (P14). The
+       second reaches `top`, PAST the exciter's tap, and carries the sustained recorded voices: the strings, and the flute, the oboe
+       and the horn (section(): `str` / `past`). Measured (the strings report, 4.6): a recorded string pad playing with no drums
+       over it came out of the band 31-35 % exciter product by energy at the right level (and 91 % at the level it used to play
+       at); the exciter is a clipper built for the drums, and what it adds to a bowed section is distortion, not presence. Every
+       automation of the pitched bus (a miss, the intro's filter, Fever's pre-drop, the two ducks) is written to both (`pits`), so
+       the two halves of the band move as one. `opts.mix.past: false` sends everything through the first again (the labs' before /
+       after; the game never passes it). */
+    const mkBus = (out) => {
+      const pit = ac.createBiquadFilter(); pit.type = "lowpass"; pit.frequency.value = 20000; pit.Q.value = 0.5;
+      const pitG = ac.createGain(); pitG.gain.value = 1;
+      const arr = ac.createBiquadFilter(); arr.type = "lowpass"; arr.frequency.value = 20000; arr.Q.value = 0.707;
+      const dkH = ac.createGain(), dkK = ac.createGain();
+      pit.connect(pitG); pitG.connect(arr); arr.connect(dkH); dkH.connect(dkK); dkK.connect(out);
+      return { pit, pitG, arr, dkH, dkK };
+    };
+    const busA = mkBus(mix), busB = mkBus(top), pits = [busA, busB];
+    const { pit, pitG, arr, dkH, dkK } = busA;
     /* ── 2026-12-10 · the band's own hall (lever: space and register; a longer, darker tail for the sad songs, a short bright one for the
        happy ones). Four feedback delays of unequal length with a damping low-pass in each loop, two to each side: a small algorithmic
        reverb built from the nodes the band already uses, so the offline lab renders it exactly as a browser does (a ConvolverNode it
@@ -643,7 +799,10 @@ export function createBand(opts) {
     if (MD && MD.hall > 0) {
       const hin = ac.createGain(); hin.gain.value = MD.hall * 0.55;
       const hhp = ac.createBiquadFilter(); hhp.type = "highpass"; hhp.frequency.value = 220; hhp.Q.value = -3;
-      dkK.connect(hin); hin.connect(hhp);
+      /* (2026-12-12: both pitched buses feed the hall, and its return goes to `top`, past the exciter's tap: a reverb tail is the
+         last thing a clipper should be handed) */
+      for (const b of pits) b.dkK.connect(hin);
+      hin.connect(hhp);
       const tail = Math.max(0.6, MD.tail || 1.5), dampHz = 1800 + 2600 * Math.max(0.5, Math.min(1.3, MD.bright || 1));
       [[0.0297, -0.6], [0.0371, 0.6], [0.0411, -0.35], [0.0437, 0.35]].forEach(([sec, pan]) => {
         const d = ac.createDelay(0.2); d.delayTime.value = sec;
@@ -655,8 +814,9 @@ export function createBand(opts) {
         const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = dampHz; lp.Q.value = -6;
         const g = ac.createGain(); g.gain.value = Math.pow(10, (-3 * sec) / tail);
         hhp.connect(d); d.connect(lp); lp.connect(g); g.connect(d);
-        let outN: any = mix;
-        if (ac.createStereoPanner) { try { const pn = ac.createStereoPanner(); pn.pan.value = pan; pn.connect(mix); outN = pn; } catch (e) { outN = mix; } }
+        const hout = MX.past === false ? mix : top;
+        let outN: any = hout;
+        if (ac.createStereoPanner) { try { const pn = ac.createStereoPanner(); pn.pan.value = pan; pn.connect(hout); outN = pn; } catch (e) { outN = hout; } }
         lp.connect(outN);
       });
     }
@@ -681,14 +841,20 @@ export function createBand(opts) {
       const cv = new Float32Array(1025);
       for (let i = 0; i < cv.length; i++) { const x = (i / 512) - 1; cv[i] = Math.tanh(2.2 * x + 0.35) - Math.tanh(0.35); }   // a little asymmetry: the 2nd harmonic as well as the 3rd
       exSat.curve = cv; exSat.oversample = "2x";
-      const exHp2 = ac.createBiquadFilter(); exHp2.type = "highpass"; exHp2.frequency.value = 3000; exHp2.Q.value = 0.707;
       const exLp2 = ac.createBiquadFilter(); exLp2.type = "lowpass"; exLp2.frequency.value = 7000; exLp2.Q.value = 0.707;
       const exOut = ac.createGain(); exOut.gain.value = MX.excBlend * 0.2;   // the drums-only level until the first beat says otherwise (exLevel)
       (MX.excTap === "pitch" ? dkK : mix).connect(exHp); exHp.connect(exHpB); exHpB.connect(exLp); exLp.connect(exIn); exIn.connect(exSat);
-      exSat.connect(exHp2); exHp2.connect(exLp2); exLp2.connect(exOut); exOut.connect(comp);
-      ex = { exOut, f: 0.2 };
+      /* the return: MX.excStages high-passes at MX.excHz in a row (see EXC_HZ) */
+      let exTail: any = exSat;
+      for (let k = 0; k < Math.max(1, MX.excStages); k++) { const h = ac.createBiquadFilter(); h.type = "highpass"; h.frequency.value = MX.excHz; h.Q.value = 0.707; exTail.connect(h); exTail = h; }
+      /* exDk (2026-12-12): the reward duck reaches the exciter's return as well (hitDuck). A clipper hands back the same level whatever
+         it is fed, so while only the pitched bus stepped back for a Perfect the band's own fizz did not, and on a band with no drums
+         the dip that was written as 2 dB measured 0.8 dB of the whole. */
+      const exDk = ac.createGain(); exDk.gain.value = 1;
+      exTail.connect(exLp2); exLp2.connect(exOut); exOut.connect(exDk); exDk.connect(comp);
+      ex = { exOut, exDk, f: 0.2 };
     }
-    chain = { mix, master, send, delay, pans: {}, ac, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null, mdG };
+    chain = { mix, top, master, send, sendB: echoB.send, delay, delayB: echoB.delay, pans: {}, ac, pits, pit, pitG, arr, dkH, dkK, ex, lastKick: -1, hit: null, mdG };
     return chain;
   }
   /* ── M8 · where each voice SITS. The band used to arrive as one point in the
@@ -705,15 +871,21 @@ export function createBand(opts) {
 
      Falls back to the plain mix on any browser without StereoPannerNode, so
      this can never be the thing that breaks the band. */
-  const PAN = { drums: 0.1, b: 0, n: 0.3, c: -0.4, l: 0.45, x: -0.15, m: 0.35, a: -0.45, w: 0.5, e: -0.35, h: -0.25, v: 0.25 };
-  function panTo(kind) {
-    const c = node(), p = PAN[kind] || 0, dst = kind === "drums" ? c.mix : c.pit;
+  /* 2026-12-12 · the pitched voices sit at 0.7 of where they were (n 0.3, c -0.4, l 0.45, x -0.15, m 0.35, a -0.45, w 0.5, e -0.35,
+     h -0.25, v 0.25). Measured once the lab's air shelf was right (scripts/verify-mix-master.mjs, P16): in the styles with no drum
+     kit, where nothing but the bass is in the middle, the two channels' correlation was 0.80-0.81 (0.88 is held; a lead at +0.45
+     against a pad at -0.4 is 0.78 by itself). At these positions it is 0.90 and 0.94, and a single speaker loses 0.2 dB or less. */
+  const PAN = { drums: 0.1, cym: 0.1, b: 0, n: 0.21, c: -0.28, l: 0.32, x: -0.12, m: 0.25, a: -0.32, w: 0.35, e: -0.25, h: -0.18, v: 0.18 };
+  /* `past`: the voice goes to the second pitched bus, past the exciter's tap (node()) */
+  function panTo(kind, past = false) {
+    const c = node(), p = PAN[kind] || 0, by = past && MX.past !== false, dst = kind === "drums" ? c.mix : kind === "cym" ? c.top : by ? c.pits[1].pit : c.pit;
     if (!p) return dst;
-    let n = c.pans[kind];
+    const key = by ? kind + "+" : kind;
+    let n = c.pans[key];
     if (n === undefined) {
       n = c.ac && c.ac.createStereoPanner ? c.ac.createStereoPanner() : null;
       if (n) { try { n.pan.value = p; n.connect(dst); } catch (e) { n = null; } }
-      c.pans[kind] = n;
+      c.pans[key] = n;
     }
     return n || dst;
   }
@@ -724,8 +896,8 @@ export function createBand(opts) {
     if (!MX.kick || !chain) return;
     if (when < chain.lastKick + 0.16) return;
     chain.lastKick = when;
-    const g = chain.dkK.gain, lo = 1 - 0.16 * Math.max(0.4, Math.min(1.1, v));
-    g.setValueAtTime(1, when); g.linearRampToValueAtTime(lo, when + 0.006); g.linearRampToValueAtTime(1, when + 0.15);
+    const lo = 1 - 0.16 * Math.max(0.4, Math.min(1.1, v));
+    for (const b of chain.pits) { const g = b.dkK.gain; g.setValueAtTime(1, when); g.linearRampToValueAtTime(lo, when + 0.006); g.linearRampToValueAtTime(1, when + 0.15); }
   }
   /* P05 · the reward duck, called by the game on a Perfect and by stinger(): the pitched bus drops `db` (about 2) in 8 ms and comes
      back over `ms` (90–140), so the player's own note and the reward sound speak over a band that has stepped back for an
@@ -733,15 +905,14 @@ export function createBand(opts) {
      stinger books itself a few hundred ms ahead) puts the dip under the sound instead of before it. */
   function hitDuck(db = 2, ms = 110, at = 0) {
     if (!MX.duck || !chain || !level) return false;
-    const { ac } = audioBus(), t = Math.max(ac.currentTime, at), g = chain.dkH.gain;
+    const { ac } = audioBus(), t = Math.max(ac.currentTime, at);
     const lo = Math.pow(10, -Math.abs(db) / 20), tau = Math.max(0.02, ms / 1000 / 3);
     let cur = 1;
     const h = chain.hit;
     if (h && t - h.t < 0.09 && lo >= h.lo) return true;                 // a duck that is only just under way already covers this one
     if (h) { const dt = Math.max(0, t - h.t); cur = dt < 0.008 ? 1 + (h.lo - 1) * (dt / 0.008) : 1 + (h.lo - 1) * Math.exp(-(dt - 0.008) / h.tau); }
     chain.hit = { t, lo, tau };   // (dt is clamped at 0 above: an earlier duck booked in the future has not started, so the gain is still 1 — an unclamped negative dt extrapolated the envelope backwards to a gain of 3-7 x)
-    g.cancelScheduledValues(t);
-    g.setValueAtTime(cur, t); g.linearRampToValueAtTime(lo, t + 0.008); g.setTargetAtTime(1, t + 0.008, tau);
+    for (const g of [...chain.pits.map((b) => b.dkH.gain), ...(chain.ex && MX.excDuck !== false ? [chain.ex.exDk.gain] : [])]) { g.cancelScheduledValues(t); g.setValueAtTime(cur, t); g.linearRampToValueAtTime(lo, t + 0.008); g.setTargetAtTime(1, t + 0.008, tau); }
     return true;
   }
   /* P14 · the exciter follows the layers. Its output does not fall with its input (a clipper hands back the same level whatever
@@ -767,17 +938,22 @@ export function createBand(opts) {
      A produced drum is a one-shot of the real kit when it is loaded (shot) and a layered synthesised drum otherwise. */
   let pro = false, shotN = 0;
   /* 2026-12-10 · with a mood, no two hits of a drum are the same sample played the same way (the "machine gun" a one-shot kit has):
-     each is tuned a hair up or down (within 1.5 %) by a hash of its own number, and a soft hit is a darker one (a low-pass that
-     opens with the velocity), which is what a stick does to a real head. One recording per drum is still all there is. */
+     each is tuned a hair up or down (within 1.5 %) by a hash of its own number. One recording per drum is still all there is.
+     2026-12-11 · a soft hit is a darker one for every recorded kit, mood or not, which is what a stick does to a real head: the
+     shelf of toneDb() at the drum's own corner. It replaces a low-pass at 3.2 kHz + 15 kHz x v^2 that only a mood had and that took
+     12 dB of LEVEL off a softly played open hat (most of a cymbal is above such a corner), on top of its velocity. */
   function shot(key, when, v, dur, rate = 0) {
+    if (labRec) labRec("shot", [when, key, v, dur, rate]);
     if (!sampleReady(DK)) return false;
     const { ac } = audioBus();
-    const o: any = { attack: 0.001, release: Math.min(0.12, dur * 0.4), trim: true, rate };
-    if (MD) { shotN++; if (!rate) o.rate = 1 + (hsh(shotN, key) - 0.5) * 0.03; if (v < 0.8) o.lp = 3200 + 15000 * v * v; }
-    return !!playSample(ac, panTo("drums"), DK, key, when, dur, Math.max(0.0002, v * (DRUM_K[key] || 0.5)), o);
+    const dt = DRUM_TONE[key] || [3000, 0.3], tdb = toneDb(v, 0.8);
+    const o: any = { attack: 0.001, release: Math.min(0.12, dur * 0.4), trim: true, rate, shelf: [dt[0], tdb], hp: DRUM_HP[key] || 0 };
+    if (MD) { shotN++; if (!rate) o.rate = 1 + (hsh(shotN, key) - 0.5) * 0.03; }
+    return !!playSample(ac, panTo(DRUM_HP[key] ? "cym" : "drums"), DK, key, when, dur, Math.max(0.0002, v * (DRUM_K[key] || 0.5) * Math.pow(10, (-tdb * dt[1]) / 20)), o);
   }
   /* an oscillator with a pitch that falls and a level that dies: the body of every synthesised drum */
   function thump(when, type, f0, f1, tf, v, dur) {
+    if (tag) tag("drum");
     const { ac } = audioBus(), o = ac.createOscillator(), g = ac.createGain();
     o.type = type;
     o.frequency.setValueAtTime(f0, when); o.frequency.exponentialRampToValueAtTime(f1, when + tf);
@@ -791,6 +967,7 @@ export function createBand(opts) {
      colour. `v` is the level of the result, `dur` its decay. */
   const METAL = [263, 400, 421, 474, 587, 845];
   function metal(when, v, dur, hp, scale, bp = 0) {
+    if (tag) tag("drum");
     const { ac } = audioBus();
     const h1 = ac.createBiquadFilter(), h2 = ac.createBiquadFilter(), g = ac.createGain();
     h1.type = "highpass"; h1.frequency.value = hp; h1.Q.value = 0.707;
@@ -860,6 +1037,7 @@ export function createBand(opts) {
   }
   function kick(when, v) {
     if (pro) return proKick(when, v);
+    if (tag) tag("drum");
     const { ac } = audioBus(), o = ac.createOscillator(), g = ac.createGain();
     o.type = "sine";
     o.frequency.setValueAtTime(170, when);
@@ -891,6 +1069,7 @@ export function createBand(opts) {
     if (pro) return proSnare(when, v);
     noiseHit(when, 0.24 * v, "bandpass", 1900, 0.8, 0.15);
     noiseHit(when, 0.11 * v, "highpass", 5200, 0.7, 0.07);
+    if (tag) tag("drum");
     const { ac } = audioBus(), o = ac.createOscillator(), g = ac.createGain();   // the body
     o.type = "triangle";
     o.frequency.setValueAtTime(330, when); o.frequency.exponentialRampToValueAtTime(230, when + 0.06);
@@ -919,6 +1098,7 @@ export function createBand(opts) {
   function crash(when, v) { if (pro) return proCrash(when, v); noiseHit(when, 0.2 * v, "highpass", 4800, 0.6, 1.3, true); }
   function tom(when, f, v) {
     if (pro) return proTom(when, f, v);
+    if (tag) tag("drum");
     const { ac } = audioBus(), o = ac.createOscillator(), g = ac.createGain();
     o.type = "sine";
     o.frequency.setValueAtTime(f * 1.35, when); o.frequency.exponentialRampToValueAtTime(f, when + 0.08);
@@ -980,44 +1160,87 @@ export function createBand(opts) {
      detuned apart, which is what makes a single saw sound like an ensemble.
      o: v (level per oscillator), type, attack, release, cutoff [, cutoff2,
      sweep] (a filter that opens and closes), detune (cents), echo (send level),
-     partials (for the mic blacklist) */
+     partials (for the mic blacklist)
+     2026-12-12 · o.str: the voice is a STRING voice (its name: pad, bed, drone, pedal, line, answer, hold, lament). It plays its
+     recording or nothing: with no set loaded the call books NO note (the part rests; the labs' stand-in switch aside), and nothing
+     in it starts an oscillator. o.past: the voice reaches the mix past the exciter's tap (every string voice does; the flute, the
+     oboe and the horn ask for it). o.cutoffRec: the filter's corner when the recording plays (a recorded horn behind the 1 kHz
+     corner of the synthesised one is a muffled horn); o.from: seconds into the recording the note starts at (band-samples.ts);
+     o.recK: a factor on the recording's level for this one use, where the instrument's gain (SAMPLE_K) leaves it outside the
+     window the voice table holds (the drone, whose stand-in is two pure sines; the ending's short hit). */
   function section(when, midis, dur, o) {
+    /* `o.sample` is an instrument, or a function from a pitch to one */
+    const smpOf = (m) => (typeof o.sample === "function" ? o.sample(m) : o.sample);
+    const smp = kit && o.sample && midis.every((m) => { const n = smpOf(m); return !!n && sampleReady(n) && inReach(n, m); }) ? o.sample : null;   // all the notes or none: a chord is never half sample, half synth
+    if (o.str && !smp && !STANDIN) return;      // a string voice is never a synthesizer: no recording, no note
+    if (labRec) labRec("section", [when, midis.slice(), dur, o]);
+    if (tag) tag(o.str ? "str:" + o.str : "section");
     const { ac } = audioBus(), c = node();
     const g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = "lowpass"; f.Q.value = o.q || 0.6;
-    f.frequency.setValueAtTime(o.cutoff, when);
-    if (o.cutoff2) f.frequency.exponentialRampToValueAtTime(o.cutoff2, when + (o.sweep || 0.12));
-    /* `o.sample` is an instrument, or (2026-12-10) a function from a pitch to one: the recorded cellos under the recorded violins */
-    const smpOf = (m) => (typeof o.sample === "function" ? o.sample(m) : o.sample);
-    const smp = kit && o.sample && midis.every((m) => { const n = smpOf(m); return !!n && sampleReady(n) && inReach(n, m); }) ? o.sample : null;   // all the notes or none: a chord is never half sample, half synth
-    /* 2026-12-04 · a recorded string or brass note has its own attack: the synthesised voice's slow fade-in on top of it made every sampled
-       pad speak twice as late as the instrument does, so a sampled voice opens in 12 ms and lets the recording do the rest */
-    const a = smp ? Math.min(o.attack || 0.02, 0.012) : (o.attack || 0.02), r = Math.min(o.release || 0.2, dur * 0.6), end = when + dur;
+    const swell = !!(o.swell && dur > 0.9), cut0 = smp && o.cutoffRec ? o.cutoffRec : o.cutoff;
+    if (swell && !o.cutoff2) {
+      /* 2026-12-12 · the swell is more than a fader: the voice's filter opens with the level, from 0.4 of its corner to the whole of
+         it while the chord grows (a section playing a crescendo gets brighter as it gets louder), and stays open as it falls away */
+      f.frequency.setValueAtTime(cut0 * 0.4, when);
+      f.frequency.exponentialRampToValueAtTime(cut0, when + Math.max(0.3, dur * 0.55));
+    } else {
+      f.frequency.setValueAtTime(cut0, when);
+      if (o.cutoff2 && !(smp && o.cutoffRec)) f.frequency.exponentialRampToValueAtTime(o.cutoff2, when + (o.sweep || 0.12));
+    }
+    /* 2026-12-11 · when a recorded voice SPEAKS. The files of the sustained sets begin where the recording speaks (their slow start is
+       cut off when they are built), so the envelope here decides, and it was measured (verify-band-sampled.mjs, `voices`):
+         - a note speaks ON ITS BEAT: it opens in 6 ms. A synthesised pad fades in over its `attack` (0.03-0.16 s) because a raw
+           oscillator switched on is a click; a recording is not, and a pad that is heard 150 ms after the bass and the drums drags.
+         - what the attack was for is kept as a BLOOM: the note opens at 0.6 of its level and reaches the whole of it over the attack
+           the arrangement asked for, the way a section's sound opens after the bows have caught the string.
+         - an attack over 0.2 s is not an attack but an entrance the arrangement wrote (the strings that fade in under a stab, 0.6 s):
+           it is played as written, for the recorded voice as for the synthesised one.
+       (2026-12-04 had "opens in 12 ms and lets the recording do the rest", written for files whose own start took 60-400 ms.) */
+    const att = o.attack || 0.02, r = Math.min(o.release || 0.2, dur * 0.6), end = when + dur;
+    const a = smp ? (att > 0.2 && !swell ? att : Math.min(att, 0.006)) : att;
     g.gain.setValueAtTime(0.0001, when);
-    if (o.swell && dur > 0.9) {
+    /* ek (2026-12-12): the gain at which the recorded note's envelope carries the energy of its stand-in's (envMs above); 1 for a
+       synthesised note and wherever the two envelopes are the same one */
+    let ek = 1;
+    const swellEnv = (x) => { const p = Math.max(x + 0.1, dur * 0.55), t3 = Math.max(p + 0.05, dur - r); return [[x, 0.0001, 0.42, 1], [p - x, 0.42, 1, 0], [t3 - p, 1, 0.5, 0], [dur - t3, 0.5, 0.0001, 1]]; };
+    const plainEnv = (x) => { const h = Math.max(x, dur - r); return [[x, 0.0001, 1, 1], [h - x, 1, 1, 0], [dur - h, 1, 0.0001, 1]]; };
+    if (swell) {
       /* 2026-12-10 · a swell (lever: loudness): the bow starts under the note, grows to its full level a little past the middle and falls
          away again, the crescendo and diminuendo a string section makes on a held chord */
       const pk = when + Math.max(a + 0.1, (end - when) * 0.55);
       g.gain.exponentialRampToValueAtTime(0.42, when + a);
       g.gain.linearRampToValueAtTime(1, pk);
       g.gain.linearRampToValueAtTime(0.5, Math.max(pk + 0.05, end - r));
+      if (smp && a < att) ek = Math.sqrt(envMs(swellEnv(att)) / Math.max(1e-9, envMs(swellEnv(a))));
+    } else if (smp && att > a + 0.004 && att <= 0.2) {
+      const full = Math.min(when + att, Math.max(when + a + 0.004, end - r));
+      g.gain.exponentialRampToValueAtTime(0.6, when + a);
+      g.gain.linearRampToValueAtTime(1, full);
+      g.gain.setValueAtTime(1, Math.max(full, end - r));
+      const L = full - when, h = Math.max(L, dur - r);
+      ek = Math.sqrt(envMs(plainEnv(att)) / Math.max(1e-9, envMs([[a, 0.0001, 0.6, 1], [L - a, 0.6, 1, 0], [h - L, 1, 1, 0], [dur - h, 1, 0.0001, 1]])));
     } else {
       g.gain.exponentialRampToValueAtTime(1, when + a);
       g.gain.setValueAtTime(1, Math.max(when + a, end - r));
     }
     g.gain.exponentialRampToValueAtTime(0.0001, end);
+    ek = Math.max(0.6, Math.min(1, ek));
     let outG: any = g;
-    if (o.trem) {
+    if (o.trem && !smp) {
       /* 2026-12-10 · tremolo (lever: tension): the level shivers about seven times a second. An LFO on a gain; the offline lab does not
-         render LFOs, so there the voice sits at the tremolo's mean level, which is the level a browser plays on average. */
+         render LFOs, so there the voice sits at the tremolo's mean level, which is the level a browser plays on average.
+         2026-12-12 · THE STAND-IN ONLY. A recorded string voice has no LFO: its tremolo is the bows' own (strings_trem), and while
+         that set is not in, the sustained section holds the chord at the level a tremolo has on average (TREM_MEAN, below). */
       const tg = ac.createGain(); tg.gain.value = 0.66;
       const lfo = ac.createOscillator(), lg = ac.createGain();
       lfo.type = "sine"; lfo.frequency.value = o.trem; lg.gain.value = 0.3;
       lfo.connect(lg); lg.connect(tg.gain); lfo.start(when); lfo.stop(end + 0.05);
       g.connect(tg); outG = tg;
     }
-    f.connect(g); outG.connect(o.pan ? panTo(o.pan) : c.pit);
-    if (o.echo) { const s = ac.createGain(); s.gain.value = o.echo; outG.connect(s); s.connect(c.send); }
+    const past = !!(o.str || o.past), by = past && MX.past !== false;
+    f.connect(g); outG.connect(o.pan ? panTo(o.pan, past) : by ? c.pits[1].pit : c.pit);
+    if (o.echo) { const s = ac.createGain(); s.gain.value = o.echo; outG.connect(s); s.connect(by ? c.sendB : c.send); }
     const det = o.detune == null ? 7 : o.detune;
     /* a player's vibrato: a slow pitch wobble that arrives a moment after the note starts (a held string, a sax, a flute never
        vibrates from the first instant). One LFO per section, in cents, feeding every oscillator's detune. */
@@ -1032,16 +1255,22 @@ export function createBand(opts) {
     for (const m of midis) {
       const fr = mtof(m);
       if (smp) {   // the same filter and the same envelope as the synthesised voice (f -> g above); the sample only replaces the oscillators
-        const sn = smpOf(m), sv = o.v * SECT * (SAMPLE_K[sn] || 1), need = dur + r + 0.05, have = sampleSeconds(sn, m);
-        if (typeof o.sample === "function" && have > 1.5 && need > have - 0.4) {
-          /* a recorded bow is a few seconds long: a chord held longer is bowed again, the new bow growing in under the end of the old one */
+        const sn = smpOf(m), tn = toneOf(sn, fr, o.v), from = (o.from || 0) + (SPEAK_SKIP[sn] || 0), need = dur + r + 0.05, have = sampleSeconds(sn, m) - from;
+        /* (a voice behind a low filter, the pedal at 900 Hz, keeps little above the shelf's corner and loses twice as much level to it: measured) */
+        const sv = o.v * SECT * (SAMPLE_K[sn] || 1) * (cut0 < 1200 && tn.shelf ? Math.pow(10, (-tn.shelf[1] * 0.3) / 20) : 1) * tn.mk * ek * (o.trem && sn !== TREM ? TREM_MEAN : 1) * (o.recK || 1);
+        /* (every recorded voice has the players' own vibrato now: the section's delayed LFO bends the synthesised voice only) */
+        const so = { trim: true, shelf: tn.shelf, from };
+        if (have > 1.5 && need > have - 0.4) {
+          /* a recorded bow is a few seconds long: a chord held longer is bowed again, the new bow growing in under the end of the old one
+             (2026-12-11: every recorded voice, not the two sections only: the font's strings and its flute are 2.7 s of sound, and a pad
+             held longer stopped there) */
           let t = when;
-          for (let k = 0; k < 5 && t < when + need - 0.25; k++) {   // (0.25: once only the 0.2 s overlap is left there is nothing more to bow; with 0.05 the loop stood still and booked three silent bows)
+          for (let k = 0; k < 6 && t < when + need - 0.25; k++) {   // (0.25: once only the 0.2 s overlap is left there is nothing more to bow; with 0.05 the loop stood still and booked three silent bows)
             const seg = Math.min(when + need - t, have - 0.45);
-            playSample(ac, f, sn, m, t, seg, sv, { attack: k ? 0.24 : 0.003, release: 0.26 });
+            playSample(ac, f, sn, m, t, seg, sv, { ...so, attack: k ? 0.24 : 0.003, release: 0.26 });
             t += seg - 0.2;
           }
-        } else playSample(ac, f, sn, m, when, need, sv, { attack: 0.003, release: 0.04, detune: sn === "string_ensemble_1" || sn === "brass_section" || sn === "flute" ? vib : null });   // (a soundfont loop has no vibrato of its own: the section's delayed LFO bends it, as it does the oscillators)
+        } else playSample(ac, f, sn, m, when, need, sv, { ...so, attack: 0.003, release: 0.04 });
         suppress(fr, when, dur, o.partials || 3); continue;
       }
       for (const d of det ? [-det, det] : [0]) {
@@ -1083,6 +1312,8 @@ export function createBand(opts) {
   // one bass note: a saw through a closing filter for the attack, a sine under it.
   // sing: the soul voice — no saw edge, more sine under it, a slower filter.
   function bass(when, m, dur, v, sing = false) {
+    if (labRec) labRec("bass", [when, m, dur, v, sing]);
+    if (tag) tag("bass");
     const { ac } = audioBus(), fr = mtof(m);
     const smp = kit && sampleReady(bassInst) && inReach(bassInst, m);   // a real bass supplies the body (its pluck and its harmonics); the synthesised sine still carries the weight under it
     const g = ac.createGain(), f = ac.createBiquadFilter();
@@ -1093,7 +1324,10 @@ export function createBand(opts) {
        and brought down in level — the bass is the loudest thing in the band and
        it lives entirely below the player's octave, so trimming it buys brightness
        AND melody headroom at the same time. */
-    f.frequency.setValueAtTime(sing ? 700 : 1100, when); f.frequency.exponentialRampToValueAtTime(sing ? 260 : 420, when + Math.min(0.2, dur));
+    /* 2026-12-11 · a recorded bass played softer closes its filter lower (to half its corner at a quarter of the loudness it plays out
+       at): the recording is the note's pluck and growl, the sine under it its weight, so this is how a softer bass note is a rounder one */
+    const tb = smp ? Math.pow(2, toneDb(v, TONE[bassInst][1]) / 12) : 1;
+    f.frequency.setValueAtTime((sing ? 700 : 1100) * tb, when); f.frequency.exponentialRampToValueAtTime((sing ? 260 : 420) * tb, when + Math.min(0.2, dur));
     g.gain.setValueAtTime(0.0001, when);
     g.gain.exponentialRampToValueAtTime(v, when + 0.008);
     g.gain.setValueAtTime(v, when + dur * 0.7);
@@ -1101,7 +1335,7 @@ export function createBand(opts) {
     const a = ac.createOscillator(), b = ac.createOscillator(), bg = ac.createGain();
     a.type = sing ? "triangle" : "sawtooth"; a.frequency.value = fr; b.type = "sine"; b.frequency.value = fr; bg.gain.value = (sing ? 1.2 : 0.75) * (MX.bassEnh ? MX.fund : 1) * (smp ? SAMPLE_SINE : 1);   // the saw's own fundamental is gone, the sine takes its weight
     if (!smp) a.connect(f); b.connect(bg); bg.connect(f); f.connect(g); g.connect(panTo("b"));
-    if (smp) playSample(ac, f, bassInst, m, when, dur + 0.03, SAMPLE_K[bassInst] || 1, { attack: 0.004, release: 0.02 });   // through the same closing low-pass and envelope as the saw it replaces
+    if (smp) playSample(ac, f, bassInst, m, when, dur + 0.03, SAMPLE_K[bassInst] || 1, { attack: 0.004, release: 0.02, trim: true, shelf: [fr * TONE[bassInst][0], (BASS_GROWL[bassInst] || 0) + toneDb(v, TONE[bassInst][1])] });   // through the same closing low-pass and envelope as the saw it replaces
     else a.start(when);
     b.start(when); if (!smp) a.stop(when + dur + 0.03); b.stop(when + dur + 0.03);   // an oscillator that never started cannot be stopped
     /* P18 · a psychoacoustic bass: the 2nd and 3rd harmonic of the note as sines of their own (past the low-pass, under the note's
@@ -1121,6 +1355,7 @@ export function createBand(opts) {
      mic open none of their notes is heard as the player's next note. */
   // harpsichord: a quill on a wire — plucked, bright, gone almost at once
   function harpsichord(when, midis, dur, v) {
+    if (tag) tag("harpsichord");
     const { ac } = audioBus(), c = node();
     const g = ac.createGain(), f = ac.createBiquadFilter();
     f.type = "lowpass"; f.Q.value = 0.9;
@@ -1156,13 +1391,23 @@ export function createBand(opts) {
   const celesta = (when, midis, dur, v) =>
     section(when, midis, dur, { v: v * 0.9, type: "sine", attack: 0.004, release: Math.min(0.5, dur * 0.7), cutoff: 7000, q: 0.4, detune: 0, echo: 0.35, partials: 3, pan: "l" });
   // a plucked note for the arpeggio: a triangle with a sine an octave up, short, sent to the echo
-  function pluck(when, m, dur, v, pan = "l", inst = null) {
-    const { ac } = audioBus(), c = node(), fr = mtof(m);
-    if (kit && inst && sampleReady(inst) && inReach(inst, m)) {                // 2026-12-04 · a real plucked string (guitar, harp, pizzicato) when the style has one loaded
+  /* (2026-12-12 · `str`: the note is a STRING voice, pizzicato: it plays its recording or nothing, and goes past the exciter's tap as
+     the bowed strings do; the labs' stand-in switch aside) */
+  function pluck(when, m, dur, v, pan = "l", inst = null, str = "") {
+    const rec = !!kit && !!inst && sampleReady(inst) && inReach(inst, m);
+    if (str && !rec && !STANDIN) return;
+    if (labRec) labRec("pluck", [when, m, dur, v, pan, inst, str]);
+    if (tag) tag(str ? "str:" + str : "pluck");
+    const { ac } = audioBus(), c = node(), fr = mtof(m), by = !!str && MX.past !== false;
+    if (rec) {                                                                 // 2026-12-04 · a real plucked string (guitar, harp, pizzicato) when the style has one loaded
       const sg = ac.createGain(); sg.gain.value = 1;
       const es = ac.createGain(); es.gain.value = 0.3;
-      sg.connect(panTo(pan)); sg.connect(es); es.connect(c.send);
-      playSample(ac, sg, inst, m, when, dur + 0.25, v * (PLUCK_K[inst] || 2), { attack: 0.002, release: 0.22 });
+      sg.connect(panTo(pan, !!str)); sg.connect(es); es.connect(by ? c.sendB : c.send);
+      const tn = toneOf(inst, fr, v);
+      /* (2026-12-12: the recording is faded out by dur + 0.45 s, where the microphone's mark below ends: suppress() adds 0.15 s to what
+         it is given. The fade was 0.22 s and ran 20 ms past the mark. The mark itself is not moved: its length is the length the
+         arranger plans the note's ring with, and scripts/verify-band-notes.mjs holds the two equal.) */
+      playSample(ac, sg, inst, m, when, dur + 0.25, v * (PLUCK_K[inst] || 2) * tn.mk, { attack: 0.002, release: 0.2, trim: true, shelf: tn.shelf });
       suppress(fr, when, dur + 0.3, 3);
       return;
     }
@@ -1171,7 +1416,7 @@ export function createBand(opts) {
     g.gain.exponentialRampToValueAtTime(v, when + 0.004);
     g.gain.exponentialRampToValueAtTime(0.0001, when + dur);
     const s = ac.createGain(); s.gain.value = 0.42;
-    g.connect(panTo(pan)); g.connect(s); s.connect(c.send);
+    g.connect(panTo(pan, !!str)); g.connect(s); s.connect(by ? c.sendB : c.send);
     const a = ac.createOscillator(), b = ac.createOscillator(), bg = ac.createGain();
     a.type = "triangle"; a.frequency.value = fr; b.type = "sine"; b.frequency.value = fr * 2; bg.gain.value = 0.35;
     a.connect(g); b.connect(bg); bg.connect(g);
@@ -1191,10 +1436,12 @@ export function createBand(opts) {
      vibes: a struck metal bar that rings into the echo ── */
   // a hair of human timing on the extra instruments (deterministic per beat, so the same song always plays the same)
   const hum = (beat, k) => { const x = Math.sin(beat * 12.9898 + k * 78.233) * 43758.5453; return ((x - Math.floor(x)) - 0.5) * 0.014; };
+  /* (2026-12-12: the flute is the recorded flute in every song and the oboe is a recorded oboe (it was a triangle oscillator in every
+     song): each with the player's own vibrato and breath, so the LFO and the puff of noise below belong to the synthesised voice only) */
   function windLine(when, m, dur, v, kind) {
-    const { ac } = audioBus();
-    const rich = kind === "oboe" ? 0.55 : 0.3;
-    section(when, [m], dur, { sample: kind === "flute" ? (MD && sampleReady("flute_vib") ? "flute_vib" : "flute") : null, v: v * 0.9, type: "triangle", attack: kind === "flute" ? 0.07 : 0.05, release: 0.25, cutoff: kind === "oboe" ? 3200 : 4200, q: 0.5, detune: 0, vib: { rate: 5.4, depth: kind === "flute" ? 14 : 11, delay: 0.3 }, shimmer: [[2, rich]], shimmerType: "sine", partials: 3, echo: 0.2, pan: "w" });
+    const rich = kind === "oboe" ? 0.55 : 0.3, inst = kind === "flute" ? FLUTE : kind === "oboe" ? OBOE : null;
+    section(when, [m], dur, { sample: inst, past: true, v: v * 0.9, type: "triangle", attack: kind === "flute" ? 0.07 : 0.05, release: 0.25, cutoff: kind === "oboe" ? 3200 : 4200, q: 0.5, detune: 0, vib: { rate: 5.4, depth: kind === "flute" ? 14 : 11, delay: 0.3 }, shimmer: [[2, rich]], shimmerType: "sine", partials: 3, echo: 0.2, pan: "w" });
+    if (kit && inst && sampleReady(inst) && inReach(inst, m)) return;
     // the breath: a quick burst of air above the pitch at the start (noise, so the pitch detector rejects it)
     try {
       noiseHit(when, 0.012 * v / 0.05, "bandpass", Math.min(8000, mtof(m) * 3), 1.4, 0.07);
@@ -1203,11 +1450,13 @@ export function createBand(opts) {
   function saxLine(when, m, dur, v) {
     section(when, [m], dur, { v: v * 0.8, type: "sawtooth", attack: 0.04, release: 0.2, cutoff: 1800, cutoff2: 2800, sweep: 0.3, q: 1.4, detune: 3, vib: { rate: 5.8, depth: 18, delay: 0.22 }, partials: 4, echo: 0.14, pan: "w" });
   }
+  /* (2026-12-12: a recorded French horn, behind a corner of 2.6 kHz and with no sweep; the sawtooth pair behind 1-1.5 kHz is what
+     plays until it is loaded. The callers keep its notes at or under HORN_TOP: the horn's loud layer was not recorded higher.) */
   function hornPad(when, midis, dur, v) {
-    section(when, midis, dur, { v: v * 0.8, type: "sawtooth", attack: 0.16, release: 0.4, cutoff: 1000, cutoff2: 1500, sweep: 0.5, q: 0.7, detune: 4, partials: 3, echo: 0.12, pan: "e" });
+    section(when, midis, dur, { sample: HORN, past: true, cutoffRec: 2600, v: v * 0.8, type: "sawtooth", attack: 0.16, release: 0.4, cutoff: 1000, cutoff2: 1500, sweep: 0.5, q: 0.7, detune: 4, partials: 3, echo: 0.12, pan: "e" });
   }
   function harpRoll(when, midis, beatSec, v) {
-    midis.forEach((m, k) => pluck(when + k * 0.065, m, beatSec * 1.7, v * (1 - k * 0.06), "h", "orchestral_harp"));
+    midis.forEach((m, k) => pluck(when + k * 0.065, m, beatSec * 1.7, v * (1 - k * 0.06), "h", HARP));
   }
   function strumChord(when, midis, beatSec, v, up = false) {
     const seq = up ? midis.slice().reverse() : midis;
@@ -1218,11 +1467,13 @@ export function createBand(opts) {
   function keys(when, midis, dur, v, inst, pan = "l", stab = false) {
     const { ac } = audioBus(), c = node();
     if (kit && inst && sampleReady(inst) && midis.every((m) => inReach(inst, m))) {
+      if (labRec) labRec("keys", [when, midis.slice(), dur, v, inst, pan, stab]);
       const sg = ac.createGain(); sg.gain.value = 1;
       const es = ac.createGain(); es.gain.value = stab ? 0.12 : 0.2;
       sg.connect(panTo(pan)); sg.connect(es); es.connect(c.send);
       midis.forEach((m, k) => {
-        playSample(ac, sg, inst, m, when + (stab ? 0 : k * 0.012), dur, v * (PLUCK_K[inst] || 2), { attack: 0.003, release: stab ? 0.08 : 0.3 });
+        const tn = toneOf(inst, mtof(m), stab ? v * 2.5 : v);   // (a comping stab is booked at a fraction of a held chord's loudness: it is not a softer touch)
+        playSample(ac, sg, inst, m, when + (stab ? 0 : k * 0.012), dur, v * (PLUCK_K[inst] || 2) * (stab ? STAB_K : 1) * tn.mk, { attack: 0.003, release: stab ? 0.08 : 0.3, trim: true, shelf: tn.shelf });
         suppress(mtof(m), when, dur + 0.3, 3);
       });
       return;
@@ -1240,25 +1491,34 @@ export function createBand(opts) {
   function grand(when, m, dur, v) {
     const { ac } = audioBus(), c = node(), inst = "acoustic_grand_piano";
     if (sampleReady(inst) && inReach(inst, m)) {
+      if (labRec) labRec("grand", [when, m, dur, v]);
       const sg = ac.createGain(); sg.gain.value = 1;
       const es = ac.createGain(); es.gain.value = 0.15;
       sg.connect(panTo("c")); sg.connect(es); es.connect(c.send);
-      playSample(ac, sg, inst, m, when, Math.min(4.5, dur), v * PLUCK_K[inst], { attack: 0.004, release: 0.7, trim: true, lp: 2600 });
+      const tn = toneOf(inst, mtof(m), v);
+      playSample(ac, sg, inst, m, when, Math.min(4.5, dur), v * PLUCK_K[inst] * tn.mk, { attack: 0.004, release: 0.7, trim: true, lp: 2600, shelf: tn.shelf });
       suppress(mtof(m), when, Math.min(4.5, dur) + 0.7, 4);
       return;
     }
     keys(when, [m], Math.min(3, dur), v, null, "c");
   }
   function timp(when, m, v, take) {
+    if (labRec) labRec("timp", [when, m, v, take]);
     const { ac } = audioBus(), inst = take % 2 ? "timpani_rr" : "timpani";
     if (sampleReady(inst) && inReach(inst, m)) {
-      playSample(ac, node().pit, inst, m, when, 1.5, v * 0.05 * PLUCK_K[inst], { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0 });
+      const tn = toneOf(inst, mtof(m), v);
+      /* (2026-12-12: held for 1.2 s and faded over 0.5 s, so the stroke is over at 1.7 s, inside the microphone's mark below (1.75 s).
+         It was held 1.5 s and ran to 2 s, a quarter of a second past the mark, at a gain that has since gone up 18 dB (PLUCK_K). A
+         timpani stroke is 20 dB under its level 0.75 s after it is struck (verify-band-sampled.mjs `voices`), so the shorter hold takes
+         away nothing that was heard. The mark is not moved: the arranger plans with its length.) */
+      playSample(ac, node().pit, inst, m, when, 1.2, v * 0.05 * PLUCK_K[inst] * tn.mk, { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0, shelf: tn.shelf });   // (the low-pass alone moved nothing that could be measured: a timpani has almost nothing above 900 Hz; the shelf sits just over its principal tone)
       suppress(mtof(m), when, 1.6, 3);
       return true;
     }
     tom(when, 72, 0.75 * v);
     return false;
   }
+  if (LAB) LAB.voices = { section, bass, pluck, keys, grand, timp, shot, proKick, proSnare, proClap, proHat, proRide, proCrash, proTom, proRim, metal, noiseHit };
   /* the chord stacked upward with its seventh on top instead of the doubled root, when it has one (a rolled or strummed chord) */
   function stack7(c, oct) {
     const st = stack(c, oct);
@@ -1280,7 +1540,7 @@ export function createBand(opts) {
       const ok = ep.filter((m) => clean(m, at, 4 + (may.ring + may.roll * (ep.length - 1)) / beatSec, TOL, "end"));
       if (ok.length) { const did = keysDo("electric_piano_1", ok); keys(when, ok, beatSec * 4, 0.036 * A, "electric_piano_1", "l"); ok.forEach((m, k) => note(entry, m, "chord", k * did.roll / beatSec, 4 + did.ring / beatSec, "!")); }
     }
-    else if (ex.includes("harp")) ring([...stack(c, 4), ...stack(c, 5).slice(1)], 3, 0.07, (m, k) => pluck(when + k * 0.07, m, beatSec * 3, 0.04 * A * (0.8 + 0.04 * k), "h", "orchestral_harp"));
+    else if (ex.includes("harp")) ring([...stack(c, 4), ...stack(c, 5).slice(1)].filter((m) => m <= HARP_TOP), 3, 0.07, (m, k) => pluck(when + k * 0.07, m, beatSec * 3, 0.04 * A * (0.8 + 0.04 * k), "h", HARP));
     else if (kit.lead === "pluck") ring(stack(c, 4), 3, 0.03, (m, k) => pluck(when + k * 0.03, m, beatSec * 3, 0.045 * A, "h", "acoustic_guitar_nylon"));
   }
 
@@ -1294,7 +1554,7 @@ export function createBand(opts) {
     const { ac } = audioBus();
     if (chain && Math.abs(tempo - lastTempo) > 0.005) {        // the echo keeps to the beat when a drill changes the tempo
       lastTempo = tempo;
-      chain.delay.delayTime.setTargetAtTime(Math.min(1.1, 0.75 * spb / tempo), ac.currentTime, 0.05);
+      for (const d of [chain.delay, chain.delayB]) d.delayTime.setTargetAtTime(Math.min(1.1, 0.75 * spb / tempo), ac.currentTime, 0.05);
     }
     // Fever begins: the screen reacts at once, the band takes the drop on the next bar line (play(), P07)
     wasFever = !!(state.fever && state.pitched && !state.soft);
@@ -1311,8 +1571,7 @@ export function createBand(opts) {
           if (kit && kit.drums === "none") { /* a Baroque or Impressionist piece has no drums to flam */ }
           else if (kit && kit.drums === "timpani") tom(Math.max(t0, te - 0.05), 110, 0.5);
           else snare(Math.max(t0, te - 0.045), 0.3);
-          const f = node().arr.frequency;
-          f.cancelScheduledValues(te); f.setValueAtTime(1100, te); f.exponentialRampToValueAtTime(20000, te + 2 * bpb * spb / tempo);
+          for (const b of node().pits) { const f = b.arr.frequency; f.cancelScheduledValues(te); f.setValueAtTime(1100, te); f.exponentialRampToValueAtTime(20000, te + 2 * bpb * spb / tempo); }
         }
       }
     }
@@ -1337,6 +1596,13 @@ export function createBand(opts) {
     const bar = Math.floor((beat - pickup) / bpb + 1e-6);
     const full = state.pitched && !state.soft;
     const c = chordAt(beat);
+    /* 2026-12-12 · the recorded string parts come in ON A BAR LINE. The first beat the band plays in full asks each set once: there
+       (its part plays from this beat, like every other voice), or not (its part rests). A set that arrives while the song runs is
+       let in on the next first beat of a bar, never in the middle of one. */
+    if (kit && full) for (const set of [STR, TREM, PIZZ[0], PIZZ[1]]) {
+      if (came[set] == null) came[set] = sampleReady(set);
+      else if (!came[set] && pos < 1e-6 && sampleReady(set)) came[set] = true;
+    }
     /* after the ending nothing is booked: the last chord rings (a pianist on the microphone keeps the soft drums to the end, as before) */
     if (full && FINH != null && beat > FINH + 1e-6) { log.push({ beat, when, drum: "", pos, parts: "", extras: "", notes: [], lvl, bar, mood: "" }); if (log.length > 400) log.shift(); return; }
     /* 2026-12-10 · `mood`: the device set, for a beat the band plays in full (null for a pianist on the microphone and for a song with
@@ -1400,7 +1666,7 @@ export function createBand(opts) {
       if (!feverOn && feverDrop >= 0 && beat >= feverDrop - 1e-6) { feverOn = true; feverDrop = -1; dropNow = true; }
     } else if (feverOn || feverDrop >= 0) {
       feverOn = false; feverDrop = -1; feverRiser = false; megaOn = false; megaDrop = -1;
-      if (chain) { const f = chain.arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when); }
+      if (chain) for (const b of chain.pits) { const f = b.arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when); }
     }
     exLevel(when, !full ? 0.2 : feverOn ? 1 : lvl >= 2 ? 0.6 : lvl >= 1 ? 0.3 : 0.2);
     if (feverOn && state.mega) {
@@ -1609,10 +1875,10 @@ export function createBand(opts) {
       const left = (feverDrop - beat) * beatSec;
       if (left >= 0.2) { riser(when, left, 0.1); entry.extras += "r"; }
       const fl = Math.min(beatSec, left * 0.9);
-      if (fl > 0.06) { const f = node().arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when); f.exponentialRampToValueAtTime(700, when + fl); }
+      if (fl > 0.06) for (const b of node().pits) { const f = b.arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when); f.exponentialRampToValueAtTime(700, when + fl); }
     }
     if (dropNow) {
-      const f = node().arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when);
+      for (const b of node().pits) { const f = b.arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(20000, when); }
       crash(when, 0.9);
       if (drum === "kick") kick(when, 0.4 * A);
       entry.extras += "F";
@@ -1639,7 +1905,7 @@ export function createBand(opts) {
     if (buildBar) {
       const left = bpb - pos, pr = Math.max(0, Math.min(1, 1 - left / 2));
       const kd = kitdrums !== "none" || mood.build === "timp" || mood.build === "hush" ? mood.build : "swell";
-      if (pos < 1e-6 && kd !== "hush" && !state.fever && feverDrop < 0) { const f = node().arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(1500, when); f.exponentialRampToValueAtTime(20000, when + bpb * beatSec * 0.97); }
+      if (pos < 1e-6 && kd !== "hush" && !state.fever && feverDrop < 0) for (const b of node().pits) { const f = b.arr.frequency; f.cancelScheduledValues(when); f.setValueAtTime(1500, when); f.exponentialRampToValueAtTime(20000, when + bpb * beatSec * 0.97); }
       if (left <= 2 + 1e-6) {
         if (kd === "snare") { snare(when, (0.2 + 0.5 * pr) * A); snare(when + beatSec * 0.25, (0.26 + 0.5 * pr) * A); if (Math.abs(left - 2) < 1e-6 && 2 * beatSec >= 0.25) riser(when, 2 * beatSec, 0.07); }
         else if (kd === "clap") { if (onBeat || left <= 1 + 1e-6) clap(when, (0.55 + 0.3 * pr) * A); if (left <= 1 + 1e-6) clap(when + beatSec * 0.25, (0.6 + 0.3 * pr) * A); }
@@ -1677,6 +1943,8 @@ export function createBand(opts) {
       let t = null; for (const d of [1, 2]) if (keyPcs.has((nr + d) % 12)) { t = nr + d; break; }
       if (t == null || !clean(t, at0, lenB, 0, "lament") || !lowFree(t, at0, lenB, 0.1 / beatSec)) return false;
       bass(when, t, beatSec * lenB, 0.085 * A, true); entry.parts += "b"; note(entry, t, "key", 0, lenB, "b"); entry.mood += "L";
+      /* (2026-12-12: the cellos take the step with the bass, on the same pitch, when the string section is in: a lament is a bowed line) */
+      if (strCan()) { section(when, [t], beatSec * lenB, { ...SO("lament"), recK: 0.8, v: 0.02 * A, type: "sawtooth", attack: 0.05, release: Math.min(0.25, beatSec * lenB * 0.5), cutoff: 900, q: 0.6, detune: 5, partials: 3, pan: "c" }); note(entry, t, "key", 0, lenB, "b"); }
       if (lenB > 0.5) vl.lam = beat;
       return true;
     };
@@ -1787,8 +2055,10 @@ export function createBand(opts) {
           if (pm != null && nearRoot(pm % 12)) { const dm = 12 * 3 + (M.tonic + 7) % 12; pm = pm !== dm && !nearRoot(dm % 12) && clean(dm, beat, span, 0, "pedal") ? dm : null; pl = span; }
           if (pm != null && !lowFree(pm, beat, pl, 0.1 / beatSec)) pm = null;
         }
-        if (pm != null) {
-          section(when, [pm], pl * beatSec, { sample: strSample(), v: 0.03 * A, type: "sawtooth", attack: 0.2, release: 0.4, cutoff: 900, q: 0.6, detune: 5, partials: 3, pan: "c", trem: mood.trem ? 6.8 : 0 });
+        /* (2026-12-12: the pedal is the cellos of the string section, SUSTAINED: the players' tremolo is in the chords above it, the
+           floor under them is a held note) */
+        if (pm != null && strCan()) {
+          section(when, [pm], pl * beatSec, { ...SO("pedal"), v: 0.03 * A, type: "sawtooth", attack: 0.2, release: 0.4, cutoff: 900, q: 0.6, detune: 5, partials: 3, pan: "c" });
           note(entry, pm, "pedal", 0, pl, "b"); entry.mood += "D";
         }
       }
@@ -1798,9 +2068,12 @@ export function createBand(opts) {
       const dur = clen * beatSec;
       const low = hand === "right";
       const notes = stack(c, low ? 3 : 4);
-      if (!finale && state.combo >= 1 && on("n")) {                             // (before a first hit the band cannot know it is not a piano on the mic)
+      if (!finale && state.combo >= 1 && on("n") && (!kit || strCan())) {       // (before a first hit the band cannot know it is not a piano on the mic)
         /* P03 · the drone fades in over the first bar instead of arriving at full level on the first hit */
-        if (heard([notes[0], notes[2]], 0, dur * 0.98, "chord", "n", (g, t, d) => section(when + t, g, d, { v: 0.03 * A, type: "sine", attack: bar === 0 ? Math.min(1.1, dur * 0.45) : 0.25, release: 0.4, cutoff: 3000, detune: 0, partials: 2, echo: 0.08, pan: "n" }))) entry.parts += "d";
+        /* (2026-12-12: in a styled song the drone is the string section holding the root and the fifth, soft and behind a low corner,
+           not two sine oscillators; it starts a second into the bow, so that where the pad holds the same pitch the two are not one
+           waveform twice. The plain band keeps its sines.) */
+        if (heard([notes[0], notes[2]], 0, dur * 0.98, "chord", "n", (g, t, d) => section(when + t, g, d, { ...SO("drone"), from: 0.9, cutoffRec: 1100, recK: 0.63, v: 0.03 * A, type: "sine", attack: bar === 0 ? Math.min(1.1, dur * 0.45) : 0.25, release: 0.4, cutoff: 3000, detune: 0, partials: kit ? 3 : 2, echo: 0.08, pan: "n" }))) entry.parts += "d";
       }
       /* ── 2026-12-04 · the bed. Before the combo reached 3 a styled band was drums and a faint drone: for a beginner, who is exactly the
          player that stays under a combo of 3, the "backing track" had no harmony at all. Now a soft chord (the style's own keyboard or
@@ -1808,14 +2081,18 @@ export function createBand(opts) {
          (which still arrive on a bar line, each clearly louder: the bed pad leaves when the real pad comes in, the bed bass when the real
          bass does). Only for a player the band may play pitched notes for: a pianist on the microphone still gets unpitched drums only. */
       if (kit && !finale && !L2 && !brk && on("q")) {
-        const bn = voice(c, "q", low ? 48 : 60, low ? 64 : 76, melDuring(c));
         const ki = keysInstOf(kit);
         const bedKeys = !!ki && sampleReady(ki);
-        heard(bn, 0, dur * (bedKeys ? 0.95 : 0.98), "chord", "q", (g, t, d) => {
-          if (bedKeys) { keys(when + t + hT(6, 8), g, d, 0.011 * A, ki, "c"); return keysDo(ki, g); }
-          section(when + t, g, d, { sample: mood ? strSample() : padInst, v: (padInst ? 0.02 : 0.024) * A, type: "triangle", attack: 0.3, release: 0.5, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c", swell: !!(mood && mood.swell) });
-          return EXACT;
-        }, bedKeys ? keysMay(ki) : EXACT);
+        /* (2026-12-12: the bed is the style's electric piano when it has one loaded, else the string section; while neither is there
+           the bed is its bass root alone) */
+        if (bedKeys || strCan()) {
+          const bn = voice(c, "q", low ? 48 : 60, low ? 64 : 76, melDuring(c));
+          heard(bn, 0, dur * (bedKeys ? 0.95 : 0.98), "chord", "q", (g, t, d) => {
+            if (bedKeys) { keys(when + t + hT(6, 8), g, d, 0.011 * A, ki, "c"); return keysDo(ki, g); }
+            section(when + t, g, d, { ...SO("bed"), v: (kit.pad === "strings" ? 0.02 : 0.024) * A, type: "triangle", attack: 0.3, release: 0.5, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c", swell: !!(mood && mood.swell) });
+            return EXACT;
+          }, bedKeys ? keysMay(ki) : EXACT);
+        }
         if (!L1 && hand === "right") {
           const br = 12 * 3 + c.root, bl = Math.min(dur, beatSec * 2) * 0.9 / beatSec;
           const fit = bassRoom(br, bl, [br + ((c.pcs[2] - c.root + 12) % 12), br + ((c.pcs[1] - c.root + 12) % 12)]);
@@ -1848,7 +2125,7 @@ export function createBand(opts) {
         }
         if (played) { entry.parts += "g"; entry.mood += "P"; }
       }
-      if ((L2 || finale) && on("c") && !(kit && kit.pad === "comping" && !finale)) {
+      if ((L2 || finale) && on("c") && !(kit && kit.pad === "comping" && !finale) && (!kit || strCan())) {      // (2026-12-12: a styled song's pad is the string section, in every style; it rests until that is in)
         /* ── M9 · the pad is the band's body, and it was the reason the whole mix
            measured 81–92 % of its energy under 250 Hz with almost nothing above
            800 Hz. Two causes, both here: the pad sat at v 0.03–0.042 while the
@@ -1871,22 +2148,23 @@ export function createBand(opts) {
           : { v: 0.04, cutoff: 3100 };                                        // the band as it was before M2
         if (finale && !big) {
           /* a soft ending for a player who has not built a combo: the chord, held and let go, no hit */
-          heard(notes, 0, Math.max(dur * 1.4, beatSec * 3, 2.4) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * 0.6 * A, type: "sawtooth", attack: 0.12, release: 1.4, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.1]] }), { min: 1 });
+          heard(notes, 0, Math.max(dur * 1.4, beatSec * 3, 2.4) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + t, g, d, { ...pad, ...SO("pad"), v: pad.v * 0.6 * A, type: "sawtooth", attack: 0.12, release: 1.4, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.1]] }), { min: 1 });
         } else if (finale) {
           /* P13 · the hit, then the hall: the full chord strikes and lets go, and the swell blooms in under the echo after it —
              the pad ducks after the hit and breathes back, instead of one flat sustain */
-          section(when, notes, beatSec * 0.5, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * A, type: "sawtooth", attack: 0.03, release: 0.25, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] });
+          section(when, notes, beatSec * 0.5, { ...pad, ...SO("pad"), recK: 1.15, v: pad.v * A, type: "sawtooth", attack: 0.03, release: 0.25, q: 0.7, detune: 7, partials: 3, echo: 0.4, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] });
           note(entry, notes, "chord", 0, 0.5, "c");
-          heard(notes, 0.2 / beatSec, Math.max(dur * 1.6, beatSec * 3, 3) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + 0.2 + t, g, d, { ...pad, sample: mood ? strSample() : padInst, v: pad.v * A, type: "sawtooth", attack: 0.6, release: 1.6, q: 0.7, detune: 7, partials: 3, echo: 0.5, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] }), { min: 1 });
+          heard(notes, 0.2 / beatSec, Math.max(dur * 1.6, beatSec * 3, 3) + (mood ? mood.tail * 0.5 : 0), "chord", "c", (g, t, d) => section(when + 0.2 + t, g, d, { ...pad, ...SO("pad"), v: pad.v * A, type: "sawtooth", attack: 0.6, release: 1.6, q: 0.7, detune: 7, partials: 3, echo: 0.5, pan: "c", shimmer: [[4, 0.13], [6, 0.07]] }), { min: 1 });
         } else {
           const pn = voice(c, "pad", low ? 48 : 60, low ? 65 : 77, melDuring(c));          // the triad voiced to move as little as possible from the last one, and away from the notes the player is about to play (measured: a plain voice-led pad up to F4 sat inside the tune and took the kids style to -11.1 dB under the player's note)
           const s7 = kit ? seventhNear(c, pn[2] + 2, low ? 48 : 60, low ? 67 : 79, melDuring(c)) : null;   // 2026-12-04 · the chord's seventh, when it has one and the tune leaves room
           if (s7 != null && !pn.includes(s7)) pn.push(s7);
-          /* 2026-12-10 · with a mood the pad is the recorded string sections where the song's devices are strings, brighter or darker by
-             the mood (register), swelling or shivering (loudness, tension), and it carries the mood's added tone (moodColor) */
+          /* 2026-12-10 · with a mood the pad is brighter or darker by the mood (register), swelling or shivering (loudness, tension), and
+             it carries the mood's added tone (moodColor). 2026-12-12 · a shivering pad plays the tremolo the players bowed (SO: the
+             tremolo set once it is in), not a volume LFO. */
           const mc = mood ? moodColor(c, pn, melDuring(c)) : null;
           if (mc && mc.open != null) pn.push(mc.open);
-          const padO = { ...pad, cutoff: pad.cutoff * (mood ? mood.bright : 1), sample: mood ? strSample() : padInst, v: pad.v * A * (pn.length > 3 ? 0.9 : 1), type: "sawtooth", attack: 0.16, release: 0.4, q: 0.7, detune: 7, partials: 3, echo: 0.1, pan: "c", shimmer: [[2, 0.2], [4, 0.13], [6, 0.07]], swell: !!(mood && mood.swell), trem: mood && mood.trem ? 6.8 : 0 };   // [2, .2]: the octave above, the body the voice-led pad lost when it moved down out of the tune's way
+          const padO = { ...pad, cutoff: pad.cutoff * (mood ? mood.bright : 1), ...SO("pad", !!(mood && mood.trem)), v: pad.v * A * (pn.length > 3 ? 0.9 : 1), type: "sawtooth", attack: 0.16, release: 0.4, q: 0.7, detune: 7, partials: 3, echo: 0.1, pan: "c", shimmer: [[2, 0.2], [4, 0.13], [6, 0.07]], swell: !!(mood && mood.swell), trem: mood && mood.trem ? 6.8 : 0 };   // [2, .2]: the octave above, the body the voice-led pad lost when it moved down out of the tune's way
           const roleOf = (m) => (mc && mc.open === m ? "open" : mc && mc.color === m ? "color" : mc && mc.sus && mc.sus[1] === m ? "sus" : "chord");
           if (mc && mc.sus) {
             const sv = pn.slice(); sv[mc.sus[0]] = mc.sus[1];
@@ -1925,7 +2203,7 @@ export function createBand(opts) {
       }
       if ((fever || (finale && big)) && on("x") && !brk) {                              // brass stabs on the chord changes
         const br = voice(c, "x", melHere ? 48 : 57, melHere ? 65 : 74);       // voice-led, so the stabs move by step from chord to chord
-        if (heard(br, 0, beatSec * (finale ? 1.2 : 0.34), "chord", "x", (g, t, d) => section(when + t, g, d, { sample: "brass_section", v: 0.045 * A, type: "sawtooth", attack: 0.012, release: 0.14, cutoff: 3600, cutoff2: 950, sweep: 0.13, q: 0.8, detune: 6, echo: finale ? 0.6 : 0.3, partials: 3, pan: "x" }))) entry.parts += "x";
+        if (heard(br, 0, beatSec * (finale ? 1.2 : 0.34), "chord", "x", (g, t, d) => section(when + t, g, d, { sample: BRASS, v: 0.045 * A, type: "sawtooth", attack: 0.012, release: 0.14, cutoff: 3600, cutoff2: 950, sweep: 0.13, q: 0.8, detune: 6, echo: finale ? 0.6 : 0.3, partials: 3, pan: "x" }))) entry.parts += "x";
       }
       /* M7 · the run into the end: the bar before the last chord lifts, so the
          finale arrives instead of simply starting. */
@@ -1976,7 +2254,7 @@ export function createBand(opts) {
           for (let j = 0; j < 2; j++) {
             const rb = RING / beatSec, r = room(run[2 * i + j], at0 + j * 0.25, 0.9 + rb, TOL, 0.25 + rb, true, "run");      // a note of the run the tune would fight is cut short, or left out (its ring is part of it)
             if (!r) continue;
-            pluck(when + j * beatSec * 0.25, run[2 * i + j], beatSec * (r[1] - rb), 0.04 * A * (melHere ? 0.7 : 1) * (0.75 + 0.25 * (2 * i + j) / (n - 1)), "h", "orchestral_harp");
+            pluck(when + j * beatSec * 0.25, run[2 * i + j], beatSec * (r[1] - rb), 0.04 * A * (melHere ? 0.7 : 1) * (0.75 + 0.25 * (2 * i + j) / (n - 1)), "h", HARP);
             note(entry, run[2 * i + j], "ant", j * 0.25, r[1], "y");
           }
           entry.parts += "y";
@@ -2000,22 +2278,23 @@ export function createBand(opts) {
       }
     }
     /* ── 2026-12-04 · pizzicato: the classical style plucks two chord tones on the weak beats (the "pah-pah" of a waltz, 2 and 4 of a
-       common-time bar), under the tune and off its pitches. Real pizzicato strings when they are loaded, the synthesised pluck otherwise. */
-    if (kit && kit.pizz && L1 && onBeat && p !== 0 && !(bpb === 4 && p === 2) && !finale && !brk && on("p")) {
+       common-time bar), under the tune and off its pitches. 2026-12-12 · the string sections plucking, two takes in turn (the two
+       notes of one beat are two different takes); the part rests until the set is in. */
+    if (kit && kit.pizz && L1 && onBeat && p !== 0 && !(bpb === 4 && p === 2) && !finale && !brk && on("p") && isIn(PIZZ[0])) {
       /* (two of the three voiced notes: the lower two, or the third in place of one the tune would sit a semitone from while it rings) */
       const pz = voice(c, "p", 55, 70, melDuring(c)).filter((m) => !susOut(m) && clean(m, at0, 0.45 + (RING + 0.004) / beatSec, TOL, "pizz")).slice(0, 2);
-      pz.forEach((m, k) => { pluck(when + hT(8, 5) + k * 0.004, m, beatSec * 0.45, 0.026 * A * hV(8), "m", "pizzicato_strings"); note(entry, m, "chord", k * 0.004 / beatSec, 0.45 + RING / beatSec, "p"); });
+      pz.forEach((m, k) => { pluck(when + hT(8, 5) + k * 0.004, m, beatSec * 0.45, 0.026 * A * hV(8), "m", pizzTake(), "pizz"); note(entry, m, "chord", k * 0.004 / beatSec, 0.45 + RING / beatSec, "p"); });
       if (pz.length) entry.parts += "p";
     }
     // ── M5 · the strings stop being a pad: a line moves over the chord, a note
     //    or two above it, in the notes of the chord playing now. Only for the
     //    styles that ARE string music — the default band is left as it was.
-    if (kit && kit.lead === "strings" && L1 && onBeat && !finale && !melHere && !brk && on("m")) {
+    if (kit && kit.lead === "strings" && L1 && onBeat && !finale && !melHere && !brk && on("m") && strCan()) {
       /* M7 · the line moves where the player's note is NOT — the gaps are the
          only place a counter-line does not fight the tune. It steps from chord tone to chord tone (nearTone), so it follows the
          harmony and the voice leading instead of hopping to a new register every beat. */
       const mel = nearTone(c, "m", 64, 81);
-      if (mel != null && heard([mel], 0, beatSec * (waltz ? 0.8 : 0.9), "chord", "m", (g, t, d) => section(when + t, g, d, { v: 0.016 * A, type: "sawtooth", attack: 0.09, release: 0.22, cutoff: 2600, q: 0.6, detune: 9, partials: 3, echo: 0.12, pan: "m" }), { min: 0.5, head: true })) entry.parts += "m";
+      if (mel != null && heard([mel], 0, beatSec * (waltz ? 0.8 : 0.9), "chord", "m", (g, t, d) => section(when + t, g, d, { ...SO("line"), v: 0.016 * A, type: "sawtooth", attack: 0.09, release: 0.22, cutoff: 2600, q: 0.6, detune: 9, partials: 3, echo: 0.12, pan: "m" }), { min: 0.5, head: true })) entry.parts += "m";      // (2026-12-12: the violins and violas of the string section; it was two sawtooth oscillators in every classical and romantic song)
     }
     /* ── the style's other instruments. The first joins with the combo's first layer (3), the second with the strings (8). They
        leave the player alone the same way the string line does: a line only plays where the player's note is NOT sounding, and a
@@ -2041,9 +2320,9 @@ export function createBand(opts) {
             }
           }
         } else if (nm === "horn") {
-          if (chordStart && on("e")) { const hn = stack(c, 3).slice(1, 3).filter((m) => !susOut(m)); if (hn.length && heard(hn, 0, clen * beatSec * 0.96, "chord", "e", (g, t, d) => hornPad(when + t, g, d, 0.03 * A))) entry.parts += "e"; }
+          if (chordStart && on("e")) { const hn = stack(c, 3).slice(1, 3).map((m) => (m > HORN_TOP ? m - 12 : m)).filter((m) => !susOut(m));   /* (2026-12-12: at or under HORN_TOP, where the recorded horn plays) */ if (hn.length && heard(hn, 0, clen * beatSec * 0.96, "chord", "e", (g, t, d) => hornPad(when + t, g, d, 0.03 * A))) entry.parts += "e"; }
         } else if (nm === "harp") {
-          if (chordStart && on("h")) { const hp = stack7(c, melHere ? 4 : 5); if (heard(hp, 0, beatSec * 1.7, "chord", "h", (g, t, d) => harpRoll(when + t + hum(beat, i), g, d / 1.7, 0.04 * A), { min: 0.5, ring: RING, roll: 0.065, head: true })) entry.parts += "h"; }      // (harpRoll rings each string 1.7 x the beat it is handed, 0.065 s after the last)
+          if (chordStart && on("h")) { const hp = stack7(c, melHere ? 4 : 5).filter((m) => m <= HARP_TOP); if (heard(hp, 0, beatSec * 1.7, "chord", "h", (g, t, d) => harpRoll(when + t + hum(beat, i), g, d / 1.7, 0.04 * A), { min: 0.5, ring: RING, roll: 0.065, head: true })) entry.parts += "h"; }      // (harpRoll rings each string 1.7 x the beat it is handed, 0.065 s after the last)
         } else if (nm === "strum") {
           if ((chordStart || (onBeat && p === Math.floor(bpb / 2) && bpb === 4)) && on("h")) { const sm = stack7(c, 4); if (heard(sm, 0, beatSec * 1.1, "chord", "h", (g, t, d) => strumChord(when + t + hum(beat, i), g, d / 1.1, 0.04 * A, !chordStart), { min: 0.5, ring: RING, roll: 0.024, up: !chordStart, head: true })) entry.parts += "h"; }
         } else if (nm === "vibes") {
@@ -2060,7 +2339,7 @@ export function createBand(opts) {
        instrument's own register and onto the notes of the chord, an eighth note each, over before the tune comes back and before the
        chord changes. Who answers is the mood's: a glockenspiel far above the tune, pizzicato, a horn, a cello under it, a flute.
        Earned with the first layer (a combo of 3), so it is also the band rewarding the player. */
-    if (mood && mood.answer !== "none" && L1 && !finale && !brk && !hushNow && melList.length && on("r")) {
+    if (mood && mood.answer !== "none" && L1 && !finale && !brk && !hushNow && melList.length && on("r") && (mood.answer !== "cello" || strCan()) && (mood.answer !== "pizz" || isIn(PIZZ[0]))) {      // (2026-12-12: a string answer rests until its set is in)
       /* (melBusy(beat) left melAt on the note that sounds now, or on the next one when the tune is resting) */
       const cur = melHere ? melList[melAt] : null, nxt = melHere ? melList[melAt + 1] : melList[melAt], pv = melAt > 0 ? melList[melAt - 1] : null;
       /* 2026-12-11 · the tune RESTS (a beat and a half or more, straight after a note), or it HOLDS: most phrases of the shipped songs end
@@ -2073,7 +2352,7 @@ export function createBand(opts) {
       if ((rest || hold) && space >= 0.5) {
         const src = (hold ? melList.slice(Math.max(0, melAt - 2), melAt + 1) : melList.slice(Math.max(0, melAt - 3), melAt)).map((n) => n.midi);
         const n = Math.min(src.length, 3, Math.floor(space / 0.5 + 1e-6));
-        const rg = mood.answer === "glock" ? [86, 100] : mood.answer === "pizz" ? [60, 76] : mood.answer === "horn" ? [53, 67] : mood.answer === "cello" ? [43, 60] : [72, 88];
+        const rg = mood.answer === "glock" ? [86, 100] : mood.answer === "pizz" ? [60, 76] : mood.answer === "horn" ? [48, HORN_TOP] : mood.answer === "cello" ? [43, 60] : [72, 88];
         const tones = []; for (let m = rg[0]; m <= rg[1]; m++) if (pcOf3(c).includes(m % 12) && !susOut(m) && !(hold && (m === cur.midi || [1, 11].includes((((m - cur.midi) % 12) + 12) % 12)))) tones.push(m);
         /* the first note is the player's, moved by octaves into the instrument's register and onto the nearest chord tone; each later one
            keeps the player's interval from it and its DIRECTION (up stays up, down stays down, a repeat stays a repeat) */
@@ -2100,9 +2379,9 @@ export function createBand(opts) {
           if (!r || !lowFree(m, at0 + k * 0.5, r[1], 0.1 / beatSec)) break;
           const t = when + k * 0.5 * beatSec + hT(14 + k, 8), av = 0.03 * A * (0.85 + 0.15 * k) * (hold ? 0.8 : 1), d = beatSec * (r[1] - rb);
           if (mood.answer === "glock") { if (sampleReady("glockenspiel")) pluck(t, m, d, av, "v", "glockenspiel"); else celesta(t, [m], d, av * 0.9); }
-          else if (mood.answer === "pizz") pluck(t, m, d, av, "m", "pizzicato_strings");
+          else if (mood.answer === "pizz") pluck(t, m, d, av, "m", pizzTake(), "pizz");
           else if (mood.answer === "horn") hornPad(t, [m], d, av);
-          else if (mood.answer === "cello") section(t, [m], d, { sample: strSample(), v: av, type: "sawtooth", attack: 0.07, release: 0.3, cutoff: 1900, q: 0.6, detune: 6, partials: 3, echo: 0.12, pan: "m" });
+          else if (mood.answer === "cello") section(t, [m], d, { ...SO("answer"), v: av, type: "sawtooth", attack: 0.07, release: 0.3, cutoff: 1900, q: 0.6, detune: 6, partials: 3, echo: 0.12, pan: "m" });
           else windLine(t, m, d, av * 0.85, "flute");
           note(entry, m, "answer", k * 0.5, r[1], "r"); out.push(m);
         }
@@ -2136,6 +2415,7 @@ export function createBand(opts) {
         try { const { ac } = audioBus(); const m = chain.master; m.gain.cancelScheduledValues(ac.currentTime); m.gain.setTargetAtTime(0, ac.currentTime, 0.02); setTimeout(() => { try { m.disconnect(); } catch (e) {} }, 300); } catch (e) {}
       }
       chain = null; nextHalf = null; wasFever = false; resetArr(); grid = null; dipUntil = 0;
+      for (const k of Object.keys(came)) delete came[k];      // (the band starts again after a pause or for a new pass: what is there by then plays from its first beat)
     },
     /* The song ended by itself: let the last chord ring out and fade over
        `secs` instead of cutting it. */
@@ -2166,10 +2446,13 @@ export function createBand(opts) {
         const bn = voice(c, "q", low ? 48 : 60, low ? 64 : 76, melDuring(c)).filter(okv);
         const ki = keysInstOf(kit);
         const entry = { beat, when, drum: "", pos: 0, parts: "v", extras: "", notes: [], lvl: -1, bar: Math.floor((beat - pickup) / bpb + 1e-6) };
+        /* (2026-12-12: the hold is the style's electric piano when it has one loaded, else the string section; the plain band keeps its
+           synthesised hold; a styled song whose strings are not there yet holds the bar with its bass alone) */
+        const holdKeys = !!ki && sampleReady(ki), holdStr = !holdKeys && (!kit || STANDIN || sampleReady(STR));
         if (!bn.length) { /* nothing of the chord is free: the bass alone holds the bar */ }
-        else if (ki && sampleReady(ki)) keys(when, bn, dur * 0.95, 0.0095, ki, "c");
-        else section(when, bn, dur * 0.98, { sample: padInst, v: padInst ? 0.017 : 0.02, type: "triangle", attack: 0.3, release: 0.6, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c" });
-        note(entry, bn, "chord", 0, (ki && sampleReady(ki) ? dur * 0.95 + keysDo(ki, bn).ring : dur * 0.98) / spb, "v");      // (the span the voice really gets, as everywhere in the log)
+        else if (holdKeys) keys(when, bn, dur * 0.95, 0.0095, ki, "c");
+        else if (holdStr) section(when, bn, dur * 0.98, { ...SO("hold"), v: kit && kit.pad === "strings" ? 0.017 : 0.02, type: "triangle", attack: 0.3, release: 0.6, cutoff: 1700, q: 0.5, detune: 5, partials: 3, echo: 0.1, pan: "c" });
+        if (holdKeys || holdStr) note(entry, bn, "chord", 0, (holdKeys ? dur * 0.95 + keysDo(ki, bn).ring : dur * 0.98) / spb, "v");      // (the span the voice really gets, as everywhere in the log)
         if (low) { const r0 = 12 * 3 + c.root, br = okv(r0) ? r0 : r0 + ((c.pcs[2] - c.root + 12) % 12); if (okv(br)) { bass(when, br, Math.min(dur, 1.8) * 0.9, 0.042, true); note(entry, br, "chord", 0, Math.min(dur, 1.8) * 0.9 / spb, "v"); } }
         log.push(entry);
         return true;
@@ -2190,6 +2473,7 @@ export function createBand(opts) {
       noiseHit(when, last ? 0.5 : accent ? 0.34 : 0.22, "bandpass", last ? 3000 : accent ? 2600 : 2200, 3, last ? 0.07 : 0.05);
       const f = last ? 2349 : accent ? 1760 : 1480;
       if (!(last && _micSafe)) {
+        if (tag) tag("stick");
         const { ac } = audioBus(), o = ac.createOscillator(), g = ac.createGain();
         o.type = "sine"; o.frequency.value = f;
         g.gain.setValueAtTime(0.0001, when);
@@ -2227,15 +2511,18 @@ export function createBand(opts) {
     miss() {
       try {
         if (!chain || !level || _sfxMuted) return false;
-        const { ac } = audioBus(), t = ac.currentTime, f = chain.pit.frequency, g = chain.pitG.gain;
+        const { ac } = audioBus(), t = ac.currentTime;
         const closed = t < dipUntil;                                  // a second miss while the first still holds: from where it is
         const beatSec = spb / ((grid && grid.tempo) || 1);
-        f.cancelScheduledValues(t); g.cancelScheduledValues(t);
-        f.setValueAtTime(closed ? 1200 : 20000, t); f.exponentialRampToValueAtTime(1200, t + 0.08);
-        g.setValueAtTime(closed ? 0.63 : 1, t); g.linearRampToValueAtTime(0.63, t + 0.08);
         const hold = t + 0.08 + beatSec;
-        f.setValueAtTime(1200, hold); f.exponentialRampToValueAtTime(20000, hold + 0.4);
-        g.setValueAtTime(0.63, hold); g.linearRampToValueAtTime(1, hold + 0.4);
+        for (const b of chain.pits) {
+          const f = b.pit.frequency, g = b.pitG.gain;
+          f.cancelScheduledValues(t); g.cancelScheduledValues(t);
+          f.setValueAtTime(closed ? 1200 : 20000, t); f.exponentialRampToValueAtTime(1200, t + 0.08);
+          g.setValueAtTime(closed ? 0.63 : 1, t); g.linearRampToValueAtTime(0.63, t + 0.08);
+          f.setValueAtTime(1200, hold); f.exponentialRampToValueAtTime(20000, hold + 0.4);
+          g.setValueAtTime(0.63, hold); g.linearRampToValueAtTime(1, hold + 0.4);
+        }
         dipUntil = hold + 0.4;
         return true;
       } catch (e) { return false; }

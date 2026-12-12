@@ -575,7 +575,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (nv === songAccompRef.current) return;
     songAccompRef.current = nv; setSongAccompState(nv); lsSet("tg_pa_accomp", nv);
     if (bandRef.current) bandRef.current.setLevel(nv === "track" ? songBandRef.current : 0);
-    try { const m = songMetaRef.current; if (nv === "track" && m) { const a = bandArr(m); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the player just chose the backing track: fetch its instruments now
+    try { const m = songMetaRef.current; if (nv === "track" && m) { const a = bandArr(m); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the player just chose the backing track: fetch its instruments now (the string section first)
     if (songRunRef.current) announce(nv === "track" ? "🎼 Backing track" : "⏱ Metronome");
   }
   /* How the song is shown (owner, 2026-09-30): "fall" — gems falling to the keys, the staff above — or "sheet": no falling
@@ -794,7 +794,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songDataRef.current = expandSong(meta, playAlongHand);
     songMetaRef.current = meta;
     setSongMeta(meta); try { prefetchGhost(songIdOf(meta), 1); refreshWeekly(); } catch (e) {}
-    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up; the synth plays if they are late
+    try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up (the string section first). A voice whose set is late plays its synthesised voice; a STRING part rests and comes in on a bar line once its recording is there (play-along-band.ts, 2026-12-12)
     setSongResult(null); setSongTigaTip(null);
     setSongAnalysis(null);
     setDrillPlan(null); drillPlanRef.current = null; setDrillCleared([]);
