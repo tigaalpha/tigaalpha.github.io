@@ -107,9 +107,9 @@ export type MoodProfile = {
 /* ── a piece everybody knows is not left to arithmetic: its character is named here (id → character) ── */
 export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
   ode: "joyful", jingle: "playful", joy_world: "triumphant", spring_vivaldi: "joyful", william_tell: "triumphant", radetzky: "triumphant",
-  wedding_men: "triumphant", hallelujah_h: "triumphant", finlandia: "triumphant", can_can: "playful", turkish_march: "playful",
+  wedding_men: "triumphant", hallelujah_h: "triumphant", can_can: "playful", turkish_march: "playful",
   entertainer: "playful", maple_leaf: "playful", happy_farmer: "playful",
-  moonlight: "melancholy", lacrimosa: "melancholy", tristesse_ch: "melancholy", wayfaring_st: "melancholy", swan_lake_t: "melancholy",
+  moonlight: "melancholy", lacrimosa: "melancholy", wayfaring_st: "melancholy", swan_lake_t: "melancholy",
   furelise: "nostalgic", greensleeves: "nostalgic", auld_lang_syne: "nostalgic", danny_boy: "nostalgic", scarborough: "nostalgic",
   gymnopedié: "nostalgic", raindrop_ch: "nostalgic", new_world: "nostalgic",
   clair_lune: "tender", nocturne_op9: "tender", the_swan: "tender", traumerei: "tender", lullaby_bra: "tender", silent_night: "tender",
@@ -137,6 +137,16 @@ export const MOOD_OVERRIDES: Record<string, MoodCharacter> = {
   schubert_fruhlingssehnsucht_longing_f743: "joyful",
   schubert_der_erlkonig_d_328_the_erlking: "dramatic", schubert_du_bist_die_ruh_you_are_re_cf3c: "tender",
   schubert_ungeduld_impatience: "joyful", chopin_etude_c_10_12_revolutionary: "dramatic", schumann_fruhlingsnacht_spring_nigh_6372: "joyful",
+  /* 2026-12-12, closing lane M: the same two lists read once more, line by line. Two pieces stored on the practice ceiling whose notes
+     cannot show their pace (the first movement of the "Hunt" quartet is an Allegro vivace assai in 6/8; "Freisinn" is marked Frisch),
+     two of Schubert's darkest songs (the stored notes of "Der Doppelgänger" hold no leading tone, so its minor key was left open; "Der
+     Zwerg" moves in long declaimed notes over a trembling accompaniment the tune does not show), and two names from the first table
+     that the stored tune does not bear out: what is stored as "Finlandia" is the hymn (quarter and half notes at 80), not the fast
+     section, and the E major melody of the study nicknamed "Tristesse" is wistful, not dark (a nickname is a title word: it does not
+     turn a major-key tune dark). */
+  mozart_string_quartet_no_17_hunt_i_k_458: "joyful", schumann_freisinn_25_2_free_thinking: "joyful",
+  schubert_der_doppelganger_957_13_double: "melancholy", schubert_der_zwerg_the_dwarf: "tense",
+  finlandia: "tender", tristesse_ch: "nostalgic",
 };
 /* words in a title that NAME a character. Matched on the English TITLE only (not the id, not the composer in brackets) and as
    whole words or word stems: 2026-12-11 review found /hop/ inside "Chopin", /king/ inside "Erlking", /old / inside "told", /ave/ inside
