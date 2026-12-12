@@ -160,13 +160,13 @@ const SAMPLE_SINE = 1.9;
    (verify-band-sampled.mjs `songs`: -11.9 dB at the 90th percentile, -8.4 dB against the sampled grand the player hears; with the
    sections or the grand left out it read -15.6 and -15.3). So each sits HALFWAY between its stand-in's level and its stand-in's
    level in the tune's band: the sections 1.7 dB down (5.2), the grand 3.3 dB down (15). */
-const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensemble_1: 6.9, flute: 6.6, brass_section: 18, cello_section: 5.2, violin_section: 5.2, flute_vib: 6 };
+const SAMPLE_K = { acoustic_bass: 2.5, electric_bass_finger: 2.5, string_ensemble_1: 7.5, flute: 6.6, brass_section: 18, cello_section: 5.6, violin_section: 5.6, flute_vib: 6.5 };
 /* the plucked and struck instruments (2026-12-04): the gain of one sampled note against the synthesised pluck / stab it replaces (v = 1) */
-const PLUCK_K = { acoustic_guitar_nylon: 8.4, orchestral_harp: 9, pizzicato_strings: 2.6, electric_piano_1: 10.4, glockenspiel: 22, timpani: 18, timpani_rr: 18, acoustic_grand_piano: 15 };
-const STAB_K = 2;   // a short comping chord of sampled keys against the synthesised stab (its stand-in rings on at full level; the sample decays)
+const PLUCK_K = { acoustic_guitar_nylon: 8.4, orchestral_harp: 9, pizzicato_strings: 2.6, electric_piano_1: 10.4, glockenspiel: 22, timpani: 18, timpani_rr: 18, acoustic_grand_piano: 17 };
+const STAB_K = 1.45;   // a short comping chord of sampled keys against the synthesised stab (its stand-in rings on at full level; the sample decays)
 /* the drum kit: General MIDI key -> gain of the one-shot against the synthesised drum it replaces (scripts/verify-band-sampled.mjs) */
 const DK = "drum_kit";
-const DRUM_K = { 36: 0.48, 37: 0.017, 38: 0.2, 39: 0.032, 41: 0.24, 45: 0.41, 48: 0.41, 42: 0.143, 46: 0.75, 49: 0.41, 51: 0.31, 54: 0.126 };
+const DRUM_K = { 36: 0.48, 37: 0.017, 38: 0.2, 39: 0.032, 41: 0.24, 45: 0.41, 48: 0.41, 42: 0.166, 46: 0.75, 49: 0.41, 51: 0.39, 54: 0.126 };
 /* the recorded cymbals, hats and tambourine (2026-12-11). A recorded cymbal has a body between 1 and 3 kHz that the synthesised one
    (noise from 7 kHz up) never had. That is the band the bus exciter listens to, and the exciter gives back the same hash whatever it
    is fed: measured alone, a recorded open hat at the level of the synthesised one read 10 dB over it at the bus, most of it hash,
@@ -201,6 +201,16 @@ const TONE = {
 const BASS_GROWL = { acoustic_bass: 9, electric_bass_finger: 9 };
 const DRUM_TONE = { 36: [170, 0], 41: [120, 0], 45: [135, 0], 48: [175, 0], 37: [2600, 0.45], 38: [2400, 0], 39: [2600, 0.32], 42: [6000, 0.65], 46: [5000, 0.39], 49: [5000, 0.41], 51: [5000, 0.58], 54: [6000, 0.64] };
 const toneDb = (v, ref) => Math.max(-12, Math.min(0, 6 * Math.log2(Math.max(1e-6, v) / ref)));
+/* ── the same ENERGY over the note as the stand-in (2026-12-12) ──
+   A recorded section note speaks at once (section(): it opens in 6 ms and blooms), the synthesised voice it replaces fades in over
+   its attack, and an exponential fade-in is 20 dB and more under its level for three quarters of its length. Over a held chord
+   that is nothing; over a short note it is a good part of the note: at the same gain a recorded answer of 0.6 s under an attack of
+   0.16 s measured 2.4 dB MORE than its stand-in, the same voice as a chord of 1.4 s 0.5 dB more (scripts/verify-band-sampled.mjs,
+   `voices`), and "the level of the voice it replaces" is the level over the part of the note that is heard. So the recorded note is
+   given the gain at which its envelope carries the energy of the stand-in's envelope: envMs() is the mean square of an envelope
+   written as [seconds, from, to, exponential?] pieces, and the factor is the root of the two envelopes' ratio (never over 1, never
+   under 0.6: a note cannot get louder by speaking sooner, and nothing is thinned to a third). */
+const envMs = (segs) => { let s = 0; for (const [len, v0, v1, ex] of segs) { if (!(len > 0)) continue; s += len * (v0 === v1 ? v0 * v0 : ex ? (v1 * v1 - v0 * v0) / (2 * Math.log(v1 / v0)) : (v0 * v0 + v0 * v1 + v1 * v1) / 3); } return s; };
 /* what playSample() is given for one note: its shelf, and `mk`, the factor that gives its level back */
 const toneOf = (inst, hz, v) => { const t = TONE[inst]; if (!t) return { shelf: null, mk: 1 }; const db = toneDb(v, t[1]); return { shelf: [hz * t[0], db], mk: Math.pow(10, (-db * t[2]) / 20) }; };
 /* a number in 0..1 from two integers, the same every time: what humanises the band without a random number */
@@ -1066,6 +1076,11 @@ export function createBand(opts) {
     const att = o.attack || 0.02, swell = !!(o.swell && dur > 0.9), r = Math.min(o.release || 0.2, dur * 0.6), end = when + dur;
     const a = smp ? (att > 0.2 && !swell ? att : Math.min(att, 0.006)) : att;
     g.gain.setValueAtTime(0.0001, when);
+    /* ek (2026-12-12): the gain at which the recorded note's envelope carries the energy of its stand-in's (envMs above); 1 for a
+       synthesised note and wherever the two envelopes are the same one */
+    let ek = 1;
+    const swellEnv = (x) => { const p = Math.max(x + 0.1, dur * 0.55), t3 = Math.max(p + 0.05, dur - r); return [[x, 0.0001, 0.42, 1], [p - x, 0.42, 1, 0], [t3 - p, 1, 0.5, 0], [dur - t3, 0.5, 0.0001, 1]]; };
+    const plainEnv = (x) => { const h = Math.max(x, dur - r); return [[x, 0.0001, 1, 1], [h - x, 1, 1, 0], [dur - h, 1, 0.0001, 1]]; };
     if (swell) {
       /* 2026-12-10 · a swell (lever: loudness): the bow starts under the note, grows to its full level a little past the middle and falls
          away again, the crescendo and diminuendo a string section makes on a held chord */
@@ -1073,16 +1088,20 @@ export function createBand(opts) {
       g.gain.exponentialRampToValueAtTime(0.42, when + a);
       g.gain.linearRampToValueAtTime(1, pk);
       g.gain.linearRampToValueAtTime(0.5, Math.max(pk + 0.05, end - r));
+      if (smp && a < att) ek = Math.sqrt(envMs(swellEnv(att)) / Math.max(1e-9, envMs(swellEnv(a))));
     } else if (smp && att > a + 0.004 && att <= 0.2) {
       const full = Math.min(when + att, Math.max(when + a + 0.004, end - r));
       g.gain.exponentialRampToValueAtTime(0.6, when + a);
       g.gain.linearRampToValueAtTime(1, full);
       g.gain.setValueAtTime(1, Math.max(full, end - r));
+      const L = full - when, h = Math.max(L, dur - r);
+      ek = Math.sqrt(envMs(plainEnv(att)) / Math.max(1e-9, envMs([[a, 0.0001, 0.6, 1], [L - a, 0.6, 1, 0], [h - L, 1, 1, 0], [dur - h, 1, 0.0001, 1]])));
     } else {
       g.gain.exponentialRampToValueAtTime(1, when + a);
       g.gain.setValueAtTime(1, Math.max(when + a, end - r));
     }
     g.gain.exponentialRampToValueAtTime(0.0001, end);
+    ek = Math.max(0.6, Math.min(1, ek));
     let outG: any = g;
     if (o.trem) {
       /* 2026-12-10 · tremolo (lever: tension): the level shivers about seven times a second. An LFO on a gain; the offline lab does not
@@ -1111,7 +1130,7 @@ export function createBand(opts) {
       if (smp) {   // the same filter and the same envelope as the synthesised voice (f -> g above); the sample only replaces the oscillators
         const sn = smpOf(m), tn = toneOf(sn, fr, o.v), need = dur + r + 0.05, have = sampleSeconds(sn, m);
         /* (a voice behind a low filter, the pedal at 900 Hz, keeps little above the shelf's corner and loses twice as much level to it: measured) */
-        const sv = o.v * SECT * (SAMPLE_K[sn] || 1) * (o.cutoff < 1200 && tn.shelf ? Math.pow(10, (-tn.shelf[1] * 0.3) / 20) : 1) * tn.mk;
+        const sv = o.v * SECT * (SAMPLE_K[sn] || 1) * (o.cutoff < 1200 && tn.shelf ? Math.pow(10, (-tn.shelf[1] * 0.3) / 20) : 1) * tn.mk * ek;
         const font = sn === "string_ensemble_1" || sn === "brass_section" || sn === "flute";   // (a soundfont loop has no vibrato of its own: the section's delayed LFO bends it, as it does the oscillators)
         const so = { trim: true, shelf: tn.shelf, detune: font ? vib : null };
         if (have > 1.5 && need > have - 0.4) {
@@ -1252,7 +1271,7 @@ export function createBand(opts) {
       sg.connect(panTo(pan)); sg.connect(es); es.connect(c.send);
       const tn = toneOf(inst, fr, v);
       playSample(ac, sg, inst, m, when, dur + 0.25, v * (PLUCK_K[inst] || 2) * tn.mk, { attack: 0.002, release: 0.22, trim: true, shelf: tn.shelf });
-      suppress(fr, when, dur + 0.3, 3);
+      suppress(fr, when, dur + 0.35, 3);   // (the recording is faded out by dur + 0.47 s: the mark, with its own 0.15 s, lasts to dur + 0.5 s; it was dur + 0.45 s)
       return;
     }
     const g = ac.createGain();
@@ -1348,7 +1367,7 @@ export function createBand(opts) {
     if (sampleReady(inst) && inReach(inst, m)) {
       const tn = toneOf(inst, mtof(m), v);
       playSample(ac, node().pit, inst, m, when, 1.5, v * 0.05 * PLUCK_K[inst] * tn.mk, { attack: 0.002, release: 0.5, trim: true, lp: v < 0.6 ? 900 + 5000 * v : 0, shelf: tn.shelf });   // (the low-pass alone moved nothing that could be measured: a timpani has almost nothing above 900 Hz; the shelf sits just over its principal tone)
-      suppress(mtof(m), when, 1.6, 3);
+      suppress(mtof(m), when, 1.9, 3);   // (the stroke is faded out between 1.5 and 2 s: the mark lasts to 2.05 s; it was 1.75 s, set when the recording played 18 dB lower)
       return true;
     }
     tom(when, 72, 0.75 * v);

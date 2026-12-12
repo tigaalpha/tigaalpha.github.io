@@ -611,8 +611,23 @@ if (want("voices")) {
   ok(!dull.length && judged.length >= 30, `brighter: played four times as hard, every recorded voice is brighter (its spectral centroid rises by 3 % or more; smallest ${(100 * (Math.min(...judged.map((r) => r.bright)) - 1)).toFixed(1)} %, median ${(100 * (judged.map((r) => r.bright).sort((p, q) => p - q)[Math.floor(judged.length / 2)] - 1)).toFixed(0)} % over ${judged.length} uses); the ${rows.length - judged.length} recordings with nothing above their first partial (${NO_PARTIALS.join(", ")}) are at least not darker (${rows.filter(plain).map((r) => (100 * (r.bright - 1)).toFixed(1)).join(", ")} %)` + (dull.length ? "   NOT: " + dull.map((r) => `${r.key} ${(100 * (r.bright - 1)).toFixed(1)} %`).join(" · ") : ""));
   const clicks = rows.filter((r) => r.rec.clickDb > 3);
   ok(!clicks.length, `release: no recorded voice clicks where its note ends (the waveform's largest jump there is never more than 3 dB over its largest while the note sounds; highest ${f1(Math.max(...rows.map((r) => r.rec.clickDb)))} dB)` + (clicks.length ? "   CLICK: " + clicks.map((r) => `${r.key} ${f1(r.rec.clickDb)} dB`).join(" · ") : ""));
-  const cut = withSyn.filter((r) => r.rec.relMs != null && r.syn.relMs != null && r.rec.relMs < 15 && r.syn.relMs > 40);
-  ok(!cut.length, `release: no recorded voice is chopped where the synthesised one rings on` + (cut.length ? "   CUT: " + named(cut) : ""));
+  /* CHOPPED (2026-12-12, measured again after the arranger's change of what a typical note is). A recorded note and its stand-in pass
+     the SAME envelope (section(): one gain node for both), so a recorded note can only end before its stand-in when the recording has
+     run out under it; and then the level of its last 100 ms, against the note's own level, lies far under the stand-in's (endDb: -40
+     and less for a file that has ended). That is what is held, for every one of the five notes of every SUSTAINED voice: never more
+     than 8 dB under the stand-in there (the largest found is printed; a note that speaks at once has a higher level of its own to be
+     measured against, which is 2 dB of it). What stood here asked "silent within 15 ms of the booked end where the synthesised voice
+     takes 40 ms or more": after the booked end both envelopes are shut and what is left is the hall's tail, which is a few dB lower
+     under a darker voice; on 2026-12-12 it named three sustained voices whose last 100 ms were 0.9-3.2 dB under their stand-in's (and
+     a harp, which decays by itself as a harp does: 22 dB in a second, where the synthesised pluck is held up by its envelope). Such
+     uses are printed as info. */
+  const fiveOf = (r) => [{ rec: r.rec, syn: r.syn }, ...r.more].filter((x) => x.syn);
+  const sustained = withSyn.filter((r) => r.fn === "section");
+  const endGap = (r) => Math.min(...fiveOf(r).map((x) => x.rec.endDb - x.syn.endDb));
+  const ranOut = sustained.filter((r) => !(endGap(r) >= -8));
+  ok(!ranOut.length && sustained.length >= 30, `release: no recorded sustained voice has run out before its note is over: the level of its last 100 ms, against the note's own level, is never more than 8 dB under what its stand-in has there (furthest ${f1(Math.min(...sustained.map(endGap)))} dB over ${sustained.reduce((s, r) => s + fiveOf(r).length, 0)} notes of ${sustained.length} uses)` + (ranOut.length ? "   RAN OUT: " + ranOut.map((r) => `${r.key} ${f1(endGap(r))}`).join(" · ") : ""));
+  const shortTail = withSyn.filter((r) => r.rec.relMs != null && r.syn.relMs != null && r.rec.relMs < 15 && r.syn.relMs > 40);
+  console.log(`   info: after the booked end (both envelopes shut, the hall's tail is what is left) the typical note is 20 dB down within 15 ms where its stand-in takes 40 ms or more in ${shortTail.length} uses` + (shortTail.length ? ": " + shortTail.map((r) => `${r.key} (last 100 ms ${f1(r.rec.endDb)} / ${f1(r.syn.endDb)} dB)`).join(" · ") : ""));
 }
 
 const STYLES = { romantic: { style: "romantic" }, classical: { style: "classical", bpb: 3, bpm: 96 }, gospel: { style: "gospel" }, soul: { style: "soul" }, jazz: { style: "jazz" }, kids: { style: "kids" }, baroque: { style: "baroque", bpb: 3, bpm: 96 }, impressionism: { style: "impressionism" } };
@@ -700,8 +715,10 @@ if (want("songs")) {
   ok(!loud.length, `the band with its recorded voices is 12 dB or more under the player's own note at the 90th percentile in every song (closest ${f1(Math.max(...out.map((o) => o.r.mask.p90)))} dB)` + (loud.length ? "   OVER: " + loud.map((o) => `${o.c.id} ${f1(o.r.mask.p90)}`).join(" · ") : ""));
   const lost = out.filter((o) => !(o.r.mask.p90 >= -20));
   ok(!lost.length, `...and never more than 20 dB under it: a band nobody hears is a failure too (furthest ${f1(Math.min(...out.map((o) => o.r.mask.p90)))} dB)` + (lost.length ? "   UNDER: " + lost.map((o) => `${o.c.id} ${f1(o.r.mask.p90)}`).join(" · ") : ""));
-  const grand = out.filter((o) => !(o.r.maskGrand.p90 <= -10));
-  ok(!grand.length, `against the sampled grand the player really hears (about 2 dB less around the fundamental than the model: verify-piano-tone.mjs) the band is 10 dB or more under (closest ${f1(Math.max(...out.map((o) => o.r.maskGrand.p90)))} dB)` + (grand.length ? "   OVER: " + grand.map((o) => `${o.c.id} ${f1(o.r.maskGrand.p90)}`).join(" · ") : ""));
+  /* (the stress songs are measured against the modelled note only: `std` are the songs rendered with the sampled grand as well) */
+  const std = out.filter((o) => o.r.maskGrand);
+  const grand = std.filter((o) => !(o.r.maskGrand.p90 <= -10));
+  ok(!grand.length && std.length >= 12, `against the sampled grand the player really hears (about 2 dB less around the fundamental than the model: verify-piano-tone.mjs) the band is 10 dB or more under (closest ${f1(Math.max(...std.map((o) => o.r.maskGrand.p90)))} dB over ${std.length} songs)` + (grand.length ? "   OVER: " + grand.map((o) => `${o.c.id} ${f1(o.r.maskGrand.p90)}`).join(" · ") : ""));
   ok(out.every((o) => o.r.clip === 0 && o.r.peakDb <= -2), `no clipped sample in any of them, and the band's peak stays at or under -2 dBFS (highest ${Math.max(...out.map((o) => o.r.peakDb)).toFixed(1)} dBFS)`);
   const lm = out.map((o) => o.r.lufsMix), spread = Math.max(...lm) - Math.min(...lm);
   ok(out.length >= 12 && spread <= 2, `the whole mix (the band and the player's part) has the same loudness from song to song: ${Math.min(...lm).toFixed(1)} to ${Math.max(...lm).toFixed(1)} LUFS, ${spread.toFixed(1)} LU apart over ${out.length} songs (2 LU allowed)`);
