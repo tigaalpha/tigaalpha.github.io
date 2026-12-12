@@ -4634,4 +4634,6 @@ html[data-theme="dark"] .tg .atip-q-res.ok{color:#4ade80}
 .tg .atip-mentor{align-self:flex-start;min-height:44px;padding:0;background:none;border:0;color:var(--clay-ink);font-family:var(--f-app);font-size:14px;font-weight:500;cursor:pointer}
 html[dir="rtl"] .tg :is(.atip-mentor span,.atip-steps .atpopup-step-go){display:inline-block;transform:scaleX(-1)}
 @media (prefers-reduced-motion:reduce){.tg .atip-chev{transition:none}}
+/* the card takes the focus when it opens (a dialog), but it is not a control: no ring on the card itself; its buttons keep theirs */
+.tg .atpopup-card.atip:focus{outline:none}
 `;
