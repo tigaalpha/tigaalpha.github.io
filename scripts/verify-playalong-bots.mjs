@@ -645,6 +645,48 @@ if (want("practice")) {
   rec("practice-usage", items.some(i => /^start:twinkle:practice:/.test(i)) && items.includes("practice:twinkle:done") && !items.some(i => i.startsWith("end:")), items.join(" | "));
   await done(s);
 }
+// ── 11b. a hit rings for the note's written value, whatever the finger does (owner 2026-12-12: "short press or long press, the
+//         note should sound for its real value: a tap that cuts the sound dead is not music"). Practice mode, so the note waits:
+//         a 60 ms tap on the lit key must NOT release the voice at finger-up; the note's own timer lets it go after its value.
+if (want("ring")) {
+  const s = await session();
+  await openList(s.p); await openSong(s.p, "Twinkle");
+  await s.p.click(".pl-practice-btn"); await s.p.waitForTimeout(2500);
+  await s.p.evaluate(() => { window.__pkLog = []; });
+  const tap = async (sel, holdMs) => {
+    const box = await (await s.p.$(sel)).boundingBox();
+    const x = box.x + box.width / 2, y = box.y + box.height * 0.8;
+    const t0 = await s.p.evaluate(() => performance.now());
+    await s.p.dispatchEvent(sel, "pointerdown", { pointerId: 41, pointerType: "touch", clientX: x, clientY: y, bubbles: true, isPrimary: true, pressure: 0.5 });
+    await s.p.waitForTimeout(holdMs);
+    await s.p.evaluate(() => window.dispatchEvent(new PointerEvent("pointerup", { pointerId: 41, pointerType: "touch", bubbles: true })));
+    return t0;
+  };
+  // 1) a wrong key: the finger rules, the voice is released when it lifts
+  await tap(".gpw:not(.lit)", 60); await s.p.waitForTimeout(500);
+  const wrong = await s.p.evaluate(() => window.__pkLog.map(e => e.why));
+  // 2) the lit key, a 60 ms tap
+  await s.p.evaluate(() => { window.__pkLog = []; });
+  const want1 = await s.p.evaluate(() => { const T = window.__paTest, n = T.notes().find(x => !x.hit); return { note: n.note }; });
+  const t0 = await tap(".gpw.lit, .gpb.lit", 60);
+  await s.p.waitForTimeout(1600);
+  const log = await s.p.evaluate(() => window.__pkLog.slice());
+  const hits = await s.p.evaluate(() => window.__paTest.notes().filter(n => n.hit).length);
+  const down = log.find(e => e.why === "down"), held = log.find(e => e.why === "up-held"), rel = log.find(e => e.why === "release-ring"), early = log.find(e => e.why === "release-up");
+  const rang = down && rel ? (rel.t - down.t) / 1000 : 0;
+  rec("ring-wrong-key-follows-the-finger", wrong.includes("down") && wrong.includes("release-up") && !wrong.includes("up-held"), wrong.join(" > "));
+  rec("ring-hit-is-not-cut-at-finger-up", hits >= 1 && !!down && !!held && !early && held.t - down.t < 400, `note ${want1.note} · ${log.map(e => e.why + "@" + Math.round(e.t - t0)).join(" > ")}`);
+  rec("ring-lasts-the-written-value", rang >= 0.44 && rang <= 6.1, `released by its own timer ${rang.toFixed(2)} s after the press (the finger left after 60 ms)`);
+  // 3) the lit key held far longer than the note: the voice still ends with the note, and lifting afterwards releases nothing twice
+  await s.p.evaluate(() => { window.__pkLog = []; });
+  await s.p.waitForTimeout(400);
+  await tap(".gpw.lit, .gpb.lit", Math.round(rang * 1000) + 900);
+  await s.p.waitForTimeout(300);
+  const log2 = await s.p.evaluate(() => window.__pkLog.map(e => e.why));
+  rec("ring-long-hold-ends-with-the-note", log2.filter(w => w === "release-ring").length === 1 && !log2.includes("release-up"), log2.join(" > "));
+  rec("ring-no-page-errors", s.errs.length === 0, s.errs.join(" | "));
+  await done(s);
+}
 // ── 12. the band: on the beat through a stalled frame, 3/4 drums for 3/4 songs, drums only for a piano on the mic ──
 if (want("band")) {
   const s = await session();

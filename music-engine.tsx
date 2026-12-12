@@ -2983,11 +2983,26 @@ function usePianoKeys(onNote) {
     return Math.max(0.35, Math.min(1, p * 1.15));
   };
   const flashNote = (n) => { setFlash(n); clearTimeout(flashT.current); flashT.current = setTimeout(() => setFlash(null), 320); };
+  /* Play Along (owner, 2026-12-12): "short press or long press, the note should sound for its written value: a tap that cuts the
+     sound dead is not music, and a child stops wanting to play". onNote may answer with the seconds the note should ring (the
+     judged note's value at the current tempo). Then the sound belongs to the NOTE, not to the finger: lifting early does not cut
+     it, holding on does not stretch it, and a timer lets it go. No answer (a free keyboard, a wrong key): the finger rules, as before. */
+  const pkLog = (note, why) => { try { const L = (window as any).__pkLog; if (L) L.push({ note, why, t: performance.now() }); } catch (e) {} };
+  const ringFor = (entry, ring) => {
+    if (!(typeof ring === "number" && ring > 0) || !entry.handle) return;
+    entry.until = performance.now() + ring * 1000;
+    entry.timer = setTimeout(() => { entry.until = 0; if (!entry.handle.released) { releasePianoNote(entry.handle, 0.3); pkLog(entry.note, "release-ring"); } }, ring * 1000);   // a slightly longer tail than a lifted finger: the notes of a tune join
+  };
+  const letGo = (entry) => {
+    if (entry.until && performance.now() < entry.until) { pkLog(entry.note, "up-held"); return; }   // its own timer releases it
+    clearTimeout(entry.timer);
+    if (entry.handle && !entry.handle.released) { releasePianoNote(entry.handle); pkLog(entry.note, "release-up"); }
+  };
   const endNote = (pointerId) => {
     const entry = activeRef.current.get(pointerId);
     if (!entry) return;
     activeRef.current.delete(pointerId);
-    releasePianoNote(entry.handle);
+    letGo(entry);
     const stillHeld = Array.from(activeRef.current.values()).some(v => v.note === entry.note);
     if (!stillHeld) setHeld(prev => (prev.has(entry.note) ? (() => { const n = new Set(prev); n.delete(entry.note); return n; })() : prev));
   };
@@ -3002,9 +3017,11 @@ function usePianoKeys(onNote) {
        bug. Recover from the stale entry instead of being defeated by it. */
     if (activeRef.current.has(e.pointerId)) endNote(e.pointerId);
     const handle = startPianoNote(note, velocityFromPointer(e));
-    activeRef.current.set(e.pointerId, { note, handle });
+    const entry = { note, handle, until: 0, timer: null };
+    activeRef.current.set(e.pointerId, entry);
     haptic();
-    if (onNote) onNote(note);
+    pkLog(note, "down");
+    ringFor(entry, onNote ? onNote(note) : 0);
     setHeld(prev => { const n = new Set(prev); n.add(note); return n; });
     flashNote(note);
   };
@@ -3025,9 +3042,9 @@ function usePianoKeys(onNote) {
   const onKeyPointerMove = (e, note) => {
     const entry = activeRef.current.get(e.pointerId);
     if (!entry || note === entry.note) return;
-    releasePianoNote(entry.handle);
+    letGo(entry);
     const handle = startPianoNote(note, 1);
-    activeRef.current.set(e.pointerId, { note, handle });
+    activeRef.current.set(e.pointerId, { note, handle, until: 0, timer: null });
     haptic();
     setHeld(prev => {
       const n = new Set(prev);

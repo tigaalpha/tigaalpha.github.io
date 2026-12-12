@@ -2048,6 +2048,17 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     return { best, bestd };
   }
+  /* Owner, 2026-12-12: a hit sounds for the note's WRITTEN value, whatever the finger does (a short tap used to cut the sound dead).
+     The seconds are the note's value at the tempo being played, never under 0.45 s (a sixteenth still sings) and never over 6 s.
+     handleSongInput answers a hit with that number: the on-screen keys (music-engine usePianoKeys) keep the voice ringing for it,
+     and a silent MIDI controller is voiced for the same length. A tapper's own longer note must not come back through the
+     microphone as the next note of the same pitch, so the echo guard of that pitch is stretched to the end of the ring. */
+  function ringSecOf(n) { return Math.max(0.45, Math.min(6, ((n && n.durSec) || 0.5) / (songTempoRef.current || 1))); }
+  function ringOut(n, src, d, tnow) {
+    const ring = ringSecOf(n);
+    try { if (src === "tap" && d && d.note != null) songEchoRef.current[d.note] = Math.max(songEchoRef.current[d.note] || 0, tnow + ring * 1000 - SONG_ECHO_MS); } catch (e) {}
+    return ring;
+  }
   function handleSongInput(d) {
     if (!songRunRef.current || pausedRef.current) return;
     const ac = getAC();
@@ -2098,7 +2109,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (pressIsMash(before, due)) { wrongPress("mash", inPC, now, tq, d.note); return; }
     const { best, bestd } = dueNoteFor(d, tq, win);
     const grade = best ? judgeOffset(bestd, kind, src) : null;
-    if (best && grade) hitNote(best, grade, tq - (best.t + SONG_LEAD), songTime - (best.t + SONG_LEAD), src, d, now);
+    if (best && grade) return hitNote(best, grade, tq - (best.t + SONG_LEAD), songTime - (best.t + SONG_LEAD), src, d, now);   // answers with the seconds the note rings for
     else if (openDue > 0) wrongPress("wrong", inPC, now, tq, d.note);
     else {
       // a stray key with nothing due: no cost, just the red flicker on the key that was pressed
@@ -2150,8 +2161,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // practice: the hit lands, no score, no Fever — just the note and its sparkle
       songLaneFlashRef.current[best.lane] = { ok: true, until: now + 220 };
       flashJudge(grade, null, best.lane);
-      if (src === "midi") { playPianoNote(best.note, 0.5); songEchoRef.current[pcOf(best.note)] = performance.now(); }
-      return;
+      if (src === "midi") { playPianoNote(best.note, ringSecOf(best)); songEchoRef.current[pcOf(best.note)] = performance.now(); }
+      return ringOut(best, src, d, now);
     }
     let stung = false;       // one milestone sound per hit: ignition > combo mark > every-ten
     if (!songFeverRef.current && combo >= feverAt(totalNotes)) { songFeverRef.current = true; setSongFever(true); stung = true; sting("fever"); fx(() => playCrowd(1)); triggerShake(); announce("🔥 FEVER!"); }
@@ -2187,7 +2198,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // Voice the hit only for a silent MIDI controller. A tap already sounded via
     // the keyboard, and mic input means the real piano already sounded — replaying
     // it would just echo back into the mic and cause phantom extra hits.
-    if (src === "midi") { playPianoNote(best.note, 0.5); songEchoRef.current[pcOf(best.note)] = performance.now(); }
+    if (src === "midi") { playPianoNote(best.note, ringSecOf(best)); songEchoRef.current[pcOf(best.note)] = performance.now(); }
+    return ringOut(best, src, d, now);
   }
   /* A key that is not the note (or one key too many in a burst): the combo
      breaks, and the press counts against accuracy — a single wrong key is
