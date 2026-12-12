@@ -85,7 +85,15 @@ check("energy under 250 Hz does not go UP in any style (the 90 % gate is not spe
    band then had 0.02-0.09 % of its energy here, so anything tripled it. With the real saw / square / triangle voices it starts at 1-4.5 % and the
    exciter multiplies it by 2.2-2.7. The pin is "doubles", on the real waveforms. */
 check("P14 · presence (2.5–6 kHz) at least doubles in 5 of 6 styles", rows.filter((r) => r.sn.pres >= 2 * r.so.pres).length >= 5, rows.map((r) => `${r.so.pres.toFixed(2)}->${r.sn.pres.toFixed(2)}`).join(" "));
-check("P14 · the spectral centroid rises in every style (the band stops being a muffled pad)", rows.every((r) => r.sn.cen > r.so.cen), rows.map((r) => `${r.so.cen.toFixed(0)}->${r.sn.cen.toFixed(0)}`).join(" "));
+/* (2026-12-12 review · the limit changed, said here. Old: the centroid rises in EVERY style. New: in every style that is a muffled pad
+   without the stage, i.e. whose centroid then lies under the exciter return's corner (3.4 kHz, play-along-band.ts EXC_HZ); a band
+   already brighter than that is held by its presence, the check above (at least doubled). Why, measured: energy added BELOW a
+   centroid lowers it, and the jazz band (a ride cymbal from 3 kHz up) has its centroid at 4.36 kHz without the stage once its
+   bowed drone is gone (2026-12-12 review: no string drone under the electric piano and the comping); with the stage minus the
+   exciter it reads 4737 Hz, with the exciter 4333 Hz, while its presence (2.5-6 kHz) goes 16.5 -> 61.3 %. With the drone it read
+   4164 -> 4228 Hz and passed by 64 Hz. The other five styles start at 665-2347 Hz and must still rise.) */
+const EXC_CORNER = 3400;
+check("P14 · the spectral centroid rises in every style that is a muffled pad without the stage (centroid under the exciter's 3.4 kHz corner); a band brighter than that at least doubles its presence instead", rows.every((r) => (r.so.cen >= EXC_CORNER ? r.sn.pres >= 2 * r.so.pres : r.sn.cen > r.so.cen)), rows.map((r) => `${r.so.cen.toFixed(0)}->${r.sn.cen.toFixed(0)}${r.so.cen >= EXC_CORNER ? ` (bright: presence ${r.so.pres.toFixed(1)}->${r.sn.pres.toFixed(1)})` : ""}`).join(" "));
 check("P14 · the energy it adds is above the player's octave: 800–2500 Hz moves by less than 0.7 points of the total", rows.every((r) => r.sn.upper - r.so.upper < 0.7), rows.map((r) => (r.sn.upper - r.so.upper).toFixed(2)).join(" "));
 
 /* ── P18 ── */
