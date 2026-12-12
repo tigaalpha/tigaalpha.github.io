@@ -266,6 +266,12 @@ const compInstOf = (kit) => (kit && kit.pad === "comping" ? (kit.drums === "boss
    swap the layered ensemble for the by-register reading); TREM: the tremolo the players bowed; PIZZ: pizzicato, two takes played in
    turn. HARP / HORN / OBOE / BRASS: the other recorded voices, with the highest note each can play (HARP_TOP, HORN_TOP: the arranger
    keeps their notes under it, so no note of a harp roll or a horn chord is left to an oscillator). */
+/* SWELL_REC (2026-12-12, measured with scripts/verify-band-sampled.mjs `voices`): a recorded swell's level against the voice it replaced.
+   With the filter riding the level the single-note swell of the string section read +0.2 dB over its stand-in (median of five notes),
+   and a voice on the tune's own pitches is never over the level the 12 dB rule was measured with; 0.94 (-0.5 dB) puts it under,
+   the swelled chords stay inside the window (about -3.2 and -1.6 dB). The cello answer (recK 1.1, below) read 4.1 dB under its
+   stand-in, outside the 4 dB the table allows: +0.8 dB. */
+const SWELL_REC = 0.94;
 const STR = STRING_SET, TREM = "strings_trem", PIZZ = ["strings_pizz", "strings_pizz_rr"];
 const HARP = "harp_real", HORN = "horn_sus", OBOE = "oboe_vib", FLUTE = "flute_vib", BRASS = "brass_stab", HARP_TOP = 90, HORN_TOP = 61;
 /* What one song downloads (the player's grand comes on top: scripts/verify-band-sampled.mjs holds the sum under 4 MB for every style
@@ -1257,7 +1263,7 @@ export function createBand(opts) {
       if (smp) {   // the same filter and the same envelope as the synthesised voice (f -> g above); the sample only replaces the oscillators
         const sn = smpOf(m), tn = toneOf(sn, fr, o.v), from = (o.from || 0) + (SPEAK_SKIP[sn] || 0), need = dur + r + 0.05, have = sampleSeconds(sn, m) - from;
         /* (a voice behind a low filter, the pedal at 900 Hz, keeps little above the shelf's corner and loses twice as much level to it: measured) */
-        const sv = o.v * SECT * (SAMPLE_K[sn] || 1) * (cut0 < 1200 && tn.shelf ? Math.pow(10, (-tn.shelf[1] * 0.3) / 20) : 1) * tn.mk * ek * (o.trem && sn !== TREM ? TREM_MEAN : 1) * (o.recK || 1);
+        const sv = o.v * SECT * (SAMPLE_K[sn] || 1) * (cut0 < 1200 && tn.shelf ? Math.pow(10, (-tn.shelf[1] * 0.3) / 20) : 1) * tn.mk * ek * (o.trem && sn !== TREM ? TREM_MEAN : 1) * (o.recK || 1) * (swell ? SWELL_REC : 1);
         /* (every recorded voice has the players' own vibrato now: the section's delayed LFO bends the synthesised voice only) */
         const so = { trim: true, shelf: tn.shelf, from };
         if (have > 1.5 && need > have - 0.4) {
@@ -2381,7 +2387,7 @@ export function createBand(opts) {
           if (mood.answer === "glock") { if (sampleReady("glockenspiel")) pluck(t, m, d, av, "v", "glockenspiel"); else celesta(t, [m], d, av * 0.9); }
           else if (mood.answer === "pizz") pluck(t, m, d, av, "m", pizzTake(), "pizz");
           else if (mood.answer === "horn") hornPad(t, [m], d, av);
-          else if (mood.answer === "cello") section(t, [m], d, { ...SO("answer"), v: av, type: "sawtooth", attack: 0.07, release: 0.3, cutoff: 1900, q: 0.6, detune: 6, partials: 3, echo: 0.12, pan: "m" });
+          else if (mood.answer === "cello") section(t, [m], d, { ...SO("answer"), recK: 1.1, v: av, type: "sawtooth", attack: 0.07, release: 0.3, cutoff: 1900, q: 0.6, detune: 6, partials: 3, echo: 0.12, pan: "m" });
           else windLine(t, m, d, av * 0.85, "flute");
           note(entry, m, "answer", k * 0.5, r[1], "r"); out.push(m);
         }
