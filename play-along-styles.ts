@@ -491,9 +491,10 @@ html[data-theme="dark"] .tg .songov.playal.pl-clean .looprecap-stars{color:#ffd8
 .tg .songov.playal.pl-clean .gpw span{color:#8a867c;font-weight:600}
 .tg .songov.playal.pl-clean .gpb{background:linear-gradient(180deg,#3a3733,#1d1b19);border:1px solid #141413;border-radius:0 0 5px 5px;box-shadow:0 2px 3px rgba(20,20,19,.3)}
 html[data-theme="dark"] .tg .songov.playal.pl-clean .gpwrap{background:var(--card)}
-html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw{background:#ecebe6;border-color:rgba(0,0,0,.55);box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
+/* :not(.lit) — with the html[data-theme] attribute these two outweigh the ".lit" rules below, and the lit key lost its hand colour in dark mode */
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw:not(.lit){background:#ecebe6;border-color:rgba(0,0,0,.55);box-shadow:inset 0 -3px 0 rgba(0,0,0,.1)}
 html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw span{color:#6e6a60}
-html[data-theme="dark"] .tg .songov.playal.pl-clean .gpb{background:linear-gradient(180deg,#2a2825,#0b0b0a);border-color:#000;box-shadow:0 2px 3px rgba(0,0,0,.6)}
+html[data-theme="dark"] .tg .songov.playal.pl-clean .gpb:not(.lit){background:linear-gradient(180deg,#2a2825,#0b0b0a);border-color:#000;box-shadow:0 2px 3px rgba(0,0,0,.6)}
 .tg .songov.playal.pl-clean .gpw.lit{background:var(--kc,var(--clay));border-color:transparent;box-shadow:inset 0 -4px 0 rgba(0,0,0,.16)}
 .tg .songov.playal.pl-clean .gpw.lit span{color:#fff}
 html[data-theme="dark"] .tg .songov.playal.pl-clean .gpw.lit span{color:#0b1620}

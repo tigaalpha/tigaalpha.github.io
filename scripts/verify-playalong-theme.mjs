@@ -9,10 +9,12 @@
      - the falling bars read at 3:1 or more against the stage (a pixel inside each bar against the stage's ground)
      - nothing of the old night palette is drawn by default: the share of violet / magenta / night-navy pixels on the stage
      - the overlay is the clean look (.pl-clean), the header and HUD grounds follow the mode
+     - the key to play next is lit in its hand's colour (saturated, apart from the plain white keys) in light AND dark mode
    and then:
      - "Night stages" chosen in the ready screen's "More options" still gives a night place (one of the ten), drawn in the
        night palette, and the choice is remembered on the device (tg_pa_look)
-     - switching the app's mode while a song is open re-colours it: the stage re-bakes once, its ground and the HUD follow
+     - switching the app's mode while a song is open re-colours it: the stage re-bakes once for the colours (a graphics-tier
+       step under load may add one bake of its own, counted apart), its ground and the HUD follow
        (the switch is what App.tsx does: document.documentElement.dataset.theme)
      - Arabic keeps the stage and the keyboard left to right
    It must FAIL on a build from before the clean look (DIST=<old dist> node scripts/verify-playalong-theme.mjs).
@@ -142,7 +144,14 @@ const probe = (p) => p.evaluate(() => {
   }
   function over(a, b) { return [0, 1, 2].map(i => a[i] * a[3] + b[i] * (1 - a[3])); }
   const hdr = document.querySelector(".songhdr");
+  // the key to play next: lit in its hand's colour (saturated), the other white keys plain — in BOTH modes (a dark-mode key rule
+  // once outweighed the lit one and the lit key showed plain white in dark mode)
+  const litEl = document.querySelector(".gpwrap .gpw.lit, .gpwrap .gpb.lit"), plainEl = document.querySelector(".gpwrap .gpw:not(.lit):not(.pressed)");
+  const keyBg = (el) => { const c = el ? parse(getComputedStyle(el).backgroundColor) : null; return c && c[3] > 0 ? c : null; };
+  const litC = keyBg(litEl), plainC = keyBg(plainEl);
+  const keys = { lit: litC ? litC.slice(0, 3).map(Math.round) : null, litSat: litC ? +hsl(litC)[1].toFixed(2) : null, plain: plainC ? plainC.slice(0, 3).map(Math.round) : null, plainSat: plainC ? +hsl(plainC)[1].toFixed(2) : null, cr: litC && plainC ? +cr(litC, plainC).toFixed(2) : null, note: litEl ? litEl.textContent.trim().slice(0, 4) : null };
   return {
+    keys,
     cls: document.querySelector(".songov").className, look: T.look ? T.look() : null, bake: T.bake(),
     ground, groundL: +L(ground).toFixed(3), nightShare: +(night / Math.max(1, n)).toFixed(3), samples: n,
     bars, hud: hudItems, hudGroundL: hud ? +L(groundOf(hud)).toFixed(3) : null, hdrGroundL: hdr ? +L(groundOf(hdr)).toFixed(3) : null,
@@ -173,6 +182,8 @@ for (const [mode, w, h] of [["light", 412, 915], ["dark", 412, 915], ["light", 9
   const worstBar = r.bars.length ? Math.min(...r.bars.map(x => x.cr)) : 0;
   rec(`${tag}-bars-contrast`, r.bars.length >= 1 && worstBar >= 3, `${r.bars.length} bars sampled, the weakest at ${worstBar}:1 against the stage (${r.bars.slice(0, 4).map(b => `${b.note}/${b.hand} rgb(${b.c.join(",")}) ${b.cr}`).join(", ")})`);
   rec(`${tag}-no-night-palette`, r.nightShare < 0.01 && r.bake && r.bake.look === "clean" && !r.bake.fx, `violet / magenta / night-navy pixels: ${(r.nightShare * 100).toFixed(1)}% of ${r.samples} samples (must be under 1%) · stage look ${r.bake && r.bake.look} · moving backdrop ${r.bake && r.bake.fx}`);
+  const k = r.keys || {};
+  rec(`${tag}-lit-key`, k.lit != null && k.plain != null && k.litSat >= 0.4 && k.plainSat <= 0.25 && k.cr >= 1.4, `lit key "${k.note}" rgb(${k.lit}) saturation ${k.litSat} · a plain white key rgb(${k.plain}) saturation ${k.plainSat} · ${k.cr}:1 between them (the lit key must wear its hand's colour)`);
   rec(`${tag}-no-page-errors`, s.errs.length === 0, s.errs.join(" | ") || "none");
   await s.ctx.close();
 }
@@ -216,8 +227,8 @@ if (want("switch")) {
   const c = await probe(s.p);
   await s.p.evaluate(() => window.__botStop && window.__botStop());
   const ok = a && b && c && a.groundL > 0.75 && b.groundL < 0.06 && c.groundL > 0.75 && b.bake.dark === true && c.bake.dark === false
-    && b.bake.bakes === a.bake.bakes + 1 && b2.bakes === b.bake.bakes && b.hudGroundL < 0.06 && c.hudGroundL > 0.75 && b.bars.every(x => x.cr >= 3);
-  rec("switch-mode-recolours", !!ok, `light: ground ${a && a.groundL}, bakes ${a && a.bake && a.bake.bakes} → dark: ground ${b && b.groundL}, HUD ${b && b.hudGroundL}, bakes ${b && b.bake && b.bake.bakes} (still ${b2 && b2.bakes} a moment later), bars ${b && b.bars.map(x => x.cr).join("/")} → light again: ground ${c && c.groundL}, HUD ${c && c.hudGroundL}`);
+    && b.bake.palBakes === a.bake.palBakes + 1 && b2.palBakes === b.bake.palBakes && b2.bakes - a.bake.bakes <= 3 && b.hudGroundL < 0.06 && c.hudGroundL > 0.75 && b.bars.every(x => x.cr >= 3);
+  rec("switch-mode-recolours", !!ok, `light: ground ${a && a.groundL}, bakes ${a && a.bake && a.bake.bakes} → dark: ground ${b && b.groundL}, HUD ${b && b.hudGroundL}, colour bakes ${a && a.bake && a.bake.palBakes} → ${b && b.bake && b.bake.palBakes} (still ${b2 && b2.palBakes} a moment later; all bakes ${a && a.bake && a.bake.bakes} → ${b2 && b2.bakes}, a graphics-tier step under load may add one), bars ${b && b.bars.map(x => x.cr).join("/")} → light again: ground ${c && c.groundL}, HUD ${c && c.hudGroundL}`);
   rec("switch-no-page-errors", s.errs.length === 0, s.errs.join(" | ") || "none");
   await s.ctx.close();
 }

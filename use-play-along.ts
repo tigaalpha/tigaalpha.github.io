@@ -1535,7 +1535,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       ghost: () => !!songGhostDataRef.current,
       calib: () => ({ ...calibRef.current }),
       gfx: () => GFX_TIERS[gfxRef.current.tier],
-      bake: () => { const n = songNebulaRef.current; return n ? { ms: n.bakeMs, fx: !!n.spr, world: n.worldMs, prebaked: !!n.prebaked, sheet: !!n.sheet, look: n.clean ? "clean" : "night", place: n.place, pal: n.clean && n.pal ? n.pal.key : null, dark: n.clean && n.pal ? !!n.pal.dark : null, bakes: n.bakes || 0 } : null; },
+      bake: () => { const n = songNebulaRef.current; return n ? { ms: n.bakeMs, fx: !!n.spr, world: n.worldMs, prebaked: !!n.prebaked, sheet: !!n.sheet, look: n.clean ? "clean" : "night", place: n.place, pal: n.clean && n.pal ? n.pal.key : null, dark: n.clean && n.pal ? !!n.pal.dark : null, bakes: n.bakes || 0, palBakes: n.palBakes || 0, key: n.key } : null; },
       look: () => songLookRef.current,
       setLook: (v) => setSongLook(v),
       view: () => ({ pref: songViewRef.current, sheet: sheetOn() }),
@@ -1787,7 +1787,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const octLines = []; for (let o = 1; o < range.octs; o++) octLines.push(o / range.octs);
       // the sheet view has no lanes, hit-line or receptors to add: the world itself is the stage (it is only ever read)
       const stage = sheet ? world.cv : composeStage(world, { hitY, noteScale, octLines, lanes: lanes.map((ln, i) => ({ cx: laneFrac[i].cx, w: laneFrac[i].w, hue: laneHues[i], black: ln.indexOf("#") > 0 })) });
-      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0, clean, pal, laneInk: clean ? laneHues.map(h => pal.hand(h)) : null, place: clean ? -1 : stageThemeId(), bakes: ((songNebulaRef.current && songNebulaRef.current.bakes) || 0) + 1 };
+      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0, clean, pal, laneInk: clean ? laneHues.map(h => pal.hand(h)) : null, place: clean ? -1 : stageThemeId(), bakes: ((songNebulaRef.current && songNebulaRef.current.bakes) || 0) + 1,
+        // the bakes a change of colours asked for (a mode switch, the look), apart from the ones a size or graphics-tier change asks for
+        palBakes: ((songNebulaRef.current && songNebulaRef.current.palBakes) || 0) + (!songNebulaRef.current || (songNebulaRef.current.clean && songNebulaRef.current.pal ? songNebulaRef.current.pal.key : "night") !== (clean ? pal.key : "night") ? 1 : 0) };
       // a bake is a long frame the player is not to blame for: keep the frame-rate
       // control from stepping the picture down over it
       frameStatRef.current.skip = 2;
