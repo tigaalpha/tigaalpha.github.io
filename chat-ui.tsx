@@ -554,8 +554,12 @@ export function ChatQuest({ lang, tick = 0 }) {
     </div>
   );
 }
+/* The chat's own badge toast comes up on the Teacher page, where a lesson or a demo is usually going on: it follows the
+   rule of the other celebrations (owner, 2026-12-12): up for a moment (2.2 s, it was 3.8 s) and it takes no input (CSS:
+   pointer-events none), so a tap meant for the lesson goes to the lesson. It closes by itself. Where it sits (over the
+   top of the lesson's staff for those 2.2 s) is unchanged: moving it is a design decision. */
 export function BadgeToast({ badge, lang, onDone }) {
-  useEffect(() => { if (!badge) return undefined; const t = setTimeout(onDone, 3800); return () => clearTimeout(t); }, [badge]);
+  useEffect(() => { if (!badge) return undefined; const t = setTimeout(onDone, 2200); return () => clearTimeout(t); }, [badge]);
   if (!badge) return null;
   return (
     <div className="chbadgetoast" role="status" onClick={onDone}>

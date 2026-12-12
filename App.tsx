@@ -12109,13 +12109,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   useEffect(() => { songAutoLoopRef.current = songAutoLoop; }, [songAutoLoop]);
   /* ── เจ้าของ 2026-10-02: "ตอนเล่น play along และ pvp ไม่ให้ popup ขึ้น ขอให้ขึ้นตอนจบ" ──
      ── owner 2026-12-12: "it must NOT appear while someone is using a learning feature; it should appear AFTER the learning" ──
-     What was wrong (each seen in Chromium, scripts/verify-popups-timing.mjs):
+     What was wrong:
        1. the rule was a list of things to avoid (a song open, the arena, the games page, the practice overlay), so the
           card came up on everything nobody had listed: the Teacher page in the middle of a lesson or a demo,
-          sight-reading, the ear gym, a quiz;
+          sight-reading, the ear gym, a quiz (seen in Chromium: scripts/verify-popups-timing.mjs, section teacher);
        2. the rule was asked BEFORE the tip was written, and writing it is a model call of several seconds: a learner who
-          started a song in that time got the card on top of the run;
-       3. a tip held back during Practice was never shown afterwards (the flush only watched `songOpen` and `page`).
+          opened a lesson or a song in that time got the card on top of it (seen: section race);
+       3. (read in the code, not reproduced) a tip held back was released only by a change of `songOpen` or `page`, and
+          only if the change before it had happened to be judged "blocked": after a Practice round that depended on an
+          EXP toast being on the screen at the right moment.
      Now there is ONE path. A trigger (the timer, a low result, a new best, a long absence) only says "a tip is due". A
      light watch (only while one is due) asks the allow rule of learner-signal.ts, and the tip is written and shown once
      the learner has been at a REST POINT for about a second; a tip that was written while the learner walked away is
@@ -12135,7 +12137,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      skip = ยังไม่ตอนของมัน (การ์ดเดิมยังไม่อ่าน / กำลังดึงอยู่ / การ์ดก่อนหน้าเพิ่งปิด) */
   function atipPlan() {
     const now = Date.now();
-    const at = { page: pageRef.current, open: restBlockedByOverlay(), inputAgoMs: learnerInputAgo() };
+    const page = pageRef.current;
+    /* the screen is looked at only on a page that could be a rest point at all (a tip can wait through a whole arena session) */
+    const at = { page, open: isRestPoint({ page, open: false }) ? restBlockedByOverlay() : true, inputAgoMs: learnerInputAgo() };
     if (!isRestPoint(at)) atipRestSinceRef.current = 0;
     else if (!atipRestSinceRef.current) atipRestSinceRef.current = now;
     return atipDelivery({
@@ -12153,7 +12157,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   /* the newest closure every render: the watch outlives the render that started it */
   atipTickRef.current = () => {
     const pending = atipPendingRef.current;
-    if (!pending) { clearInterval(atipWatchRef.current); atipWatchRef.current = null; return; }
+    if (!pending || isGuest) { atipPendingRef.current = null; clearInterval(atipWatchRef.current); atipWatchRef.current = null; return; }   // (signed out meanwhile: a guest gets no tip)
     if (atipPlan() !== "send") return;                       // not a rest point (yet): keep it, look again in a moment
     clearInterval(atipWatchRef.current); atipWatchRef.current = null;
     atipPendingRef.current = null;

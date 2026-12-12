@@ -4071,7 +4071,7 @@ ${UX2_CSS}
 .chquest-tx{flex:1 1 150px;min-width:0}.chquest-bar{flex:0 0 64px;height:6px;border-radius:3px;background:var(--bd1);overflow:hidden}.chquest-bar span{display:block;height:100%;background:linear-gradient(90deg,#d97757,#f0a07c);transition:width .35s}
 .chquest-n{font-size:12.5px}.chquest em{font-style:normal;font-weight:800;color:#d97757;flex:1 0 100%}
 .chquest.done{border-color:#d97757;background:#d977571a}
-.chbadgetoast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:12px;max-width:min(92vw,420px);padding:12px 16px;border-radius:18px;background:var(--card);border:2px solid #d97757;box-shadow:0 18px 40px -16px rgba(0,0,0,.55);animation:chbpop .5s cubic-bezier(.2,1.4,.4,1)}
+.chbadgetoast{position:fixed;left:50%;top:76px;transform:translateX(-50%);z-index:3000;display:flex;align-items:center;gap:12px;max-width:min(92vw,420px);padding:12px 16px;border-radius:18px;background:var(--card);border:2px solid #d97757;box-shadow:0 18px 40px -16px rgba(0,0,0,.55);animation:chbpop .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
 .chbadgetoast-ic{font-size:34px;animation:chbspin .9s ease-out}.chbadgetoast span:last-child{display:flex;flex-direction:column;min-width:0}
 .chbadgetoast small{font-size:10.5px;letter-spacing:.8px;text-transform:uppercase;color:#d97757;font-weight:800}.chbadgetoast b{font-size:15px;color:var(--text)}.chbadgetoast i{font-style:normal;font-size:12px;color:var(--muted)}
 @keyframes chbpop{from{transform:translateX(-50%) translateY(-20px) scale(.85);opacity:0}to{transform:translateX(-50%) none;opacity:1}}
