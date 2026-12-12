@@ -254,7 +254,7 @@ await section("run", async () => {
     rec("it covers no falling note (it does not touch the stage) and no key", m.onCanvas === false && m.onKeys === false && m.nKeys > 0, `over the stage: ${m.onCanvas}, over a key: ${m.onKeys}`);
   }
   await p.waitForSelector(".pl-result", { timeout: 60000 });
-  await p.waitForTimeout(3600);
+  await p.waitForTimeout(6800);   // room for two lines in a row (a level-up, then a badge that waited behind it: 2.2 s each), so that the last one is seen to END
   const log = await pops(p), all = celebrations(log);
   const mid = all.filter(c => c.song && !c.result), first = mid[0];
   const clockMoved = first ? (() => { const after = log.filter(e => e.t > first.from && e.clock != null).pop(); return after && first.clock != null ? after.clock - first.clock : null; })() : null;

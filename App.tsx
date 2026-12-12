@@ -11498,7 +11498,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   useEffect(() => {
     eduEvalRef.current = () => {
       const b = eduBlockersRef.current;
-      if (b.busy) { clearTimeout(eduRetryRef.current); eduRetryRef.current = setTimeout(() => { if (eduEvalRef.current) eduEvalRef.current(); }, 3000); return; }
+      /* 2026-12-12: the same rest-point rule as the Auto Teaching card (owner: "a pop-up must not appear while a learning feature is
+         in use; it comes AFTER the learning"). "busy" let a tip through on a song's READY screen and on any page that is not a run:
+         the "Your first coins!" card came up over the next drill's Start button. A tip now waits for a page that is a rest point,
+         with nothing open over it and no key played in the last seconds (pageRef is declared later in PianoApp: read here, at call time). */
+      const pg = pageRef.current;
+      const atRest = isRestPoint({ page: pg, open: isRestPoint({ page: pg, open: false }) ? restBlockedByOverlay() : true, inputAgoMs: learnerInputAgo() });
+      if (b.busy || !atRest) { clearTimeout(eduRetryRef.current); eduRetryRef.current = setTimeout(() => { if (eduEvalRef.current) eduEvalRef.current(); }, 3000); return; }
       if (convPopup || b.broadcast || b.autoTeachTip || b.eduTip || b.badgeUp || b.levelUp || b.valueOpen) return;   // priority guard: one celebration / conversion overlay at a time
       if (isGuest && !((profile && profile.coins) > 0)) return;   // a guest's first screen is the Pathway alone (owner 2026-11-21): "Your first coins!" waits until the guest has really earned coins (the guest profile's own balance: the tg_coins mirror of a member who just signed out is not one)
       const next = eduTipFor({ coins, chestAvail, firstCoinsSeen: firstCoinsSeenRef.current, shopOpenNow: false });
