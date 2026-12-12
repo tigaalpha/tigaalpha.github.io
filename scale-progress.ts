@@ -10,7 +10,7 @@
      3 ☀️ Kept          a lights-off pass again on a LATER calendar day
    A mark never expires and is never taken away.
 
-   The map (localStorage tg_scale_prog, synced as "nestmax" in cloud-sync.ts: a recursive numeric max of two devices' maps):
+   The map (localStorage tg_scale_prog, synced as "nestmax"):
      { "major/C": { r: { lit: 93, mem: 87, ld: 20797, kept: 1, paid: 3 }, l: { lit: 80, paid: 1 } } }
      id    Pathway type id (seq.scaleType), "/", KEYS_12 id: "major/C", "natural_minor/F#", "major/Db"
      r, l  right hand, left hand
@@ -19,21 +19,13 @@
      ld    the day of the last lights-off pass, as scaleDay(): a whole number of local calendar days
            (so "two days ago" is ld = scaleDay(now) - 2)
      kept  how many lights-off passes came on a later day than the one before
-     paid  the highest mark whose once-ever first-time reward has been paid (0 none, 1 🔦, 2 🌙, 3 ☀️; owner, 2026-12-11)
-   A round under its pass mark writes nothing. Every leaf is a number that only grows, so the cloud merge can only raise a
-   mark or a paid marker, never lower one: scaleLevel() rises with lit, mem and kept and does not read ld or paid, and a
-   reward is unpaid only while paid is BELOW its mark, so a merge can never un-pay a mark nor make a paid one payable again.
+     paid  the highest mark whose first-time reward is settled: 1 🔦, 2 🌙, 3 ☀️ (see "The first-time reward" below)
+   A round under its pass mark writes nothing. Every leaf is a number that only grows, so the cloud merge (a recursive
+   numeric max of the two devices' maps) can only raise a mark, never lower one: scaleLevel() rises with lit, mem and kept
+   and does not read ld or paid. The same merge can only raise `paid`, so a reward can never be un-paid by another device.
 
-   First-time reward (owner decision 1, 2026-12-11): the round that EARNS a mark for the first time on a scale + hand pays
-   SCALE_REWARD[event] coins and the same EXP, once ever. This file only says whether it is still unpaid
-   (scaleRewardUnpaid) and records the payment (markScaleRewardPaid); scale-progress-store.ts claims it
-   (claimScaleReward) and the caller pays it through the existing additive coin / EXP path.
-
-   Known limits, on purpose:
-   - ld only grows. A lights-off pass recorded while the device clock was set to a future date keeps that date, and ☀️ can
-     be earned only after the real calendar has passed it.
-   - Two devices that earn the SAME mark while neither has seen the other's map (both offline) each pay it once; a merge
-     cannot see a payment that has not synced yet. After any merge, neither device pays that mark again. */
+   Known limit, on purpose: ld only grows. A lights-off pass recorded while the device clock was set to a future date
+   keeps that date, and ☀️ can be earned only after the real calendar has passed it. */
 
 export type Hand = "right" | "left";
 export type Guide = "full" | "off";
@@ -54,8 +46,8 @@ export const SCALE_MEM_PASS = 85;
 /* days from a lights-off pass to the next check, by the number of later-day passes so far (the last entry repeats) */
 export const SCALE_GAPS = [1, 3, 7, 14, 30];
 
-/* The once-ever first-time reward of each mark: coins, and the same number of EXP (owner decision 1, 2026-12-11).
-   Fixed and visible: no chance, no multiplier, no paid-plan difference. */
+/* The first-time reward of each mark (owner, 2026-12-11): coins, and the same number of EXP. Fixed, shown before the
+   round, earned by playing; no chance, no multiplier, no plan difference. Paid once ever per mark of one scale and hand. */
 export const SCALE_REWARD = { lit: 10, mem: 20, kept: 40 };
 
 /* The default order: Major, right hand, C G D A E (one fingering, each new key adds one black key), then the same five
@@ -74,12 +66,13 @@ export const SCALE_PATH: ScaleCell[] = [
 ];
 
 const DAY_MS = 86400000;
-/* the mark each event earns */
-const EVENT_LEVEL: { [e: string]: Lvl } = { lit: 1, mem: 2, kept: 3 };
 const isObj = (v: any): boolean => !!v && typeof v === "object" && !Array.isArray(v);
 const fin = (v: any): number => (typeof v === "number" && isFinite(v) ? v : 0);
+const whole = (v: any): number => Math.max(0, Math.floor(fin(v)));
 const isHand = (h: any): h is Hand => h === "right" || h === "left";
 const handKey = (h: Hand): "r" | "l" => (h === "left" ? "l" : "r");
+/* the mark an event earns: 1 🔦, 2 🌙, 3 ☀️, and 0 for "none" or anything else */
+const markOf = (e: any): Lvl => (e === "lit" ? 1 : e === "mem" ? 2 : e === "kept" ? 3 : 0);
 
 /* "major/C": the key of one scale in the map */
 export function scaleId(typeId: string, keyId: string): string { return String(typeId) + "/" + String(keyId); }
@@ -128,17 +121,6 @@ function cloneDeep(v: any): any {
   if (isObj(v)) { const o: any = {}; for (const k of Object.keys(v)) o[k] = cloneDeep(v[k]); return o; }
   return v;
 }
-/* the record of one cell inside a map that is OURS to change (created when missing) */
-function ownRec(out: ScaleMap, cell: ScaleCell): ScaleRec {
-  const id = scaleId(cell.typeId, cell.keyId), hk = handKey(cell.hand);
-  const entry: any = isObj(out[id]) ? out[id] : (out[id] = {});
-  return isObj(entry[hk]) ? entry[hk] : (entry[hk] = {});
-}
-
-/* A copy of one scale + hand's record ({} when there is none). Changing it changes nothing in the map. */
-export function scaleRec(map: ScaleMap, cell: ScaleCell): ScaleRec {
-  return cloneDeep(recOf(map, cell));
-}
 
 /* the highest mark held on one scale with one hand: 0 none, 1 🔦, 2 🌙, 3 ☀️ */
 export function scaleLevel(map: ScaleMap, cell: ScaleCell): Lvl {
@@ -161,16 +143,18 @@ export function recordScaleRound(map: ScaleMap, round: ScaleCell & { guide: Guid
   const pass = round.guide === "off" ? acc >= SCALE_MEM_PASS : round.guide === "full" ? acc >= SCALE_LIT_PASS : false;
   if (!pass) return { map: out, event: "none", level: before, gapDays: 0 };
 
-  const rec = ownRec(out, round);
+  const id = scaleId(round.typeId, round.keyId), hk = handKey(round.hand);
+  const entry: any = isObj(out[id]) ? out[id] : (out[id] = {});
+  const rec: ScaleRec = isObj(entry[hk]) ? entry[hk] : (entry[hk] = {});
   let event: ScaleEvent = "none", gapDays = 0;
   if (round.guide === "full") {
     rec.lit = Math.max(fin(rec.lit), acc);
     if (before === 0) event = "lit";
   } else {
     rec.mem = Math.max(fin(rec.mem), acc);
-    const today = scaleDay(round.now), ld = fin(rec.ld);
+    const today = Math.max(1, scaleDay(round.now)), ld = fin(rec.ld);
     if (!(ld > 0)) { rec.ld = today; event = "mem"; }
-    else if (today > ld) { rec.kept = Math.floor(fin(rec.kept)) + 1; gapDays = today - ld; rec.ld = today; event = "kept"; }
+    else if (today > ld) { rec.kept = whole(rec.kept) + 1; gapDays = today - ld; rec.ld = today; event = "kept"; }
     // the same day (or a clock that went backwards): the pass is real, but it is not a later day
   }
   return { map: out, event, level: levelOfRec(rec), gapDays };
@@ -187,7 +171,7 @@ export function scaleDue(map: ScaleMap, now: number): ScaleStep | null {
     const level = levelOfRec(rec), ld = fin(rec.ld);
     if (level < 2 || !(ld > 0)) continue;
     const days = today - ld;
-    const need = SCALE_GAPS[Math.min(Math.max(0, Math.floor(fin(rec.kept))), SCALE_GAPS.length - 1)];
+    const need = SCALE_GAPS[Math.min(whole(rec.kept), SCALE_GAPS.length - 1)];
     if (days < need) continue;
     const over = days - need;
     if (!best || over > bestOver || (over === bestOver && days > best.gapDays)) {
@@ -213,7 +197,7 @@ export function scaleNext(map: ScaleMap, now: number): ScaleStep | null {
 }
 
 /* How many scale-and-hand pairs hold AT LEAST each mark (a ☀️ is also counted under mem and lit):
-   lit = any mark held, mem = played from memory (🌙 or ☀️), kept = ☀️. */
+   lit = any mark held, mem = played from memory (🌙 or ☀️), kept = ☀️. C Major with each hand counts twice. */
 export function scaleCounts(map: ScaleMap): { lit: number; mem: number; kept: number } {
   const n = { lit: 0, mem: 0, kept: 0 };
   for (const { rec } of cellsOf(map)) {
@@ -225,44 +209,50 @@ export function scaleCounts(map: ScaleMap): { lit: number; mem: number; kept: nu
   return n;
 }
 
-/* ── the once-ever first-time reward (owner decision 1, 2026-12-11) ── */
+/* ── The first-time reward (owner decision 1 of 2026-12-11) ──
+   Each mark of one scale and hand pays SCALE_REWARD once, ever: at the round that earns it. The payment is written down
+   next to the mark as `paid` (1 🔦, 2 🌙, 3 ☀️: the highest mark settled). It is a number that only grows, so the cloud
+   merge keeps the larger one and a second device can neither un-pay a reward nor pay it again.
+   What this file decides is only "is it still to be paid" and "write it down"; the coins and EXP themselves go through
+   the additive path a finished practice session already uses (use-practice-mode.ts), with its daily limits.
+   Rules, all pinned by the smoke script:
+     - no payment without the mark's own gate: the record must really hold the mark (75% lit, 85% lights off, a later-day pass);
+     - ☀️ pays at the FIRST later-day pass only (kept = 1): the event "kept" comes back at every later check, the reward does not,
+       and a ☀️ that was already held is never back-paid;
+     - a learner who starts lights off earns 🌙 without 🔦: the 🔦 reward is then closed with it (paid = 2), never paid later;
+     - a round recordScaleRound() calls "none" pays nothing. */
 
-/* Is the reward of the mark `event` names still unpaid on this record? `rec` is the record AFTER the round, as it stands in
-   the map recordScaleRound returned (or readScaleMap() after saveScaleRound). True only when ALL of these hold:
-     - the event earns a mark ("lit", "mem" or "kept"; "none" never pays);
-     - the record holds that mark by its own gate, and the event is that mark's FIRST earning:
-         "lit"   lit >= 75 and the record holds exactly 🔦 (a lit pass on a scale that already holds more earns nothing)
-         "mem"   mem >= 85, a lights-off day is set and no later-day pass exists yet (the first 🌙)
-         "kept"  exactly one later-day pass (the first ☀️; the second and later ones are the same mark again)
-     - paid is below that mark: a mark is paid at most once, and a payment on any device that has merged in is seen.
-   A mark that was earned before payments existed is not back-paid, because its event does not happen again. */
+/* Would a claim for this event pay now? `rec` is the hand record AFTER the round that returned `event`. */
 export function scaleRewardUnpaid(rec: ScaleRec | null | undefined, event: ScaleEvent): boolean {
-  const need = EVENT_LEVEL[event as string];
-  if (!need || !isObj(rec)) return false;
+  const mark = markOf(event);
+  if (!mark || !isObj(rec)) return false;
   const r = rec as ScaleRec;
-  if (fin(r.paid) >= need) return false;
-  if (event === "lit") return fin(r.lit) >= SCALE_LIT_PASS && levelOfRec(r) === 1;
-  if (event === "mem") return fin(r.mem) >= SCALE_MEM_PASS && fin(r.ld) > 0 && fin(r.kept) === 0;
-  return Math.floor(fin(r.kept)) === 1;
+  if (whole(r.paid) >= mark) return false;   // settled already, on this device or on another one
+  if (mark === 1) return fin(r.lit) >= SCALE_LIT_PASS;
+  if (mark === 2) return fin(r.mem) >= SCALE_MEM_PASS && fin(r.ld) > 0;
+  return fin(r.mem) >= SCALE_MEM_PASS && whole(r.kept) === 1;
 }
 
-/* A NEW map in which the mark `event` names is paid on this cell: paid is raised to that mark (it never goes down). When
-   the reward is not unpaid (scaleRewardUnpaid is false) the copy is returned unchanged. The input is never changed. */
-export function markScaleRewardPaid(map: ScaleMap, cell: ScaleCell, event: ScaleEvent): ScaleMap {
+/* Writes the payment down and says how much to pay NOW: SCALE_REWARD[event], or 0 when nothing is due (already paid,
+   the mark is not held, the event is "none"). Returns a NEW map; the input is never changed. Calling it again with the
+   map it returned gives 0. */
+export function settleScaleReward(map: ScaleMap, cell: ScaleCell, event: ScaleEvent): { map: ScaleMap; amount: number } {
   const out: ScaleMap = isObj(map) ? cloneDeep(map) : {};
-  if (!validCell(cell) || !scaleRewardUnpaid(recOf(out, cell), event)) return out;
-  const rec = ownRec(out, cell);
-  rec.paid = Math.max(fin(rec.paid), EVENT_LEVEL[event as string]);
-  return out;
+  if (!validCell(cell)) return { map: out, amount: 0 };
+  const entry: any = out[scaleId(cell.typeId, cell.keyId)];
+  const rec: any = isObj(entry) ? entry[handKey(cell.hand)] : null;
+  if (!scaleRewardUnpaid(rec, event)) return { map: out, amount: 0 };
+  rec.paid = Math.max(whole(rec.paid), markOf(event));
+  return { map: out, amount: fin((SCALE_REWARD as any)[event]) };
 }
 
-/* What a PASSED round with this guide would pay right now, in coins (and the same EXP), or 0: for showing the reward
-   BEFORE the round ("Lights off: +20 🪙 the first time"). It runs the real recordScaleRound at 100% on a copy, so it can
-   never promise what the round would not pay: 0 when the mark is already held or paid, and 0 for a lights-off round on
-   the same day as the last lights-off pass. */
-export function scaleRewardAhead(map: ScaleMap, cell: ScaleCell, guide: Guide, now: number): number {
-  if (!validCell(cell) || (guide !== "full" && guide !== "off")) return 0;
-  const r = recordScaleRound(map, { typeId: cell.typeId, keyId: cell.keyId, hand: cell.hand, guide, accuracy: 100, now });
-  if (r.event === "none" || !scaleRewardUnpaid(recOf(r.map, cell), r.event)) return 0;
-  return SCALE_REWARD[r.event];
+/* What a PASSED round of this scale, hand and guide, played now, would pay for the first time: for the line shown before
+   the round ("Lights off: +20 the first time"). { event: "none", amount: 0 } when that round would earn no new mark or
+   its reward is settled. It plays the round on a copy and asks the two functions above, so the offer can never
+   promise something the claim then refuses. */
+export function scaleRewardOffer(map: ScaleMap, round: ScaleCell & { guide: Guide }, now: number): { event: ScaleEvent; amount: number } {
+  if (!validCell(round)) return { event: "none", amount: 0 };
+  const played = recordScaleRound(map, { typeId: round.typeId, keyId: round.keyId, hand: round.hand, guide: round.guide, accuracy: 100, now });
+  const amount = played.event === "none" ? 0 : settleScaleReward(played.map, round, played.event).amount;
+  return amount > 0 ? { event: played.event, amount } : { event: "none", amount: 0 };
 }
