@@ -408,12 +408,20 @@ function deviceTable(runs) {
     if (!r) continue;
     const k = `${r.style || "(default)"} · ${chOf(r.a)}`, o = dev.get(k) || dev.set(k, { songs: 0 }).get(k);
     o.songs++;
+    /* 2026-12-12: the build is the last bar of a band phrase and the release the first bar of the next one, and the band's phrase grid
+       is moved (play-along-band.ts PO, up to PH - 1 bars) to where the tune rests; PH is 8 bars from 20 bars up, else 4. A song of
+       fewer than two whole phrases (in MUSICAL bars: r.bars holds chord segments) may have no room for a release wherever its grid
+       lands. The build / release floors are counted over the songs that have two phrases (the keys "U*" / "X*" and "long"); the
+       table keeps every song. */
+    const nb = Math.max(0, Math.floor((r.endBeat - (r.a.pickup || 0)) / (r.a.bpb || 4) + 1e-6)), canBuild = nb >= 2 * (nb + 1 >= 20 ? 8 : 4);
+    if (canBuild) o.long = (o.long || 0) + 1;
     const got = new Set();
     for (const e of r.entries) { for (const l of e.mood || "") got.add(l); if (/[fg]/.test(e.extras || "")) got.add("F"); }
     if (r.heard.some((h) => h.role === "open")) got.add("5");
-    for (const l of got) o[l] = (o[l] || 0) + 1;
+    for (const l of got) { o[l] = (o[l] || 0) + 1; if (canBuild && (l === "U" || l === "X")) o[l + "*"] = (o[l + "*"] || 0) + 1; }
+    for (const l of LET) if (!got.has(l)) { const m = (o.miss = o.miss || {}); (m[l] = m[l] || []).length < 4 && m[l].push(`${r.a.song.id} (${r.style || "default"}, ${nb} bars)`); }
   }
-  for (const [k, o] of dev) { const ch = k.split(" · ")[1], t = (byChar[ch] = byChar[ch] || { songs: 0 }); for (const [f, n] of Object.entries(o)) t[f] = (t[f] || 0) + n; }
+  for (const [k, o] of dev) { const ch = k.split(" · ")[1], t = (byChar[ch] = byChar[ch] || { songs: 0, miss: {} }); for (const [f, n] of Object.entries(o)) { if (f === "miss") { for (const [l, ids] of Object.entries(n)) t.miss[l] = [...(t.miss[l] || []), ...ids].slice(0, 6); } else t[f] = (t[f] || 0) + n; } }
   const row = (name, o) => name.padEnd(30) + String(o.songs).padStart(5) + "  " + LET.map((l) => String(o[l] || 0).padStart(4)).join("");
   console.log("\nin how many songs each device sounds at least once (the whole song, right hand, a combo of 12)");
   console.log("character".padEnd(30) + "songs  " + LET.map((l) => l.padStart(4)).join(""));
@@ -789,8 +797,8 @@ const FLOOR = {
   tense: { H: 0.9, R: 0.9, D: 0.85, U: 0.9, X: 0.9 }, dramatic: { R: 0.9, L: 0.8, U: 0.8, X: 0.8 },
 };
 const low = [];
-for (const [ch, fl] of Object.entries(FLOOR)) { const o = byChar[ch]; if (!o || o.songs < 8) continue; for (const [l, f] of Object.entries(fl)) if ((o[l] || 0) / o.songs < f) low.push(`${ch} ${l}: ${o[l] || 0} of ${o.songs} (floor ${Math.round(f * 100)} %)`); }
-check("every character's devices sound in its songs (the share of songs per device stays over its floor)", low.length === 0, low.join(" · "));
+for (const [ch, fl] of Object.entries(FLOOR)) { const o = byChar[ch]; if (!o || o.songs < 8) continue; for (const [l, f] of Object.entries(fl)) { const bx = l === "U" || l === "X", got = bx ? (o[l + "*"] || 0) : (o[l] || 0), of = bx ? (o.long || 0) : o.songs; if (bx && of < 8) continue; if (got / of < f) low.push(`${ch} ${l}: ${got} of ${of}${bx ? " that can hold one" : ""} (floor ${Math.round(f * 100)} %; e.g. ${((o.miss || {})[l] || []).join(", ")})`); } }
+check("every character's devices sound in its songs (the share of songs per device stays over its floor)", low.length === 0, low.join(" · ") || Object.entries(byChar).filter(([ch, o]) => FLOOR[ch] && (FLOOR[ch].X || FLOOR[ch].U)).map(([ch, o]) => `${ch} release ${o["X*"] || 0}/${o.long || 0}`).join(" · "));
 /* the happy characters style by style: the bounce and the hand percussion sound in every style that has five or more such songs */
 const lowStyle = [];
 for (const [k, o] of dev) {
