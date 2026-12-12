@@ -1163,7 +1163,8 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .lvup{cursor:pointer}
 .lvmini{position:fixed;top:calc(6px + env(safe-area-inset-top,0px));left:50%;z-index:1300;display:flex;align-items:center;gap:7px;max-width:calc(100vw - 24px);box-sizing:border-box;white-space:nowrap;overflow:hidden;background:#1c1b19;color:#fff;border:1px solid #d97757;font-family:var(--f-app);font-size:13px;font-weight:800;line-height:1.25;letter-spacing:.3px;padding:5px 13px;border-radius:18px;box-shadow:0 6px 20px -6px #d97757;animation:exppop 2.2s ease-out forwards;pointer-events:none}
 .lvmini *{pointer-events:none}
-.lvmini b{color:#f0a184;font-weight:800;overflow:hidden;text-overflow:ellipsis}
+.lvmini span{flex:0 0 auto}
+.lvmini b{color:#f0a184;font-weight:800;min-width:0;overflow:hidden;text-overflow:ellipsis}
 /* ── play-along (falling notes) ── */
 .songpage .pathbadge{color:#d97757;border-color:#d9775744}
 .songgrid{display:flex;flex-direction:column;gap:11px;padding:4px 14px}
