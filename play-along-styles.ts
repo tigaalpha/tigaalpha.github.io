@@ -464,8 +464,8 @@ html[data-theme="dark"] .tg .songov.playal.pl-clean .ghoststat.ahead{color:#4fd3
 .tg .songov.playal.pl-clean .songcount{color:var(--text);opacity:.85;font-size:76px;font-weight:700;text-shadow:none}
 .tg .songov.playal.pl-clean .songgo{color:var(--clay-ink);font-size:44px;font-weight:700;text-shadow:none}
 .tg .songov.playal.pl-clean :is(.songannounce,.songbonus){left:0;right:0;margin:0 auto;width:max-content;max-width:86%;padding:6px 14px;border-radius:999px;background:var(--card);border:1px solid var(--bd2);box-shadow:var(--sh2);font-size:15px;font-weight:700;letter-spacing:0;text-shadow:none;text-align:center;animation:pl-calmin 1.1s ease-out forwards}
-.tg .songov.playal.pl-clean .songannounce{color:var(--text);top:16%}
-.tg .songov.playal.pl-clean .songbonus{color:var(--clay-ink);top:24%}
+.tg .songov.playal.pl-clean .songannounce{color:var(--text);top:max(30%,128px)}   /* under the judgement and the points (top centre), never on them */
+.tg .songov.playal.pl-clean .songbonus{color:var(--clay-ink);top:max(40%,172px)}
 @keyframes pl-calmin{0%{opacity:0;transform:translateY(6px)}15%{opacity:1;transform:none}80%{opacity:1}100%{opacity:0}}
 .tg .songov.playal.pl-clean .looprecap{background:rgba(250,249,245,.9)}
 html[data-theme="dark"] .tg .songov.playal.pl-clean .looprecap{background:rgba(13,13,12,.88)}
