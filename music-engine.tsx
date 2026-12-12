@@ -3334,7 +3334,16 @@ export const StaffNotes = memo(function StaffNotes({ notes, hideNames = false, c
    the caller moves only now and then, and `margin` beats more are drawn past
    the right edge so the slide never uncovers an empty strip. `liveClock()`
    gives the window's real start each frame (null = hold still). ── */
-export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 0, spanBeats = 20, margin = 0, liveClock = null, songMeta, handMode = "right", trim = 0 }) {
+/* the staff's colours: white on the dark strip, as it always was (STAFF_NIGHT); Play Along's clean look passes its own
+   (play-along-look.ts staffPalette: printed ink on the app's card in light mode) through `pal` */
+export const STAFF_NIGHT = {
+  line: "rgba(255,255,255,.45)", ink: "rgba(255,255,255,.85)", label: "rgba(255,255,255,.6)", labelSoft: "rgba(255,255,255,.45)", brace: "rgba(255,255,255,.7)",
+  bar: "rgba(255,255,255,.55)", ledgerPast: "rgba(255,255,255,.25)",
+  past: "rgba(255,255,255,.32)", current: "#ffd166", future: "#d97757", hit: "rgba(92,242,200,.82)", miss: "rgba(255,107,138,.88)",
+  curBg: "#ffd16633", curMark: "#ffd166", finger: "#ffd166", fingerPast: "rgba(255,209,102,.35)",
+};
+export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 0, spanBeats = 20, margin = 0, liveClock = null, songMeta, handMode = "right", trim = 0, pal = null }) {
+  const P = pal || STAFF_NIGHT;
   // Track the real container size so the drawing is stretched to EXACTLY fill
   // the element's box (width-wise) on any screen/orientation — a fixed-width
   // viewBox letterboxes the staff (empty black on both sides) on anything
@@ -3398,8 +3407,8 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
   const topBase = grand ? 30 + 8 * half : 95;                 // bottom line of the upper staff
   const bassBase = grand ? topBase + 8 * half + 8 * half : null; // one full staff-height gap below it
   // hit and miss are the sheet view's verdicts: a note keeps its colour as it slides away, so the bar just played reads as a report
-  const COLOR = { past: "rgba(255,255,255,.32)", current: "#ffd166", future: "#d97757", hit: "rgba(92,242,200,.82)", miss: "rgba(255,107,138,.88)" };
-  const LINE = "rgba(255,255,255,.45)";
+  const COLOR = { past: P.past, current: P.current, future: P.future, hit: P.hit, miss: P.miss };
+  const LINE = P.line;
   const linesOf = (base) => [0, 2, 4, 6, 8].map(s => base - s * half);
 
   // ── one staff's furniture: 5 lines, clef, key signature, time signature ──
@@ -3410,15 +3419,15 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
       <g key={tag}>
         {ly.map((y, i) => <line key={i} x1="8" y1={y} x2={W - 8} y2={y} stroke={LINE} strokeWidth="1.4" />)}
         {clef === "bass"
-          ? <text x="10" y={base - 4 * half + half * 0.6} fontSize={7.6 * half} fill="rgba(255,255,255,.85)" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>&#119074;</text>
-          : <text x="8" y={base + half * 0.6} fontSize={7.6 * half} fill="rgba(255,255,255,.85)" style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>&#119070;</text>}
+          ? <text x="10" y={base - 4 * half + half * 0.6} fontSize={7.6 * half} fill={P.ink} style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>&#119074;</text>
+          : <text x="8" y={base + half * 0.6} fontSize={7.6 * half} fill={P.ink} style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>&#119070;</text>}
         {marks.map((m, i) => (
           <text key={i} x={sigX0 + i * 9} y={base - m.step * half + half * 0.75}
-            fontSize={4.2 * half} textAnchor="middle" fill="rgba(255,255,255,.85)"
+            fontSize={4.2 * half} textAnchor="middle" fill={P.ink}
             style={{ fontFamily: "Georgia, 'Times New Roman', serif" }}>{m.glyph}</text>
         ))}
-        <text x={timeX} y={base - 6 * half + fs * 0.36} fontSize={fs} textAnchor="middle" fill="rgba(255,255,255,.85)" style={{ fontFamily: "Georgia, serif", fontWeight: 700 }}>{String(timeSig).split("/")[0]}</text>
-        <text x={timeX} y={base - 2 * half + fs * 0.36} fontSize={fs} textAnchor="middle" fill="rgba(255,255,255,.85)" style={{ fontFamily: "Georgia, serif", fontWeight: 700 }}>{String(timeSig).split("/")[1]}</text>
+        <text x={timeX} y={base - 6 * half + fs * 0.36} fontSize={fs} textAnchor="middle" fill={P.ink} style={{ fontFamily: "Georgia, serif", fontWeight: 700 }}>{String(timeSig).split("/")[0]}</text>
+        <text x={timeX} y={base - 2 * half + fs * 0.36} fontSize={fs} textAnchor="middle" fill={P.ink} style={{ fontFamily: "Georgia, serif", fontWeight: 700 }}>{String(timeSig).split("/")[1]}</text>
       </g>
     );
   }
@@ -3568,10 +3577,10 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
     return (
       <g key={clef + "-" + i}>
         {isCurrent && <>
-          <rect className="pastaff-cur" x={x - half * 2.1} y={base - 8 * half - 6} width={half * 4.2} height={8 * half + 12} rx="8" fill="#ffd16633" />
-          <path d={`M${x - 7},${base + half * 2.6} L${x + 7},${base + half * 2.6} L${x},${base + half * 1.1} Z`} fill="#ffd166" />
+          <rect className="pastaff-cur" x={x - half * 2.1} y={base - 8 * half - 6} width={half * 4.2} height={8 * half + 12} rx="8" fill={P.curBg} />
+          <path d={`M${x - 7},${base + half * 2.6} L${x + 7},${base + half * 2.6} L${x},${base + half * 1.1} Z`} fill={P.curMark} />
         </>}
-        {ledgers.map((ly2, k) => <line key={k} x1={x - rx - 4} y1={ly2} x2={x + rx + 4} y2={ly2} stroke={g.state === "past" ? "rgba(255,255,255,.25)" : LINE} strokeWidth="1.4" />)}
+        {ledgers.map((ly2, k) => <line key={k} x1={x - rx - 4} y1={ly2} x2={x + rx + 4} y2={ly2} stroke={g.state === "past" ? P.ledgerPast : LINE} strokeWidth="1.4" />)}
         {/* an accidental is never repeated on the tail of a tie — the first
             head of the tied group already carries it */}
         {sp.acc && !g.tieFrom && (
@@ -3593,7 +3602,7 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
         {/* the finger to use, on the side of the head away from the stem so it never meets it */}
         {g.finger != null && !g.tieFrom && (
           <text x={x} y={up ? y + ry + half * 2.7 : y - ry - half * 1.1} fontSize={2.4 * half} textAnchor="middle" fontWeight="800"
-            fill={g.state === "past" ? "rgba(255,209,102,.35)" : "#ffd166"} style={{ fontFamily: "var(--f-num, monospace)" }}>{g.finger}</text>
+            fill={g.state === "past" ? P.fingerPast : P.finger} style={{ fontFamily: "var(--f-num, monospace)" }}>{g.finger}</text>
         )}
         {tie}
       </g>
@@ -3654,19 +3663,19 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
       <svg viewBox={`0 0 ${W} ${H}`} className="pastaff-bg" preserveAspectRatio="xMidYMid meet">
         {/* Which hand this staff is for — stated outright in the one-hand modes
             so there's never any doubt which part is on the page. */}
-        <text x="8" y="14" fontSize="12" fill="rgba(255,255,255,.6)" style={{ fontFamily: "var(--f-num, monospace)" }}>
+        <text x="8" y="14" fontSize="12" fill={P.label} style={{ fontFamily: "var(--f-num, monospace)" }}>
           Key: {keyName}{handMode === "left" ? " · L.H." : handMode === "right" ? " · R.H." : ""}
         </text>
         {grand && <>
-          <text x={W - 10} y={topBase - 8 * half - 4} fontSize="11" textAnchor="end" fill="rgba(255,255,255,.45)" style={{ fontFamily: "var(--f-num, monospace)" }}>R.H.</text>
-          <text x={W - 10} y={bassBase - 8 * half - 4} fontSize="11" textAnchor="end" fill="rgba(255,255,255,.45)" style={{ fontFamily: "var(--f-num, monospace)" }}>L.H.</text>
+          <text x={W - 10} y={topBase - 8 * half - 4} fontSize="11" textAnchor="end" fill={P.labelSoft} style={{ fontFamily: "var(--f-num, monospace)" }}>R.H.</text>
+          <text x={W - 10} y={bassBase - 8 * half - 4} fontSize="11" textAnchor="end" fill={P.labelSoft} style={{ fontFamily: "var(--f-num, monospace)" }}>L.H.</text>
         </>}
         {staffFurniture(topBase, grand ? "treble" : soloClef, grand ? sigMarksTreble : (soloClef === "bass" ? sigMarksBass : sigMarksTreble), "top")}
         {grand && staffFurniture(bassBase, "bass", sigMarksBass, "bottom")}
         {/* grand-staff brace + the vertical rule joining the two staves */}
         {grand && <>
           <path d={`M6,${barTop} q-5,${(barBottom - barTop) / 4} 0,${(barBottom - barTop) / 2} q5,${(barBottom - barTop) / 4} 0,${(barBottom - barTop) / 2}`}
-            fill="none" stroke="rgba(255,255,255,.7)" strokeWidth="2" />
+            fill="none" stroke={P.brace} strokeWidth="2" />
           <line x1="8" y1={barTop} x2="8" y2={barBottom} stroke={LINE} strokeWidth="1.6" />
         </>}
       </svg>
@@ -3675,7 +3684,7 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
           <svg viewBox={`0 0 ${moveW} ${H}`} preserveAspectRatio="xMinYMid meet">
             {barBeats.map((b, i) => (
               <line key={"bar" + i} x1={xOf(b) - pxPerBeat * 0.35} y1={barTop} x2={xOf(b) - pxPerBeat * 0.35} y2={barBottom}
-                stroke="rgba(255,255,255,.55)" strokeWidth="1.6" />
+                stroke={P.bar} strokeWidth="1.6" />
             ))}
             {trebleBeams.bars.map((b, i) => renderBeam(b, "tb" + i))}
             {grand && bassBeams.bars.map((b, i) => renderBeam(b, "bb" + i))}

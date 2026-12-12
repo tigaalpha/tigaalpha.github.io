@@ -54579,5 +54579,35 @@
     "fr": "Effacer la recherche",
     "ar": "مسح البحث",
     "de": "Suche löschen"
+  },
+  "The stage behind the notes": {
+    "ja": "音符のうしろのステージ",
+    "ko": "음표 뒤의 무대",
+    "ru": "Сцена за нотами",
+    "hi": "सुरों के पीछे का मंच",
+    "es": "El escenario detrás de las notas",
+    "fr": "La scène derrière les notes",
+    "ar": "المسرح خلف النوتات",
+    "de": "Die Bühne hinter den Noten"
+  },
+  "Stage": {
+    "ja": "ステージ",
+    "ko": "무대",
+    "ru": "Сцена",
+    "hi": "मंच",
+    "es": "Escenario",
+    "fr": "Scène",
+    "ar": "المسرح",
+    "de": "Bühne"
+  },
+  "Night stages": {
+    "ja": "夜のステージ",
+    "ko": "밤 무대",
+    "ru": "Ночные сцены",
+    "hi": "रात के मंच",
+    "es": "Escenarios nocturnos",
+    "fr": "Scènes de nuit",
+    "ar": "مسارح ليلية",
+    "de": "Nachtbühnen"
   }
 }
