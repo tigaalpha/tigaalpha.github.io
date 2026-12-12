@@ -1766,7 +1766,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     const xp = 10 + finalScore * 3;
     setEarBest(tab, finalScore);
     logActivity("ear", tab, finalScore, EG_ROUND - finalScore, Math.max(30, secs));
-    logPractice(acc);
+    logPractice(acc, EG_ROUND);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     jevEarRefresh(tab, finalScore, EG_ROUND); // Jev: re-score difficulty for the NEXT round (fire-and-forget)
     setResult({ score: finalScore, stars, xp, coins: stars * 5 });
@@ -1876,7 +1876,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     const isNewBest = markLadderBest(streak);
     const xp = 10 + streak * 2, coins = Math.max(5, Math.floor(streak / 2)) * (streak >= 20 ? 3 : streak >= 10 ? 2 : 1);
     logActivity("ear", "ladder", streak, 0, Math.max(20, streak * 3));
-    logPractice(Math.min(100, streak * 5));
+    logPractice(Math.min(100, streak * 5));   // no note count: streak x 5 is a score, not an accuracy (wrong answers are not in it), so it never sets the daily chest's tier
     onReward(xp, coins, streak); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     setLadderResult({ streak, isNewBest, best: ladderBestScore(), xp, coins });
     playUi(isNewBest ? "levelup" : "click");
@@ -2175,7 +2175,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
     const xp = 15 + Math.round((finalScore / L.qn) * 30);
     setReadCourseStars(L.n, stars);
     logActivity("read", "L" + L.n, finalScore, L.qn - finalScore, Math.max(30, secs));
-    logPractice(acc);
+    logPractice(acc, L.qn);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     // Speed rank — only a genuinely cleared level (stars >= 1) sets a record;
     // racing through a level you're failing shouldn't count as a "best."
@@ -5012,7 +5012,9 @@ const FriendsModal = memo(function FriendsModal({ lang, onClose }) {
   );
 });
 
-export function logPractice(acc) {
+/* `notes`: how many notes (or answers) the accuracy was graded on. Only a result of 15 or more also counts toward the daily
+   chest's tier (earned-chest practiceRow / CHEST_MIN_NOTES); without it the row is written as before and does not count. */
+export function logPractice(acc, notes?) {
   try {
     const log = readPracticeLog();
     const k = dayKey();
@@ -5020,7 +5022,7 @@ export function logPractice(acc) {
     e.n += 1; e.accSum += Math.round(acc || 0);
     log[k] = e;
     const recent = Array.isArray(log._recent) ? log._recent : [];
-    recent.push({ d: k, acc: Math.round(acc || 0) });
+    recent.push(practiceRow(k, acc, notes));
     log._recent = recent.slice(-30);
     localStorage.setItem(PRACTICE_LOG_KEY, JSON.stringify(log));
   } catch (e) {}
@@ -5278,7 +5280,7 @@ async function renderWeeklyPNG({ name, mins, days, acc, topics, streak, lang }) 
 }
 
 /* ── coins (soft currency) + daily reward chest, all localStorage ── */
-import { dailyChest, chestBestOfDay, chestWheelAngle, CHEST_TIERS, CHEST_WEDGE_DEG } from "./earned-chest";
+import { dailyChest, chestBestOfDay, chestWheelAngle, practiceRow, CHEST_TIERS, CHEST_WEDGE_DEG, CHEST_MIN_NOTES } from "./earned-chest";
 export function getCoins() { try { return +(localStorage.getItem("tg_coins") || 0); } catch (e) { return 0; } }
 export function setCoinsLS(v) { try { localStorage.setItem("tg_coins", String(Math.max(0, Math.round(v)))); } catch (e) {} }
 /* The daily gift pays for learning, not for opening the app. Owner rule
@@ -5290,7 +5292,8 @@ export function chestAvailable() { try { return !chestClaimedToday() && readStre
 function chestStreak() { try { return +(localStorage.getItem("tg_chest_streak") || 0); } catch (e) { return 0; } }
 /* What the chest pays TODAY, read without opening it (owner decision 2, 2026-12-11: no dice). The rule is earned-chest.ts:
    the 7-day base x1 for a finished session, x1.5 when today's best result is 80 %+, x2 at 90 %+ (never more), the best
-   being the day's best accuracy logPractice() already wrote. The pop-up shows this before it is opened, and claimChest()
+   being the day's best accuracy logPractice() wrote for a result of 15+ notes (`qa`; a shorter round still opens the chest
+   at x1, it does not set the tier). The pop-up shows this before it is opened, and claimChest()
    pays exactly this, so the same day's play always gives the same chest. */
 export function chestToday() {
   let streak = 1;
@@ -15027,11 +15030,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {chestOpen && (() => {
         const ch = chestReward || chestToday();
         const revealed = !!chestReward && !chestOpening;
+        /* the lines speak in coins, not multipliers (a young child reads "🪙 120", not "×1.5"; the ×-tier stays on the wedges),
+           and they say that a result counts from 15 notes up (earned-chest CHEST_MIN_NOTES), so a short round at 100 % is not
+           read as a broken promise */
+        const N = CHEST_MIN_NOTES;
         const earnedLine = ch.best != null
-          ? T(`คะแนนดีที่สุดวันนี้ ${ch.best}% → ได้ ×${ch.mult}`, `Your best today: ${ch.best}% → ×${ch.mult}`, `今天最好成绩 ${ch.best}% → ×${ch.mult}`)
-          : T("วันนี้ซ้อมจบแล้ว → ได้ ×1", "You finished a session today → ×1", "今天完成了练习 → ×1");
+          ? T(`ดีที่สุดวันนี้ (${N} โน้ตขึ้นไป): ${ch.best}%`, `Your best today (${N}+ notes): ${ch.best}%`, `今天最好成绩（${N} 个音以上）：${ch.best}%`)
+          : T("วันนี้ซ้อมจบแล้ว", "You finished a session today", "今天完成了练习");
+        const nextCoins = ch.next ? dailyChest({ streak: ch.streak, best: ch.next.need }).coins : 0;
         const nextLine = ch.next
-          ? T(`ทำได้ ${ch.next.need}% วันนี้ → ได้ ×${ch.next.mult}`, `Get ${ch.next.need}% today → ×${ch.next.mult}`, `今天达到 ${ch.next.need}% → ×${ch.next.mult}`)
+          ? T(`เล่น ${N} โน้ตขึ้นไปให้ได้ ${ch.next.need}% วันนี้ → 🪙 ${nextCoins}`, `Get ${ch.next.need}% on ${N}+ notes today → 🪙 ${nextCoins}`, `今天在 ${N} 个音以上达到 ${ch.next.need}% → 🪙 ${nextCoins}`)
           : T("วันนี้ได้ขั้นสูงสุดแล้ว", "You reached the top level today", "今天已达到最高一级");
         const wedgeBg = (i) => i <= ch.tier ? (i % 2 ? "#6b4030" : "#7a4a36") : (i % 2 ? "#1c1c28" : "#2a2a3a");
         const ringBg = "conic-gradient(" + CHEST_TIERS.map((_, i) => `${wedgeBg(i)} ${i * CHEST_WEDGE_DEG + 1}deg ${(i + 1) * CHEST_WEDGE_DEG - 1}deg, #d97757 ${(i + 1) * CHEST_WEDGE_DEG - 1}deg ${(i + 1) * CHEST_WEDGE_DEG + 1}deg`).join(", ") + ")";

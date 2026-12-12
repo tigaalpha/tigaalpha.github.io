@@ -2760,7 +2760,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const rec = recordSongResult(songId, stars, acc);
     // a drill also keeps its stars per hand (at the song's own speed or faster), so the result card can say "now the other hand"
     if (played && meta && meta.drill && (songTempoRef.current || 1) >= 1) recordDrillHand(songId, (songDataRef.current && songDataRef.current.hand) || playAlongHandRef.current, stars);
-    if (played) logPractice(acc);
+    if (played) logPractice(acc, total);   // the run's notes: the daily chest counts a result of 15+ (earned-chest CHEST_MIN_NOTES)
     recordMemory(tr(meta, lang), acc);
     logGame({ song: songId, acc, score, stars });
     logActivity("game", songId, hits, Math.max(0, total - hits),
@@ -2795,6 +2795,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     for (const t of medal.gained) { medalCoins += MEDAL_REWARD[t].coins; medalExp += MEDAL_REWARD[t].exp; }
     if (medalCoins) earnCoins(medalCoins);
     if (medalExp) gainExp(medalExp, {});
+    // The one chest at the end of a run (owner decision 2, 2026-12-11: no dice): the song's FIRST three-star finish at its own
+    // speed, once ever (play-along-judge songChestDue / SONG_CHEST; "first" is the medal record just written, which only grows
+    // and syncs with max). Paid HERE, right after that record, with nothing in between that could throw: a throw later in
+    // this function would otherwise leave the record saying "paid" with nothing paid, for good. It shows as one line on this
+    // run's result screen (or the between-run recap of a concert / auto-loop), never as a pop-up over a song.
+    const chest = songChestDue({ medalPrev: medal.prev, medalNow: medal.now, custom: !!(meta && meta.custom) })
+      ? { exp: SONG_CHEST.exp, coins: SONG_CHEST.coins, icon: SONG_CHEST.icon } : null;
+    if (chest) { earnCoins(chest.coins); gainExp(chest.exp, {}); logPa(`chest:${songId}`); }
     if (played) bumpWeekly("games", 1);
     if (perfects) bumpWeekly("perfect", perfects);
     setSongCountdown(null);
@@ -2845,7 +2853,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // rather than an invisible number in a counter.
       playCount, replayBonus,
       grades: { perfect: g.perfect, great: g.great, good: g.good, miss: songMissRef.current, wrong: g.wrong, mash: g.mash },
-      prevStars: rec.prevStars, newStars: rec.newStars, bestAcc, goal: nextStarGoal(bestAcc), kind, dailyPaid, bossWon,
+      prevStars: rec.prevStars, newStars: rec.newStars, bestAcc, goal: nextStarGoal(bestAcc), kind, dailyPaid, bossWon, chest,
       medal: medal.now, medalNew: medal.gained, medalCoins, medalExp, runNo, coinCapped: runNo > RUN_COIN_RUNS && stars >= 1,
       // 12.2: the mood taps write ONE row per song per run — reset now
       moodLogged: false,
@@ -2867,16 +2875,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
 } catch (e) { setSongTigaTip(null); }
     if (played) gainExp(reward + replayBonus, { quest: true });
-    // The one chest at the end of a run (owner decision 2, 2026-12-11: no dice). It is paid on the song's FIRST three-star
-    // finish, once ever (play-along-judge songChestDue / SONG_CHEST; "first" is the best-stars record read above, which only
-    // grows and syncs with max). It pays now, after the song has ended, and shows as one line on this run's result screen,
-    // never as a pop-up: a delayed pop-up used to land on the next song of a concert or an auto-loop (owner, 2026-12-12).
-    if (songChestDue({ stars, prevStars: rec.prevStars })) {
-      const chest = { exp: SONG_CHEST.exp, coins: SONG_CHEST.coins, icon: SONG_CHEST.icon };
-      gainExp(chest.exp, {}); earnCoins(chest.coins);
-      setSongResult(r => (r ? { ...r, chest } : r));
-      logPa(`chest:${songId}`);
-    }
     // C5: Family Battle — capture score for current player
     setBattleData((bd: any) => {
       if (!bd || bd.phase === "done") return bd;
@@ -2903,7 +2901,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       songDataRef.current = expandSong(nextSong, playAlongHandRef.current);
       songMetaRef.current = nextSong;
       setSongMeta(nextSong);
-      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, nextSong: tr(nextSong, lang) });
+      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, chest, nextSong: tr(nextSong, lang) });
       clearTimeout(songLoopRetryT.current);
       songLoopRetryT.current = setTimeout(() => { setSongLoopRecap(null); againViaRef.current = "concert"; startSongPlay(true); }, 1800);
     } else if (songAutoLoopRef.current) {
@@ -2911,7 +2909,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // screen — songResult above is fully populated either way, but the result
       // screen itself never mounts here, so without this the run's own outcome
       // (score, stars, combo, EXP) went completely unseen between restarts.
-      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus });
+      setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, chest });
       clearTimeout(songLoopRetryT.current);
       songLoopRetryT.current = setTimeout(() => { setSongLoopRecap(null); againViaRef.current = "loop"; startSongPlay(); }, 1800);
     } else {

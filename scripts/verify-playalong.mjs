@@ -150,11 +150,13 @@ function ok(cond, label) { if (cond) { pass++; console.log(`PASS  ${label}`); } 
   ok(medalOf({ stars: 3, fullCombo: true, tempo: 0.75 }) === 1, "below the real speed a run keeps bronze");
   ok(MEDAL_REWARD[1].coins === 10 && MEDAL_REWARD[4].coins === 60 && MEDAL_REWARD[4].exp === 200, "first-time medal rewards");
   ok(runCoins(0) === 0 && runCoins(1) === 10 && runCoins(3) === 20, "run coins: none without a star, 10/15/20");
-  /* owner decision 2 (2026-12-11) REPLACED the 5 / 10 / 20 % roll: the end chest is paid on a song's FIRST three-star finish,
-     once ever, with fixed contents (scripts/verify-earned-chests.mjs has the full set, the merge case included) */
-  ok(songChestDue({ stars: 3, prevStars: 2 }) && songChestDue({ stars: 3, prevStars: 0 }) && !songChestDue({ stars: 3, prevStars: 3 }) && !songChestDue({ stars: 2, prevStars: 0 }) && !songChestDue({ stars: 0 }),
-     "one end chest: the first three-star finish of a song, never again, never below three stars");
-  ok(SONG_CHEST.coins === 8 && SONG_CHEST.exp === 75 && JSON.stringify([0, 1, 2, 3].map(st => songChestDue({ stars: st, prevStars: 0 }))) === JSON.stringify([0, 1, 2, 3].map(st => songChestDue({ stars: st, prevStars: 0 }))),
+  /* owner decision 2 (2026-12-11) REPLACED the 5 / 10 / 20 % roll: the end chest is paid on a song's FIRST three-star finish at
+     its own speed (the run that takes its medal to gold), once ever, never for an AI-made song, with fixed contents
+     (scripts/verify-earned-chests.mjs has the full set, the merge case included) */
+  const due = (prev, stars, opt = {}) => songChestDue({ medalPrev: prev, medalNow: Math.max(prev, medalOf({ stars, tempo: opt.tempo || 1, fullCombo: !!opt.fc })), custom: !!opt.custom });
+  ok(due(2, 3) && due(0, 3) && due(1, 3, { fc: true }) && !due(3, 3) && !due(3, 3, { fc: true }) && !due(0, 2) && !due(0, 0) && !due(1, 3, { tempo: 0.75 }) && !due(0, 3, { custom: true }),
+     "one end chest: the first three-star finish of a song at its speed, never again, never below three stars, never slower, never an AI-made song");
+  ok(SONG_CHEST.coins === 8 && SONG_CHEST.exp === 75 && JSON.stringify([0, 1, 2, 3].map(st => due(0, st))) === JSON.stringify([false, false, false, true]),
      "the end chest's contents are fixed (75 EXP + 8 coins) and the same run always gives the same answer");
   ok(!runPlayed({ hits: 0 }) && !runPlayed({ hits: 2, mash: 300, acc: 0 }) && runPlayed({ hits: 1 }) && runPlayed({ hits: 5, mash: 0, acc: 0 }) && runPlayed({ hits: 10, mash: 12, acc: 3 }), "a run counts when a note was played and it was not mashed");
 }

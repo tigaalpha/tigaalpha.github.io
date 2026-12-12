@@ -4,9 +4,9 @@ import { PlayAlongStaff, GamePiano, laneHue, gpKeyBox, defaultKeyRange, handColo
 import { FingerHand } from "./PracticeOverlay";
 import { CountUp } from "./app-shell";
 import { useGameField, PA_LABELS, setPaLabels } from "./play-along-store";
-import { songStars, songBestAcc, songLengthSec, readDailyState, DAILY_SONG_REWARD, logSongMood } from "./play-along-progress";
+import { songStars, songBestAcc, songMedal, songLengthSec, readDailyState, DAILY_SONG_REWARD, logSongMood } from "./play-along-progress";
 import { logActivity, logUsage, LINE_OA_URL } from "./shared-infra";
-import { nextStarGoal } from "./play-along-judge";
+import { nextStarGoal, SONG_CHEST, SONG_CHEST_MEDAL } from "./play-along-judge";
 import { pickNextAction, afterDrillAction, reportLines, stripCells, barOfBeat, barsLabel } from "./play-along-report";
 import { barsToSeg } from "./mistake-drill";
 import { useWeekly } from "./play-along-online";
@@ -221,6 +221,7 @@ const PaBanners = memo(function PaBanners({ store, lang }) {
   const announce = useGameField(store, "songAnnounce");
   const recap = useGameField(store, "songLoopRecap");
   const lc = L[lang];
+  const T = T3(lang);
   return (
     <>
       {countdown != null && <div className="songcount" key={countdown}>{countdown}</div>}
@@ -236,6 +237,8 @@ const PaBanners = memo(function PaBanners({ store, lang }) {
         <div className="looprecap">
           <div className="looprecap-stars">{starRow(recap.stars)}</div>
           <div className="looprecap-row"><b>{recap.acc}%</b> · 🔥{recap.maxCombo} · +{recap.exp} EXP</div>
+          {/* a concert or an auto-loop never mounts the result screen: the first-three-star chest paid by this run is said here */}
+          {recap.chest && <span className="pl-tag gold" data-pa-chest="loop">{String(recap.chest.icon || "🎁")} {T(`ได้ 3 ดาวครั้งแรกในเพลงนี้ +${recap.chest.coins} 🪙 +${recap.chest.exp} EXP`, `First 3 stars on this song +${recap.chest.coins} 🪙 +${recap.chest.exp} EXP`, `本曲首次三星 +${recap.chest.coins} 🪙 +${recap.chest.exp} EXP`)}</span>}
           {recap.nextSong && <div className="looprecap-next">{lc.songNextUp} {recap.nextSong}</div>}
         </div>
       )}
@@ -528,6 +531,10 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
     ? T("เป้ารอบนี้: แม่น 50% ได้ 1 ดาว", "Goal: 50% accuracy for your first star", "目标：准确率 50% 得第一颗星")
     : goal ? T(`เป้ารอบนี้: แม่นอีก ${goal.more}% ได้ ${goal.stars} ดาว`, `Goal: ${goal.more}% more accuracy for ${goal.stars} star${goal.stars > 1 ? "s" : ""}`, `目标：准确率再提高 ${goal.more}% 得 ${goal.stars} 星`)
     : T("ได้ 3 ดาวแล้ว — ลองไม่พลาดเลยสักโน้ต", "3 stars already — try it without a single miss", "已得 3 星 — 试试一个都不错");
+  // the end-of-run chest is fixed and said BEFORE it is earned (owner decision 2, 2026-12-11): one quiet line on the ready
+  // screen and under the result's goal, until the song's medal is gold (three stars at the song's speed, play-along-judge)
+  const chestAhead = !songMeta.custom && !intro && songMedal(sid) < SONG_CHEST_MEDAL;
+  const chestAheadText = T(`ได้ 3 ดาวครั้งแรกที่ความเร็วจริง: +${SONG_CHEST.coins} 🪙 +${SONG_CHEST.exp} EXP`, `First 3 stars at the song's speed: +${SONG_CHEST.coins} 🪙 +${SONG_CHEST.exp} EXP`, `首次以原速得 3 星：+${SONG_CHEST.coins} 🪙 +${SONG_CHEST.exp} EXP`);
 
   // the sheet view (the first-song intro teaches the falling gems, so it is always shown falling)
   const sheetView = songView === "sheet" && !intro;
@@ -645,6 +652,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                   {!songMeta.custom && <div className="pl-goal">{goalText}</div>}
                   {!songMeta.custom && <WeeklyLine songId={String(songMeta.id)} T={T} />}
                   {isDaily && !daily.done && <div className="pl-daily">📆 {T(`เพลงประจำวัน · ได้ 1 ดาวขึ้นไปรับ ${DAILY_SONG_REWARD.coins} 🪙 + ${DAILY_SONG_REWARD.exp} EXP`, `Today's song · 1 star or more pays ${DAILY_SONG_REWARD.coins} 🪙 + ${DAILY_SONG_REWARD.exp} EXP`, `今日歌曲 · 得 1 星以上奖励 ${DAILY_SONG_REWARD.coins} 🪙 + ${DAILY_SONG_REWARD.exp} EXP`)}</div>}
+                  {chestAhead && <div className="pl-daily" data-pa-chest-ahead="ready">🎁 {chestAheadText}</div>}
                   {songKind && <div className="pl-kindnote">{T("โหมดใจดีเปิดอยู่ — ช่วงรับโน้ตกว้างขึ้น", "Kind mode is on — a wider timing window", "宽松模式已开启 — 判定更宽")}</div>}
                   {sheetView && <div className="pl-kindnote">📖 {T("โหมดโน้ตเพลง — ไม่มีโน้ตตก อ่านโน้ตแล้วกดคีย์ที่ไฟสีฟ้าวิ่งไปหา ให้ตรงจังหวะ", "Sheet mode — no falling notes: read the staff and play the key the blue light runs to, on the beat", "乐谱模式 — 没有下落音符：看谱，按蓝色光跑到的琴键，踩准节拍")}</div>}
                   <div className="songsrc">{lc.songInputHint}</div>
@@ -839,6 +847,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                 : songResult.stars >= 3
                   ? T("ได้ 3 ดาวเต็มแล้ว!", "All 3 stars!", "满 3 星！")
                   : T("เป้าหมายถัดไป: แม่น 50% ได้ 1 ดาว", "Next goal: 50% accuracy for your first star", "下一个目标：准确率 50% 得第一颗星")}
+              {chestAhead && !songResult.chest && <><br /><span data-pa-chest-ahead="result">🎁 {chestAheadText}</span></>}
             </div>
           </div>
           {/* PLAN v3.8 ระลอก 12 (12.2) — end-of-song mood: one optional tap.

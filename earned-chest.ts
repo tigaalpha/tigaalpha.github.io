@@ -8,10 +8,15 @@
      x1.5      today's best result is 80 % or better
      x2        today's best result is 90 % or better; never more than x2
 
-   "Today's best result" is the best accuracy the app already writes for every finished session: tg_practice_log._recent
-   ({d, acc}, appended by logPractice(), the same call that stamps the streak and so opens the chest). The account sync merges
-   that list one row per day with the larger numbers (cloud-sync mergePracticeLog), so a merge keeps the day's best. No number
-   for the day means x1, never a guess.
+   "Today's best result" is the best accuracy the app already writes for every finished session (tg_practice_log._recent, a
+   row appended by logPractice(), the same call that stamps the streak and so opens the chest), counted only for a result
+   that graded at least CHEST_MIN_NOTES notes (review of 2026-12-12: an 8-question ear round, a 3-note chord drill or the
+   interval ladder's streak x 5 reached x2 in a minute, which would have lifted the average above the old chest's). Such a
+   row carries the same accuracy a second time as `qa` (practiceRow below). It is a separate number, not a count next to
+   `acc`, because the account sync merges the rows of one day field by field with the larger value (cloud-sync
+   mergePracticeLog): a count would take the larger count of one row and the larger accuracy of another and make a short
+   100 % round look long. `qa` is only ever written on a long result, so its larger value is still the day's best long
+   result after any merge. No counted number for the day means x1, never a guess.
 
    Pure: inputs in, chest out. No localStorage, no clock, no Math.random. App.tsx reads the stored inputs and writes the claim;
    scripts/verify-earned-chests.mjs checks the rules here without a browser. ── */
@@ -32,6 +37,8 @@ export const CHEST_TIERS: ReadonlyArray<{ tier: ChestTier; mult: number; need: n
   { tier: 2, mult: 2, need: 90 },
 ];
 export const CHEST_MAX_MULT = 2;
+/* a result counts toward the tier only when it graded at least this many notes (one octave up and down is 15) */
+export const CHEST_MIN_NOTES = 15;
 export const CHEST_BASE = { coins: 20, exp: 15 };   // per day of the 7-day cycle
 export const CHEST_CYCLE = 7;
 
@@ -49,13 +56,22 @@ export function chestTier(best: any): ChestTierInfo {
   return { tier: t, mult: CHEST_TIERS[t].mult, best: b, next: up ? { need: up.need, mult: up.mult } : null };
 }
 
-/* the best accuracy of `day` in a tg_practice_log object, or null when that day has no finished session with a number */
+/* the row logPractice() appends for one finished session: `notes` is how many notes (or answers) the accuracy was graded on;
+   only a result of CHEST_MIN_NOTES or more carries `qa`, the number the chest reads. Without a count the row does not count. */
+export function practiceRow(day: string, acc: any, notes?: any): { d: string; acc: number; qa?: number } {
+  const a = Math.round(Number(acc) || 0);
+  const n = Number(notes);
+  return Number.isFinite(n) && n >= CHEST_MIN_NOTES ? { d: day, acc: a, qa: a } : { d: day, acc: a };
+}
+
+/* the best counted accuracy of `day` in a tg_practice_log object (the rows' `qa`), or null when that day has no finished
+   session long enough to count */
 export function chestBestOfDay(log: any, day: string): number | null {
   const rows = log && Array.isArray(log._recent) ? log._recent : [];
   let best: number | null = null;
   for (const r of rows) {
     if (!r || r.d !== day) continue;
-    const a = pct(r.acc);
+    const a = pct(r.qa);
     if (a != null && (best == null || a > best)) best = a;
   }
   return best;

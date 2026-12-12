@@ -272,7 +272,7 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
       mode: sightModeRef.current, belt: beltAfter, beltUp, totalRead: totalAfter, nextBelt: sightNextBelt(totalAfter),
       streakIsBest, sprintIsBest,
     });
-    logPractice(acc);
+    logPractice(acc, correct + miss);   // each note is asked once, so correct + miss is the notes read (the daily chest counts a result of 15+)
     logActivity("read", "sight-" + sightClefRef.current, correct, miss, 90);
     recordMemory(lang === "th" ? "อ่านโน้ตฉับพลัน" : lang === "zh" ? "视奏" : xl(lang, "Sight-reading"), acc);
     // Jev sight-adaptive (admin ⚡ toggle): after a round ends, one ~70-500ms

@@ -766,7 +766,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // tearing it down between rounds, even to correctly reacquire it, is
     // itself the source of a worse bug on real devices.
 
-    logPractice(accuracy);
+    logPractice(accuracy, total);   // the drill's length in notes: the daily chest counts a result of 15+ (earned-chest CHEST_MIN_NOTES)
     try { planRecordRound(label || "drill", accuracy, readActLog()); } catch (e) {}   // before the round is logged, so "previous" is the previous round
     logActivity("drill", label || "drill", hits, miss, Math.max(20, total * 2));
     const dyn = scoreDynamics(practiceVelsRef.current);
