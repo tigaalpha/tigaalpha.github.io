@@ -64,7 +64,7 @@ function readKnowledgeStats() { const tc = teachCardsMod(); return tc ? tc.readK
 function readNoteMissMap() { const tc = teachCardsMod(); return tc ? tc.readNoteMissMap() : {}; }
 function pickTeachCard(args) { const tc = teachCardsMod(); return tc ? tc.pickTeachCard(args) : null; }
 function cardSourceInfo(k) { const tc = teachCardsMod(); return tc ? tc.cardSourceInfo(k) : null; }
-import TeachVisual from "./TeachVisual";
+import { AutoTeachCard } from "./AutoTeachCard";   // the Auto Teaching pop-up card (owner 2026-12-12: one answer, one button)
 import { setAccessToken, streamChatCompletion, fetchChatCompletion } from "./ai-backend";
 import { jevTask, jevChoice, jevScore, jevNoul } from "./jev";
 import { withAiCache } from "./ai-cache";
@@ -15484,7 +15484,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         );
       })()}
 
-      {/* Auto Teaching 2.0 — coaching card: weakness + the learner's own data chart + a cited รู้ไว้ใช่ว่า micro-lesson + 30s knowledge quiz (plan §4; TTS excluded per owner) */}
+      {/* Auto Teaching 2.0 — coaching card (AutoTeachCard.tsx): what / how long / why + one button on first sight; the learner's own data chart, a cited รู้ไว้ใช่ว่า micro-lesson and the 30s knowledge quiz under "More about this" (plan §4; TTS excluded per owner) */}
       {/* Render-guard: this popup renders at the PianoApp root (outside every
           other SafeZone), so a malformed AI tip used to be able to throw React
           #31 and blank the whole app. SafeZone keeps a bad tip a dismissible
@@ -15520,86 +15520,24 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
       {autoTeachTip && !broadcast && (
         <SafeZone label="ครู TiGA แนะนำ" fallbackText="คำแนะนำข้อความนี้แสดงไม่สำเร็จ — แอปยังใช้งานได้ตามปกติ แตะปิดเพื่อซ่อนกล่องนี้">
+        {/* owner 2026-12-12: "hard to understand — make it simple". One answer (what · how long · why with the learner's own
+            number), ONE big button that starts it, a quiet "Not now", everything else under ONE disclosure (AutoTeachCard.tsx).
+            The events are the same as before: follow (the button, a step, the Daily Mentor link) / dismiss (Not now, the backdrop). */}
         <div className="atpopup" onClick={() => { try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {} setAutoTeachTip(null); }}>
-          <div className="atpopup-card" onClick={e => e.stopPropagation()}>
-            <div className="atpopup-hd">
-              <span className="atpopup-ic" aria-hidden="true">🎯</span>
-              <div className="atpopup-tt">{lang === "th" ? "ครู TiGA แนะนำ" : lang === "zh" ? "TiGA老师建议" : xl(lang, "Coach TiGA's Tip")}</div>
-              <button className="atpopup-x" onClick={() => { try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {} setAutoTeachTip(null); }} aria-label={xl(lang, "close")}>×</button>
-            </div>
-            <div className="atpopup-weak">{safeStr(autoTeachTip.weakness)}</div>
-            {autoTeachTip.visual && <div style={{ margin: "8px 0 2px", borderRadius: 12, overflow: "hidden" }}><TeachVisual type={autoTeachTip.visual.type} data={autoTeachTip.visual.data} lang={lang} /></div>}
-            {autoTeachTip.knowledge && (() => {
-              const k = autoTeachTip.knowledge;
-              const src = cardSourceInfo(k);
-              const q = k.quiz || null;
-              const KC = by({
-                th: { knowIt: "รู้ไว้ใช่ว่า", quiz: "ควิซ 30 วิ +5💎", ok: "ถูกต้อง! +5 Gems", no: "เกือบแล้ว! คำตอบคือ", streak: "สตรีคความรู้", days: "วัน", timeUp: "หมดเวลา!", source: "ที่มา" },
-                en: { knowIt: "Did you know", quiz: "30s quiz +5💎", ok: "Correct! +5 gems", no: "Close! The answer is", streak: "Knowledge streak", days: "days", timeUp: "Time's up!", source: "Source" },
-                zh: { knowIt: "你知道吗", quiz: "30秒问答 +5💎", ok: "答对了！+5 Gems", no: "就差一点！答案是", streak: "知识连续", days: "天", timeUp: "时间到！", source: "来源" },
-              }, lang) || {};
-              const ks = readKnowledgeStats();
-              return (
-                <div style={{ margin: "10px 0 4px", padding: "10px 12px", borderRadius: 12, background: "var(--card2,rgba(0,0,0,0.03))", border: "1px solid var(--bd2,rgba(0,0,0,0.06))" }}>
-                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <b style={{ fontSize: 11.5, color: "var(--accent)" }}>💡 {KC.knowIt}</b>
-                    {ks.streak > 0 && <span style={{ fontSize: 10.5, color: "var(--muted)" }}>🔥 {KC.streak} {ks.streak} {KC.days}</span>}
-                  </div>
-                  {k.diagram && <div style={{ margin: "6px 0 2px" }}><TeachVisual type={k.diagram.type} data={k.diagram} lang={lang} /></div>}
-                  <div style={{ fontSize: 13, fontWeight: 700, marginTop: 4, color: "var(--text)" }}>{by(k.concept, lang) || k.concept.th}</div>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2, lineHeight: 1.45 }}>{by(k.why, lang) || k.why.th}</div>
-                  {q && !teachQuiz && (
-                    <button type="button" onClick={() => openTeachQuiz(k)} style={{ marginTop: 8, width: "100%", padding: "8px 10px", borderRadius: 10, border: "none", background: "var(--accent)", color: "#fff", fontSize: 12.5, fontWeight: 700, cursor: "pointer" }}>🧠 {KC.quiz}</button>
-                  )}
-                  {q && teachQuiz && teachQuiz.card && teachQuiz.card.id === k.id && (
-                    <div style={{ marginTop: 8 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--text)" }}>{by(q.q, lang) || q.q.th}</span>
-                        {teachQuiz.picked === null && <span style={{ fontSize: 11, color: "var(--muted)", fontWeight: 700 }}>{teachQuiz.tleft}s</span>}
-                      </div>
-                      <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 6 }}>
-                        {q.choices.map((ch, i) => {
-                          const revealed = teachQuiz.picked !== null;
-                          const isRight = i === q.correct;
-                          const bg = revealed ? (isRight ? "rgba(34,197,94,0.16)" : teachQuiz.picked === i ? "rgba(249,115,22,0.16)" : "transparent") : "transparent";
-                          return (
-                            <button key={i} type="button" disabled={revealed} onClick={() => answerTeachQuiz(i)} style={{ textAlign: "left", padding: "7px 10px", borderRadius: 9, border: "1px solid " + (revealed && isRight ? "rgba(34,197,94,0.5)" : "var(--bd2,rgba(0,0,0,0.1))"), background: bg, color: "var(--text)", fontSize: 12, fontWeight: revealed && isRight ? 700 : 500, cursor: revealed ? "default" : "pointer" }}>
-                              {String.fromCharCode(65 + i)}. {by(ch, lang) || ch.th}
-                            </button>
-                          );
-                        })}
-                      </div>
-                      {teachQuiz.picked !== null && (
-                        <div style={{ fontSize: 12, fontWeight: 700, marginTop: 6, color: teachQuiz.correct ? "var(--ok,#16a34a)" : "var(--accent)" }}>
-                          {teachQuiz.picked === -1 ? KC.timeUp : teachQuiz.correct ? KC.ok : `${KC.no} ${by(q.choices[q.correct], lang) || q.choices[q.correct].th}`}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                  {src && src.institution && (
-                    <a href={src.url} target="_blank" rel="noreferrer noopener" style={{ display: "inline-block", marginTop: 8, fontSize: 10.5, color: "var(--muted)", textDecoration: "underline", textUnderlineOffset: 2 }}>📚 {KC.source}: {src.institution}</a>
-                  )}
-                </div>
-              );
-            })()}
-            <ol className="atpopup-steps">
-              {(autoTeachTip.steps || []).map((s, i) => (
-                <li key={i}>
-                  <button type="button" className="atpopup-step"
-                    onClick={() => { try { recordTipAction("follow", autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); goToCoachStep(s, autoTeachTip.feature); }}>
-                    <span className="atpopup-step-tx">{safeStr(s)}</span>
-                    <span className="atpopup-step-go">➜</span>
-                  </button>
-                </li>
-              ))}
-            </ol>
-            <div style={{ display: "flex", gap: 8 }}>
-              <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => { try { recordTipAction("follow", autoTeachTip && autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); setPage("coach"); }}>
-                {lang === "th" ? "ดูรายละเอียด" : lang === "zh" ? "查看详情" : xl(lang, "Details")}
-              </button>
-              <button className="atpopup-ok" style={{ flex: 1 }} onClick={() => { try { recordTipAction("follow", autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); handleCoachNavigate(autoTeachTip.feature); }}>{lang === "th" ? "เข้าใจแล้ว ลองเลย" : lang === "zh" ? "知道了，试试看" : xl(lang, "Got it, let's try")}</button>
-            </div>
-          </div>
+          <AutoTeachCard
+            tip={autoTeachTip}
+            lang={lang}
+            skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
+            quiz={teachQuiz}
+            kstats={readKnowledgeStats()}
+            source={autoTeachTip.knowledge ? cardSourceInfo(autoTeachTip.knowledge) : null}
+            onGo={s => { const feat = autoTeachTip.feature; try { recordTipAction("follow", feat); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); goToCoachStep(s, feat); }}
+            onLater={() => { try { recordTipAction("dismiss", autoTeachTip && autoTeachTip.feature); logUsage("atip", "dismiss"); } catch (e) {} setAutoTeachTip(null); }}
+            onMentor={() => { try { recordTipAction("follow", autoTeachTip && autoTeachTip.feature); logUsage("atip", "follow"); } catch (e) {} setAutoTeachTip(null); setPage("coach"); }}
+            onMore={() => { try { logUsage("atip", "more"); } catch (e) {} }}
+            onQuiz={openTeachQuiz}
+            onAnswer={answerTeachQuiz}
+          />
         </div>
         </SafeZone>
       )}
