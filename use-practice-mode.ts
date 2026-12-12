@@ -1199,12 +1199,13 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         const reward = claimScaleReward(last, last.event);
         let rewardCoins = 0, rewardExp = 0;
         if (reward > 0) {
-          /* not a "quest" activity: the round itself already counted once. An admin-run event multiplies every coin and EXP the app pays (earnCoins /
-             gainExp in use-gamification.ts), this bonus included, so the result line states what was really credited, read back from the wallet and
-             from today's EXP log, never the nominal 10 / 20 / 40 when an event changed it (whether an event should boost this bonus is the owner's call). */
+          /* not a "quest" activity: the round itself already counted once. Paid with `fixed`: an admin-run event's coinMult / expMult, which boosts
+             every other coin and EXP the app pays (earnCoins / gainExp in use-gamification.ts), does not touch this bonus (owner decision 1 of
+             2026-12-11: fixed and visible, no multiplier; the amount promised before the round is the amount paid). The result line still states
+             what was really credited, read back from the wallet and from today's EXP log. */
           const dk = dayKey(), expOfDay = () => { try { return Number((readPracticeLog()[dk] || {}).exp) || 0; } catch (e) { return 0; } };
           const c0 = getCoins(), e0 = expOfDay();
-          earnCoins(reward); gainExp(reward, { reason: "scalemark" });
+          earnCoins(reward, { fixed: true }); gainExp(reward, { reason: "scalemark", fixed: true });
           const dc = getCoins() - c0, de = expOfDay() - e0;
           rewardCoins = dc > 0 ? dc : reward; rewardExp = de > 0 ? de : reward;   // nothing readable (no storage): the amount that was asked for
         }
@@ -1354,5 +1355,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   scaleOnScreen.resumeScale = resumeScale;
   scaleOnScreen.cell = scaleCellRef.current;
   scaleOnScreen.warm = warmFor(hand);   // a warm round's live screen never promises the ☀️ reward
-  return { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
+  /* the same three as values for PianoApp, which hands them to PracticeOverlay as props (integration 2026-12-11): scaleCell = scaleOnScreen.cell,
+     scaleWarm = scaleOnScreen.warm, practiceGuide = scaleOnScreen.guide */
+  const scaleCell = scaleCellRef.current, scaleWarm = warmFor(hand);
+  return { scaleCell, scaleWarm, practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale };
 }

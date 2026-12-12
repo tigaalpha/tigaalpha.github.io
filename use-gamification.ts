@@ -156,14 +156,16 @@ export function useGamification({ session, profile, setProfile }) {
 
   // award EXP for an action, persist to Supabase, and celebrate level-ups.
   // opts.lesson=true also increments the lessons-completed counter.
-  function gainExp(amount, opts = {}) {
+  // opts.fixed=true pays exactly `amount`: an admin event's expMult does not apply. Used only by the first-time reward of a scale mark
+  // (owner decision 1, 2026-12-11: a fixed, visible 10 / 20 / 40, "no multiplier"); every other caller is multiplied as before.
+  function gainExp(amount, opts: any = {}) {
     // Guests (no real uid) still get the full local experience — optimistic
     // update, toast, level-up, badges — just none of the server-side RPCs
     // below, which are SECURITY DEFINER / auth.uid()-gated and structurally
     // can't succeed without a real session regardless of what id is passed.
     if (!amount || (!uid && !isGuest)) return;
     markLearnerInput();   // something was just played or answered: not a rest point for the next few seconds (learner-signal.ts)
-    if (activeEventRef.current && activeEventRef.current.expMult > 1) amount = Math.round(amount * activeEventRef.current.expMult);
+    if (!opts.fixed && activeEventRef.current && activeEventRef.current.expMult > 1) amount = Math.round(amount * activeEventRef.current.expMult);
     mascot("happy", 1400);
     bumpWeekly("exp", amount);
     /* the pet is trained by the practising, not only by the feeding — one
@@ -278,11 +280,13 @@ export function useGamification({ session, profile, setProfile }) {
   }, []);
 
   // coins + mascot + daily chest
-  function earnCoins(n) {
+  function earnCoins(n, opts: any = null) {
     // Only an admin-run event may boost coins. Paid plans never change how much
     // currency is earned (owner rule 2026-09-25: Coins/Gems come only from
     // playing/learning, admin grants and the one-time notification reward).
-    const mult = activeEventRef.current && activeEventRef.current.coinMult > 1 ? activeEventRef.current.coinMult : 1;
+    // opts.fixed=true: not boosted either (the first-time reward of a scale mark, owner decision 1 of 2026-12-11: fixed 10 / 20 / 40).
+    const fixed = !!(opts && typeof opts === "object" && opts.fixed === true);
+    const mult = !fixed && activeEventRef.current && activeEventRef.current.coinMult > 1 ? activeEventRef.current.coinMult : 1;
     const v = getCoins() + n * mult;
     setCoinsLS(v); setCoins(v);
     if (n > 0) logUsage("score", "coins:+" + (n * mult)); // admin analytics

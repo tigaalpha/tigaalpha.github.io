@@ -979,7 +979,7 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 @media (max-width:480px){.tg .hdr .lbox.lmark svg{display:none}.tg .hdr .lbox.lmark{padding:0 10px}.lmark-tx{font-size:11px;letter-spacing:.05em}}
 @media (max-width:390px){.hdr .hdr-r,.hdr .logo{gap:5px}.guestloginpill{padding-left:8px!important;padding-right:10px!important;font-size:12px!important}.tg .hdr .lbox.lmark{padding:0 9px 0 7px}}
 @media (max-width:370px){.guestloginpill-timer,.guestloginpill .oauthico{display:none}.hdr .hdrgo{width:35px!important;height:38px!important}.tg .hdr .lbox.lmark svg{width:17px;height:17px}.tg .hdr .lbox.lmark{height:38px}.tg .hdr .hamb{width:34px}.lmark-tx{font-size:10.5px}.hdr .flagbtn{padding-left:8px!important;padding-right:6px!important;min-width:0!important}.hdr .hdr-r{gap:4px}.hdr{padding-left:8px!important;padding-right:8px!important}}
-@media (max-height:660px){.tg.kid .practicebody{gap:7px;padding-top:8px;padding-bottom:8px}.tg.kid .practicechips{gap:4px}}
+@media (max-height:660px){.tg.kid .practicebody{gap:5px;padding-top:6px;padding-bottom:6px}.tg.kid .practicechips{gap:4px}}
 .nowcard{display:flex;flex-direction:column;gap:6px;align-items:stretch;text-align:left;margin:10px 14px 4px;padding:14px 16px;border-radius:18px;background:var(--card);border:1.5px solid #d9775766;box-shadow:0 6px 22px -14px #d97757}
 .nowcard-tag{font-family:var(--f-app);font-size:10px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;color:#d97757}
 .nowcard-t{font-family:var(--f-app);font-size:17px;font-weight:700;line-height:1.25;color:var(--text)}
@@ -4346,6 +4346,22 @@ html[data-theme="dark"] .practiceoffer{color:#f0a184}
 .prbig .prscale-offer{display:block;margin-top:3px;font-size:11.5px;font-weight:700;letter-spacing:0;opacity:.85}
 /* the result's buttons are flex items of a scrolling column and carry a fixed minimum height: without this a button with two lines is squeezed back to that minimum and its second line hangs out below it */
 .presultwrap .prbig{flex-shrink:0}
+/* a short phone (320x568 and the like): the result's top boxes (the "passed" banner, the ring, the bars) get compact so the owner's
+   "Next: <card>" button stays on the first screen above the foot with the scale sentence under the bars (integration 2026-12-11).
+   Same boxes, same order, smaller: the banner's icon sits beside its words, the ring is 64 px, the bars are tighter. */
+@media (max-height:640px){
+.presultwrap .punlock{flex-direction:row;flex-wrap:wrap;justify-content:center;column-gap:8px;row-gap:0;padding:8px 10px;margin-bottom:2px}
+.presultwrap .punlock-ic{font-size:26px}
+.presultwrap .punlock-tt{margin-top:0;font-size:15px}
+.presultwrap .punlock-sub{flex-basis:100%;text-align:center}
+.presultwrap .prhero{padding:6px 10px;margin-bottom:6px}
+.presultwrap .prring{width:62px;height:62px}
+.presultwrap .prring i{width:47px;height:47px;font-size:16px}
+.presultwrap .prhero-tt{font-size:16px}
+.presultwrap .prhero .presultstars{font-size:34px;margin:0}
+.presultwrap .prbars{gap:3px;padding:6px 12px;margin-bottom:6px}
+.presultwrap .prscalebox .presultmsg{margin-bottom:2px}
+}
 
 /* ══════════ RIGHT-TO-LEFT: Arabic (owner 2026-11-13). ONE BLOCK: keep it at the very end of this string, after every other rule ══════════
    <html dir="rtl"> is set by main.tsx (first paint, from tg_lang_hint) and by App.tsx (on every language change), both through dirOf() in lang-extra.ts. With it, ordinary pages flow

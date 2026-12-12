@@ -654,8 +654,9 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
       h.setHand = setHand; h.hand = hand;
       h.api = hookMod.usePracticeMode({
         hand, chordStyle, setChordStyle, lastSeq: h.seq, clearSeq: () => {},
-        earnCoins: (n) => { calls.earn.push(n); calls.log.push(["earn", n]); if (wallet) store.tg_coins = String((+(store.tg_coins || 0)) + n * wallet); },
-        gainExp: (n, o) => { calls.exp.push([n, o || {}]); calls.log.push(["exp", n, o || {}]); if (wallet) { const lg = readJSON("tg_practice_log") || {}, k = localDay(); lg[k] = { ...(lg[k] || {}), exp: ((lg[k] || {}).exp || 0) + n * wallet }; store.tg_practice_log = JSON.stringify(lg); } },
+        /* the event multiplier is skipped for a call marked { fixed: true }, exactly as use-gamification.ts does (section 17 pins the real one) */
+        earnCoins: (n, o) => { calls.earn.push(n); calls.log.push(["earn", n, o || {}]); if (wallet) store.tg_coins = String((+(store.tg_coins || 0)) + n * (o && o.fixed === true ? 1 : wallet)); },
+        gainExp: (n, o) => { calls.exp.push([n, o || {}]); calls.log.push(["exp", n, o || {}]); if (wallet) { const lg = readJSON("tg_practice_log") || {}, k = localDay(); lg[k] = { ...(lg[k] || {}), exp: ((lg[k] || {}).exp || 0) + n * (o && o.fixed === true ? 1 : wallet) }; store.tg_practice_log = JSON.stringify(lg); } },
         grantPracticeGem: () => { calls.gem += 1; },
         isGuest, lang, bumpWeekly: (k, n) => calls.weekly.push([k, n]),
         guestStart: (kind, opts) => { calls.guest.push([kind, opts || null]); return guestImpl ? guestImpl(kind, opts) : true; },
@@ -1482,13 +1483,21 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     ok("16c a switch BEFORE the first note: the round is the new hand's (right, its first 🔦, +10)", !!r.scale && r.scale.hand === "right" && r.scale.event === "lit" && eq(hs.markPays(), { coins: [10], exp: [10] }), JSON.stringify(r.scale));
     hs.unmount();
 
-    // d. what was credited: an admin-run x2 event doubles earnCoins / gainExp, and the line says so
-    for (const [mult, want] of [[2, "+20 🪙 · +20 EXP · first time with the lights"], [1, "+10 🪙 · +10 EXP · first time with the lights"]]) {
+    /* d. an admin-run event (x2) boosts every other coin and EXP, but NOT the first-time reward of a mark (owner decision 1 of 2026-12-11:
+       fixed, visible, no multiplier; integration 2026-12-11). The wallet double multiplies every call that is not marked { fixed: true },
+       so a reward paid through the multiplier credits 20 here and the check fails. */
+    for (const mult of [2, 1]) {
+      const want = "+10 🪙 · +10 EXP · first time with the lights";
       clearStore(); resetRec();
       const w = await mountHook({ wallet: mult });
       w.seq.current = scaleSeq("major"); w.api.startPractice();
       r = await playRound(w, { 2: 1 });
-      ok(`16d x${mult}: the claim is 10 (once ever), the wallet and today's EXP got ${10 * mult}`, r.scale.reward === 10 && r.scale.rewardCoins === 10 * mult && r.scale.rewardExp === 10 * mult, JSON.stringify({ reward: r.scale.reward, c: r.scale.rewardCoins, e: r.scale.rewardExp }));
+      const markCall = w.calls.log.find(e => e[0] === "exp" && e[2].reason === "scalemark");
+      const markIdx = w.calls.log.indexOf(markCall), coinCall = markIdx > 0 ? w.calls.log[markIdx - 1] : null;
+      ok(`16d x${mult}: the claim is 10 (once ever), and the wallet and today's EXP got exactly 10 for it, event or not`, r.scale.reward === 10 && r.scale.rewardCoins === 10 && r.scale.rewardExp === 10, JSON.stringify({ reward: r.scale.reward, c: r.scale.rewardCoins, e: r.scale.rewardExp }));
+      ok(`16d x${mult}: the mark is paid with { fixed: true } on both earnCoins and gainExp`, !!markCall && markCall[2].fixed === true && !!coinCall && coinCall[0] === "earn" && coinCall[1] === 10 && coinCall[2].fixed === true, JSON.stringify([coinCall, markCall]));
+      const sessionCoins = w.calls.log.filter(e => e[0] === "earn" && !(e[2] && e[2].fixed)).reduce((a, e) => a + e[1], 0);
+      ok(`16d x${mult}: the session's own coins are still multiplied (control): wallet = ${mult} x session + 10`, sessionCoins > 0 && +store.tg_coins === sessionCoins * mult + 10, `session ${sessionCoins}, wallet ${store.tg_coins}`);
       const ov = await mountOverlay(OverlayReal, overlayProps({ practiceResult: r }));
       const rw = ov.q(".prscale-rw");
       ok(`16d x${mult}: the reward line reads "${want}"`, !!rw && rw.textContent === want, rw && rw.textContent);
@@ -1499,6 +1508,65 @@ console.log(`  (practiceResult via server probe: ${api.practiceResult ? "set" : 
     const css = readFileSync("app-css.ts", "utf8");
     const iA = css.indexOf("/* ── SCALE-A:"), iR = css.indexOf("RIGHT-TO-LEFT: Arabic"), iEnd = css.lastIndexOf("`;");
     ok("16e app-css.ts: the SCALE-A block is inside the string and before the right-to-left block", iA > 0 && iR > iA && css.indexOf(".presultwrap .prbig{flex-shrink:0}") < iR && iEnd > iR && css.indexOf("SCALE-A", iR) < 0, `SCALE-A at ${iA}, RTL at ${iR}`);
+  }
+}
+
+/* ── 17. the real use-gamification.ts under an admin-run x2 event (integration 2026-12-11) ──
+   earnCoins / gainExp with { fixed: true } pay exactly what they are asked (the first-time reward of a scale mark); without it they are
+   multiplied as before (every other reward). The hook runs in a real React root with its App / network siblings stubbed. */
+{
+  const G = `${OUT}/gam`;
+  mkdirSync(G, { recursive: true });
+  writeFileSync(`${G}/app-stub.js`, `export const LEVELS = [{ name: "L1", exp: 0 }]; export const ALL_LEVELS = LEVELS; export const EXP = {}; export const BADGES = [];
+export function levelInfo(exp) { return { level: 1, exp }; } export function prestigeInfo() { return { tier: 0 }; } export function unlockedBadgeIds() { return []; }
+export const QUEST_GOAL = 99; export const QUEST_BONUS = 0; export function weekKey() { return "2026-W50"; } export function activeChallenges() { return []; }
+export function readWeekly() { return {}; } export function writeWeekly() {} export const CHALLENGE_REWARD = 0;
+export function getCoins() { return +(localStorage.getItem("tg_coins") || 0); } export function setCoinsLS(v) { localStorage.setItem("tg_coins", String(v)); }
+export function chestAvailable() { return false; } export function claimChest() { return { coins: 0, exp: 0, tier: 0 }; } export function chestSpinAngle() { return 0; }
+export function addFreeze() {} export function logExpGain(n) { globalThis.__gamExp.push(n); }\n`);
+  writeFileSync(`${G}/misc-stub.js`, `export function trainPet() {} export function getPlan() { return "free"; }
+export function getAC() { return null; } export function playUi() {} export function playMiss() {} export function markLearnerInput() {}
+export const sb = { rpc: () => Promise.resolve({ data: null, error: null }), from: () => ({ update: () => ({ eq: () => Promise.resolve({}) }), select: () => ({ eq: () => ({ single: () => Promise.resolve({ data: null }) }) }) }) };
+export function ymd(d) { return d.toISOString().slice(0, 10); } export function saveGuestProfile() {} export function logUsage() {}\n`);
+  const gsrc = readFileSync("use-gamification.ts", "utf8")
+    .replace('from "./App"', `from "${process.cwd()}/${G}/app-stub.js"`)
+    .replace('from "./pet-lab"', `from "${process.cwd()}/${G}/misc-stub.js"`)
+    .replace('from "./payment"', `from "${process.cwd()}/${G}/misc-stub.js"`)
+    .replace('from "./music-engine"', `from "${process.cwd()}/${G}/misc-stub.js"`)
+    .replace('from "./supabase-client"', `from "${process.cwd()}/${G}/misc-stub.js"`)
+    .replace('from "./shared-infra"', `from "${process.cwd()}/${G}/misc-stub.js"`);
+  writeFileSync(`${G}/use-gamification.testable.ts`, gsrc);
+  let gm = null;
+  try {
+    execSync(`npx esbuild ${G}/use-gamification.testable.ts --bundle --outfile=${G}/use-gamification.js --format=esm --platform=browser --loader:.ts=ts --define:import.meta.env={} --external:react --external:react-dom`, { stdio: "pipe" });
+    gm = await import(pathToFileURL(`${G}/use-gamification.js`).href);
+  } catch (e) { ok("17 the real use-gamification.ts builds and loads", false, String(e && e.message || e).slice(0, 300)); }
+  if (gm) {
+    const { JSDOM } = await import("jsdom");
+    const dom = new JSDOM("<!doctype html><body></body>", { url: "https://x/", pretendToBeVisual: true });
+    globalThis.window = dom.window; globalThis.document = dom.window.document;
+    const { createRoot } = await import("react-dom/client");
+    const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+    for (const k of Object.keys(store)) delete store[k];
+    globalThis.__gamExp = [];
+    let g = null;
+    function GProbe() { g = gm.useGamification({ session: null, profile: {}, setProfile: () => {} }); return null; }
+    const el = document.createElement("div"); document.body.appendChild(el);
+    const root = createRoot(el); root.render(React.createElement(GProbe)); await sleep(60);
+    g.activeEventRef.current = { coinMult: 2, expMult: 2 };
+    const coins = () => +(store.tg_coins || 0);
+    let c0 = coins(); g.earnCoins(10, { fixed: true });
+    ok("17 x2 event: earnCoins(10, { fixed: true }) credits exactly 10 (the first-time reward of a mark is never multiplied)", coins() - c0 === 10, `got ${coins() - c0}`);
+    c0 = coins(); g.earnCoins(10);
+    ok("17 x2 event: earnCoins(10) still credits 20 (every other reward keeps the event's boost)", coins() - c0 === 20, `got ${coins() - c0}`);
+    globalThis.__gamExp = []; g.gainExp(10, { reason: "scalemark", fixed: true });
+    ok("17 x2 event: gainExp(10, { fixed: true }) logs exactly 10 EXP", globalThis.__gamExp[0] === 10, JSON.stringify(globalThis.__gamExp));
+    globalThis.__gamExp = []; g.gainExp(10);
+    ok("17 x2 event: gainExp(10) still logs 20 EXP", globalThis.__gamExp[0] === 20, JSON.stringify(globalThis.__gamExp));
+    g.activeEventRef.current = null;
+    c0 = coins(); g.earnCoins(10, { fixed: true }); g.earnCoins(10);
+    ok("17 no event: both pay their face value", coins() - c0 === 20, `got ${coins() - c0}`);
+    root.unmount(); el.remove();
   }
 }
 

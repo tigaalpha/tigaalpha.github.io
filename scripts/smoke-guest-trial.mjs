@@ -282,14 +282,17 @@ const pickFirst = async (page) => {   // step 1 the type (when the stage has typ
   // a second scale is the second use
   await press(".practiceexit");
   await boot(page);   // a reload: the session lived in memory only
-  // the app comes back to the lesson that was open (C Major), not to the Pathway: go back to the key tiles as a learner would
+  // the app comes back to the lesson that was open (C Major), not to the Pathway: go back to the key tiles as a learner would.
+  // "Your first coins!" waits for a rest point (the Pathway after the reload is one, 2026-12-12) and can drop over a key tile between two taps:
+  // a learner closes it and taps again, and so does this (the tile tapped is the same; nothing else is skipped)
+  const tapPast = async (loc) => { for (let i = 0; i < 5; i++) { await closeTips(); try { await loc.click({ timeout: 3000 }); return; } catch (e) { await page.waitForTimeout(700); } } throw new Error("could not tap past the tips"); };
   await closeTips();
-  if (await has(page, ".senseiback")) { await page.click(".senseiback"); await page.waitForTimeout(800); }
+  if (await has(page, ".senseiback")) { await tapPast(page.locator(".senseiback")); await page.waitForTimeout(800); }
   await closeTips();
   if (!(await has(page, ".keypanel"))) await openCard(page, "scale");
   await closeTips();
-  if (!(await has(page, ".keygrid"))) { await page.locator(".keypanel button").first().click(); await page.waitForTimeout(450); }
-  await closeTips(); await page.locator(".keygrid .keybtn").nth(1).click(); await page.waitForTimeout(1500);   // G
+  if (!(await has(page, ".keygrid"))) { await tapPast(page.locator(".keypanel button").first()); await page.waitForTimeout(450); }
+  await tapPast(page.locator(".keygrid .keybtn").nth(1)); await page.waitForTimeout(1500);   // G
   ok((await uses(page)) === "2", "a second scale (G Major) is the second use");
   await press(".practicebtn");
   ok(await has(page, ".practiceov") && (await uses(page)) === "2", "...and its own drill belongs to it");

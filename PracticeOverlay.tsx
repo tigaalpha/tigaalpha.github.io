@@ -214,7 +214,8 @@ function scaleRoundResult({ r, lang, guest, spotN, canSpot, restartPractice, sta
     lines.push(T3(`เล่นจากความจำได้ ${f} จาก ${t} โน้ต`, `${f} of ${t} from memory.`, `凭记忆弹对了 ${t} 个音里的 ${f} 个。`));
     step = { key: "relit", label: T3("🔦 ดูไฟอีกสักรอบ", "🔦 One more look with the lights", "🔦 再开灯看一遍"), go: again("full"), offer: offer("full") };
   }
-  // the amounts really credited (an admin-run event multiplies them like every coin and EXP the app pays); the nominal reward when they were not read back
+  // the amounts really credited, read back by the practice engine (paid outside an admin-run event's multiplier since the integration of 2026-12-11, so they
+  // equal the promised 10 / 20 / 40); the nominal reward when they were not read back
   const paid = Number(sc.reward) || 0, paidC = Number(sc.rewardCoins) > 0 ? Number(sc.rewardCoins) : paid, paidE = Number(sc.rewardExp) > 0 ? Number(sc.rewardExp) : paid;
   const reward = paid > 0 ? `+${paidC} 🪙 · +${paidE} EXP · ` + (sc.event === "kept"
     ? T3("ครั้งแรกที่ยังจำได้ในวันหลัง", "first time still there on a later day", "第一次隔天还记得")

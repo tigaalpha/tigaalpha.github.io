@@ -13,15 +13,11 @@
    language, the free uses already spent, or the progress a learner would have (tg_scale_prog, written exactly as the store
    writes it). The live backend is refused, as for any guest script; the usage inserts are read off the wire.
 
-   TWO SWITCHES FOR THE INTEGRATOR. Parts of this journey are built by the other packages of the round:
-     WITH_A   the practice engine (lights off, the scale result line, the first-time reward). Found in the BUILD itself: its
-              files hold a sentence only that package ships ("You followed the lights"). Never inferred from what this package's
-              own screens do, so a regression of this package cannot switch its own checks off: when the engine is in the
-              build and the Teacher card does not offer lights off, that is a FAIL. WITH_A=1 forces those checks on, WITH_A=0 off.
-     WITH_C   the Daily Mentor's "Keep it" / "Next on your path" cards, found the same way ("Next on your path"); WITH_C=1 /
-              WITH_C=0 force it.
-   Every check that waits for one of them prints "BLOCKED" with the reason and is not counted as a pass. A section that stops on an
-   exception is a FAIL with its message, and the summary is printed whatever happens.
+   Parts of this journey were built by the other packages of the round: the practice engine (package A: lights off, the scale result
+   line, the first-time reward) and the Daily Mentor's "Keep it" / "Next on your path" cards (package C). Since the round-2 integration
+   of 2026-12-11 both are part of the app, so every check that used to wait for them ("BLOCKED") runs, always: there is no switch left
+   to turn them off, and a build that lacks either of them FAILS (read from the built files: a sentence only that package ships).
+   A section that stops on an exception is a FAIL with its message, and the summary is printed whatever happens.
    Exit 1 with "this check did NOT run" when Playwright / Chromium or dist/ are missing: that is not a pass. */
 import http from "node:http";
 import fs from "node:fs";
@@ -145,7 +141,7 @@ const C_MAJOR = [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0];
 const playWhites = async (page, order = C_MAJOR) => { for (const k of order) { if (await page.$(".practiceov [data-prhero]")) break; await pressKey(page, ".practiceov .pk.w", k); await page.waitForTimeout(130); } await page.waitForSelector(".practiceov [data-prhero]", { timeout: 8000 }).catch(() => {}); await page.waitForTimeout(600); await settle(page); };
 const closePractice = async (page) => { const b = await page.$(".practiceov .cbtn"); if (b) await b.click().catch(() => {}); await page.waitForTimeout(500); await settle(page); };
 
-/* ── which packages of this round are in the build? (WITH_A, WITH_C) ──
+/* ── which packages of this round are in the build? (both must be, since the integration) ──
    Read from the built files: dist/bundle holds the files of this build only (swap-bundle keeps older builds' files in the repo's bundle/,
    not in dist/), and a sentence only one package ships tells whether its code is in. The language chunks (i18n-*.js) are left out: they
    carry the English keys of the catalogue, which a package may add before or without the code that says them. */
@@ -156,10 +152,11 @@ function bundleHas(needle) {
 }
 const A_IN_BUILD = bundleHas("You followed the lights");   // the lit round's result sentence: package A's PracticeOverlay only
 const C_IN_BUILD = bundleHas("Next on your path");         // the Mentor card's kicker: package C's MentorCard only
-const A_MERGED = process.env.WITH_A === "1" ? true : process.env.WITH_A === "0" ? false : A_IN_BUILD;
-const C_FORCED = process.env.WITH_C === "1" ? true : process.env.WITH_C === "0" ? false : C_IN_BUILD;
-console.log(`practice engine of this round (WITH_A): ${A_MERGED ? "IN this build" : "NOT in this build"}${process.env.WITH_A ? " (forced by WITH_A=" + process.env.WITH_A + ")" : " (read from the build's files)"}`);
-console.log(`Daily Mentor cards of this round (WITH_C): ${C_FORCED ? "IN this build" : "NOT in this build"}${process.env.WITH_C ? " (forced by WITH_C=" + process.env.WITH_C + ")" : " (read from the build's files)"}`);
+/* integrated (2026-12-11): both are required; the checks that need them run whatever the build holds, and a missing package is a FAIL here */
+const A_MERGED = true, C_FORCED = true;
+console.log("\nthe build holds every package of the round");
+ok(A_IN_BUILD, "the practice engine of round 2 (package A) is in this build (\"You followed the lights\" in dist/bundle)");
+ok(C_IN_BUILD, "the Daily Mentor cards of round 2 (package C) are in this build (\"Next on your path\" in dist/bundle)");
 /* a section: its checks, and an exception inside it is a failure with its message, never a crash that loses the summary */
 async function section(name, title, fn) {
   if (!want(name)) return;
@@ -167,8 +164,8 @@ async function section(name, title, fn) {
   try { await fn(); }
   catch (e) { const m = String((e && e.message) || e).split("\n")[0].slice(0, 220); fails.push(name + ": the section stopped on an exception: " + m); console.log("  ✗ FAIL: the section stopped on an exception: " + m); }
 }
-const needA = "needs the practice engine of this round (package A); run again after the merge, or with WITH_A=1";
-const needC = "needs the Daily Mentor cards of this round (package C); run again after the merge, or with WITH_C=1";
+const needA = "needs the practice engine of this round (package A)";   // unreachable since the integration (A_MERGED is always true)
+const needC = "needs the Daily Mentor cards of this round (package C)";   // unreachable since the integration (C_FORCED is always true)
 
 /* ───────── tile: the fresh guest, card 01, the start tile, the lesson it opens ───────── */
 await section("tile", "tile: a fresh guest, the start tile of card 01 and the lesson it opens", async () => {

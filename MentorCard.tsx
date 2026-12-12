@@ -194,7 +194,7 @@ export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, s
         <div style={TITLE} data-mentor-title>{cellTitle(step)}</div>
         <div style={LINE}>{detail}</div>
         {/* the once-ever first-time reward of the mark this round can earn (owner decision 1, 2026-12-11), shown before the effort; 0 = no line */}
-        {amt > 0 && <div style={QUIET} data-mentor-reward>{T(`+${amt} 🪙 ครั้งแรก`, `+${amt} 🪙 the first time`, `首次 +${amt} 🪙`)}</div>}
+        {amt > 0 && <div style={QUIET} data-mentor-reward>{T(`+${amt} 🪙 ในครั้งแรก`, `+${amt} 🪙 the first time`, `第一次 +${amt} 🪙`)}</div>}
         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
           <button className="songbtn go" data-mentor-go={state} style={{ flex: 1 }} onClick={() => go(state, () => onNavigate("scale_step", step))}>
             ▶ {state === "keep" ? T("เล่นจากความจำ", "Play it from memory", "凭记忆弹") : T("เริ่ม", "Start", "开始")}

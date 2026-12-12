@@ -10,7 +10,6 @@
      npm run build && node scripts/verify-mentor-card.mjs
      ONLY=card,nodevice node scripts/verify-mentor-card.mjs   # a subset
      BASE=https://… node scripts/verify-mentor-card.mjs      # elsewhere
-     WITH_B=1 node scripts/verify-mentor-card.mjs            # also the checks that need package B merged (the scale_step route)
 
    Round 2 (the Daily Mentor's day, mentor-day.ts / MentorCard.tsx) adds these sections; the five above are unchanged:
      done      a baseline seeded 60 s ago (ear|chord) and two later rows (10 tries, 8 right): "Done for today ✓", "8 of 10 right
@@ -20,7 +19,7 @@
                tg_coach_skip_day = "shown <date>" (it used to skip again; then it removed the key, which the cloud sync of a
                signed-in member undid: the two-device check is in tigamodel/scripts/smoke-mentor-day.mjs).
      keep      a clean log (no decision) and tg_scale_prog major/C right {mem 93, ld two days ago}: "Keep it", "C Major · right
-               hand", "2 days ago", one primary button; a tap leaves the Mentor page (WITH_B: the practice opens lights off).
+               hand", "2 days ago", one primary button; a tap leaves the Mentor page and opens the practice lights off.
      path      the same with ld today: "Next on your path", "G Major"; with no marks the little-data card is exactly as before.
      scaledone a Keep it check of C Major shown 5 min ago, C passed lights off since (the marks map: kept, ld today) and G played
                after it (tg_scale_last is G): "Done for today ✓", "C Major · right hand", "Still there after 2 days.", no count
@@ -30,7 +29,7 @@
      myclass   the same decision (Ear gym · chord) from the home page: My Class's Play button opens the ear gym on the chord tab,
                exactly where the Mentor's Practice now goes (it used to open the interval tab).
      guest     no request to piano-chat or piano-tts on the Mentor page in any state; a guest with no uses left who taps the
-               card's button gets the invitation card (the first lesson now; WITH_B also the Keep it and Start buttons).
+               card's button gets the invitation card (the first lesson, the Keep it and the Start buttons).
      langs2    th, zh, ar and de render done, keep and path from the catalog, with no React #31.
      shots     every state at 412x915 in Thai and English (done, skipped, mission, keep, path, little, new) into OUT.
 
@@ -239,9 +238,8 @@ if (want("more")) {
 }
 
 /* ══════════ round 2: the Daily Mentor's day (mentor-day.ts, MentorCard.tsx) ══════════ */
-const WITH_B = process.env.WITH_B === "1";   // package B merged: handleCoachNavigate("scale_step", step) starts the scale step
-const skippedB = [];   // NOT passes: these did not run (they need package B merged; WITH_B=1 switches them on)
-const skipB = (name, why) => { skippedB.push(name); console.log("SKIP " + name + " — did NOT run, needs package B merged (WITH_B=1): " + why); };
+/* Package B (handleCoachNavigate("scale_step", step) starts the scale step) is merged since the round-2 integration of 2026-12-11, so the
+   checks that waited for it (keep-opens-lights-off, path-opens-teacher, guest-no-uses-invite-keep/path) always run. */
 const card = async (p) => p.evaluate(() => { const c = document.querySelector("[data-mentor-card]"); return c ? { state: c.getAttribute("data-mentor-state"), text: (c.innerText || "").replace(/\s+/g, " ").trim(), buttons: [...c.querySelectorAll("button")].map(x => (x.innerText || "").trim()), primary: c.querySelectorAll("button.songbtn.go").length } : null; });
 const clickIn = async (p, sel) => { const el = p.locator("[data-mentor-card] " + sel).first(); await el.scrollIntoViewIfNeeded().catch(() => {}); await el.click(); await p.waitForTimeout(1600); };
 const pageNow = (p) => p.evaluate(() => sessionStorage.getItem("tiga_page"));
@@ -308,9 +306,10 @@ if (want("keep")) {
   await clickIn(s.p, '[data-mentor-go="keep"]');
   const after = await s.p.evaluate(() => ({ page: sessionStorage.getItem("tiga_page"), practice: !!document.querySelector(".practiceov"), lit: document.querySelectorAll(".practiceov .pk.lit").length }));
   await s.p.screenshot({ path: `${OUT}/keep-landed.png` });
-  rec("keep-tap-leaves", after.page !== "coach" && s.usage.includes("mentor/go:keep"), `page ${after.page}`);
-  if (WITH_B) rec("keep-opens-lights-off", after.practice && after.lit === 0 && after.page !== "sensei", `practice ${after.practice} · lit keys ${after.lit} · page ${after.page}`);
-  else skipB("keep-opens-lights-off", "the Mentor's Play it from memory opens the practice lights off (startScaleStep)");
+  /* the check opens the practice OVER the Mentor page (startScaleStep, package B): the page under it stays "coach", so closing the round lands
+     back on the card, which then says Done. "Leaves" = the card handed the learner on: another page, or the practice on top of it. */
+  rec("keep-tap-leaves", (after.page !== "coach" || after.practice) && s.usage.includes("mentor/go:keep"), `page ${after.page} · practice ${after.practice}`);
+  rec("keep-opens-lights-off", after.practice && after.lit === 0 && after.page !== "sensei", `practice ${after.practice} · lit keys ${after.lit} · page ${after.page}`);
   await close(s, "keep");
 }
 
@@ -324,8 +323,10 @@ if (want("path")) {
   await clickIn(s.p, '[data-mentor-go="path"]');
   const pg = await pageNow(s.p);
   rec("path-tap-leaves", pg !== "coach" && s.usage.includes("mentor/go:path"), `page ${pg}`);
-  if (WITH_B) rec("path-opens-teacher", pg === "sensei" && /G Major/i.test(await body(s.p)), `page ${pg}`);
-  else skipB("path-opens-teacher", "the Mentor's Start opens the Teacher page of G Major (startScaleStep)");
+  await s.p.screenshot({ path: `${OUT}/path-landed.png` });
+  /* the Teacher page names its lesson the way the Pathway's key tiles build it: "Major Scale · G" (English), so either spelling names G Major */
+  const pathBody = await body(s.p);
+  rec("path-opens-teacher", pg === "sensei" && /G Major|Major Scale · G\b/.test(pathBody), `page ${pg} · ${(pathBody.match(/(G Major|Major Scale · [A-G][#♯b♭]?)/) || ["no scale name"])[0]}`);
   await close(s, "path");
   const s2 = await mentor({ lang: "en", seed: SEED.clean });
   const c2 = await card(s2.p);
@@ -413,7 +414,7 @@ if (want("guest")) {
   await s.p.screenshot({ path: `${OUT}/guest-invite.png` });
   rec("guest-no-uses-invite", inv && (await pageNow(s.p)) !== "sensei", `invitation ${inv}`);
   await close(s, "guest-new");
-  if (WITH_B) {
+  {
     for (const [name, seed, sel] of [["keep", KEEP, '[data-mentor-go="keep"]'], ["path", PATH, '[data-mentor-go="path"]']]) {
       const g = await mentor({ lang: "en", seed: { ...seed, tg_guest_uses: "3" } });
       await clickIn(g.p, sel);
@@ -421,7 +422,7 @@ if (want("guest")) {
       rec(`guest-no-uses-invite-${name}`, st.inv && !st.practice && st.page !== "sensei", JSON.stringify(st));
       await close(g, "guest-" + name);
     }
-  } else skipB("guest-no-uses-invite-keep/path", "Keep it / Start with no uses left raise the invitation (startScaleStep's guestCanStart)");
+  }
 }
 
 // ── 12. th, zh, ar, de render the new states from the catalog, no React #31 ──
@@ -462,6 +463,6 @@ if (noChat.length) rec("guest-no-model-call", noChat.every(x => /:0$/.test(x)), 
 await b.close();
 if (server) server.close();
 const failed = results.filter(r => !r.ok);
-console.log(`\n${results.length - failed.length}/${results.length} passed` + (failed.length ? " · failed: " + failed.map(f => f.name).join(", ") : "") + (skippedB.length ? ` · ${skippedB.length} did NOT run (need package B, WITH_B=1): ${skippedB.join(", ")}` : "") + ` · screenshots in ${OUT}`);
+console.log(`\n${results.length - failed.length}/${results.length} passed` + (failed.length ? " · failed: " + failed.map(f => f.name).join(", ") : "") + ` · screenshots in ${OUT}`);
 fs.writeFileSync(`${OUT}/results.json`, JSON.stringify(results, null, 1));
 process.exit(failed.length ? 1 : 0);
