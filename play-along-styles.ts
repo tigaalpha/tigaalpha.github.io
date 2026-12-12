@@ -593,4 +593,7 @@ html[data-theme="dark"] .tg .songov.playal.pl-clean .pl-grades .g-g{color:#7fd3f
 /* the ready screen's stage switch (More options): the same segmented control as the others */
 .songov.pl-themed .pl-lookseg button{min-height:38px}
 @media (prefers-reduced-motion: reduce){.tg .songov.playal.pl-clean :is(.songannounce,.songbonus){animation:none}}
+/* the pause card's two switches: a long label (Thai "เพลงประกอบ (Backing Track)") wraps inside its button instead of running out of it */
+.pl-mode--pause button,.pl-view--pause button{min-width:0}
+.pl-mode--pause .pl-mode-t,.pl-view--pause .pl-mode-t{white-space:normal;line-height:1.15;text-align:center}
 `;
