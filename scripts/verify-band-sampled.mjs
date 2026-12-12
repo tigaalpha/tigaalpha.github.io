@@ -474,6 +474,39 @@ window.__strLoader = async function (c) {
   window.fetch = realFetch; S.setSampleBusyProbe(null); S._clearBandSamples();
   return out;
 };
+/* (2026-12-12 review) WHEN the string section is ready against the whole song's set, on a SHARED LINE: every request in flight gets an
+   equal share of bw bytes a second, the way one HTTP/2 connection is shared between all of a page's requests (the gate's own server
+   is HTTP/1.1, where Chromium's six connections a host would queue the requests in the order they were made and hide the problem).
+   The files themselves come from the local server; only their arrival is paced. Returns the seconds until the string set is ready
+   and until every set of the song is. */
+window.__strOrder = async function (c, bw) {
+  const names = B.bandSampleNames(c.style, c.mood);
+  S._clearBandSamples();
+  const realFetch = window.fetch.bind(window), act = [];
+  let last = performance.now();
+  const tick = setInterval(() => {
+    const now = performance.now(), dt = (now - last) / 1000; last = now;
+    if (!act.length) return;
+    const share = (bw * dt) / act.length;
+    for (const r of act.slice()) { r.left -= share; if (r.left <= 0) { act.splice(act.indexOf(r), 1); r.done(); } }
+  }, 5);
+  window.fetch = async (u, o) => {
+    const res = await realFetch(u, o), buf = await res.arrayBuffer();
+    await new Promise((ok) => act.push({ left: buf.byteLength + 400, done: ok }));      // (+400: a response's headers)
+    return new Response(buf, { status: res.status, headers: { "content-type": res.headers.get("content-type") || "application/octet-stream" } });
+  };
+  const ctx = new OfflineAudioContext(2, SR, SR), t0 = performance.now();
+  const out = { names: names.length, str: null, all: null };
+  const p = B.preloadBandSamples(ctx, c.style, c.mood);
+  for (let k = 0; k < 3000 && out.all == null; k++) {
+    await new Promise((ok) => setTimeout(ok, 10));
+    const t = (performance.now() - t0) / 1000;
+    if (out.str == null && S.sampleReady(S.STRING_SET || "strings_ens")) out.str = t;
+    if (names.every((nm) => S.sampleReady(nm))) out.all = t;
+  }
+  await p; clearInterval(tick); window.fetch = realFetch; S._clearBandSamples();
+  return out;
+};
 /* the other reading of the string section: the same pad chord with the files of another set in the place of the band's string set */
 window.__strSwap = async function (c, other) {
   const A = await bookings(c, true);
@@ -699,11 +732,14 @@ async function songKit() {
      in its own order) with no genre and a dark reading the model is not sure of, and a generated drill (a natural minor scale) */
   let unsure = null;
   try {
-    const d = JSON.parse(fs.readFileSync(path.join(PUB, "originals/songs-00.json"), "utf8"));
-    for (const raw of Array.isArray(d.songs) ? d.songs : Object.values(d.songs)) {
-      if (raw.sty || SONG_GENRES[raw.id]) continue;
+    /* (a piece is its index row, with the tempo, the titles and the idiom, and its tune from the shard: originals-store.ts) */
+    const d = JSON.parse(fs.readFileSync(path.join(PUB, "originals/songs-00.json"), "utf8")), ix = JSON.parse(fs.readFileSync(path.join(PUB, "originals/index-000.json"), "utf8"));
+    const tunes = new Map((Array.isArray(d.songs) ? d.songs : Object.values(d.songs)).map((x) => [x.id, x]));
+    for (const row of ix.songs || []) {
+      const raw = tunes.get(row.id);
+      if (!raw || row.sty || SONG_GENRES[row.id] || !row.bpm) continue;
       const seq = raw.seq.split(" ").map((t) => { const i = t.indexOf(":"); return [t.slice(0, i), +t.slice(i + 1)]; });
-      const meta = { id: raw.id, seq, bpm: raw.bpm, diff: raw.diff, key: raw.key || "", mode: raw.mode || "", meter: raw.meter || "4/4", original: true };
+      const meta = { id: row.id, seq, bpm: row.bpm, diff: row.diff, th: row.th, en: row.en, zh: row.zh, key: raw.key || "", mode: raw.mode || "", meter: raw.meter || "4/4", original: true };
       let rd = null; try { rd = MOOD.songMood(meta, { bpb: bpbOf(meta.id), genre: "", key: me.detectSongKey(meta) }); } catch (e) { rd = null; }
       if (rd && rd.sure === false && seq.filter(([n]) => n !== "R").length >= 24) { unsure = { meta, read: rd }; break; }
     }
@@ -1018,10 +1054,16 @@ if (want("strings")) {
   ok(waitRows.every((x) => x.never.strOsc === 0 && x.never.strLog === 0 && x.never.strPlayed === 0), `sets that never arrive: the whole song is played without strings: no string note is booked, none is synthesised`);
   const thin = waitRows.filter((x) => !(x.never.drums > 0 && x.never.bass > 0 && x.never.audio.lufs >= x.full.audio.lufs - 6 && Math.abs(x.never.audio.balDb) <= 1.5 && x.never.audio.peakDb <= -2));
   ok(!thin.length, `a band without its strings is still a band: its drums (or its tick) and its bass are booked in every half-bar, it is not silent (never more than 6 LU under the same band with its strings: ${waitRows.map((x) => f1(x.never.audio.lufs - x.full.audio.lufs)).join(", ")} LU) and not lopsided (left against right within 1.5 dB: ${waitRows.map((x) => f1(x.never.audio.balDb)).join(", ")} dB)` + (thin.length ? "   NOT: " + thin.map((x) => nameOf(x.c)).join(" · ") : ""));
+  const plainCl0 = find("classical", ""), sec = (x) => (x == null ? "never" : x.toFixed(2));
   {
     const c = find("classical", "tense"), l = await page.evaluate((cfg) => window.__strLoader(cfg), c);
     console.log(`   the loader (${nameOf(c)}): first file asked for ${l.firstAsked}; ${l.stringsHeld} string files held back; asked for during the run: ${l.extra}`);
-    ok(/band-samples\/strings_ens\//.test(l.firstAsked), `the string section is the first set a song asks for (${l.firstAsked})`);
+    /* (2026-12-12 review: "asked for first" is not "ready first". On a shared line the string section, the largest files of the song,
+       came in with the last ones while every string part rested. Held now: on a simulated shared line of 1 MB/s the string set is
+       ready in at most 60 % of the time the whole song's set takes; with every instrument requested at once, as before, it is not.) */
+    const ord = await page.evaluate(([cfg, bw]) => window.__strOrder(cfg, bw), [plainCl0, 1e6]);
+    console.log(`   the order on a shared line of 1 MB/s (${nameOf(plainCl0)}, ${ord.names} sets): the string section ready at ${sec(ord.str)} s, the whole set at ${sec(ord.all)} s (${Math.round(100 * ord.str / ord.all)} %)`);
+    ok(ord.str != null && ord.all != null && ord.str <= 0.6 * ord.all, `the string section is READY first, not only asked for first: on a shared line it is in after ${sec(ord.str)} s of the ${sec(ord.all)} s the whole song's set takes (${Math.round(100 * ord.str / ord.all)} %, held at 60 % or less)`);
     ok(l.othersReady && l.fetchedDuringRun.length === 0 && l.extraDuringRun === false && l.stringsBefore.every((x) => x === false), `nothing is fetched after Start that had not been asked for: a set asked for during the run (${l.extra}) makes no request (${l.fetchedDuringRun.length} requests while the run is on)`);
     ok(l.landed === true && l.stringsAfter.every((x) => x === true) && l.fetchedAfterLanding.length === 0, `...and the string sets that were on their way at Start still land during the run, with no new request (${l.slow.join(", ")})`);
     ok(l.extraAfterRun === true && l.fetchedAfterRun > 0, `...and what was asked for during the run is fetched once the run is over (${l.fetchedAfterRun} requests then)`);
@@ -1071,6 +1113,7 @@ if (want("strings")) {
   await mut("the counter-line without its recording (two sawtooth oscillators, as it was)", '{ ...SO("line"), v: 0.016 * A', "{ v: 0.016 * A", async (pg) => { const r = await runStr(pg, plainCl, { combo: 12 }); return { red: r.missingN > 0, say: `${r.missingN} string notes of the log were not played from a recording (${r.missing.map((n) => n.vc + " " + n.m).join(", ")})` }; });
   await mut("a set let in in the middle of a bar", "else if (!came[set] && pos < 1e-6 && sampleReady(set)) came[set] = true;", "else if (!came[set] && sampleReady(set)) came[set] = true;", async (pg) => { const spb = 60 / tense.bpm, T = 0.6 + (2 * tense.bpb + 1.3) * spb, r = await runStr(pg, tense, { late: lateOf(tense), arrive: T, combo: 12 }); return { red: !!r.first && !r.first.bar0, say: `the first string note is at beat ${r.first ? r.first.beat : "?"}, ${r.first && r.first.bar0 ? "a bar line" : "not a bar line"}` }; });
   await mut("the labs' stand-in voices in the game (a string voice synthesised while its set is not there)", "const STANDIN = !!opts.standIn;", "const STANDIN = true;", async (pg) => { const r = await runStr(pg, tense, { late: lateOf(tense), combo: 12 }); return { red: r.strOsc > 0, say: `${r.strOsc} oscillators are started for string voices with no set loaded` }; });
+  await mut("every instrument requested at once again (the string section only asked for first)", "return Promise.all([head, loadBandSamples(ctx, n.filter((x) => x !== STR), gate)]).then((r) => r[0] && r[1]);", "return Promise.all([head, loadBandSamples(ctx, n.filter((x) => x !== STR))]).then((r) => r[0] && r[1]);", async (pg) => { const r = await pg.evaluate(([cfg, bw]) => window.__strOrder(cfg, bw), [plainCl0, 1e6]); return { red: !(r.str <= 0.6 * r.all), say: `the string section is ready at ${sec(r.str)} s of ${sec(r.all)} s (${Math.round(100 * r.str / r.all)} %)` }; });
   { const x = exc[0]; ok(x && x.old.share > 0.05, `switch: the sustained strings sent through the exciter's tap again (opts.mix.past false) -> the exciter's share is ${x ? (100 * x.old.share).toFixed(1) : "?"} %, over the 5 % held`); }
 }
 ok(pageErrors.length === 0, "no page errors" + (pageErrors.length ? ": " + pageErrors.slice(0, 2).join(" | ") : ""));
