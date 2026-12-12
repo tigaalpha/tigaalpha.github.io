@@ -4,7 +4,9 @@ Instrument samples for the Play Along backing band come from the **FluidR3_GM** 
 [gleitz/midi-js-soundfonts](https://github.com/gleitz/midi-js-soundfonts) (generated from FluidR3_GM.sf2).
 That repository states: "Released under Creative Commons Attribution 3.0 license" (https://creativecommons.org/licenses/by/3.0/us/).
 
-Only every 3rd note of a few instruments is kept (see manifest.json); the files were not otherwise processed.
+Only every 3rd note of a few instruments is kept (see manifest.json). Two of them were processed (scripts/build-band-samples.mjs),
+which the licence allows: the string ensemble and the flute are cut where the note speaks, their level is held even over the length
+of the note, every note is set to the same level, and the files are encoded again as mono MP3. The others are the files as published.
 Attribution: FluidR3_GM soundfont, via gleitz/midi-js-soundfonts, CC BY 3.0.
 
 ## The player's piano (acoustic_grand_piano)
@@ -26,5 +28,8 @@ Attribution: FluidR3_GM soundfont by Frank Wen, via surikov/webaudiofontdata.
 Recordings of real players from **VSCO-2 Community Edition** (Versilian Studios Chamber Orchestra 2: Community Edition), recorded by
 Sam Gossner and Simon Dalzell, sample cutting by Elan Hickler / Soundemote: https://github.com/sgossner/VSCO-2-CE (branch SFZ).
 Licence: **CC0 1.0 Universal** (the LICENSE file of that repository): no attribution is required; it is given here all the same.
-The files were cut at their onset, levelled, shortened with a fade and encoded as mono MP3 (scripts/build-band-samples.mjs):
-the soft dynamic layer of the sustained strings and the flute, the loud layer and two round-robin takes of the timpani.
+The files were processed (scripts/build-band-samples.mjs) and encoded as mono MP3. The sustained cello and violin sections (their
+loud dynamic layer) and the flute: cut where the recording speaks (the slow start of the bow or the breath is left out), the level
+held even over the length of the note, every note set to the same level, shortened with a fade. The glockenspiel and the timpani
+(its loud layer, two round-robin takes): cut at their onset, levelled, shortened with a fade; the glockenspiel is filed an octave
+above the key it is mapped to (where it sounds) and the timpani retuned by 50 cents.
