@@ -27,7 +27,8 @@ import { createBand, playChordDing, playResultJingle, preloadBandSamples, bandCh
 import { setSampleBusyProbe } from "./band-samples";
 import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
-import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme } from "./play-along-stage";
+import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme, setStageLook, stageThemeId } from "./play-along-stage";
+import { readLookPref, writeLookPref, readStagePalette, handInk, rgbOf, rgba, hexOf, mix } from "./play-along-look";
 import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, chestChance, runPlayed, megaAt, replayExp } from "./play-along-judge";
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
@@ -217,8 +218,8 @@ function judgeSprite(kind, el, lang, dpr) {
    blurred fillText on nearly every hit. */
 const GLYPHS = "+0123456789";
 const GLYPH_CACHE = new Map();
-function glyphStrip(perfect, dpr) {
-  const key = (perfect ? 1 : 0) + "|" + dpr;
+function glyphStrip(perfect, dpr, pal = null) {
+  const key = (perfect ? 1 : 0) + "|" + dpr + (pal ? "|" + pal.key : "");
   let g = GLYPH_CACHE.get(key);
   if (g) return g;
   const size = 14, pad = 6, cell = Math.ceil(size * 0.72) + pad * 2, h = Math.ceil(size * 1.3) + pad * 2;
@@ -228,16 +229,16 @@ function glyphStrip(perfect, dpr) {
   c.setTransform(dpr, 0, 0, dpr, 0, 0);
   c.font = `800 ${size}px ${FX_FONT}`;
   c.textAlign = "center"; c.textBaseline = "middle";
-  c.shadowColor = perfect ? "rgba(255,190,60,0.7)" : "rgba(140,70,255,0.6)"; c.shadowBlur = 8;
-  c.fillStyle = perfect ? "#ffe27a" : "#e9e4ff";
+  if (pal) { c.shadowBlur = 0; c.fillStyle = hexOf(perfect ? pal.accentInk : pal.ink2); }   // the clean look: crisp ink, no glow
+  else { c.shadowColor = perfect ? "rgba(255,190,60,0.7)" : "rgba(140,70,255,0.6)"; c.shadowBlur = 8; c.fillStyle = perfect ? "#ffe27a" : "#e9e4ff"; }
   const adv = [];
   for (let i = 0; i < GLYPHS.length; i++) { c.fillText(GLYPHS[i], cell * i + cell / 2, h / 2); adv.push(Math.ceil(c.measureText(GLYPHS[i]).width)); }
   g = { cv, cell, h, pad, adv, dpr };
   GLYPH_CACHE.set(key, g);
   return g;
 }
-function drawNumberPop(ctx, text, perfect, dpr, cx, cy) {
-  const g = glyphStrip(perfect, dpr);
+function drawNumberPop(ctx, text, perfect, dpr, cx, cy, pal = null) {
+  const g = glyphStrip(perfect, dpr, pal);
   let w = 0;
   for (const ch of text) { const i = GLYPHS.indexOf(ch); if (i >= 0) w += g.adv[i]; }
   let x = cx - w / 2;
@@ -339,6 +340,122 @@ function barSprite(hue, w, h, black, letter, finger, missed, dpr) {
   BAR_CACHE.set(key, sp);
   barBuilt++;
   return sp;
+}
+/* ── the clean look (owner, 2026-12-12: "minimal, modern, less cyberpunk, easy to look at") ──
+   A bar is flat and rounded, in the hand's colour TUNED for the mode (play-along-look handInk: a deep shade with white letters
+   on the light stage, the bright one with deep-ink letters on the dark stage, 3:1 or more against the stage either way), with
+   a firmer leading edge where it meets the line and a soft shadow — no glow, no sheen. Still ONE cached bitmap per colour /
+   size / label / mode, so a frame pays one drawImage per bar, as before. */
+function cleanBarSprite(hue, w, h, black, letter, finger, missed, dpr, pal) {
+  const wq = Math.round(w * 2) / 2, hq = Math.max(BAR_MIN_H, Math.round(h));
+  const key = `c|${pal.key}|${hue}|${wq}|${hq}|${black ? 1 : 0}|${letter}|${finger == null ? "" : finger}|${missed ? 1 : 0}|${dpr}`;
+  let sp = BAR_CACHE.get(key);
+  if (sp) return sp;
+  if (BAR_CACHE.size > 500) BAR_CACHE.clear();
+  const pad = BAR_PAD, sw = wq + pad * 2, sh = hq + pad * 2, dark = !!pal.dark;
+  const cv = document.createElement("canvas");
+  cv.width = Math.ceil(sw * dpr); cv.height = Math.ceil(sh * dpr);
+  const c = cv.getContext("2d");
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const r = Math.min(6, wq * 0.28, hq / 2);
+  const base = rgbOf(handInk(hue, dark)) || [40, 140, 200];
+  const col = black ? mix(base, [0, 0, 0], dark ? 0.14 : 0.12) : base;      // a black key's bar a shade deeper, as on the keys
+  if (missed) c.fillStyle = rgba(pal.muted, dark ? 0.42 : 0.34);
+  else { c.fillStyle = hexOf(col); c.shadowColor = dark ? "rgba(0,0,0,0.55)" : "rgba(20,20,19,0.2)"; c.shadowBlur = 3 * dpr; c.shadowOffsetY = 1 * dpr; }
+  roundRect(c, pad, pad, wq, hq, r); c.fill();
+  c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0;
+  if (!missed) {
+    // the leading edge: the moment to press (lighter on the dark stage, deeper on the light one)
+    c.save(); roundRect(c, pad, pad, wq, hq, r); c.clip();
+    c.fillStyle = dark ? "rgba(255,255,255,0.6)" : "rgba(0,0,0,0.26)"; c.fillRect(pad, pad + hq - 3, wq, 3);
+    c.restore();
+    const hasF = finger != null, txt = String(letter || "").replace("#", "♯");
+    if (txt || hasF) {
+      const ink = pal.label, cx = pad + wq / 2, bottom = pad + hq - 5.5;
+      const bd = Math.max(10.5, Math.min(17, wq - 3, hq - 7));
+      const lf = Math.max(9, Math.min(14, Math.round(wq * 0.54)));
+      c.textAlign = "center"; c.textBaseline = "middle";
+      c.font = `700 ${lf}px Prompt, sans-serif`;
+      const lw = txt ? c.measureText(txt).width : 0;
+      let lx = cx, ly = null, fx = cx, fy = null;
+      if (hasF && txt && wq >= lw + bd + 8 && hq >= bd + 7) { const tot = lw + 4 + bd; lx = cx - tot / 2 + lw / 2; fx = cx + tot / 2 - bd / 2; ly = fy = bottom - bd / 2; }
+      else if (hasF) { fy = bottom - bd / 2; if (txt && hq >= bd + lf + 11) ly = fy - bd / 2 - 2 - lf / 2; }
+      else if (txt) ly = bottom - lf / 2 - 1;
+      if (fy != null) {   // the finger: a small disc in the label colour, its number in the bar's colour
+        c.fillStyle = ink; c.beginPath(); c.arc(fx, fy, bd / 2, 0, Math.PI * 2); c.fill();
+        c.fillStyle = hexOf(col);
+        c.font = `800 ${Math.round(bd * 0.8)}px Prompt, sans-serif`;
+        c.fillText(String(finger), fx, fy + 0.6);
+      }
+      if (ly != null) { c.font = `700 ${lf}px Prompt, sans-serif`; c.fillStyle = ink; c.fillText(txt, lx, ly + 0.5); }
+    }
+  }
+  sp = { cv, w: sw, h: sh, pad, dpr };
+  BAR_CACHE.set(key, sp);
+  barBuilt++;
+  return sp;
+}
+/* A judgement in the clean look: small crisp words on a quiet pill (the card's colour, a hairline), never a glow or a flash. */
+function cleanJudgeSprite(kind, el, lang, dpr, pal) {
+  const k = `cj|${pal.key}|${lang}|${kind}|${el || ""}|${dpr}`;
+  let sp = TEXT_CACHE.get(k);
+  if (sp) return sp;
+  if (TEXT_CACHE.size > 160) TEXT_CACHE.clear();
+  const words = by(JUDGE_WORD, lang) || JUDGE_WORD.en;
+  const word = String(words[kind] || kind).replace(/!$/, "");
+  const col = kind === "perfect" ? hexOf(pal.accentInk) : kind === "great" ? handInk(198, pal.dark) : kind === "good" ? hexOf(pal.ink2) : hexOf(pal.muted);
+  const cv = document.createElement("canvas"), c = cv.getContext("2d");
+  const fs = kind === "perfect" ? 15 : 14, es = 11;
+  c.font = `700 ${fs}px ${FX_FONT}`; const ww = c.measureText(word).width;
+  const tail = el ? " · " + words[el] : "";
+  c.font = `600 ${es}px ${FX_FONT}`; const tw = tail ? c.measureText(tail).width : 0;
+  const ph = 26, pw = Math.ceil(ww + tw + 24), pad = 4, w = pw + pad * 2, h = ph + pad * 2;
+  cv.width = Math.ceil(w * dpr); cv.height = Math.ceil(h * dpr);
+  c.setTransform(dpr, 0, 0, dpr, 0, 0);
+  c.shadowColor = pal.dark ? "rgba(0,0,0,0.5)" : "rgba(20,20,19,0.12)"; c.shadowBlur = 3 * dpr; c.shadowOffsetY = 1 * dpr;
+  c.fillStyle = rgba(pal.card, 0.96); roundRect(c, pad, pad, pw, ph, ph / 2); c.fill();
+  c.shadowColor = "transparent"; c.shadowBlur = 0; c.shadowOffsetY = 0;
+  c.strokeStyle = rgba(pal.ink, pal.dark ? 0.14 : 0.1); c.lineWidth = 1; roundRect(c, pad + 0.5, pad + 0.5, pw - 1, ph - 1, (ph - 1) / 2); c.stroke();
+  c.textBaseline = "middle"; c.textAlign = "left";
+  let x = pad + 12;
+  c.font = `700 ${fs}px ${FX_FONT}`; c.fillStyle = col; c.fillText(word, x, pad + ph / 2 + 0.5); x += ww;
+  if (tail) { c.font = `600 ${es}px ${FX_FONT}`; c.fillStyle = hexOf(pal.muted); c.fillText(tail, x, pad + ph / 2 + 0.5); }
+  sp = { cv, w, h };
+  TEXT_CACHE.set(k, sp);
+  return sp;
+}
+/* a lane brightening as its note comes in, in the clean look: a soft wash of the hand's colour, normal blend (one bitmap per colour) */
+const LANE_TINT_CACHE = new Map();
+function laneTintSprite(color) {
+  let cv = LANE_TINT_CACHE.get(color);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = 8; cv.height = 128;
+  const c = cv.getContext("2d"), g = c.createLinearGradient(0, 128, 0, 0), rgb = rgbOf(color) || [128, 128, 128];
+  g.addColorStop(0, rgba(rgb, 0.9)); g.addColorStop(0.5, rgba(rgb, 0.25)); g.addColorStop(1, rgba(rgb, 0));
+  c.fillStyle = g; c.fillRect(0, 0, 8, 128);
+  LANE_TINT_CACHE.set(color, cv);
+  return cv;
+}
+/* Fever in the clean look: an accent tint along the top of the stage (one bitmap per accent), never a full-screen wash */
+const FEVER_TINT_CACHE = new Map();
+function feverTintSprite(accent) {
+  let cv = FEVER_TINT_CACHE.get(accent);
+  if (cv) return cv;
+  cv = document.createElement("canvas"); cv.width = 8; cv.height = 128;
+  const c = cv.getContext("2d"), g = c.createLinearGradient(0, 0, 0, 128), rgb = rgbOf(accent) || [217, 119, 87];
+  g.addColorStop(0, rgba(rgb, 0.22)); g.addColorStop(1, rgba(rgb, 0));
+  c.fillStyle = g; c.fillRect(0, 0, 8, 128);
+  FEVER_TINT_CACHE.set(accent, cv);
+  return cv;
+}
+/* a hit in the clean look: a short soft ripple on the lane where the bar landed (an ellipse that widens and fades in ~0.45 s) */
+function drawRipple(ctx, x, y, w, t, color) {
+  if (t < 0 || t >= 1) return;
+  const e = 1 - (1 - t) * (1 - t);
+  ctx.globalAlpha = 0.6 * (1 - t);
+  ctx.strokeStyle = color; ctx.lineWidth = 0.8 + 1.6 * (1 - t);
+  ctx.beginPath(); ctx.ellipse(x, y, Math.max(6, w * (0.45 + 0.8 * e)), 3 + 9 * e, 0, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
 }
 /* The glow on the hit-line over a key: under a note being held, and (pulsing gently) on the keys a practice run waits for. */
 const KEY_GLOW_CACHE = new Map();
@@ -592,6 +709,28 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songViewRef.current = nv; setSongViewState(nv); lsSet("tg_pa_view", nv);
     if (songRunRef.current) announce(nv === "sheet" ? "📖 Sheet music" : "☄ Falling notes");
   }
+  /* The look of the run (owner, 2026-12-12): "clean", the default, in the app's own colours and following its light / dark mode,
+     or "night", the neon city and the nine futuristic places at random (play-along-stage.ts). One choice per device
+     (tg_pa_look), made in the ready screen's "More options"; the stage is painted from it at Start. */
+  const [songLook, setSongLookState] = useState(() => readLookPref());
+  const songLookRef = useRef(songLook);
+  songLookRef.current = songLook;
+  function setSongLook(v) {
+    const nv = v === "night" ? "night" : "clean";
+    songLookRef.current = nv; setSongLookState(nv); writeLookPref(nv);
+  }
+  /* the clean stage's palette is read from the app's tokens once per bake; a change of light / dark mode (App.tsx sets
+     document.documentElement.dataset.theme) marks it stale, and the next frame reads it again and re-bakes once */
+  const stagePalRef = useRef(null);
+  const stagePalDirtyRef = useRef(true);
+  useEffect(() => {
+    let mo = null;
+    try {
+      mo = new MutationObserver(() => { stagePalDirtyRef.current = true; });
+      mo.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    } catch (e) {}
+    return () => { try { if (mo) mo.disconnect(); } catch (e) {} };
+  }, []);
   // the band's volume: 0 off, 1 soft, 2 normal, 3 full (play-along-band.ts)
   const [songBand, setSongBandState] = useState(() => { const v = Math.round(+lsGet("tg_pa_band", 2)); return v >= 0 && v <= 3 ? v : 2; });
   const songBandRef = useRef(songBand);
@@ -1396,7 +1535,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       ghost: () => !!songGhostDataRef.current,
       calib: () => ({ ...calibRef.current }),
       gfx: () => GFX_TIERS[gfxRef.current.tier],
-      bake: () => { const n = songNebulaRef.current; return n ? { ms: n.bakeMs, fx: !!n.spr, world: n.worldMs, prebaked: !!n.prebaked, sheet: !!n.sheet } : null; },
+      bake: () => { const n = songNebulaRef.current; return n ? { ms: n.bakeMs, fx: !!n.spr, world: n.worldMs, prebaked: !!n.prebaked, sheet: !!n.sheet, look: n.clean ? "clean" : "night", place: n.place, pal: n.clean && n.pal ? n.pal.key : null, dark: n.clean && n.pal ? !!n.pal.dark : null, bakes: n.bakes || 0, palBakes: n.palBakes || 0, key: n.key } : null; },
+      look: () => songLookRef.current,
+      setLook: (v) => setSongLook(v),
       view: () => ({ pref: songViewRef.current, sheet: sheetOn() }),
       setView: (v) => setSongView(v),
       gems: () => gemsDrawnRef.current,
@@ -1623,7 +1764,13 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // what a bar carries (the player's choice): a change simply asks for other cached bitmaps, built one a frame by the warm-up below
     const labMode = gameStore.get().songLabels || "both";
     const labN = labMode === "both" || labMode === "names", labF = labMode === "both" || labMode === "fingers";
-    const bakeKey = `${W}|${H}|${dpr}|${hand}|${range.baseOct}+${range.octs}|${noteScale}|${lanes.join(",")}|${fxLevel >= 2 ? 1 : 0}|${sheet ? "s" : "f"}`;
+    // the look (clean by default, night by choice) and, for the clean one, the app's colours: read once, again only after a
+    // change of light / dark mode (the observer marks them stale), so a mode change re-bakes the stage once
+    const clean = songLookRef.current !== "night";
+    if (clean && (stagePalDirtyRef.current || !stagePalRef.current)) { stagePalRef.current = readStagePalette(cv); stagePalDirtyRef.current = false; }
+    const pal = clean ? stagePalRef.current : null;
+    setStageLook(clean ? "clean" : "night", pal);
+    const bakeKey = `${W}|${H}|${dpr}|${hand}|${range.baseOct}+${range.octs}|${noteScale}|${lanes.join(",")}|${fxLevel >= 2 ? 1 : 0}|${sheet ? "s" : "f"}|${clean ? pal.key : "night"}`;
     const wheelX = W * 0.5, wheelY = H * 0.3, wheelR = Math.min(W * 0.42, H * 0.24);
     /* The world (sky, city, floor) is painted once per size and kept (play-along-stage.ts); a song only adds its lanes
        and hit-line to a copy of it. The ready screen has usually painted the world already, in the browser's idle
@@ -1640,7 +1787,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const octLines = []; for (let o = 1; o < range.octs; o++) octLines.push(o / range.octs);
       // the sheet view has no lanes, hit-line or receptors to add: the world itself is the stage (it is only ever read)
       const stage = sheet ? world.cv : composeStage(world, { hitY, noteScale, octLines, lanes: lanes.map((ln, i) => ({ cx: laneFrac[i].cx, w: laneFrac[i].w, hue: laneHues[i], black: ln.indexOf("#") > 0 })) });
-      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0 };
+      neb = songNebulaRef.current = { cv: stage, key: bakeKey, sheet, laneHues, warm: 0, world, win: world.win, winTop: world.winTop, hz: world.hz, wheel: world.wheel, spr: world.spr, prebaked, worldMs: world.bakeMs, bakeMs: performance.now() - bakeT0, clean, pal, laneInk: clean ? laneHues.map(h => pal.hand(h)) : null, place: clean ? -1 : stageThemeId(), bakes: ((songNebulaRef.current && songNebulaRef.current.bakes) || 0) + 1,
+        // the bakes a change of colours asked for (a mode switch, the look), apart from the ones a size or graphics-tier change asks for
+        palBakes: ((songNebulaRef.current && songNebulaRef.current.palBakes) || 0) + (!songNebulaRef.current || (songNebulaRef.current.clean && songNebulaRef.current.pal ? songNebulaRef.current.pal.key : "night") !== (clean ? pal.key : "night") ? 1 : 0) };
       // a bake is a long frame the player is not to blame for: keep the frame-rate
       // control from stepping the picture down over it
       frameStatRef.current.skip = 2;
@@ -1675,8 +1824,15 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       ctx.drawImage(neb.win, 0, neb.winTop, W, neb.win.height / dpr);
       ctx.globalAlpha = 1;
     }
-    if (fever) { ctx.fillStyle = "rgba(255,40,200,0.07)"; ctx.fillRect(0, 0, W, H); } // fever = the whole city overloads
-    if (fever && fxLevel >= 2) { // Fever rain: streaks of light falling through the city
+    // the clean look: Fever is an accent tint along the top of the stage (stronger in MEGA Fever) and the small badge above it
+    if (fever && neb.clean) {
+      const mega = songComboRef.current >= megaAt(songTotalRef.current);
+      ctx.globalAlpha = mega ? 1 : 0.65;
+      ctx.drawImage(feverTintSprite(neb.pal.hit), 0, 0, W, Math.max(40, H * 0.28));
+      ctx.globalAlpha = 1;
+    }
+    if (fever && !neb.clean) { ctx.fillStyle = "rgba(255,40,200,0.07)"; ctx.fillRect(0, 0, W, H); } // fever = the whole city overloads
+    if (fever && fxLevel >= 2 && !neb.clean) { // Fever rain: streaks of light falling through the city
       ctx.globalCompositeOperation = "lighter";
       ctx.strokeStyle = "rgba(150,240,255,0.35)"; ctx.lineWidth = 1;
       ctx.beginPath();
@@ -1690,7 +1846,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     // data motes: drifting sparks in the two sign colours, fever = overdrive (top level only)
     const drift = fever ? 0.06 : 0.012;
-    for (let si = 0; fxLevel >= 2 && si < songStarsRef.current.length; si++) {
+    for (let si = 0; fxLevel >= 2 && !neb.clean && si < songStarsRef.current.length; si++) {
       const s = songStarsRef.current[si];
       const tw = 0.5 + 0.5 * Math.sin(tSec * 1.4 + s.tw);
       ctx.globalAlpha = 0.2 + 0.55 * tw;
@@ -1709,20 +1865,36 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (dt > 0.55) break;
         if (dt > -0.1 && n.lane < nLane) near[n.lane] = Math.max(near[n.lane], 1 - Math.max(0, dt) / 0.55);
       }
-      ctx.globalCompositeOperation = "lighter";
-      for (let i = 0; i < nLane; i++) {
-        if (near[i] < 0.02) continue;
-        const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
-        ctx.globalAlpha = near[i] * 0.5;
-        ctx.drawImage(laneGlowSprite(neb.laneHues[i]), cx, hitY - H * 0.34, cw, H * 0.34);
+      if (neb.clean) {
+        // the clean look: a soft wash of the hand's colour up the lane, and the accent hit-line a touch firmer on the beat
+        for (let i = 0; i < nLane; i++) {
+          if (near[i] < 0.02) continue;
+          const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
+          ctx.globalAlpha = near[i] * (neb.pal.dark ? 0.2 : 0.14);
+          ctx.drawImage(laneTintSprite(neb.laneInk[i]), cx, hitY - H * 0.3, cw, H * 0.3);
+        }
+        if (beatF >= 0 && pulse > 0.02) {
+          ctx.globalAlpha = pulse * (downbeat ? 0.5 : 0.28);
+          ctx.fillStyle = neb.pal.hit;
+          ctx.fillRect(0, hitY - 2.5, W, 5);
+        }
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.globalCompositeOperation = "lighter";
+        for (let i = 0; i < nLane; i++) {
+          if (near[i] < 0.02) continue;
+          const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
+          ctx.globalAlpha = near[i] * 0.5;
+          ctx.drawImage(laneGlowSprite(neb.laneHues[i]), cx, hitY - H * 0.34, cw, H * 0.34);
+        }
+        if (beatF >= 0 && pulse > 0.02) {
+          ctx.globalAlpha = pulse * (downbeat ? 0.55 : 0.3);
+          ctx.fillStyle = "rgba(255,120,235,1)";
+          ctx.fillRect(0, hitY - 3.5, W, 7);
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
       }
-      if (beatF >= 0 && pulse > 0.02) {
-        ctx.globalAlpha = pulse * (downbeat ? 0.55 : 0.3);
-        ctx.fillStyle = "rgba(255,120,235,1)";
-        ctx.fillRect(0, hitY - 3.5, W, 7);
-      }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
     }
     // ── the beat grid, scrolling with the notes: a line on every beat and a thicker one (three lines) on the bar, all in
     //    ONE stroked path. Behind the bars, and not in the sheet view. ──
@@ -1736,7 +1908,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
           ctx.moveTo(0, gy); ctx.lineTo(W, gy);
           if ((((k - pk) % bpb) + bpb) % bpb === 0) { ctx.moveTo(0, gy - 1); ctx.lineTo(W, gy - 1); ctx.moveTo(0, gy + 1); ctx.lineTo(W, gy + 1); }
         }
-        ctx.strokeStyle = "rgba(200,220,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
+        ctx.strokeStyle = neb.clean ? neb.pal.grid : "rgba(200,220,255,0.2)"; ctx.lineWidth = 1; ctx.stroke();
       }
     }
     // A note is missed once the late edge of its window has passed (the
@@ -1774,6 +1946,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       nextSeenRef.current = { r: nbR, l: nbL };
       publishNextKeys({ right: nbR, left: nbL });
     }
+    // the bar's bitmap in the run's look (the clean one carries the mode's palette in its cache key)
+    const barOf = (hue, w, h, black, letter, finger, missed, dp) => neb.clean ? cleanBarSprite(hue, w, h, black, letter, finger, missed, dp, neb.pal) : barSprite(hue, w, h, black, letter, finger, missed, dp);
     /* Warm-up: a bar's bitmap is built the first time it is needed, and several new ones in one frame (a chord, the first
        screenful) would make that frame long. So during the count-in and after it the frame walks the song ahead of the
        music and builds at most ONE bitmap a frame, until every bar of this run exists. */
@@ -1785,7 +1959,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (n.skip) continue;
         const f = laneFrac[n.lane]; if (!f) continue;
         const black = n.note.indexOf("#") > 0;
-        barSprite(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, labN ? pcOf(n.note) : "", labF ? n.finger : null, false, sdpr);
+        barOf(handHue(n.hand), Math.max(8, f.w * W - (black ? 1 : 3)), Math.max(BAR_MIN_H, n.durSec * pxPerSec), black, labN ? pcOf(n.note) : "", labF ? n.finger : null, false, sdpr);
       }
     }
     // The bars, far ones first so the note that is due next is never covered: one cached bitmap each.
@@ -1799,7 +1973,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const y = (songTime - n.t) / SONG_LEAD * hitY;
       const h = Math.max(BAR_MIN_H, n.durSec * pxPerSec);
       const x0 = f.cx * W - w / 2, top = y - h, hue = handHue(n.hand);
-      const sp = barSprite(hue, w, h, black, n.missed || !labN ? "" : pcOf(n.note), n.missed || !labF ? null : n.finger, !!n.missed, sdpr);
+      const sp = barOf(hue, w, h, black, n.missed || !labN ? "" : pcOf(n.note), n.missed || !labF ? null : n.finger, !!n.missed, sdpr);
       if (gemLog) gemLog.push({ note: n.note, hand: n.hand, held: !!n.hit, x: f.cx * W, w, y, h, hitY, t: n.t });
       if (n.hit) {
         // Held: what is left of the bar drains into the hit-line until the note's own end, with a glow on the line over
@@ -1808,13 +1982,19 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (vh > 0.5) {
           const srcH = Math.max(1, Math.min(sp.cv.height, Math.round((sp.pad + vh) * sp.dpr)));
           ctx.drawImage(sp.cv, 0, 0, sp.cv.width, srcH, x0 - sp.pad, top - sp.pad, sp.w, sp.pad + vh);
-          ctx.globalCompositeOperation = "lighter";
-          ctx.globalAlpha = 0.4;
-          ctx.drawImage(sp.cv, 0, 0, sp.cv.width, srcH, x0 - sp.pad, top - sp.pad, sp.w, sp.pad + vh);
-          ctx.globalAlpha = 0.85;
-          ctx.drawImage(keyGlowSprite(hue), f.cx * W - kw * 1.25, hitY - 17, kw * 2.5, 26);
-          ctx.globalAlpha = 1;
-          ctx.globalCompositeOperation = "source-over";
+          if (neb.clean) {
+            // the clean look: the key's own colour sits on the hit-line under the note while it is held — no glow
+            ctx.fillStyle = neb.pal.hand(hue);
+            ctx.fillRect(f.cx * W - kw / 2 + 1, hitY - 2.5, kw - 2, 5);
+          } else {
+            ctx.globalCompositeOperation = "lighter";
+            ctx.globalAlpha = 0.4;
+            ctx.drawImage(sp.cv, 0, 0, sp.cv.width, srcH, x0 - sp.pad, top - sp.pad, sp.w, sp.pad + vh);
+            ctx.globalAlpha = 0.85;
+            ctx.drawImage(keyGlowSprite(hue), f.cx * W - kw * 1.25, hitY - 17, kw * 2.5, 26);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = "source-over";
+          }
         }
         continue;
       }
@@ -1824,16 +2004,31 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     gemsDrawnRef.current = gemsDrawn;
     // practice: the song is waiting — a gentle pulse on the hit-line over every key of the chord it waits for (about once a second)
     if (!sheet && pr && pr.waitSince && pr.waitList) {
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.4 + 0.35 * (0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 0.9));
-      for (const wn of pr.waitList) {
-        if (wn.hit) continue;
-        const f = laneFrac[wn.lane]; if (!f) continue;
-        const kw = f.w * W;
-        ctx.drawImage(keyGlowSprite(handHue(wn.hand)), f.cx * W - kw * 1.4, hitY - 22, kw * 2.8, 34);
+      const breathe = 0.5 + 0.5 * Math.sin(tSec * Math.PI * 2 * 0.9);
+      if (neb.clean) {
+        // the clean look: the waiting key's own colour, breathing on the hit-line and a soft wash up its lane
+        for (const wn of pr.waitList) {
+          if (wn.hit) continue;
+          const f = laneFrac[wn.lane]; if (!f) continue;
+          const kw = f.w * W, ink = neb.pal.hand(handHue(wn.hand));
+          ctx.globalAlpha = (0.1 + 0.12 * breathe);
+          ctx.drawImage(laneTintSprite(ink), f.cx * W - kw / 2, hitY - H * 0.22, kw, H * 0.22);
+          ctx.globalAlpha = 0.55 + 0.4 * breathe;
+          ctx.fillStyle = ink; ctx.fillRect(f.cx * W - kw / 2 + 1, hitY - 3, kw - 2, 6);
+        }
+        ctx.globalAlpha = 1;
+      } else {
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = 0.4 + 0.35 * breathe;
+        for (const wn of pr.waitList) {
+          if (wn.hit) continue;
+          const f = laneFrac[wn.lane]; if (!f) continue;
+          const kw = f.w * W;
+          ctx.drawImage(keyGlowSprite(handHue(wn.hand)), f.cx * W - kw * 1.4, hitY - 22, kw * 2.8, 34);
+        }
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = "source-over";
       }
-      ctx.globalAlpha = 1;
-      ctx.globalCompositeOperation = "source-over";
     }
     // ── a hit: a dart leaves the hit-line and bursts just above it. Short and small on purpose (it must never hide the next
     //    note), bigger for a Perfect than for a Good, and drawn from cached bitmaps. ──
@@ -1843,13 +2038,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const rx = (laneFrac[r.lane] || { cx: 0.5 }).cx * W, rTop = hitY - 52 * gs;
       if (t >= 1) {
         songBlastsRef.current.push({
-          x: rx, y: rTop, t0: now, dur: 300, hue: r.hue, big: r.big, g: gs,
+          x: rx, y: rTop, t0: now, dur: 300, hue: r.hue, big: r.big, g: gs, lane: r.lane, born: r.t0,
           parts: Array.from({ length: 10 }, (_, k) => ({ a: (k / 10) * Math.PI * 2 + (Math.random() - 0.5) * 0.5, sp: 34 + Math.random() * (r.big ? 60 : 40), sz: 2 + Math.random() * 2.5 })),
         });
         fx(() => playBoom(r.big)); // 💥 the payoff
         continue;
       }
       liveRockets.push(r);
+      if (neb.clean) { const lw = ((laneFrac[r.lane] || { w: 1 / 14 }).w) * W; drawRipple(ctx, rx, hitY, lw, (now - r.t0) / 450, neb.pal.hand(r.hue)); continue; }
       const ry = hitY + (rTop - hitY) * t;
       ctx.globalCompositeOperation = "lighter";
       ctx.drawImage(dartSprite(r.hue), rx - 16 * gs, ry - 16 * gs, 32 * gs, 64 * gs);
@@ -1862,6 +2058,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const t = (now - b.t0) / b.dur;
       if (t >= 1) continue;
       liveBlasts.push(b);
+      if (neb.clean) { const lw = ((laneFrac[b.lane] || { w: 1 / 14 }).w) * W; drawRipple(ctx, b.x, hitY, lw, (now - (b.born || b.t0 - 150)) / 450, neb.pal.hand(b.hue)); continue; }
       const fade = 1 - t, gs = b.g || 1;
       ctx.globalCompositeOperation = "lighter";
       const cr = 24 * gs * (0.5 + t);
@@ -1893,15 +2090,21 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (fl && fl.until > now) {
         const a = (fl.until - now) / 220;
         const f = laneFrac[i], cw = f.w * W, cx = f.cx * W - cw / 2;
-        ctx.fillStyle = fl.ok ? `rgba(215,245,255,${0.4 * a})` : `rgba(255,60,90,${0.46 * a})`;
-        ctx.fillRect(cx, hitY - 42, cw, 50);
+        if (neb.clean) {   // a soft wash of the hand's colour on a hit, a grey one on a note that went by (red stays "wrong key")
+          ctx.globalAlpha = (fl.ok ? 0.16 : 0.14) * a;
+          ctx.drawImage(laneTintSprite(fl.ok ? neb.laneInk[i] : hexOf(neb.pal.muted)), cx, hitY - 40, cw, 40);
+          ctx.globalAlpha = 1;
+        } else {
+          ctx.fillStyle = fl.ok ? `rgba(215,245,255,${0.4 * a})` : `rgba(255,60,90,${0.46 * a})`;
+          ctx.fillRect(cx, hitY - 42, cw, 50);
+        }
       }
     }
     { // a stray key that has no lane: the red flicker over that very key
       const kf = songKeyFlashRef.current;
       if (kf && kf.until > now) {
         const kb = gpKeyBox(kf.note, range.baseOct, range.octs);
-        if (kb) { ctx.fillStyle = `rgba(255,60,90,${0.46 * (kf.until - now) / 150})`; ctx.fillRect(kb.left / 100 * W, hitY - 42, kb.width / 100 * W, 50); }
+        if (kb) { ctx.fillStyle = `rgba(${neb.clean ? "214,69,58" : "255,60,90"},${(neb.clean ? 0.3 : 0.46) * (kf.until - now) / 150})`; ctx.fillRect(kb.left / 100 * W, hitY - 42, kb.width / 100 * W, 50); }
       }
     }
     // ── hit effects: the judge word and the score at the lane, sparks and
@@ -1925,17 +2128,18 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         const f = (e.lane != null && laneFrac[e.lane]) || null;
         const lx = f ? f.cx * W : W / 2;
         const hue = f ? neb.laneHues[e.lane] : 300;
+        if (neb.clean && (e.k === "spark" || e.k === "ring")) continue;   // the clean look: the ripple on the lane is the whole effect
         if (e.k === "judge") {
-          const spr = judgeSprite(e.kind, e.el, lang, sdpr);
+          const spr = neb.clean ? cleanJudgeSprite(e.kind, e.el, lang, sdpr, neb.pal) : judgeSprite(e.kind, e.el, lang, sdpr);
           const ease = 1 - (1 - t) * (1 - t);
-          const sc = e.kind === "perfect" ? 1 + 0.22 * Math.max(0, 1 - t * 5) : 1;
+          const sc = e.kind === "perfect" && !neb.clean ? 1 + 0.22 * Math.max(0, 1 - t * 5) : 1;
           const w = spr.w * sc, h = spr.h * sc;
           ctx.globalAlpha = Math.min(1, t / 0.12) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1);
           ctx.drawImage(spr.cv, W / 2 - w / 2, jy + 5 * (1 - ease) - h / 2, w, h);
         } else if (e.k === "pop") {
           const ease = 1 - (1 - t) * (1 - t);
           ctx.globalAlpha = Math.min(1, t / 0.12) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 : 1) * 0.9;
-          drawNumberPop(ctx, e.text, e.perfect, sdpr, W / 2, jy + 30 - 6 * ease);
+          drawNumberPop(ctx, e.text, e.perfect, sdpr, W / 2, jy + (neb.clean ? 32 : 30) - 6 * ease, neb.clean ? neb.pal : null);
         } else if (e.k === "spark") {
           ctx.globalCompositeOperation = "lighter";
           ctx.fillStyle = `hsl(${hue},100%,70%)`;
@@ -2845,12 +3049,18 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (!size) return;                                                   // a screen this app has not run a song on yet
       const dpr = Math.min(GFX_TIERS[gfxRef.current.tier], window.devicePixelRatio || 1);
       let world = null;
-      try { world = paintWorld(size[0], size[1], dpr, !reducedMotion() && gfxRef.current.tier === 0, 1); } catch (e) { return; }
+      try {
+        // the same look and colours the frame will ask for at Start, so Start finds the world painted
+        const clean = songLookRef.current !== "night";
+        if (clean && (stagePalDirtyRef.current || !stagePalRef.current)) { stagePalRef.current = readStagePalette(songCanvasRef.current); stagePalDirtyRef.current = false; }
+        setStageLook(clean ? "clean" : "night", clean ? stagePalRef.current : null);
+        world = paintWorld(size[0], size[1], dpr, !reducedMotion() && gfxRef.current.tier === 0, 1);
+      } catch (e) { return; }
       if (!world) idle(slice);
     };
     idle(slice);
     return () => { dead = true; if (h != null) { try { hasIdle ? cancelIdleCallback(h) : clearTimeout(h); } catch (e) {} } };
-  }, [songOpen, songPhase, playAlongHand, songView]);
+  }, [songOpen, songPhase, playAlongHand, songView, songLook]);
   songLoopRef.current = songLoop;
   songInputRef.current = handleSongInput;
   startSetlistRef.current = startSetlist;
@@ -2870,7 +3080,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest,
     songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef,
     chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand,
-    pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx,
+    pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx,
     songIntro, startIntro, skipIntro,
     drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf };
 }
