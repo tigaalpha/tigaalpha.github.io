@@ -191,7 +191,7 @@ window.__run = async function (cfg) {
   }
   await done;
   if (measure) return { spRms: Math.sqrt(spSumSq / Math.max(1, spCnt)) };
-  return { notes: totalNotes, dropped, hits: st.hits, micHits: st.micHits, wrong: st.wrong, wrongList: st.wrongList, strays: st.strays, missed: st.missed, dets: st.dets, micSafeFrames: st.micSafeFrames, frames: st.frames };
+  return { notes: totalNotes, dropped, hits: st.hits, micHits: st.micHits, wrong: st.wrong, wrongList: st.wrongList, strays: st.strays, missed: st.missed, dets: st.dets, micSafeFrames: st.micSafeFrames, frames: st.frames, sampled: { ...SMP._stats.by } };
 };
 
 /* The detector on its own: a piano through createMonoDetector, frame by frame. */
