@@ -232,7 +232,8 @@ const pickFirst = async (page) => {   // step 1 the type (when the stage has typ
   // a round with the lights on: the lit key each time, with `wrong` wrong presses spread over the first notes (15 notes: 6 wrong presses give 71%)
   const playLit = async (wrong = 0) => {
     for (let i = 0, left = wrong; i < 80 && !(await page.$(".practiceov .presultwrap")); i++) {
-      if (left > 0) { left--; await page.evaluate(() => { const lit = document.querySelector(".practiceov .pk.lit"); const k = [...document.querySelectorAll(".practiceov .pk.w")].find(x => x !== lit); if (k) for (const t of ["pointerdown", "pointerup"]) k.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1 })); }); await page.waitForTimeout(110); }
+      // a wrong press is a white key with ANOTHER note name than the lit one (the same name an octave away is accepted as right: in G Major the first white key, C, is right for the fourth note)
+      if (left > 0) { left--; await page.evaluate(() => { const nm = (e) => ((e && e.querySelector(".kn")) || {}).textContent || ""; const lit = document.querySelector(".practiceov .pk.lit"); const k = [...document.querySelectorAll(".practiceov .pk.w")].find(x => x !== lit && nm(x) !== nm(lit)); if (k) for (const t of ["pointerdown", "pointerup"]) k.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1 })); }); await page.waitForTimeout(110); }
       if (!(await tapEl(".practiceov .pk.lit"))) await page.waitForTimeout(150);
       await page.waitForTimeout(100);
     }
@@ -280,9 +281,14 @@ const pickFirst = async (page) => {   // step 1 the type (when the stage has typ
 
   // a second scale is the second use
   await press(".practiceexit");
-  await boot(page);
-  await openCard(page, "scale"); await closeTips();
-  if (!(await page.$(".keygrid"))) { await page.locator(".keypanel button").first().click(); await page.waitForTimeout(450); }
+  await boot(page);   // a reload: the session lived in memory only
+  // the app comes back to the lesson that was open (C Major), not to the Pathway: go back to the key tiles as a learner would
+  await closeTips();
+  if (await has(page, ".senseiback")) { await page.click(".senseiback"); await page.waitForTimeout(800); }
+  await closeTips();
+  if (!(await has(page, ".keypanel"))) await openCard(page, "scale");
+  await closeTips();
+  if (!(await has(page, ".keygrid"))) { await page.locator(".keypanel button").first().click(); await page.waitForTimeout(450); }
   await closeTips(); await page.locator(".keygrid .keybtn").nth(1).click(); await page.waitForTimeout(1500);   // G
   ok((await uses(page)) === "2", "a second scale (G Major) is the second use");
   await press(".practicebtn");
