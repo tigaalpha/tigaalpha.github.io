@@ -1,10 +1,10 @@
-/* band-samples.ts — a small sampler for the Play Along backing band (owner, 2026-10-31: "the backing track is still not as good as flowkey /
-   Simply Piano; at least make it as good, or we cannot compete").
+/* band-samples.ts — a small sampler for the Play Along backing band (owner, 2026-10-31: the backing track has to be as good as the
+   produced backing tracks of the leading piano-learning apps, or we cannot compete).
 
-   A band built only from oscillators and noise sounds like a synthesiser, whatever the arrangement. The competitors play recorded or
-   sampled instruments. This module plays real instrument samples (the FluidR3_GM soundfont, CC BY 3.0, see public/band-samples/CREDITS.md and
-   scripts/build-band-samples.mjs) through the band's own bus: only every third note of each instrument is kept, and the nearest kept note
-   is bent by at most one semitone with playbackRate.
+   A band built only from oscillators and noise sounds like a synthesiser, whatever the arrangement; a produced backing track plays
+   recorded or sampled instruments. This module plays real instrument samples (the FluidR3_GM soundfont, CC BY 3.0, see
+   public/band-samples/CREDITS.md and scripts/build-band-samples.mjs) through the band's own bus: only every third note of each
+   instrument is kept, and the nearest kept note is bent by at most one semitone with playbackRate.
 
    Rules this file obeys:
    - NOTHING is fetched from a third party: the files are the app's own (public/band-samples/), fetched when a song with a backing track is
@@ -167,8 +167,11 @@ export type SampleNote = { stop: (when?: number) => void; nodes: AudioNode[] };
 /* One note: `midi` pitch, starting at `when` on the audio clock, held for `dur` seconds, `vel` 0..1 loudness (linear gain), sent to `dest`.
    attack / release in seconds. Returns null when the instrument is not loaded or the pitch is out of reach. */
 /* o.rate: play the nearest kept note at this rate instead of bending it to `midi` (a drum tuned up or down a little);
-   o.trim: start at the sound's own onset (sampleOnset) instead of the first decoded sample. */
-export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean; detune?: AudioNode | null; lp?: number } = {}): SampleNote | null {
+   o.trim: start at the sound's own onset (sampleOnset) instead of the first decoded sample;
+   o.shelf: [Hz, dB], a high shelf between the sample and its gain: what is above the corner is turned down (or up) by that much. It is
+   how a softer note is made a darker one without its level moving much (the corner sits above the note's first partials);
+   o.hp: a high-pass corner in Hz (12 dB an octave, no peak): what a cymbal is given so that nothing of it lies where a pitch is read. */
+export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string, midi: number, when: number, dur: number, vel = 0.8, o: { attack?: number; release?: number; rate?: number; trim?: boolean; detune?: AudioNode | null; lp?: number; shelf?: [number, number] | null; hp?: number } = {}): SampleNote | null {
   const inst = _insts.get(name);
   if (!inst) return null;
   let best = inst.notes[0], d = 1e9;
@@ -193,8 +196,11 @@ export function playSample(ctx: BaseAudioContext, dest: AudioNode, name: string,
   /* o.detune: a node (an LFO through a gain, in cents) that bends the note while it sounds: a vibrato for a sample that has none.
      o.lp: a low-pass corner in Hz between the sample and its gain: a softer hit is a darker one. */
   if (o.detune && (src as any).detune) { try { o.detune.connect((src as any).detune); } catch (_e) { /* no detune on this source */ } }
-  if (o.lp && o.lp < 18000 && (ctx as any).createBiquadFilter) { const lp = (ctx as any).createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.lp; lp.Q.value = -3;   /* a browser reads a low-pass's Q in dB: -3 is a plain roll-off with no peak under the corner (0.5 was a +1.6 dB bump) */ src.connect(lp); lp.connect(g); }
-  else src.connect(g);
+  let tail: AudioNode = src;
+  if (o.hp && o.hp > 20 && (ctx as any).createBiquadFilter) { const hp = (ctx as any).createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = o.hp; hp.Q.value = -3; tail.connect(hp); tail = hp; }
+  if (o.lp && o.lp < 18000 && (ctx as any).createBiquadFilter) { const lp = (ctx as any).createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.lp; lp.Q.value = -3;   /* a browser reads a low-pass's Q in dB: -3 is a plain roll-off with no peak under the corner (0.5 was a +1.6 dB bump) */ tail.connect(lp); tail = lp; }
+  if (o.shelf && Math.abs(o.shelf[1]) >= 0.25 && o.shelf[0] < 16000 && (ctx as any).createBiquadFilter) { const sh = (ctx as any).createBiquadFilter(); sh.type = "highshelf"; sh.frequency.value = Math.max(60, o.shelf[0]); sh.gain.value = Math.max(-24, Math.min(18, o.shelf[1])); tail.connect(sh); tail = sh; }
+  tail.connect(g);
   g.connect(dest);
   if (skip > 0) src.start(t0, skip); else src.start(t0);
   try { src.stop(tEnd + rel + 0.05); } catch (_e) { /* already scheduled */ }
