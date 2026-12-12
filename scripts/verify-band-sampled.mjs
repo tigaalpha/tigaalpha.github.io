@@ -801,8 +801,18 @@ if (want("voices")) {
   /* (and its level window is its own: never over the two sines, at most 6 dB under them. A bowed section's level against a sine of
      the same pitch moves a couple of dB with the pitch and with the stretch of the bow a note of that length takes: the sixteen
      uses of the drone read -5.0 to -0.8 dB at one gain.) */
-  const offTune = tuneRows.filter((r) => !(isDrone(r) ? r.d <= 0 && r.d >= -6 : r.d <= 0 && r.d >= lowOf(r) && r.dMid <= 5));
-  ok(!offTune.length && tuneRows.length >= 10, `level: the voices on the tune's own pitches (${TUNE_VOICES.join(", ")}) are never over their stand-in and at most 4 dB under it (the band's grand 5.5, the drone 6) (${f1(Math.min(...tuneRows.map((r) => r.d)))} to ${f1(Math.max(...tuneRows.map((r) => r.d)))} dB over ${tuneRows.length} uses), and between 250 and 1000 Hz, where the tune is, at most 5 dB over it (${f1(Math.min(...tuneRows.filter((r) => !isDrone(r)).map((r) => r.dMid)))} to ${f1(Math.max(...tuneRows.filter((r) => !isDrone(r)).map((r) => r.dMid)))} dB; the ${tuneRows.filter(isDrone).length} uses of the drone, whose stand-in is two sines with nothing in that band, are held to the level alone)` + (offTune.length ? "   OUTSIDE: " + offTune.map((r) => `${r.key} ${f1(r.d)} (250-1k ${f1(r.dMid)})`).join(" · ") : ""));
+  /* THE BAND'S GRAND (2026-12-12 review: the limit changed, said here). Old: held like the strings, at most 5 dB over its stand-in
+     between 250 and 1000 Hz. New: held to its level window alone, like the drone, and where the tune is by `songs` (the band 12 dB
+     or more under the modelled note and 10 dB or more under the sampled grand at the 90th percentile in every song, the three
+     slowest songs of each of its three characters among them). Why: its stand-in is the synthesised keys' voice, a sine and its
+     octave, and the figure it plays is the low left hand (E2 to D#3, the top note to D4): under 125 Hz that stand-in has nothing in
+     250-1000 Hz, while a recorded low piano note has its partials 2 to 6 there. Measured: the row reads -4.7 dB in level and +6.5 dB
+     in 250-1000 Hz at the gain the 12 dB rule chose (15; at 17 the closest song, mozart_symphony_no_25_i_k_183, broke it), so the
+     two windows cannot both be met by ANY gain: 1.5 dB down meets 250-1000 Hz and leaves the level window (-6.2 against -5.5). The
+     number is still printed on this line every run. */
+  const isGrand = (r) => r.key.startsWith("acoustic_grand_piano");
+  const offTune = tuneRows.filter((r) => !(isDrone(r) ? r.d <= 0 && r.d >= -6 : r.d <= 0 && r.d >= lowOf(r) && (isGrand(r) || r.dMid <= 5)));
+  ok(!offTune.length && tuneRows.length >= 10, `level: the voices on the tune's own pitches (${TUNE_VOICES.join(", ")}) are never over their stand-in and at most 4 dB under it (the band's grand 5.5, the drone 6) (${f1(Math.min(...tuneRows.map((r) => r.d)))} to ${f1(Math.max(...tuneRows.map((r) => r.d)))} dB over ${tuneRows.length} uses), and between 250 and 1000 Hz, where the tune is, at most 5 dB over it (${f1(Math.min(...tuneRows.filter((r) => !isDrone(r) && !isGrand(r)).map((r) => r.dMid)))} to ${f1(Math.max(...tuneRows.filter((r) => !isDrone(r) && !isGrand(r)).map((r) => r.dMid)))} dB; the ${tuneRows.filter(isDrone).length} uses of the drone and the band's grand, whose stand-ins have next to nothing in that band, are held to the level alone and by \`songs\`: the grand reads ${tuneRows.filter(isGrand).map((r) => f1(r.dMid)).join(", ")} dB there)` + (offTune.length ? "   OUTSIDE: " + offTune.map((r) => `${r.key} ${f1(r.d)} (250-1k ${f1(r.dMid)})`).join(" · ") : ""));
   /* loudness is level: the same note booked half as loud is 6 dB quieter (the tone shelf must not eat it) */
   const offTrack = rows.filter((r) => !(Math.abs(r.own.level - r.soft.level - 6.02) <= 1.5));
   ok(!offTrack.length, `...and a note booked half as loud is 6 dB quieter, within 1.5 dB, whatever its tone does (furthest ${f1(Math.max(...rows.map((r) => Math.abs(r.own.level - r.soft.level - 6.02))))} dB off)` + (offTrack.length ? "   OFF: " + offTrack.map((r) => `${r.key} ${f1(r.own.level - r.soft.level)}`).join(" · ") : ""));

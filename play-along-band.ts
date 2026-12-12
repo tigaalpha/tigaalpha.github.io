@@ -239,9 +239,14 @@ const DRUM_HP = { 42: 3000, 46: 3000, 49: 3000, 51: 3000, 54: 3000 };
    back (a part of the shelf's dB, measured per instrument: scripts/verify-band-sampled.mjs prints how a note four times as loud
    tracks), so a soft note is darker and as loud as it was booked.
    TONE: instrument -> [the shelf's corner as a multiple of the note's pitch, the loudness at which the recording plays as it is, the
-   part of the shelf's dB given back as level]. DRUM_TONE: drum key -> [corner in Hz, the same part]; a drum plays out at 0.8. */
+   part of the shelf's dB given back as level]. DRUM_TONE: drum key -> [corner in Hz, the same part]; a drum plays out at 0.8.
+   (2026-12-12 review · the recorded staccato brass plays as recorded from 0.08, not 0.06: at the Fever stab's own loudness, 0.045 x
+   the arc, it was the brightest voice of a jazz band (centroid 868 Hz against its stand-in's 523) and, with the recorded kit, put
+   the sampled jazz band 1.1 dB over the synthesised one between 800 and 2500 Hz, the player's octave, where 1.0 is allowed;
+   scripts/verify-band-sampled.mjs DIAG=jazz: the brass +0.5 dB there, the kit +0.6. A stab is now 2.5 dB darker above 2.5 times
+   its pitch at that loudness; a harder one is still brighter.) */
 const TONE = {
-  strings_ens: [3, 0.06, 0.3], strings_reg: [3, 0.06, 0.3], strings_trem: [3, 0.06, 0.3], brass_stab: [2.5, 0.06, 0.34], horn_sus: [2.5, 0.06, 0.3],
+  strings_ens: [3, 0.06, 0.3], strings_reg: [3, 0.06, 0.3], strings_trem: [3, 0.06, 0.3], brass_stab: [2.5, 0.08, 0.34], horn_sus: [2.5, 0.06, 0.3],
   flute_vib: [1.6, 0.03, 0.1], oboe_vib: [4, 0.03, 0.25],
   acoustic_guitar_nylon: [1.5, 0.05, 0.34], harp_real: [1.2, 0.05, 0.2], strings_pizz: [1.2, 0.03, 0.38], strings_pizz_rr: [1.2, 0.03, 0.38], glockenspiel: [1.5, 0.04, 0.55],
   electric_piano_1: [1.5, 0.04, 0.35], acoustic_grand_piano: [2.5, 0.03, 0.12], timpani: [2.5, 0.8, 0.06], timpani_rr: [2.5, 0.8, 0.06],
@@ -2197,7 +2202,7 @@ export function createBand(opts) {
            and carol's p90 to −12.0 dB), so the level went back to where it was.
            The brightness stays; the loudness does not. */
         const pad = kit && kit.pad === "strings" ? { v: 0.044, cutoff: 3600 }     // a string pad opens up over the same notes (0.031 while the pad sat in root position inside the tune and the classical waltz measured -11.7 dB under the player; with the voicing leaving the tune's own pitches free it is 0.044 and the worst string style measures -13.3 dB)
-          : kit && kit.pad === "continuo" ? { v: 0.036, cutoff: 3800 }
+          : kit && kit.pad === "continuo" ? { v: 0.043, cutoff: 3800 }      // (2026-12-12 review: 0.036 -> 0.043, +1.5 dB. With the recorded section in it (levelled under its saw stand-in, SAMPLE_K) the Baroque band, which has no drum kit, read 13.6 LU under a busy player's part (d_scarlatti_sonata_in_c_major, where 5 to 13 is held: verify-band-sampled.mjs `songs`, "heard"); its closest song to the 12 dB rule was 6.7 dB inside it)
           : kit && (kit.pad === "softpad" || kit.pad === "pad") ? { v: 0.03, cutoff: 2400 }
           : { v: 0.04, cutoff: 3100 };                                        // the band as it was before M2
         if (finale && !big) {

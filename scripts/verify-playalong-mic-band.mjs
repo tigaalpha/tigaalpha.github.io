@@ -143,19 +143,42 @@ ok(taps.every(r => r.hits === r.notes && r.wrong === 0) && taps.every(r => r.mic
 {
   const MF = JSON.parse(fs.readFileSync(path.resolve("public/band-samples/manifest.json"), "utf8")).instruments;
   const setOf = (name) => { const notes = {}; for (const n of MF[name].notes) notes[n] = fs.readFileSync(path.resolve("public/band-samples", name, n + ".mp3")).toString("base64"); return { bend: MF[name].bend || 1.5, notes }; };
-  const SETS = Object.fromEntries(["strings_ens", "strings_trem", "strings_pizz", "strings_pizz_rr"].map((n) => [n, setOf(n)]));
-  const REAL = [["tense", "classical"], ["nostalgic", "romantic"], ["mysterious", "impressionism"], ["playful", "classical"], ["", "baroque"]];
+  /* (2026-12-12 review: EVERY set the song asks for is decoded, not the strings alone: the recorded horn, oboe, harp, brass, flute,
+     glockenspiel, timpani, the basses, the drum kit and the band's grand are in front of the detector too. bandSampleNames() of the
+     real band says which, for each style and mood below; the band's grand is added to every one.) */
+  const namesOf = await (async () => {
+    const dir = path.resolve("node_modules/.cache/pa-mic-names"); fs.mkdirSync(dir, { recursive: true });
+    const stub = path.join(dir, "me-stub.js");
+    fs.writeFileSync(stub, "export let _sfxMuted = false, _micSafe = false; export function audioBus() { return { ac: null, bus: null }; } export function _accMarkSuppress() {} export function hfPing() {} export function playCrowd() {} export function _accNoise() { return null; }\n");
+    const out = path.join(dir, "names.mjs");
+    await build({ stdin: { contents: 'export { bandSampleNames } from "./play-along-band"; export { MOOD_DEVICES } from "./play-along-mood";', resolveDir: process.cwd(), loader: "ts" }, bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "error",
+      plugins: [{ name: "me", setup(b) { b.onResolve({ filter: /music-engine$/ }, () => ({ path: stub })); } }] });
+    const m = await import(pathToFileURL(out).href + "?" + Date.now());
+    return (style, mood) => [...new Set([...m.bandSampleNames(style, mood ? { dev: m.MOOD_DEVICES[mood] } : null), "acoustic_grand_piano"])];
+  })();
+  const CACHE = {}, setsFor = (names) => Object.fromEntries(names.map((n) => [n, CACHE[n] || (CACHE[n] = setOf(n))]));
+  const REAL = [["tense", "classical"], ["nostalgic", "romantic"], ["mysterious", "impressionism"], ["playful", "classical"], ["", "baroque"], ["tender", "carol"], ["melancholy", "romantic"], ["triumphant", "classical"]];
   const strN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k.startsWith("strings_")).reduce((a, [, v]) => a + v, 0);
+  const pitchedN = (r) => Object.entries(r.sampled || {}).filter(([k]) => k !== "drum_kit").reduce((a, [, v]) => a + v, 0);
+  const heardBy = {}, loaded = new Set();
   for (const [mood, style] of REAL) {
+    const names = namesOf(style, mood), SETS = setsFor(names);
+    names.forEach((n) => loaded.add(n));
     const pr = [], tr = [];
     for (const k of Object.keys(MELODIES)) {
       pr.push(await play(k, { input: "mic", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
       tr.push(await play(k, { input: "tap", accomp: "track", spGain: gainFor(k, 12), style, ...(mood ? { mood } : {}), sets: SETS }));
     }
+    for (const r of tr) for (const [k, v] of Object.entries(r.sampled || {})) heardBy[k] = (heardBy[k] || 0) + v;
     const notes = pr.reduce((a, r) => a + r.notes, 0), hits = pr.reduce((a, r) => a + r.hits, 0), wrong = pr.reduce((a, r) => a + r.wrong, 0);
-    ok(hits >= notes - 1 && wrong <= 1 && pr.every((r) => strN(r) === 0) && tr.every((r) => r.hits === r.notes && r.wrong === 0 && strN(r) > 20),
-      `RECORDED strings, the ${style} band${mood ? " in the " + mood + " mood" : ""}, the phone 12 dB over the piano: a pianist ${hits}/${notes} hit, ${wrong} wrong, ${pr.reduce((a, r) => a + strN(r), 0)} recorded string notes played for them; a tapper with the full band ${tr.map((r) => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + strN(r) + " recorded string notes (" + Object.entries(r.sampled).filter(([k]) => k.startsWith("strings_")).map(([k, v]) => k.slice(8) + " " + v).join(", ") + ")").join(" · ")}`);
+    const others = (r) => Object.entries(r.sampled).filter(([k]) => !k.startsWith("strings_")).map(([k, v]) => k + " " + v).join(", ");
+    ok(hits >= notes - 1 && wrong <= 1 && pr.every((r) => pitchedN(r) === 0) && tr.every((r) => r.hits === r.notes && r.wrong === 0 && strN(r) > 20),
+      `RECORDED instruments (${names.length} sets), the ${style} band${mood ? " in the " + mood + " mood" : ""}, the phone 12 dB over the piano: a pianist ${hits}/${notes} hit, ${wrong} wrong, ${pr.reduce((a, r) => a + pitchedN(r), 0)} recorded pitched notes played for them; a tapper with the full band ${tr.map((r) => r.hits + "/" + r.notes + " hit, " + r.wrong + " wrong, " + strN(r) + " recorded string notes (" + Object.entries(r.sampled).filter(([k]) => k.startsWith("strings_")).map(([k, v]) => k.slice(8) + " " + v).join(", ") + "; " + others(r) + ")").join(" · ")}`);
   }
+  /* every recorded voice these songs ask for is heard by the detector at least once (a tapper's run: the band in full) */
+  const never = [...loaded].filter((n) => !(heardBy[n] > 0));
+  console.log(`   recorded sets played in front of the microphone (a tapper's runs): ${Object.entries(heardBy).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + " " + v).join(", ")}${never.length ? "; loaded and never booked in these short songs: " + never.join(", ") : ""}`);
+  ok(["horn_sus", "oboe_vib", "harp_real", "flute_vib", "timpani", "acoustic_grand_piano", "strings_ens", "strings_trem", "strings_pizz"].every((n) => heardBy[n] > 0), `the recorded horn, oboe, harp, flute, timpani, the band's grand and the three kinds of string were each played in front of the detector (${["horn_sus", "oboe_vib", "harp_real", "flute_vib", "timpani", "acoustic_grand_piano", "strings_ens", "strings_trem", "strings_pizz"].map((n) => n + " " + (heardBy[n] || 0)).join(", ")})`);
 }
 
 /* The game's own musical sounds now play inside these runs: a graded ding on every hit (a bell for a tapper, a noise ping far above
