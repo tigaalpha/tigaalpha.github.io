@@ -7,6 +7,8 @@
    six seconds later, the Pathway is the first page, browsing is free, three song starts are free and the fourth shows the invitation (th / en / zh / ja / ko / ru / hi / es / fr / ar / de, no sideways
    scroll at 320 px), the first-song intro is free, Ear Gym and Reading starts are counted, the invitation closes (button, Escape, backdrop) and comes back at the next start, the AI-only lesson shows it at once and spends nothing, a local lesson is one use and
    its drill is free, ?wall=signup | login still opens the standard card and "Not now" lets the visitor in.
+   One scale session is one use (owner decision 3, 2026-12-11): C Major with the lights, its missed-notes drill, the way back to the whole scale and lights off cost ONE use, a second
+   scale is the second, the same scale after leaving the practice screen is counted again, and the fourth counted start still shows the invitation (all played by taps on the default path).
      npm run build && node scripts/smoke-guest-trial.mjs        (DIST=<folder> to test another build; exit 1 and "did NOT run" when Playwright / Chromium are missing) */
 import http from "node:http";
 import fs from "node:fs";
@@ -212,6 +214,98 @@ const pickFirst = async (page) => {   // step 1 the type (when the stage has typ
     ok((await uses(page)) === "1", "...and the lesson's own drill is not a second use");
   }
   ok(errors.length === 0, "no page errors in the lesson flow" + (errors.length ? ": " + errors[0] : ""));
+  await ctx.close();
+}
+
+// ── one scale session is ONE use (owner decision 3, 2026-12-11) ──
+// One counted use opens one scale session (one scale, one hand). Inside it the missed-notes drill started from the scale's result, the way back to the whole scale and
+// lights off right after lights on ride on that use (the free restart always did). Another scale, or the same scale after the practice screen was left, is a counted
+// start again, and the fourth counted start still shows the invitation. Played on the default path: a fresh guest, nothing seeded, taps on the on-screen keys.
+{
+  const { ctx, page, errors } = await visitor({ lang: "en", w: 412, h: 915 });
+  await boot(page);
+  // the app's own tips ("your first coins ...") are closed as a learner would; the cross of the result's missed-notes box is NOT one of them (closing it hides the drill)
+  const closeTips = async () => { for (let i = 0; i < 5; i++) { const x = await page.$(".atpopup-x:not(.prmiss .atpopup-x)"); if (!x) break; await x.click({ timeout: 3000 }).catch(() => {}); await page.waitForTimeout(250); } };
+  const press = async (sel) => { await page.waitForTimeout(700); await closeTips(); await page.click(sel, { timeout: 12000 }); await page.waitForTimeout(900); };
+  const tapEl = (sel, nth = 0) => page.evaluate(([s, n]) => { const el = document.querySelectorAll(s)[n]; if (!el) return false; for (const t of ["pointerdown", "pointerup"]) el.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1 })); return true; }, [sel, nth]);
+  const resultUp = () => page.waitForSelector(".practiceov .presultwrap", { timeout: 20000 }).then(() => page.waitForTimeout(1300));
+  // a round with the lights on: the lit key each time, with `wrong` wrong presses spread over the first notes (15 notes: 6 wrong presses give 71%)
+  const playLit = async (wrong = 0) => {
+    for (let i = 0, left = wrong; i < 80 && !(await page.$(".practiceov .presultwrap")); i++) {
+      // a wrong press is a white key with ANOTHER note name than the lit one (the same name an octave away is accepted as right: in G Major the first white key, C, is right for the fourth note)
+      if (left > 0) { left--; await page.evaluate(() => { const nm = (e) => ((e && e.querySelector(".kn")) || {}).textContent || ""; const lit = document.querySelector(".practiceov .pk.lit"); const k = [...document.querySelectorAll(".practiceov .pk.w")].find(x => x !== lit && nm(x) !== nm(lit)); if (k) for (const t of ["pointerdown", "pointerup"]) k.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 1 })); }); await page.waitForTimeout(110); }
+      if (!(await tapEl(".practiceov .pk.lit"))) await page.waitForTimeout(150);
+      await page.waitForTimeout(100);
+    }
+    await resultUp();
+  };
+  // C major with no light to follow: the first eight white keys up, then back down
+  const playFromMemory = async () => { for (const k of [0, 1, 2, 3, 4, 5, 6, 7, 6, 5, 4, 3, 2, 1, 0]) { await tapEl(".practiceov .pk.w", k); await page.waitForTimeout(100); } await resultUp(); };
+  const screen = () => page.evaluate(() => ({ lit: document.querySelectorAll(".practiceov .pk.lit").length, name: (document.querySelector(".practiceov .practicenow-note.target") || {}).textContent || "", chips: [...document.querySelectorAll(".practiceov .pchip")].map(e => e.textContent).join(""), notes: document.querySelectorAll(".practiceov .pchip").length }));
+  const stepText = () => page.evaluate(() => [...document.querySelectorAll('.practiceov [data-prgo="scale"]')].map(e => e.textContent).join(" | "));
+  const stored = (k) => page.evaluate((k) => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (e) { return null; } }, k);
+  const coins = () => page.evaluate(() => Number(localStorage.getItem("tg_coins") || 0));
+
+  await openCard(page, "scale"); await pickFirst(page); await page.waitForTimeout(1500);
+  ok((await uses(page)) === "1", "scale session: the C Major lesson is the first use");
+  await press(".practicebtn");
+  ok(await has(page, ".practiceov") && (await uses(page)) === "1" && (await screen()).lit === 1, "the lesson's own drill opens with a lit key and is not a second use");
+  await playLit(6);
+  const r1 = await page.evaluate(() => ({ acc: parseInt((document.querySelector(".practiceov .prring") || {}).textContent || "0", 10), line: (document.querySelector('.practiceov [data-scale-line="1"]') || {}).textContent || "", spot: document.querySelectorAll('.practiceov [data-prgo="spot"]').length }));
+  ok(r1.acc < 75 && /first try\. Slow is fine\./.test(r1.line) && /Once more with lights/.test(await stepText()) && r1.spot === 1, `with the lights, ${r1.acc}%: "Slow is fine", the step is "Once more with lights", and the missed-notes drill is offered beside it`);
+  await press('[data-prgo="spot"]');
+  const sp = await screen();
+  ok(sp.notes > 0 && sp.notes < 15 && sp.lit === 1 && !(await has(page, "[data-trial-invite]")), `the missed-notes drill starts (${sp.notes} notes, lit)`);
+  ok((await uses(page)) === "1", "...and it rides on the same use (still 1)");
+  await playLit(0);
+  ok(/Back to the whole scale/.test(await stepText()), 'its result offers ONE step: "Back to the whole scale"');
+  await press('[data-prgo="scale"]');
+  const back = await screen();
+  ok(back.notes === 15 && back.lit === 1 && (await uses(page)) === "1", "the way back to the whole scale: 15 notes, lit, still 1 use");
+  await playLit(0);
+  const lit = await stored("tg_scale_prog");
+  ok(!!lit && lit["major/C"] && lit["major/C"].r && lit["major/C"].r.lit >= 85 && lit["major/C"].r.paid === 1 && /Now lights off/.test(await stepText()), 'a clean round with the lights: the 🔦 mark is stored and paid once, the step is "Now lights off"');
+  ok((await page.evaluate(() => (document.querySelector(".practiceov .prscale-rw") || {}).textContent || "")).startsWith("+10 🪙") && /\+20 🪙 the first time/.test(await stepText()), 'the result shows "+10 🪙 ... first time with the lights", and the step button says "+20 🪙 the first time" before that round');
+  const coinsBefore = await coins();
+  await press('[data-prgo="scale"]');
+  const off = await screen();
+  ok(off.lit === 0 && off.name === "?" && /^•+$/.test(off.chips) && off.notes === 15, 'lights off: no key is lit, the name box reads "?", the notes are dots');
+  ok((await uses(page)) === "1", "lights off right after lights on is the same session (still 1 use)");
+  await playFromMemory();
+  const mem = await stored("tg_scale_prog");
+  const l1 = await page.evaluate(() => [...document.querySelectorAll(".practiceov [data-scale-line]")].map(e => e.textContent).join(" "));
+  ok(!!mem && mem["major/C"].r.mem >= 85 && mem["major/C"].r.paid === 2 && /You played C Major from memory, right hand/.test(l1), "played from memory: the 🌙 mark is stored, and the result says so");
+  ok(/Saved on this device\. Log in to keep it\./.test(l1), 'a guest is told where the mark lives: "Saved on this device. Log in to keep it."');
+  ok((await coins()) - coinsBefore === 20, `that replay round paid exactly the 20 coins of the first 🌙 and nothing else (${(await coins()) - coinsBefore})`);
+  ok((await uses(page)) === "1", "the whole session (lights on, missed notes, back to the scale, lights off) has spent ONE use");
+
+  // a second scale is the second use
+  await press(".practiceexit");
+  await boot(page);   // a reload: the session lived in memory only
+  // the app comes back to the lesson that was open (C Major), not to the Pathway: go back to the key tiles as a learner would
+  await closeTips();
+  if (await has(page, ".senseiback")) { await page.click(".senseiback"); await page.waitForTimeout(800); }
+  await closeTips();
+  if (!(await has(page, ".keypanel"))) await openCard(page, "scale");
+  await closeTips();
+  if (!(await has(page, ".keygrid"))) { await page.locator(".keypanel button").first().click(); await page.waitForTimeout(450); }
+  await closeTips(); await page.locator(".keygrid .keybtn").nth(1).click(); await page.waitForTimeout(1500);   // G
+  ok((await uses(page)) === "2", "a second scale (G Major) is the second use");
+  await press(".practicebtn");
+  ok(await has(page, ".practiceov") && (await uses(page)) === "2", "...and its own drill belongs to it");
+  // leaving the practice screen ends the session: the same scale again is a counted start
+  await press(".practiceexit");
+  await press(".practicebtn");
+  ok(await has(page, ".practiceov") && (await uses(page)) === "3", "after leaving the practice screen the same scale is a counted start again (3)");
+  await playLit(6);
+  await press('[data-prgo="spot"]');
+  ok((await screen()).notes < 15 && (await uses(page)) === "3", "inside that new session its missed-notes drill is free again (still 3)");
+  // the fourth counted start still shows the invitation
+  await press(".practiceexit");
+  await press(".practicebtn");
+  ok(await has(page, "[data-trial-invite]") && (await page.getAttribute("[data-trial-invite]", "data-reason")) === "trial" && !(await has(page, ".practiceov")), "the fourth counted start shows the invitation, and no practice opens");
+  ok((await uses(page)) === "3", "...and the count stays at 3");
+  ok(errors.length === 0, "no page errors in the scale session flow" + (errors.length ? ": " + errors[0] : ""));
   await ctx.close();
 }
 
