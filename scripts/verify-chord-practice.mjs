@@ -351,6 +351,11 @@ if (BROWSER.length) {
         await openPractice(p);
         const L0 = await layout(p);
         check(`[${lang}] 05 C Practice opens upright (no rotate), "Play this" and the stats inside 0..412 x 0..915`, !/rotate\(/.test(L0.ov) && inside(L0.now) && inside(L0.stats), JSON.stringify(L0));
+        // Broken first (the default): one correct tap sounds one note, the key itself (the engine used to play it again)
+        const tb = await nowMs(p);
+        await tapSel(p, ".practiceov .pk.lit"); await p.waitForTimeout(300);
+        const nb = await notesSince(p, tb), stb = await stats(p);
+        check(`[${lang}] Broken: a correct tap advances (1 / 16) and sounds exactly ONE piano note`, !!stb && stb.done === 1 && nb === 1, `${nb} notes, ${JSON.stringify(stb)}`);
         check(`[${lang}] 05 C Practice has the Block / Broken row, and Block can be chosen`, await toBlock(p));
         await p.waitForTimeout(400);
         const st0 = await stats(p);
@@ -425,8 +430,10 @@ if (BROWSER.length) {
         check(`[${lang}] 09 Practice shows the Block / Broken row (.practicechordstyle)`, !!(await p.$(".practiceov .practicechordstyle")));
         const L = await layout(p);
         check(`[${lang}] 09 Practice is upright with "Play this" and the stats on the screen`, !/rotate\(/.test(L.ov) && inside(L.now) && inside(L.stats), JSON.stringify(L));
-        check(`[${lang}] 09: Block can be chosen in Practice`, await toBlock(p));
+        const blockOn = await toBlock(p);
+        check(`[${lang}] 09: Block can be chosen in Practice`, blockOn);
         const st0 = await stats(p);
+        const lit0 = await p.evaluate(() => document.querySelectorAll(".practiceov .pk.lit").length);
         const seen = [];
         let taps = 0;
         for (let i = 0; i < 30; i++) {
@@ -437,7 +444,7 @@ if (BROWSER.length) {
           const st = await stats(p); if (st) seen.push(st.done);
         }
         await p.waitForSelector(".presultwrap", { timeout: 15000 }).catch(() => {});
-        check(`[${lang}] 09 Block: 0 / 12 -> 12 lit taps -> the result`, !!st0 && st0.total === 12 && st0.done === 0 && !!(await p.$(".presultwrap")) && taps === 12 && seen[2] === 3 && seen[5] === 6 && seen[8] === 9, JSON.stringify(st0) + ` ${taps} taps, progress ` + seen.join(","));
+        check(`[${lang}] 09 Block (the whole first chord lit, 3 keys): 0 / 12 -> 12 lit taps -> the result`, blockOn && lit0 === 3 && !!st0 && st0.total === 12 && st0.done === 0 && !!(await p.$(".presultwrap")) && taps === 12 && seen[2] === 3 && seen[5] === 6 && seen[8] === 9, JSON.stringify(st0) + ` ${lit0} lit, ${taps} taps, progress ` + seen.join(","));
         await shot(s, "prog-result");
         check(`[${lang}] 09 flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { check(`[${lang}] 09 flow ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "prog-FAILED"); }
