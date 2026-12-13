@@ -172,7 +172,7 @@ export function OctaveStage({ notes: notesProp, label: labelProp, octaves, setOc
         <span className="ost-keywrap"><button type="button" className={"ost-title ost-titlebtn" + (kind0 ? "" : " plain")} data-keybtn="1" disabled={!kind0} aria-expanded={keysOpen} onClick={() => setKeysOpen(o => !o)}>{label}{kind0 ? " ▾" : ""}</button>
           {keysOpen && kind0 && (<><div className="ost-keyback" onClick={() => setKeysOpen(false)} /><div className="ost-keys" role="listbox" data-keys="1">{[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map(pc => rootLabel(pc, kind0.type)).map((nm, pc) => <button key={pc} type="button" role="option" aria-selected={pc === curPc} data-pc={pc} className={"ost-keyb" + (pc === curPc ? " on" : "")} onClick={() => { clearInterval(timer.current); setPlaying(false); setCur(-1); setNext(0); setPickPc(pc); setKeysOpen(false); }}>{nm}</button>)}</div></>)}</span><span className="ost-oct" role="group" aria-label="octaves">{[1, 2, 3, 4].map(n => <button key={n} type="button" className={"ost-octb" + (n === octaves ? " on" : "")} aria-pressed={n === octaves} data-oct={n} onClick={() => { if (n !== octaves) { clearInterval(timer.current); setPlaying(false); setCur(-1); setNext(0); setOctaves && setOctaves(n); } }}>{n}×</button>)}</span>
         <button className="ost-btn" onClick={() => setHand(hand === "left" ? "right" : "left")}>{hand === "left" ? T.left : T.right} ⇄</button>
-        {onPractice && <button className="ost-btn ost-prac" onClick={() => { clearInterval(timer.current); setPlaying(false); (window as any).__octKeepFs = true; setTimeout(() => { (window as any).__octKeepFs = false; }, 3000); (() => { const names = upBase.map((q: any) => nameOf(q.m)); if (sp) { const map: Record<string, string> = {}; Object.keys(sp).forEach(k => { const e = sp[+k]; map[NAMES[+k]] = "CDEFGAB"[e.L] + (e.acc === 1 ? "♯" : e.acc === -1 ? "♭" : e.acc === 2 ? "x" : e.acc === -2 ? "♭♭" : ""); }); setDisplaySpelling({ sig: names.slice(0, 8).join(), n: 8, map }); } else setDisplaySpelling(null); })(); onPractice({ notes: upBase.map((q: any) => nameOf(q.m)), fingers: upBase.map((q: any) => q.f), mode: "scale", key: null, label: (label || "Scale") + " · " + octaves + " " + (lang === "th" ? "ออกเตฟ" : lang === "zh" ? "个八度" : xl(lang, "octaves")) }); }}>{lang === "th" ? "ฝึก" : lang === "zh" ? "练习" : xl(lang, "Practice")}</button>}
+        {onPractice && <button className="ost-btn ost-prac" onClick={() => { clearInterval(timer.current); setPlaying(false); (window as any).__octKeepFs = true; setTimeout(() => { (window as any).__octKeepFs = false; }, 3000); (() => { const names = upBase.map((q: any) => nameOf(q.m)); if (sp) { const map: Record<string, string> = {}; Object.keys(sp).forEach(k => { const e = sp[+k]; map[NAMES[+k]] = "CDEFGAB"[e.L] + (e.acc === 1 ? "♯" : e.acc === -1 ? "♭" : e.acc === 2 ? "x" : e.acc === -2 ? "♭♭" : ""); }); setDisplaySpelling({ sig: names.slice(0, 8).join(), n: 8, map }); } /* no scale of its own (a chord, an interval, melodic minor's 15 notes): the lesson's own names stay (playSequence set them; dispPc keeps them off any note the lesson lacks) */ })(); onPractice({ notes: upBase.map((q: any) => nameOf(q.m)), fingers: upBase.map((q: any) => q.f), mode: "scale", key: null, label: (label || "Scale") + " · " + octaves + " " + (lang === "th" ? "ออกเตฟ" : lang === "zh" ? "个八度" : xl(lang, "octaves")) }); }}>{lang === "th" ? "ฝึก" : lang === "zh" ? "练习" : xl(lang, "Practice")}</button>}
         <button className="ost-btn" onClick={() => { clearInterval(timer.current); setPlaying(false); setCur(-1); setNext(0); setBoth(!both); }} aria-pressed={both}>{both ? "↑↓" : "↑"}</button>
         <button className="ost-btn go" onClick={run}>{playing ? "⏸ " + T.stop : "▶ " + T.play}</button>
         <button className="ost-btn" onClick={onClose} aria-label={T.close}>✕</button>
@@ -226,13 +226,30 @@ export function spellNames(notes: { note: string }[]): string[] {
   return notes.map(p => { const m = midiOf(p.note); if (m == null) return p.note.replace(/[0-9]/g, ""); const e = sp && sp[m % 12]; if (!e) return NAMES[m % 12]; return "CDEFGAB"[e.L] + (e.acc === 1 ? "♯" : e.acc === -1 ? "♭" : e.acc === 2 ? "x" : e.acc === -2 ? "♭♭" : ""); });
 }
 
+/** pitch class -> letter and accidental from a lesson's own names (one per note, "E♭", "B𝄫", "F𝄪"), or null when they do not fit the notes:
+    a name whose pitch is not its note's is refused as a whole, as lessonSpelling() does for the chart. */
+const NAME_ACC: Record<string, number> = { "#": 1, "♯": 1, "b": -1, "♭": -1, "\u{1d12a}": 2, "x": 2, "\u{1d12b}": -2 };
+function spOfNames(notes: { note: string }[], names: string[] | null | undefined): Sp | null {
+  if (!Array.isArray(names) || names.length !== notes.length || !names.length) return null;
+  const out: Sp = {};
+  for (let i = 0; i < notes.length; i++) {
+    const m = midiOf(notes[i].note), nm = String(names[i] || ""), L = LETTER[nm.charAt(0)];
+    if (m == null || L == null) return null;
+    let acc = 0; for (const ch of nm.slice(1)) acc += NAME_ACC[ch] || 0;
+    if (((SEMI[nm.charAt(0)] + acc) % 12 + 12) % 12 !== m % 12) return null;
+    if (!out[m % 12]) out[m % 12] = { L, acc };
+  }
+  return out;
+}
 /** The lesson on a five-line staff for the portrait Teacher page: two bars of four quarter notes, paging to the next two when the lit note moves on, the lit note in orange (real time, like the octave page). */
-export function TeacherStaff({ notes, litNote }: { notes: { note: string }[]; litNote: string | null }) {
+export function TeacherStaff({ notes, litNote, names = null }: { notes: { note: string }[]; litNote: string | null; names?: string[] | null }) {
   const up = useMemo(() => notes.map(p => midiOf(p.note)).filter((m): m is number => m != null), [notes]);
   /* A lesson that only climbs is taught up and then down: the way down is written out as its own bars (page 2), read left to right
      like the way up, instead of the lit note running back over the climbing bars. A lesson that already holds its own descent is shown as it is. */
   const ms = useMemo(() => (up.length >= 3 && up.every((m, i) => i === 0 || m > up[i - 1]) ? up.concat(up.slice().reverse()) : up), [up]);
-  const k = useMemo(() => scaleKind(notes), [notes]), sp = useMemo(() => (k ? spellScale(k.pc, k.type) : null), [k]);
+  /* the staff writes each note as the chart beside it does (2026-12-13): the lesson's own names when it has them (melodic minor's 15 notes,
+     which scaleKind does not know, read E♭ / A♭ / B♭ as on the chart, not D♯ / G♯ / A♯), else the scale speller, else sharps */
+  const k = useMemo(() => scaleKind(notes), [notes]), sp = useMemo(() => spOfNames(notes, names) || (k ? spellScale(k.pc, k.type) : null), [k, notes, names]);
   const lit = litNote ? midiOf(litNote) : null;
   const pos = useRef(-1), sig = useRef("");
   const key = ms.join(",");

@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { L, tr } from "./i18n";
 import { OctaveStage, OCTAVE_CSS, spellNames, TeacherStaff } from "./OctaveStage";
-import { Piano, playUi, playPianoNote, songKeyRange } from "./music-engine";
+import { Piano, playUi, playPianoNote, songKeyRange, spelledAcc } from "./music-engine";
 import { Msg, Typing, Input, ChatProgress, ChatHistoryButtons } from "./chat-ui";
 import { FingerHand } from "./PracticeOverlay";
 import { xl, by, pickT } from "./lang-extra";
@@ -29,15 +29,17 @@ import { logUsage } from "./shared-infra";
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
 /* One name for every note (2026-12-13): the chart prints the lesson's own names (fingerChart.names, set by playSequence from the
    lesson's spelling: "C · D♭" for a minor 2nd from C, "E♭ · G♭ · B♭" for an E♭ minor triad), and only falls back to the scale
-   speller (a scale's names, else sharps) for a chart that came without them. lessonNameOf names one pitch class the way the
-   lesson on the keys writes it (the "missed most this week" chips), or leaves it as it is when that lesson does not have it. */
-function chartNames(fc: any): string[] {
+   speller (a scale's names, else sharps) for a chart that came without them. lessonNameOf names one pitch class for the "missed
+   most this week" chips. Those misses are a week of every drill, not this lesson's, so only a BLACK key takes the lesson's name, and
+   only a plain one-flat / one-sharp name (C# under an E♭ lesson reads D♭): a white key keeps its own letter (F stays F under F♯
+   major, never E♯; B stays B, never C♭; A never B𝄫), and a pitch class the lesson does not have is left as it is. */
+export function chartNames(fc: any): string[] {
   return fc && Array.isArray(fc.names) && fc.names.length === fc.notes.length ? fc.names : spellNames(fc.notes);
 }
-function lessonNameOf(fc: any, pc: string): string {
-  if (!fc || !Array.isArray(fc.names) || fc.names.length !== fc.notes.length) return pc;
+export function lessonNameOf(fc: any, pc: string): string {
+  if (!fc || !Array.isArray(fc.names) || fc.names.length !== fc.notes.length || String(pc).length < 2) return pc;
   const i = fc.notes.findIndex((p: any) => String(p.note || "").replace(/-?\d+$/, "") === pc);
-  return i >= 0 ? fc.names[i] : pc;
+  return i >= 0 && Math.abs(spelledAcc(fc.names[i])) === 1 ? fc.names[i] : pc;
 }
 export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady = false, onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
@@ -198,7 +200,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                 <button className={`chordstylebtn${chordStyle === "block" ? " on" : ""}`} onClick={() => chordStyle !== "block" && toggleChordStyle()}>{lc.chordBlock}</button>
               </div>
             )}
-            {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} />}
+            {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} names={fingerChart.names || null} />}
             <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} onNote={handleMainKey} hand={hand} />
             {/* Plan 28 · B3 — the finger table is a hand: the finger for the note that is lit (demo or key) is the one that glows,
                 the same drawing the practice screen uses; the note names stay as quiet text below. */}

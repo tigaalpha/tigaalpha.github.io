@@ -964,8 +964,9 @@ export function keyTonicName(keyId, quality) {
    (D♭, E♭: the lesson text). lessonSpelling() pairs the two once, for everything else on screen that names a note of that
    lesson: `names` for the finger chart (one per note, octave digits dropped) and `map` (sharps pitch class → name) for Practice
    (dispPc). A name whose pitch is not the note's pitch is never printed: the whole spelling is refused (null) instead, and the
-   screens fall back to the sharps they showed before. A double flat is written "♭♭" in the map, because Practice's sung name
-   (solfegeOf) reads a "♭" to say "flat"; the chart keeps the lesson's own 𝄫. */
+   screens fall back to the sharps they showed before. The chart and Practice write the same glyphs, double ones included
+   (B𝄫 in a diminished 7th on C, F𝄪 in G♯ harmonic minor): Practice's sung name (solfegeOf in PracticeOverlay.tsx) counts the
+   accidentals of the name it is given (spelledAcc's rule), so B𝄫 is sung "Ti𝄫" / "ที𝄫", the pitch of the white A it judges. */
 const _ACC_OF = { "#": 1, "♯": 1, "b": -1, "♭": -1, "\u{1d12a}": 2, "\u{1d12b}": -2, "x": 2 };
 export function spelledAcc(name) {
   let a = 0;
@@ -988,7 +989,7 @@ export function lessonSpelling(notes, spelled) {
     if ((((LETTER_SEMI[L] + spelledAcc(raw)) % 12) + 12) % 12 !== idx) return null;
     const nm = _glyphName(raw);
     names.push(nm);
-    if (!map[pc]) map[pc] = nm.replace(/\u{1d12b}/gu, "♭♭");
+    if (!map[pc]) map[pc] = nm;
   }
   return { names, map };
 }
@@ -1627,7 +1628,9 @@ export function pcOf(note) { return note.replace(/-?\d+$/, ""); } // pitch class
    outlives its lesson. It no longer asks for the exact run of notes it was made for (the old `sig`/`n`, still accepted and now
    ignored): the left hand, a missed-notes drill cut from the round and a restart all keep the lesson's names. What keeps it
    off a drill it does not belong to is the drill itself: a target holding a pitch class the lesson does not have is another
-   drill, and is shown in sharps as before. */
+   drill, and is shown in sharps as before. Every entry that sets lastSeq without playSequence decides for itself: the scale
+   check (runScaleStep) sets its scale's names, a Drill Deck replay and the Voice Tutor's own [practice:] drill clear them, and
+   the octave page sets its own only for a scale it spells (a chord, an interval or a 15-note melodic minor keeps the lesson's). */
 let _disp = null, _dispFor = null, _dispOk = false;
 export function setDisplaySpelling(d) { _disp = d && d.map && typeof d.map === "object" ? d : null; _dispFor = null; }
 export function displaySpelling() { return _disp; }
