@@ -455,7 +455,13 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       }
       // fromBatch: a strike the gate above accepted as this chord; a pitch in it that is not one of the chord's (a string still
       // ringing, an overtone the polyphonic detector caught) is shown but never charged (the Block branch below)
-      d.notes.forEach(n => handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true }));
+      // One strike is one chord (R1): once it finishes the chord (the window moves on, or the drill ends) the rest of the same strike is not
+      // handed to the NEXT chord, or the strike of C would also strike the G of the chord after it.
+      const grp0 = practiceChordGrpRef.current;
+      for (const n of d.notes) {
+        if (!practiceActiveRef.current || practiceChordGrpRef.current !== grp0) break;
+        handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true });
+      }
       return;
     }
 

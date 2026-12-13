@@ -159,6 +159,9 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   await start(hcSeq());
   await play({ note: "C4", notes: ["C4", "E4", "F#4", "G4", "C5"], freq: null, source: "mic", poly: true }); tick(900);
   check("b · a polyphonic-mic strike of C with an extra F♯ in it: the chord counts (4 / 16) and the F♯ is not charged", h.H.practiceIdx === 4 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  await start(hcSeq());
+  await play({ note: "C4", notes: ["C4", "E4", "G4", "C5", "D5", "B4"], freq: null, source: "mic", poly: true }); tick(900);
+  check("b · one strike is one chord: the D and B heard in the strike of C do not strike the next chord (G B D G) too", h.H.practiceIdx === 4 && h.H.practiceHitIdxs.length === 4 && h.H.practiceMiss === 0, JSON.stringify(S()));
   // in C: a white key of ANOTHER chord is charged now (it used to be excused because it is somewhere in the path)
   await start(hcSeq());
   for (const n of HC.slice(0, 4)) await tap(n);
