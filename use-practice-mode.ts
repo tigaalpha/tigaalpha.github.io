@@ -91,6 +91,29 @@ function writePracticeBest(key, rec) { try { const m = readPracticeBests(); m[ke
 // phrases but well below "walked away from the piano".
 const PAUSE_GAP_MS = 4000;
 
+/* ── Chord practice you can see and finish (R1, 2026-12-13) ──
+   Block practice of a chord PATH (Hit Chords 05/06: four notes a chord, chordGroupSize; card 09: three, seq.chordSizes) is graded one
+   chord at a time: a window [lo, hi) of the target. It used to start with the first chord's indices already in the hit set ("seeded"),
+   and the matcher skips anything in that set, so the first chord could never be struck: "✓ 0/16" for ever. The window now starts EMPTY
+   at 0, and a finished window is emptied and moved on, never pre-filled.
+   CHORD_RING_MS  a tone of the chord just finished still rings when the next one is struck: heard again inside this time it is an
+                  echo, not a wrong key (it used to be ANY tone of the whole path, so in C no white key was ever charged).
+   STRIKE_MS      one strike of the hand: wrong keys that arrive together (three keys of a wrong chord on MIDI, a few ms apart) are ONE
+                  miss, not three; a miss is gentle.
+   CHORD_DONE_VEL a finished chord sounds once, softly (well under a key struck by the learner, about 0.6 s): the same small "that was
+                  it" every time, then the next chord lights. Not after a chord heard by the microphone: the learner's own piano just
+                  played it, and the detector must stay open for the next one. */
+const CHORD_RING_MS = 600;
+const STRIKE_MS = 350;
+const CHORD_DONE_VEL = 0.3, CHORD_DONE_DUR = 0.6;
+/* The size of the chord window of a Block drill, or 0 when the drill is graded as one whole chord (a triad, a 7th, an interval). */
+function chordWindowOf(seq, mode, total) {
+  if (mode !== "chord" && mode !== "prog") return 0;
+  const sizes = seq && Array.isArray(seq.chordSizes) ? seq.chordSizes : null;
+  const gs = (seq && seq.chordGroupSize) || (sizes && sizes.length && sizes.every(s => s === sizes[0]) ? sizes[0] : 0);
+  return gs > 0 && gs < total ? gs : 0;
+}
+
 /* ── Scale journey, round 2 (2026-12-11) ──
    The one round that may change a scale mark (scale-progress.ts) is a FULL one-octave scale of the Pathway's scale card:
    the lesson's own sequence (stageId "scale", mode "scale", with the type and key the learner picked), never a
@@ -228,6 +251,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   const scaleContRef = useRef(false);
   const scaleOffFailsRef = useRef(0);
   const practiceChordGrpRef = useRef(-1); // progression block practice: start index of the chord window currently being struck, or -1 when this drill is not a chord-by-chord progression
+  const practicePrevChordRef = useRef(null); // R1: { pcs: Set, t } the chord window finished last and when, so its still-ringing tones are not charged (CHORD_RING_MS)
+  const practiceStrikeRef = useRef(0);       // R1: when the last CHARGED wrong key of a Block drill came; more wrong keys inside STRIKE_MS are the same strike
   const practiceMissRef = useRef(0);
   const practiceNoteMissesRef = useRef([]); // Auto-Teach แม่นยำ (แผนข้อ 1+3): pitch-class ที่พลาดระหว่างซ้อม — flush ตอน finishPractice
   const practiceMissSnapshotRef = useRef([]); // Learning Data v1: โน้ตที่พลาด 6 ตัวล่าสุดของรอบ — อ่านโดย event tiga:practice-done หลัง flush
@@ -428,7 +453,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
           return;                                  // heard something, but not a real block strike of this chord
         }
       }
-      d.notes.forEach(n => handlePlayedNote({ note: n, freq: null, source: d.source }));
+      // fromBatch: a strike the gate above accepted as this chord; a pitch in it that is not one of the chord's (a string still
+      // ringing, an overtone the polyphonic detector caught) is shown but never charged (the Block branch below)
+      d.notes.forEach(n => handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true }));
       return;
     }
 
@@ -457,7 +484,10 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         practiceStreakRef.current += 1;
         if (practiceStreakRef.current > practiceBestStreakRef.current) practiceBestStreakRef.current = practiceStreakRef.current;
         setPracticeStreak(practiceStreakRef.current);
-        if (d.source !== "mic") { playPianoNote(targets[matchedIdx], 0.5); micMuteUntilRef.current = Date.now() + 450; }   // a note the mic heard was already sounded by the learner: no echo, and no mute that would eat the next fast note
+        // One sound per press (R1): an on-screen key already sounded itself as it went down, so it is not played again; MIDI keeps its echo
+        // (a controller may have no sound of its own) and a note the mic heard was sounded by the learner. The mic is still shut for a moment
+        // after a tap or an echo: the speaker is the app's own sound, never the learner's next note.
+        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[matchedIdx], 0.5); micMuteUntilRef.current = Date.now() + 450; }
         setPracticeHeard({ note: heardNote, ok: true });
         countHitPause();
         // "how many done" across the WHOLE drill: for a plain chord lo is 0, so
@@ -466,21 +496,22 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         const doneTotal = lo + hit.size;
         practiceIdxRef.current = doneTotal;
         setPracticeIdx(doneTotal);
-        // The overlay reads hitIdxs as "which targets are complete": a
-        // progression's completed chords stay complete, so report every index
-        // below doneTotal, not just the current window.
-        setPracticeHitIdxs(grp >= 0 ? Array.from({ length: doneTotal }, (_, i) => i) : Array.from(hit));
+        // The overlay reads hitIdxs as "which targets are complete": the chords before the window, plus the keys of this window that
+        // are struck, by their own index (a chord struck top-first must not show its root as done and its top as still to play).
+        setPracticeHitIdxs(grp >= 0 ? Array.from({ length: lo }, (_, i) => i).concat(Array.from(hit).sort((a, b) => a - b)) : Array.from(hit));
+        const chordDone = hit.size >= hi - lo;
+        if (chordDone && d.source !== "mic") {   // the chord, once, softly, below the learner's own keys (CHORD_DONE_VEL)
+          try { for (let i = lo; i < hi; i++) playPianoNote(targets[i], CHORD_DONE_DUR, CHORD_DONE_VEL); } catch (e) {}
+          micMuteUntilRef.current = Date.now() + Math.round(CHORD_DONE_DUR * 1000);
+        }
         if (doneTotal >= targets.length) finishPractice();
-        else if (hit.size >= hi - lo) {
-          // progression drill: this chord is complete — slide the accepted
-          // window to the next chord. A plain chord/interval lesson has
-          // grp -1 and hi-lo = the whole target, so it can never land here
-          // (finishing is its only way out).
-          const start = hi;
-          const end = Math.min(targets.length, start + win);
+        else if (chordDone) {
+          // progression drill: this chord is complete. The window is emptied and moved to the next chord, with nothing in it yet
+          // (the old code pre-filled it, which is what froze the very first chord). Its tones may ring on for a moment (CHORD_RING_MS).
+          // A plain chord/interval lesson has grp -1 and hi-lo = the whole target, so it can never land here (finishing is its only way out).
+          practicePrevChordRef.current = { pcs: new Set(targets.slice(lo, hi).map(pcOf)), t: Date.now() };
           hit.clear();
-          for (let i = start; i < end; i++) hit.add(i);
-          practiceChordGrpRef.current = start;
+          practiceChordGrpRef.current = hi;
         }
       } else {
         // A block chord keeps ringing after the first hit, and a learner who only
@@ -488,14 +519,19 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // way the mic can re-report a note already matched. That's not a mistake,
         // just an echo of a correct note, so it must never count against accuracy
         // (or the streak — resetting a combo on a harmless echo would be unfair).
-        // A note from a LATER chord of the progression (rehearsed early, or a
-        // ringing string) is also not a mistake — same reasoning as the echo
-        // above: it never counts against accuracy or the streak.
-        const isRepeat = practiceChordGrpRef.current >= 0
-          ? targets.some(tn => pcOf(tn) === pcOf(heardNote))
-          : targets.some((tn, i) => hit.has(i) && pcOf(tn) === pcOf(heardNote));
+        // R1: only THIS window's struck tones, and the chord just finished while it can still ring (CHORD_RING_MS). Any other key is a
+        // wrong key: before, a progression excused every tone of the whole path, so in C no white key was ever charged.
+        const hpc = pcOf(heardNote), now = Date.now();
+        const prevChord = practicePrevChordRef.current;
+        const isRepeat = targets.some((tn, i) => i >= lo && i < hi && hit.has(i) && pcOf(tn) === hpc)
+          || (!!prevChord && now - prevChord.t < CHORD_RING_MS && prevChord.pcs.has(hpc));
         if (!isRepeat && micDoubt(d, heardNote)) return;
-        if (!isRepeat) {
+        // a pitch the polyphonic microphone heard INSIDE a strike it accepted as this chord: not certain enough to charge (see the batch gate)
+        const unsure = !isRepeat && d.fromBatch === true;
+        // the other keys of one wrong strike (a wrong chord: three keys at once) are the same miss, not three
+        const sameStrike = !isRepeat && !unsure && now - practiceStrikeRef.current < STRIKE_MS;
+        if (!isRepeat && !unsure && !sameStrike) {
+          practiceStrikeRef.current = now;
           practiceMissRef.current += 1;
           setPracticeMiss(practiceMissRef.current);
           practiceStreakRef.current = 0;
@@ -515,7 +551,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
             }
           } catch (e) {}
         }
-        setPracticeHeard({ note: heardNote, ok: isRepeat });
+        setPracticeHeard(unsure ? { note: heardNote, ok: false, doubt: true } : { note: heardNote, ok: isRepeat });
       }
     } else {
       const idx = practiceIdxRef.current;
@@ -528,7 +564,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         practiceStreakRef.current += 1;
         if (practiceStreakRef.current > practiceBestStreakRef.current) practiceBestStreakRef.current = practiceStreakRef.current;
         setPracticeStreak(practiceStreakRef.current);
-        if (d.source !== "mic") { playPianoNote(targets[idx], 0.5); micMuteUntilRef.current = Date.now() + 450; }   // same: no echo or mute for a mic-heard note
+        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[idx], 0.5); micMuteUntilRef.current = Date.now() + 450; }   // same: one sound per press (an on-screen key sounded itself), and no echo or mute for a mic-heard note
         setPracticeHeard({ note: heardNote, ok: true });
         countHitPause();
         const next = idx + 1;
@@ -705,23 +741,26 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     practiceModeRef.current = seq.mode || "seq";
     practiceIdxRef.current = 0;
     // A chord PROGRESSION drilled block-style is graded chord-by-chord, not as
-    // one big any-order soup: practiceHitSetRef is pre-seeded with the FIRST
-    // chord's indices (so only its notes are accepted) and each completion
-    // advances to the next chord's window — see handlePlayedNote(). A plain
-    // chord/interval lesson stays unseeded (whole target open, any order), and
-    // broken-style grading never reads the set. Progression lessons (mode
-    // "prog") carry per-chord sizes in seq.chordSizes — derive the uniform
-    // window from them when they're all equal (all our progressions are
-    // triads, so they are), and set seq.chordGroupSize once so the rest of
-    // the block-grading code can treat both modes identically.
-    const gs0 = seq.chordGroupSize || ((practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && Array.isArray(seq.chordSizes) && seq.chordSizes.length && seq.chordSizes.every(s => s === seq.chordSizes[0]) ? seq.chordSizes[0] : 0);
-    const seed0 = (practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && style0 === "block" && gs0 > 0 && gs0 < notes.length;
-    practiceChordGrpRef.current = seed0 ? 0 : -1;
-    practiceHitSetRef.current = seed0 ? new Set(notes.slice(0, gs0).map((_, i) => i)) : new Set();
+    // one big any-order soup: practiceChordGrpRef is the start of the chord being
+    // struck (0 to begin with) and each completion moves it to the next chord's
+    // window — see handlePlayedNote(). The hit set starts EMPTY (R1, 2026-12-13):
+    // it used to be pre-filled with the first chord's indices, which the matcher
+    // skips, so the first chord could never be struck. A plain chord/interval
+    // lesson has no window (-1: the whole target, any order), and broken-style
+    // grading never reads the set. Progression lessons (mode "prog") carry
+    // per-chord sizes in seq.chordSizes — derive the uniform window from them
+    // when they're all equal (all our progressions are triads, so they are), and
+    // set seq.chordGroupSize once so the rest of the block-grading code can treat
+    // both modes identically.
+    const gs0 = chordWindowOf(seq, practiceModeRef.current, notes.length);
+    const win0 = style0 === "block" && gs0 > 0;
+    practiceChordGrpRef.current = win0 ? 0 : -1;
+    practiceHitSetRef.current = new Set();
+    practicePrevChordRef.current = null; practiceStrikeRef.current = 0;
     // Persist the derived uniform window back onto lastSeq so every other
     // reader (handlePlayedNote's window, restartPractice, the drill-deck save)
     // sees the same size without re-deriving chordSizes each time.
-    if (seed0 && !seq.chordGroupSize) lastSeq.current = { ...seq, chordGroupSize: gs0 };
+    if (win0 && !seq.chordGroupSize) lastSeq.current = { ...seq, chordGroupSize: gs0 };
     practiceHitsRef.current = 0;
     practiceMissRef.current = 0;
     practiceNoteMissesRef.current = [];   // Auto-Teach แม่นยำ (แผนข้อ 3): เริ่มรอบใหม่ = จดใหม่
@@ -804,18 +843,19 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // switchPracticeChordStyle) lands here after its setChordStyle() has NOT
     // yet been applied to state, so the style must arrive as an argument.
     const seqR = lastSeq.current;
-    const gsR = (seqR && seqR.chordGroupSize) || ((seqR && (seqR.mode === "chord" || seqR.mode === "prog") && Array.isArray(seqR.chordSizes) && seqR.chordSizes.length && seqR.chordSizes.every(s => s === seqR.chordSizes[0])) ? seqR.chordSizes[0] : 0);
     const tgtR = practiceTargetRef.current;
-    const seedR = (practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && styleR === "block" && gsR > 0 && gsR < tgtR.length;
-    practiceChordGrpRef.current = seedR ? 0 : -1;
-    practiceHitSetRef.current = seedR ? new Set(tgtR.slice(0, gsR).map((_, i) => i)) : new Set();
+    const gsR = chordWindowOf(seqR, practiceModeRef.current, tgtR.length);
+    const winR = styleR === "block" && gsR > 0;
+    practiceChordGrpRef.current = winR ? 0 : -1;
+    practiceHitSetRef.current = new Set();   // empty, as in startPractice (R1): nothing of the first chord is struck yet
+    practicePrevChordRef.current = null; practiceStrikeRef.current = 0;
     // Persist the derived window back onto lastSeq (same as startPractice does)
     // so the PracticeOverlay's chordGroupSize prop — read from lastSeq at render
     // time, right after this restart — lights only the CURRENT chord's notes.
     // Without this, a mid-drill Block⇄Broken switch on a progression merged all
     // four chords' finger numbers onto the keyboard (repeated notes across
     // chords showed conflicting fingers — e.g. G as 3 in I but 1 in V).
-    if (seedR && seqR && !seqR.chordGroupSize) lastSeq.current = { ...seqR, chordGroupSize: gsR };
+    if (winR && seqR && !seqR.chordGroupSize) lastSeq.current = { ...seqR, chordGroupSize: gsR };
     practiceHitsRef.current = 0;
     practiceMissRef.current = 0;
     practiceNoteMissesRef.current = [];   // Auto-Teach แม่นยำ (แผนข้อ 3): เริ่มรอบใหม่ = จดใหม่

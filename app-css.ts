@@ -4673,4 +4673,15 @@ html[dir="rtl"] .tg :is(.atip-mentor span,.atip-steps .atpopup-step-go){display:
 .tg .atpopup-card.atip:focus{outline:none}
 /* "More about this" open: WHAT is no longer clamped (the step shown there is not repeated in the list below it) */
 .tg .atpopup-card.atip[data-open] .atip-what{display:block;-webkit-line-clamp:unset;overflow:visible}
+/* ── R1 (2026-12-13): chord practice you can see and finish ──
+   .pkwin: a short drill (an interval, a triad) is looked at through a window of about one octave of the keyboard (PracticeOverlay
+   shortKeyWindow): the keyboard inside is drawn wider and slid so the window's first white key sits at its left edge; no side padding,
+   so the slide lands on a key's edge. A wrong key flashes red with a small cross, as Play Along's .wrongk does (the rule for the one key
+   is written by PracticeOverlay; pk-wrong0 / pk-wrong1 alternate so two misses in a row both flash). Nothing here changes a long scale. */
+.practiceov .pkwrap{position:relative;width:100%}
+.practiceov .pkwin{overflow:hidden;width:100%}
+.practiceov .pkwin .kr{max-width:none;padding-left:0;padding-right:0}
+@keyframes pk-wrong0{0%,55%{box-shadow:inset 0 0 0 100px rgba(255,45,85,.78),0 0 14px rgba(255,45,85,.9)}100%{box-shadow:inset 0 0 0 100px rgba(255,45,85,0),0 0 0 rgba(255,45,85,0)}}
+@keyframes pk-wrong1{0%,55%{box-shadow:inset 0 0 0 100px rgba(255,45,85,.78),0 0 14px rgba(255,45,85,.9)}100%{box-shadow:inset 0 0 0 100px rgba(255,45,85,0),0 0 0 rgba(255,45,85,0)}}
+@media (prefers-reduced-motion:reduce){@keyframes pk-wrong0{0%,100%{box-shadow:inset 0 0 0 100px rgba(255,45,85,.6)}}@keyframes pk-wrong1{0%,100%{box-shadow:inset 0 0 0 100px rgba(255,45,85,.6)}}}
 `;

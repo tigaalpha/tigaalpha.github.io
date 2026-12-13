@@ -103,6 +103,45 @@ export function FingerHand({ finger, hand }) {
     </svg>
   );
 }
+/* ── R1 (2026-12-13): the keys of a short drill, and the wrong key ──
+   A target of three notes or fewer that spans an octave or less (an interval, a triad) used to get the two-octave keyboard: 14 white keys
+   of about 26 px at 412 px for two notes. It gets about ONE octave now: the same keyboard, looked at through a window of 7 white keys
+   (C..B or F..E: no black key is cut at either edge) when the notes fit in one, else 8 (9 for an octave that starts on a black key), so a
+   white key is 44 px or more on a 412 px phone. The window is the drawing only; every key in it is the real key, and nothing is graded
+   differently. shortKeyWindow returns { baseOct, octs, start, vis } (start = the first white key shown, vis = how many) or null. */
+const WHITE_OF = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];      // the white key at (or just below) each pitch class, from C
+const IS_BLACK = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+const BLACK_OF = [-1, 0, -1, 1, -1, -1, 2, -1, 3, -1, 4, -1];   // which of the octave's five black keys
+function midiOfNote(n) { const m = /^([A-G]#?)(-?\d+)$/.exec(String(n || "")); return m ? (Number(m[2]) + 1) * 12 + ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"].indexOf(m[1]) : -1; }
+export function shortKeyWindow(target) {
+  const t = Array.isArray(target) ? target : [];
+  const ms = t.map(midiOfNote);
+  if (!t.length || t.length > 3 || ms.some(m => m < 0)) return null;
+  const lo = Math.min(...ms), hi = Math.max(...ms);
+  if (hi - lo > 12) return null;
+  const baseOct = Math.floor(lo / 12) - 1, NW = 14;
+  const w = (m) => (Math.floor(m / 12) - 1 - baseOct) * 7 + WHITE_OF[m % 12];
+  const wl = w(lo), wh = w(hi) + IS_BLACK[hi % 12];   // a black key needs the white key on its right inside the window too
+  for (const s of [0, 3]) if (s <= wl && s + 6 >= wh) return { baseOct, octs: 2, start: s, vis: 7 };
+  const vis = Math.max(8, wh - wl + 1);
+  const sMin = Math.max(0, wh - vis + 1), sMax = Math.min(wl, NW - vis);
+  if (sMin > sMax) return null;
+  let s = -1;
+  for (let x = sMin; x <= sMax; x++) if (x % 7 === 0 || x % 7 === 3) { s = x; break; }   // a clean left edge when there is a choice
+  if (s < 0) s = Math.round((sMin + sMax) / 2);
+  return { baseOct, octs: 2, start: s, vis };
+}
+/* The 1-based place of a note's key among the keyboard's children, as Piano (music-engine.tsx) draws them: the white keys of every octave
+   in order (the extra top C last), then the black keys in order. 0 when the key is not on this keyboard. */
+export function keyChildIndex(note, range) {
+  const m = midiOfNote(note);
+  if (m < 0 || !range) return 0;
+  const octs = range.octs || 2, NW = octs * 7 + (range.extraC ? 1 : 0);
+  const o = Math.floor(m / 12) - 1 - range.baseOct, pc = m % 12;
+  if (IS_BLACK[pc]) return o >= 0 && o < octs ? NW + o * 5 + BLACK_OF[pc] + 1 : 0;
+  if (range.extraC && o === octs && pc === 0) return octs * 7 + 1;
+  return o >= 0 && o < octs ? o * 7 + WHITE_OF[pc] + 1 : 0;
+}
 function starsOf(acc) { return acc >= 90 ? 3 : acc >= 70 ? 2 : 1; }
 function comboBadge(streak) {
   if (streak < 3) return null;
@@ -478,7 +517,10 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
   // A long scale (2-4 octaves, from the octave stage) is practised full screen and landscape from the start, so the learner never has to turn the phone back and forth:
   // full screen + orientation lock when the phone allows it, otherwise the page turns itself 90 degrees.
   const midiOf = (n: string) => { const m = /^([A-G]#?)(-?\d+)$/.exec(String(n)); return m ? (Number(m[2]) + 1) * 12 + ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"].indexOf(m[1]) : 60; };
-  const ms0 = (practiceTarget || []).map(midiOf), longScale = ms0.length > 1 && Math.max(...ms0) - Math.min(...ms0) >= 20;
+  /* R1: only a long SCALE turns the page. A chord or chord-path drill (Hit Chords 05/06 span C4..A5, 21 semitones) stays upright on the Teacher
+     page's two octaves, where "Play this", the progress and "Heard" are on the screen; it used to open sideways with them off it. */
+  const chordish = !!practiceModeRef && (practiceModeRef.current === "chord" || practiceModeRef.current === "prog");
+  const ms0 = (practiceTarget || []).map(midiOf), longScale = !chordish && ms0.length > 1 && Math.max(...ms0) - Math.min(...ms0) >= 20;
   const [portraitNow, setPortraitNow] = useState(typeof window !== "undefined" && window.innerHeight > window.innerWidth);
   // the result page is always a portrait page (owner 2026-10-22), even after a landscape long-scale round
   const rotStyle: any = longScale && portraitNow && !practiceResult ? { inset: "auto", top: 0, left: "100vw", width: "100vh", height: "100vw", transformOrigin: "top left", transform: "rotate(90deg)" } : undefined;
@@ -497,6 +539,18 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
     const t = setTimeout(() => setTurnNow(false), 1000);
     return () => clearTimeout(t);
   }, [practiceIdx, turnAt, !!practiceResult]);
+  /* R1: a wrong key flashes red on the keyboard, as in Play Along (.wrongk): one flash per CHARGED miss (the count went up), on the key that
+     was heard. A reading the app set aside (a doubtful microphone note, an echo) changes no count and flashes nothing. */
+  const [wrongFlash, setWrongFlash] = useState(null);
+  const missSeenRef = useRef(practiceMiss);
+  useEffect(() => {
+    const prev = missSeenRef.current;
+    missSeenRef.current = practiceMiss;
+    if (!(practiceMiss > prev) || !practiceHeard || practiceHeard.ok !== false || practiceHeard.doubt || !practiceHeard.note) { setWrongFlash(null); return; }
+    setWrongFlash({ note: practiceHeard.note, n: practiceMiss });
+    const t = setTimeout(() => setWrongFlash(null), 460);
+    return () => clearTimeout(t);
+  }, [practiceMiss]);   // eslint-disable-line react-hooks/exhaustive-deps
   const lc = L[lang];
         // Grading (use-practice-mode) treats BOTH chord and progression drills
         // as block-style when the toggle says so — the display must gate on the
@@ -510,7 +564,20 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
         // every other drill is fitted to its notes by the SAME helper Play Along lays its keyboard out with (songKeyRange: whole octaves from a C,
         // two at least, three at most for one hand), so the two screens show a drill on the same keys; never more keys than this screen used to draw
         const fitRange = songKeyRange(practiceTarget || [], "right");
-        const pianoRange: any = (ms0.length > 1 && Math.max(...ms0) - Math.min(...ms0) >= 20) ? { baseOct: loOct, octs: 4, extraC: topMidi >= loMidi + 48 } : { baseOct: fitRange.baseOct, octs: Math.min(fitRange.octs, Math.max(2, hiOct - loOct + 1)) };
+        const keyWin = shortKeyWindow(practiceTarget);   // R1: an interval or a triad: about one octave of keys (see shortKeyWindow)
+        const pianoRange: any = keyWin ? { baseOct: keyWin.baseOct, octs: keyWin.octs }
+          : longScale ? { baseOct: loOct, octs: 4, extraC: topMidi >= loMidi + 48 } : { baseOct: fitRange.baseOct, octs: Math.min(fitRange.octs, Math.max(2, hiOct - loOct + 1)) };
+        const wrongIdx = wrongFlash ? keyChildIndex(wrongFlash.note, pianoRange) : 0;
+        // the practice keyboard: the wrong key's flash (a rule for that one key, a fresh animation name for every miss so two misses in a row
+        // both flash), and the window over the keys of a short drill
+        const keysOf = (piano) => (
+          <div className="pkwrap" data-keys={keyWin ? keyWin.vis : undefined} data-wrong={wrongIdx ? wrongFlash.note : undefined}>
+            {wrongIdx > 0 && <style>{`.practiceov .pkwrap .kr>.pk:nth-child(${wrongIdx}){animation:pk-wrong${wrongFlash.n % 2} .46s ease-out}.practiceov .pkwrap .kr>.pk:nth-child(${wrongIdx})::before{content:"✕";position:absolute;left:0;right:0;top:30%;text-align:center;font:800 14px/1 var(--f-app);color:#fff;text-shadow:0 0 6px #ff2d55;pointer-events:none;z-index:8}`}</style>}
+            {keyWin
+              ? <div className="pkwin"><div className="pkwin-in" style={{ width: (14 / keyWin.vis * 100) + "%", transform: `translateX(${-keyWin.start / 14 * 100}%)` }}>{piano}</div></div>
+              : piano}
+          </div>
+        );
         const isBlockMode = (practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && chordStyle === "block";
         // A chord-PROGRESSION drill lights only the CURRENT chord's remaining
         // notes (windows are uniform and full, so floor(practiceIdx / size)
@@ -560,7 +627,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
             </div>
             <button className="cbtn" onClick={exitPractice}>{lc.close}</button>
           </div>
-          {practiceModeRef.current === "chord" && (
+          {chordish && (
             <div className="chordstylerow practicechordstyle">
               <button className={`chordstylebtn${chordStyle === "broken" ? " on" : ""}`} onClick={() => chordStyle !== "broken" && switchPracticeChordStyle()}>{lc.chordBroken}</button>
               <button className={`chordstylebtn${chordStyle === "block" ? " on" : ""}`} onClick={() => chordStyle !== "block" && switchPracticeChordStyle()}>{lc.chordBlock}</button>
@@ -596,18 +663,19 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
               </button>
             </div>
 
-            {isBlockMode ? (
+            {/* source "screen": the key sounds itself as it goes down, so the engine does not play it a second time (R1: one sound per tap) */}
+            {keysOf(isBlockMode ? (
               <Piano {...pianoRange} hand={hand}
                 litSet={remainingNotes}
                 fingerMap={remainingFingerMap}
-                onNote={(n) => practiceHandlerRef.current({ note: n, freq: null })} />
+                onNote={(n) => practiceHandlerRef.current({ note: n, freq: null, source: "screen" })} />
             ) : (
               <Piano {...pianoRange} hand={hand}
                 litNote={showCur ? (practiceTarget[practiceIdx] || null) : null}
                 fingerMap={showCur && practiceTarget[practiceIdx] != null && practiceFingers[practiceIdx] != null
                   ? { [practiceTarget[practiceIdx]]: practiceFingers[practiceIdx] } : {}}
-                onNote={(n) => practiceHandlerRef.current({ note: n, freq: null })} />
-            )}
+                onNote={(n) => practiceHandlerRef.current({ note: n, freq: null, source: "screen" })} />
+            ))}
 
             {practiceHelp && practiceHelp.idx === practiceIdx && (
               <div className="practicehelp" role="status">{(lang === "th"
