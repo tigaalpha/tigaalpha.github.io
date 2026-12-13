@@ -11,6 +11,11 @@
    the way App.tsx puts them together (three lines, named below): PART B checks App's own composition on real pages.
    Leaks: a lesson's names never reach the next thing played, a target holding a pitch class the lesson does not have is shown in
    sharps, a spelling whose pitch disagrees is refused.
+   Added by the review (2026-12-13): the sung name (the real PracticeOverlay.solfegeOf) of every note of those 456 lessons is read
+   back to a pitch and must be the key judged, in th and en (B𝄫 is "Ti𝄫", F𝄪 "Fa𝄪"); the Voice Tutor's own [practice:] drill does
+   not inherit the last lesson's names (its branch is read from use-voice-tutor.ts, the engine does the rest); the Teacher page's
+   staff (the real TeacherStaff, rendered) writes melodic minor as the chart does; the weekly miss chips (the real
+   SenseiView.lessonNameOf) rename only a black key with a plain flat / sharp name.
 
    PART B, headless Chromium on dist/ as a FRESH guest, th and en (nothing seeded but the language; microphone and MIDI refuse;
    Supabase answers nothing). Each flow fits in the guest's 3 free starts, so tg_guest_unlimited is NOT seeded:
@@ -21,12 +26,14 @@
                drill is titled E♭
      hit       card 05 in B♭: the title says B♭, nothing on the Teacher page or in Practice says A#; card 09 in F says "IV = B♭",
                in E♭ "IV = A♭" and "I = E♭"
+     double    card 03 m2 in A♭ and card 08 dim7 in C: B𝄫 on the chart, the chips and "Play this", sung "ที𝄫" / "Ti𝄫" (the white A);
+               card 07 E♭ minor triad over two octaves (Teacher tools, Range 2, the octave page's Practice): E♭ G♭ B♭, never D# F# A#
    Zero page errors everywhere.
 
      node scripts/verify-lesson-spelling.mjs                     # both parts (PART B needs `npm run build` first)
-     ONLY=pure node scripts/verify-lesson-spelling.mjs           # a subset: pure, interval, chords, hit
+     ONLY=pure node scripts/verify-lesson-spelling.mjs           # a subset: pure, interval, chords, hit, double
      LANGS=en node scripts/verify-lesson-spelling.mjs
-     MUTANT=labels|wire|chart|domain|hit ONLY=pure node ...      # PART A on a broken copy of the fix: it must FAIL (see MUTANTS)
+     MUTANT=labels|wire|chart|domain|hit|solfege|voice|staff|chips ONLY=pure node ...   # PART A on a broken copy of the fix: it must FAIL (see MUTANTS)
 
    PART B exits 1 with "this check did NOT run" when Playwright, Chromium or dist/ is missing: that is not a pass. Honest limits:
    nothing is heard and nothing runs on a phone; the solfège is read off the screen, not sung. */
@@ -82,6 +89,11 @@ const hitOracle = (keyId, quality, degrees) => { const t = tonic(keyId, quality 
 const scaleOracle = (keyId, up, minor) => { const t = tonic(keyId, minor); return up.map((s, i) => spellAt(t.li + i, t.pc + s)); };
 /* a chord name, folded: "E♭m" → "Ebm", "B♭" → "Bb", "Bdim" → "Bdim" */
 const foldLabel = (x) => { const m = /^(.*?)(dim|m)?$/.exec(String(x).trim()); return fold(m[1]) + (m[2] || ""); };
+/* a sung name read back as a pitch class: the syllable's letter plus what its suffix says (𝄫 -2, ♭ -1, ♯ +1, 𝄪 +2); null when it cannot be
+   read. Written from the fixed-do syllables themselves, not from the app's tables. */
+const SYL = { en: { Do: "C", Re: "D", Mi: "E", Fa: "F", Sol: "G", La: "A", Ti: "B" }, th: { "โด": "C", "เร": "D", "มี": "E", "ฟา": "F", "ซอล": "G", "ลา": "A", "ที": "B" } };
+const SUF = { "": 0, "\u{1d12b}": -2, "♭": -1, "♯": 1, "\u{1d12a}": 2 };
+const sungPc = (sung, lang) => { for (const [syl, L] of Object.entries(SYL[lang])) if (String(sung).startsWith(syl)) { const rest = String(sung).slice(syl.length); if (SUF[rest] == null) return null; return ((LPC[L] + SUF[rest]) % 12 + 12) % 12; } return null; };
 
 /* ═══════════════ PART A ═══════════════ */
 /* MUTANTS: each breaks one piece of the fix in the bundle only (the files on disk are not touched); PART A must then FAIL. */
@@ -90,6 +102,10 @@ const MUTANTS = {
   wire: { file: "use-keyboard.ts", from: "setDisplaySpelling(spell ? { map: spell.map } : null);", to: "" },                                                                  // playSequence no longer hands Practice the names
   chart: { file: "use-keyboard.ts", from: "names: spell ? spell.names : null });", to: "names: null });" },                                                                // the chart gets no names
   domain: { file: "music-engine.tsx", from: "if (!_dispOk) return pc;", to: "" },                                                                                             // the map applies to any target
+  solfege: { file: "PracticeOverlay.tsx", from: 'let a = 0; for (const ch of s.slice(1)) a += SOL_ACC[ch] || 0; return (m[base] || "") + (a <= -2 ? "\\u{1d12b}" : a === -1 ? "♭" : a >= 2 ? "\\u{1d12a}" : a === 1 ? "♯" : "");', to: 'return (m[base] || "") + (s.includes("♭") ? "♭" : s.length > 1 ? "♯" : "");' },   // the sung name guesses one accidental again
+  voice: { file: "use-voice-tutor.ts", from: "vmLaunch(() => { setDisplaySpelling(null); startPractice(); });", to: "vmLaunch(() => startPractice());" },             // the tutor's drill inherits the last lesson's names
+  staff: { file: "OctaveStage.tsx", from: "spOfNames(notes, names) || ", to: "" },                                                                                          // the staff ignores the lesson's names
+  chips: { file: "SenseiView.tsx", from: "i >= 0 && String(pc).length > 1 && Math.abs(spelledAcc(fc.names[i])) === 1 ? fc.names[i] : pc", to: "i >= 0 ? fc.names[i] : pc" },   // the weekly chips take any lesson name
   hit: { file: "music-engine.tsx", from: "const spelled = (CHORD_DEF[t.q] || CHORD_DEF.major).map((s, j) => spellLetterPc(li0 + (d - 1) + 2 * j, tonicPc + t.deg + s));", to: "const spelled = pcs.map(x => x.replace('#', '♯'));" },   // Hit Chords spelled from the sharps table
 };
 if (want("pure")) {
@@ -108,14 +124,14 @@ if (want("pure")) {
   const common = { bundle: true, format: "esm", platform: "node", logLevel: "error", external: ["react", "react-dom", "react-dom/*", "react/*"],
     banner: { js: 'import { createRequire as __cr } from "node:module"; const require = __cr(import.meta.url);' },
     loader: { ".ts": "ts", ".tsx": "tsx" }, jsx: "automatic", define: { "import.meta.env": "{}" } };
-  const entry = `export * as ME from "./music-engine"; export { useKeyboard } from "./use-keyboard"; export { PATHWAY } from "./pathway-data"; export { localPathwayLesson } from "./i18n";`;
+  const entry = `export * as ME from "./music-engine"; export { useKeyboard } from "./use-keyboard"; export { PATHWAY } from "./pathway-data"; export { localPathwayLesson } from "./i18n"; export { solfegeOf } from "./PracticeOverlay"; export { TeacherStaff } from "./OctaveStage"; export { lessonNameOf } from "./SenseiView";`;
   let applied = false;
   await build({ ...common, outfile: path.join(TMP, "now.mjs"), stdin: { contents: entry, resolveDir: ROOT, loader: "js", sourcefile: "entry-lesson-spelling.js" },
     plugins: [{ name: "mutant", setup(b) {
       if (!mut) return;
       b.onLoad({ filter: new RegExp("/" + mut.file.replace(".", "\\.") + "$") }, (a) => { const src = fs.readFileSync(a.path, "utf8"); if (src.includes(mut.from)) applied = true; return { contents: src.replace(mut.from, mut.to), loader: a.path.endsWith(".tsx") ? "tsx" : "ts" }; });
     } }] });
-  if (mut && !applied) { console.log("the mutant did not apply (its line is not in " + mut.file + ")"); process.exit(2); }
+  if (mut && !applied && mut.file !== "use-voice-tutor.ts") { console.log("the mutant did not apply (its line is not in " + mut.file + ")"); process.exit(2); }
   /* the engine as it was before this package: what was played and judged then */
   let BASE = null;
   try {
@@ -124,7 +140,9 @@ if (want("pure")) {
     BASE = await import(pathToFileURL(path.join(TMP, "base.mjs")).href);
   } catch (e) { console.log("(the engine at " + BASE_REF + " could not be read: the before/after pitch comparison is skipped, the oracle's is not)"); }
   const NOW = await import(pathToFileURL(path.join(TMP, "now.mjs")).href);
-  const ME = NOW.ME, { PATHWAY, useKeyboard, localPathwayLesson } = NOW;
+  const ME = NOW.ME, { PATHWAY, useKeyboard, localPathwayLesson, solfegeOf, TeacherStaff, lessonNameOf } = NOW;
+  /* a source file as this run sees it (the mutant applied, when it is that file's): for the one wire that has no module to import */
+  const srcOf = (f) => { const t = fs.readFileSync(path.join(ROOT, f), "utf8"); if (mut && mut.file === f) { if (t.includes(mut.from)) applied = true; return t.replace(mut.from, mut.to); } return t; };
   const React = await import("react");
   const { createRoot } = await import("react-dom/client");
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -154,11 +172,14 @@ if (want("pure")) {
   const KEYS = ME.KEYS_12.map(k => k.id);
   const st = (id) => PATHWAY.find(s => s.id === id);
   const bad = { names: [], chart: [], pitch: [], base: [], labels: [], text: [] };
+  const badSol = []; let nSol = 0;
   const sameNames = (got, want) => Array.isArray(got) && got.length === want.length && got.every((g, i) => fold(g) === want[i]);
   function judge(tag, seq, want, sh, needChart) {
     for (const k of ["rh", "spot", "back", "again", "lh"]) if (!sameNames(sh[k], want)) bad.names.push(`${tag} ${k}: ${sh[k].join(" ")} (oracle ${want.join(" ")})`);
     if (needChart && (!sameNames(sh.chart, want) || !sameNames(sh.chartL, want))) bad.chart.push(`${tag}: chart ${sh.chart && sh.chart.join(" ")} / left ${sh.chartL && sh.chartL.join(" ")} (oracle ${want.join(" ")})`);
     if (seq.notes.some((n, i) => pcNote(n) !== pcName(want[i]))) bad.pitch.push(`${tag}: plays ${seq.notes.join(" ")} but the oracle names ${want.join(" ")}`);
+    /* the sung name under "Play this" (the real solfegeOf of what Practice prints) names the key that is judged, in th and en */
+    for (const lg of ["en", "th"]) seq.notes.forEach((n, i) => { const sung = solfegeOf(sh.rh[i], lg); nSol++; if (sungPc(sung, lg) !== pcNote(n)) badSol.push(`${tag} [${lg}]: ${sh.rh[i]} is sung "${sung}" but the key is ${n}`); });
   }
 
   /* cards 03 / 07 / 08: 12 keys x (12 intervals + 4 triads + 8 sevenths). App.tsx (buildStageDemoSeq): notes = transposeNotes(demo,
@@ -249,6 +270,8 @@ if (want("pure")) {
   }
   rec(`card 01: ${nScale} scale lessons: the chart and Practice name every note as the scale is written (E♭ F G A♭ B♭ C D in E♭)`, nScale === 48 && bad.names.length === 0 && bad.chart.length === 0 && bad.pitch.length === 0, bad.names.concat(bad.chart, bad.pitch).slice(0, 6).join("\n        "));
 
+  rec(`the sung name under "Play this" (the real solfegeOf, th and en) is the pitch of the key judged, for every note of the ${nChord + nProg + nHit + nScale} lessons above (${nSol} names; B𝄫 is "Ti𝄫", F𝄪 "Fa𝄪")`, nSol > 0 && badSol.length === 0, badSol.length + " wrong: " + badSol.slice(0, 6).join("\n        "));
+
   /* the leaks */
   const seqOf = (stageId, typeId, key) => { const s = st(stageId), t = s.types.find(x => x.id === typeId); return { notes: ME.transposeNotes(t.demo, ME.semisFromC(key)), spelled: ME.spellFromRoot(key, t.degrees), mode: s.demoMode, fingers: t.demoFingers || null, key: null, label: typeId + " " + key }; };
   const m2C = seqOf("interval", "m2", "C"), ebm = seqOf("triad", "minor", "Eb");
@@ -256,7 +279,9 @@ if (want("pure")) {
   rec('m2 in C: the chart says "C · D♭" and Practice "C", "D♭" (right and left hand, the missed-notes drill)', eq(s1.chart, ["C", "D♭"]) && eq(s1.rh, ["C", "D♭"]) && eq(s1.lh, ["C", "D♭"]) && eq(s1.spot, ["C", "D♭"]), JSON.stringify(s1));
   rec("m2 in C: a wrong key the lesson does not have is named as it is (D# heard is \"D#\"), and a drill holding a pitch class the lesson lacks is in sharps", ME.dispPc("D#4", m2C.notes) === "D#" && ME.dispPc("C#4", ["C4", "C#4", "D#4"]) === "C#", ME.dispPc("D#4", m2C.notes) + " " + ME.dispPc("C#4", ["C4", "C#4", "D#4"]));
   const dim7 = await shown(seqOf("seventh", "dim7", "C"));
-  rec("dim7 in C: the chart keeps the lesson's B𝄫, Practice writes it B♭♭ so the sung name still says flat", eq(dim7.chart, ["C", "E♭", "G♭", "B\u{1d12b}"]) && eq(dim7.rh, ["C", "E♭", "G♭", "B♭♭"]), JSON.stringify([dim7.chart, dim7.rh]));
+  rec('dim7 in C: the chart and Practice both write B𝄫 (one glyph), sung "Ti𝄫" / "ที𝄫" (the white A it judges, never "Ti♭")', eq(dim7.chart, ["C", "E♭", "G♭", "B\u{1d12b}"]) && eq(dim7.rh, ["C", "E♭", "G♭", "B\u{1d12b}"]) && solfegeOf(dim7.rh[3], "en") === "Ti\u{1d12b}" && solfegeOf(dim7.rh[3], "th") === "ที\u{1d12b}", JSON.stringify([dim7.chart, dim7.rh, solfegeOf(dim7.rh[3], "en"), solfegeOf(dim7.rh[3], "th")]));
+  const m2Ab = await shown(seqOf("interval", "m2", "Ab")), augB = await shown(seqOf("triad", "aug", "B"));
+  rec('m2 in A♭ says "A♭ · B𝄫" (sung "La♭", "Ti𝄫"), the augmented triad on B "B · D♯ · F𝄪" (F𝄪 sung "Fa𝄪" / "ฟา𝄪", never "Fa♯")', eq(m2Ab.rh, ["A♭", "B\u{1d12b}"]) && eq(m2Ab.rh.map(x => solfegeOf(x, "en")), ["La♭", "Ti\u{1d12b}"]) && eq(augB.rh, ["B", "D♯", "F\u{1d12a}"]) && solfegeOf(augB.rh[2], "en") === "Fa\u{1d12a}" && solfegeOf(augB.rh[2], "th") === "ฟา\u{1d12a}", JSON.stringify([m2Ab.rh, augB.rh, augB.rh.map(x => solfegeOf(x, "en"))]));
   await shown(ebm);
   await act(async () => { H.api.playSequence({ notes: ["C4", "D#4", "G4"], mode: "seq", fingers: null, key: null, label: "from the chat" }); }); await act(async () => { H.api.clearSeq(); });
   rec("no leak: a sequence played after the E♭ minor lesson without a spelling of its own (the chat's) is named in sharps and its chart has no names", ME.dispPc("D#4", ["C4", "D#4", "G4"]) === "D#" && ME.displaySpelling() === null && !(H.api.fingerChart && H.api.fingerChart.names), ME.dispPc("D#4", ["C4", "D#4", "G4"]));
@@ -265,6 +290,43 @@ if (want("pure")) {
   const dScale = { notes: ME.transposeNotes(dMaj.demo, ME.semisFromC("D")), spelled: ME.spellScale("D", ME.SCALE_TYPES.major.up), mode: "scale", fingers: [1, 2, 3, 1, 2, 3, 4, 5], key: null, label: "D major" };
   const dShown = await shown(dScale);
   rec("no leak: D major after the E♭ minor triad writes F♯ and C♯ (its own), not the triad's G♭", eq(dShown.rh, ["D", "E", "F♯", "G", "A", "B", "C♯", "D"]) && eq(dShown.chart, ["D", "E", "F♯", "G", "A", "B", "C♯", "D"]), JSON.stringify(dShown.rh));
+  /* a scale lesson of card 01 as App puts it together (buildStageDemoSeq): played notes from transposeNotes, printed names from spellScale */
+  const scaleSeq = (typeId, key) => { const t = sc.types.find(x => x.id === typeId), typ = ME.SCALE_TYPES[t.scaleType], minor = t.scaleType !== "major";
+    let spelled = ME.spellScale(key, typ.up, { minor }); if (typ.down) spelled = spelled.concat(ME.spellScale(key, typ.down, { minor }).slice(1));
+    const notes = ME.transposeNotes(t.demo || sc.demo, ME.semisFromC(key)); return { notes, spelled, mode: "scale", fingers: notes.map(() => 1), key: null, label: typeId + " " + key }; };
+
+  /* the Voice Tutor's own drill ([practice: B4 C#5 D#5]) right after the E♭ natural minor scale (whose names are B→C♭, C#→D♭, D#→E♭).
+     use-voice-tutor.ts sets lastSeq and opens Practice without playSequence, so its [practice:] branch has to clear the lesson's names
+     itself. That hook cannot be run here (it needs the whole app): the branch is read from its source, the engine does the rest. */
+  await shown(scaleSeq("natural_minor", "Eb"));
+  const tutor = ["B4", "C#5", "D#5"], inherited = tutor.map(n => ME.dispPc(n, tutor)).join(" ");
+  const branch = (srcOf("use-voice-tutor.ts").split('s.type === "practice"')[1] || "").split("\n")[0];
+  if (mut && mut.file === "use-voice-tutor.ts" && !applied) { console.log("the mutant did not apply (its line is not in " + mut.file + ")"); process.exit(2); }
+  const clears = /setDisplaySpelling\(null\);\s*startPractice\(\)/.test(branch);
+  if (clears) ME.setDisplaySpelling(null);   // what that branch does just before its startPractice()
+  const vtNames = tutor.map(n => ME.dispPc(n, tutor)).join(" ");
+  rec('no leak: the Voice Tutor\'s [practice: B4 C#5 D#5] after the E♭ minor scale is drilled as "B C# D#" (its branch clears the names; left alone they would read "C♭ D♭ E♭")', inherited === "C♭ D♭ E♭" && clears && vtNames === "B C# D#", `inherited ${inherited} · branch clears ${clears} · shown ${vtNames}`);
+
+  /* the Teacher page's staff (the real TeacherStaff, rendered) writes what the chart beside it writes. Melodic minor runs 15 notes (up, then
+     the natural way down), which the scale speller does not know: before, the chart said E♭ / A♭ / B♭ and the staff D♯ / G♯ / A♯. */
+  const staffAcc = async (seq, withNames, litIdx) => {
+    const div = document.createElement("div"); document.body.appendChild(div); const r = createRoot(div);
+    const sp = ME.lessonSpelling(seq.notes, seq.spelled);
+    await act(async () => { r.render(React.createElement(TeacherStaff, { notes: seq.notes.map(note => ({ note })), litNote: litIdx == null ? null : seq.notes[litIdx], names: withNames && sp ? sp.names : null })); });
+    const acc = [...div.querySelectorAll("svg text")].map(t => t.textContent).filter(x => /^(♯|♭|x|♭♭)$/.test(x));
+    await act(async () => { r.unmount(); }); div.remove(); return acc;
+  };
+  const cMel = scaleSeq("melodic_minor", "C"), ebMel = scaleSeq("melodic_minor", "Eb");
+  const st1 = await staffAcc(cMel, true, null), st2 = await staffAcc(cMel, true, 8), st3 = await staffAcc(ebMel, true, null), st0 = await staffAcc(cMel, false, 8);
+  rec('the Teacher staff writes melodic minor as the chart does: C melodic minor up "♭" (E♭), its way down "♭ ♭ ♭" (B♭ A♭ E♭), E♭ melodic minor up five ♭ and no ♯ (the staff without the names would write ♯)', eq(st1, ["♭"]) && eq(st2, ["♭", "♭", "♭"]) && eq(st3, ["♭", "♭", "♭", "♭", "♭"]) && eq(st0, ["♯", "♯", "♯"]), JSON.stringify({ up: st1, down: st2, eb: st3, without: st0 }));
+
+  /* the "missed most this week" chips (the real SenseiView.lessonNameOf): a week of misses from every drill, renamed by the lesson on the keys
+     only where that is a plain flat / sharp name for a black key. A white key keeps its letter. */
+  const fcOf = (seq) => { const sp = ME.lessonSpelling(seq.notes, seq.spelled); return { notes: seq.notes.map(note => ({ note })), names: sp ? sp.names : null }; };
+  const fcFs = fcOf(scaleSeq("major", "F#")), fcEbm = fcOf(scaleSeq("natural_minor", "Eb")), fcGsh = fcOf(scaleSeq("harmonic_minor", "Ab")), fcDim7 = fcOf(seqOf("seventh", "dim7", "C")), fcDim7Db = fcOf(seqOf("seventh", "dim7", "Db"));
+  const chipsSeen = [lessonNameOf(fcFs, "F"), lessonNameOf(fcFs, "F#"), lessonNameOf(fcEbm, "B"), lessonNameOf(fcEbm, "C#"), lessonNameOf(fcEbm, "D#"), lessonNameOf(fcGsh, "G"), lessonNameOf(fcDim7, "A"), lessonNameOf(fcDim7, "D#"), lessonNameOf(fcEbm, "E"), lessonNameOf(fcDim7Db, "A#"), lessonNameOf(fcDim7Db, "C#")];
+  rec('the weekly miss chips: F stays F under F♯ major (never E♯), B stays B and C# reads D♭ under E♭ minor, G stays G under G♯ harmonic minor (never F𝄪), A stays A under dim7 in C (never B𝄫), A# stays A# under dim7 in D♭ (never C𝄫)', eq(chipsSeen, ["F", "F♯", "B", "D♭", "E♭", "G", "A", "E♭", "E", "A#", "D♭"]), chipsSeen.join(" "));
+
   /* the octave page sets its own map (with its old sig / n, now ignored): two octaves, the left hand an octave lower, a cut of it */
   ME.setDisplaySpelling({ sig: "D#4,F4,G4,G#4,A#4,C5,D5,D#5", n: 8, map: { "D#": "E♭", F: "F", G: "G", "G#": "A♭", "A#": "B♭", C: "C", D: "D" } });
   const two = ME.transposeNotes(["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5", "D5", "E5", "F5", "G5", "A5", "B5", "C6"], 3);
@@ -276,7 +338,7 @@ if (want("pure")) {
 }
 
 /* ═══════════════ PART B: the built app, as a fresh guest ═══════════════ */
-const BROWSER = ["interval", "chords", "hit"].filter(want);
+const BROWSER = ["interval", "chords", "hit", "double"].filter(want);
 if (BROWSER.length) {
   console.log("\n=== PART B: headless Chromium on dist/, a fresh guest ===");
   let pwm = null;
@@ -357,6 +419,7 @@ if (BROWSER.length) {
   const practice = async (p) => { await tap(p, ".nowcard-go"); await p.waitForSelector(".practiceov", { timeout: 8000 }); await p.waitForTimeout(700); await settle(p); };
   const closePractice = async (p) => { await settle(p); const b = await p.$(".practiceov .cbtn"); if (b) await b.click().catch(() => {}); await p.waitForTimeout(600); await settle(p); };
   const SOL = { th: "เร♭", en: "Re♭" };
+  const BB = "B\u{1d12b}", SOLBB = { th: "ที\u{1d12b}", en: "Ti\u{1d12b}" }, SOLB1 = { th: "ที♭", en: "Ti♭" };
   const NO_SHARP = (s, re) => !re.test(String(s || ""));
 
   for (const lang of LANGS) {
@@ -483,6 +546,49 @@ if (BROWSER.length) {
         await shot(s, "prog-eb");
         rec(`[${lang}] hit flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { rec(`[${lang}] hit flow ran to the end`, false, String(e && e.message || e).slice(0, 300)); await shot(s, "hit-FAILED"); }
+      await s.ctx.close();
+    }
+
+    /* ── double accidentals and the octave page: card 03 m2 in A♭ and card 08 dim7 in C (B𝄫 is the white A: its sung name must say so),
+          then card 07 E♭ minor triad played over two octaves from the Teacher page's tools (the octave page has no spelling of its own
+          for a chord, so the lesson's stays). Three lessons: the guest's three free starts. ── */
+    if (want("double")) {
+      const s = await guest(lang), p = s.p;
+      try {
+        await openLesson(p, "#pcard-interval", "m2", "A♭");
+        const ch1 = await txt(p, ".fchart-notes span");
+        await practice(p);
+        const c1 = await chips(p);
+        await press(p, ".practiceov .pk.lit"); await p.waitForTimeout(500);
+        const t1 = await txt(p, ".practiceov .practicenow-note.target"), s1 = await txt(p, ".practiceov .practicenow-sol");
+        rec(`[${lang}] m2 in A♭: the chart "A♭ · B𝄫", the chips "A♭", "B𝄫", "Play this" B𝄫 sung ${SOLBB[lang]} (the white A it judges, not ${SOLB1[lang]})`, ch1 === "A♭ · " + BB && eq(c1, ["A♭", BB]) && t1 === BB && s1 === SOLBB[lang], `${ch1} | ${c1.join(" ")} | ${t1} ${s1}`);
+        await shot(s, "m2-ab-practice");
+        await closePractice(p);
+        await openLesson(p, "#pcard-seventh", "°7", "C");
+        const ch2 = await txt(p, ".fchart-notes span");
+        await practice(p);
+        const c2 = await chips(p);
+        for (let i = 0; i < 3; i++) { await press(p, ".practiceov .pk.lit"); await p.waitForTimeout(450); }
+        const t2 = await txt(p, ".practiceov .practicenow-note.target"), s2 = await txt(p, ".practiceov .practicenow-sol");
+        rec(`[${lang}] dim7 in C: the chart and the chips "C · E♭ · G♭ · B𝄫", and after C E♭ G♭ "Play this" B𝄫 sung ${SOLBB[lang]}`, ch2 === "C · E♭ · G♭ · " + BB && eq(c2, ["C", "E♭", "G♭", BB]) && t2 === BB && s2 === SOLBB[lang], `${ch2} | ${c2.join(" ")} | ${t2} ${s2}`);
+        await shot(s, "dim7-practice");
+        await closePractice(p);
+        await openLesson(p, "#pcard-triad", "m", "E♭");
+        if (await p.$("[data-more-tools]")) { await tap(p, "[data-more-tools]"); await p.waitForTimeout(400); }
+        await p.selectOption(".octsel select", "2"); await p.waitForTimeout(900); await settle(p);
+        await p.waitForSelector(".ost-prac", { timeout: 8000 });
+        await shot(s, "ebm-octave-stage");
+        await p.evaluate(() => { const b = document.querySelector(".ost-prac"); if (b) b.click(); });
+        await p.waitForSelector(".practiceov", { timeout: 8000 }); await p.waitForTimeout(700); await settle(p);
+        const c3 = await chips(p), pr3 = await txt(p, ".practiceov");
+        await press(p, ".practiceov .pk.lit"); await p.waitForTimeout(500);
+        const t3 = await txt(p, ".practiceov .practicenow-note.target"), s3 = await txt(p, ".practiceov .practicenow-sol");
+        const SOLG = { th: "ซอล♭", en: "Sol♭" };
+        rec(`[${lang}] E♭ minor triad over two octaves (the octave page's Practice): every chip is E♭ / G♭ / B♭, "Play this" G♭ sung ${SOLG[lang]}, nothing says D# / F# / A#`, c3.length >= 6 && c3.every(x => ["E♭", "G♭", "B♭"].includes(x)) && t3 === "G♭" && s3 === SOLG[lang] && NO_SHARP(pr3, /[DFA][#♯]/), `${c3.join(" ")} | ${t3} ${s3} | ${(pr3 || "").match(/.{0,30}[DFA][#♯].{0,30}/)}`);
+        await shot(s, "ebm-octave-practice");
+        await closePractice(p);
+        rec(`[${lang}] double flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
+      } catch (e) { rec(`[${lang}] double flow ran to the end`, false, String(e && e.message || e).slice(0, 300)); await shot(s, "double-FAILED"); }
       await s.ctx.close();
     }
   }

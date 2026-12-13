@@ -37,9 +37,9 @@ export function chartNames(fc: any): string[] {
   return fc && Array.isArray(fc.names) && fc.names.length === fc.notes.length ? fc.names : spellNames(fc.notes);
 }
 export function lessonNameOf(fc: any, pc: string): string {
-  if (!fc || !Array.isArray(fc.names) || fc.names.length !== fc.notes.length || String(pc).length < 2) return pc;
+  if (!fc || !Array.isArray(fc.names) || fc.names.length !== fc.notes.length) return pc;
   const i = fc.notes.findIndex((p: any) => String(p.note || "").replace(/-?\d+$/, "") === pc);
-  return i >= 0 && Math.abs(spelledAcc(fc.names[i])) === 1 ? fc.names[i] : pc;
+  return i >= 0 && String(pc).length > 1 && Math.abs(spelledAcc(fc.names[i])) === 1 ? fc.names[i] : pc;
 }
 export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady = false, onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
