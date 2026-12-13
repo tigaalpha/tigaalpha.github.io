@@ -10,7 +10,13 @@
 const clean = (v) => String(v == null ? "" : v).trim().replace(/\/+$/, "");
 
 // { url, key } of the new project, or null when it is not configured (or is the very same project as `oldUrl`).
+/* RETIRED (owner 2026-12-13): "from now on we use ONE Supabase, the old first one; the second project has been merged into it".
+   Every article of the second project (tiga-blog) now lives in the old project, so nothing reads or writes the second project any more,
+   whatever the BLOG2_* / VITE_BLOG2_* variables still say. The two-project routing below is kept, dormant, and only wakes with the explicit
+   override BLOG2_RETIRED=0 (used by scripts/smoke-blog2-routing.mjs to keep testing it). */
+export const blog2Retired = (env = process.env) => String((env && env.BLOG2_RETIRED) || "").trim() !== "0";
 export function blog2Config(env = process.env, oldUrl = "") {
+  if (blog2Retired(env)) return null;
   const url = clean(env.BLOG2_SUPABASE_URL || env.VITE_BLOG2_SUPABASE_URL);
   const key = String(env.BLOG2_SUPABASE_ANON_KEY || env.VITE_BLOG2_SUPABASE_ANON_KEY || "").trim();
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !key) return null;
@@ -26,6 +32,7 @@ export function blogWriteTarget(env = process.env) {
 
 // { url, serviceKey } for server-side writes into the new project, or null. The service-role key is a SECRET (Vercel / GitHub secret BLOG2_SUPABASE_SERVICE_ROLE_KEY): never a VITE_ variable, never in the repo.
 export function blog2ServiceConfig(env = process.env, oldUrl = "") {
+  if (blog2Retired(env)) return null;
   const url = clean(env.BLOG2_SUPABASE_URL || env.VITE_BLOG2_SUPABASE_URL);
   const serviceKey = String(env.BLOG2_SUPABASE_SERVICE_ROLE_KEY || "").trim();
   if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !serviceKey) return null;

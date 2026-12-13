@@ -11,17 +11,20 @@ import { sb } from "./supabase-client";
    admin writes go through /api/blog2-admin (api/blog2-admin.js), which checks the admin's session on the OLD project first. */
 // try / catch: a few node-side checks load this file without import.meta.env. Vite replaces the literal reads below in the real build.
 const envv = (get: () => unknown): string => { try { const v = get(); return typeof v === "string" ? v.trim() : ""; } catch (e) { return ""; } };
+/* RETIRED (owner 2026-12-13): ONE Supabase project from now on, the old first one; the second project was merged into it. So the browser
+   never reads the second project, whatever VITE_BLOG2_* still say; only an explicit VITE_BLOG2_RETIRED=0 would wake the dormant routing. */
+export const BLOG2_RETIRED: boolean = envv(() => import.meta.env.VITE_BLOG2_RETIRED) !== "0";
 export const BLOG2_URL: string = envv(() => import.meta.env.VITE_BLOG2_SUPABASE_URL).replace(/\/+$/, "");
 export const BLOG2_ANON_KEY: string = envv(() => import.meta.env.VITE_BLOG2_SUPABASE_ANON_KEY);
 /* Owner 2026-12-13: "avoid storing data in the new Supabase; we will merge back into the old one, so new work goes to the old (first) project".
    So NO new article is written to the second project any more, whatever VITE_BLOG_WRITE_TARGET says: BLOG_WRITE_NEW is always false.
    While that variable is still "new", the admin can still LIST, EDIT and DELETE the articles already in the second project (BLOG2_ADMIN_ON)
    until they are merged back into the old one; reading both projects (blog2, mergeBlog) is unchanged. */
-export const BLOG2_ADMIN_ON: boolean = envv(() => import.meta.env.VITE_BLOG_WRITE_TARGET).toLowerCase() === "new";
+export const BLOG2_ADMIN_ON: boolean = !BLOG2_RETIRED && envv(() => import.meta.env.VITE_BLOG_WRITE_TARGET).toLowerCase() === "new";
 export const BLOG_WRITE_NEW: boolean = false;
 
 // null = not configured: callers skip the second project completely
-export const blog2: any = /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(BLOG2_URL) && BLOG2_ANON_KEY
+export const blog2: any = !BLOG2_RETIRED && /^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(BLOG2_URL) && BLOG2_ANON_KEY
   ? createClient(BLOG2_URL, BLOG2_ANON_KEY, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } })
   : null;
 

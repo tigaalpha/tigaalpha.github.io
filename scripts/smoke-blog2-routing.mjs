@@ -9,7 +9,8 @@ let pass = 0, fail = 0;
 const ok = (c, m) => { if (c) { pass++; console.log("  ok  " + m); } else { fail++; console.log("  ✗ FAIL: " + m); } };
 const SRC_ENV = ["BLOG2_SUPABASE_URL", "BLOG2_SUPABASE_ANON_KEY", "BLOG2_SUPABASE_SERVICE_ROLE_KEY", "VITE_BLOG2_SUPABASE_URL", "VITE_BLOG2_SUPABASE_ANON_KEY", "VITE_BLOG_WRITE_TARGET", "BLOG_WRITE_TARGET", "BLOG_SUPABASE_URL", "BLOG_SUPABASE_ANON_KEY"];
 const setEnv = (e) => { for (const k of SRC_ENV) delete process.env[k]; Object.assign(process.env, e); };
-const CFG_ON = { BLOG2_SUPABASE_URL: NEW, BLOG2_SUPABASE_ANON_KEY: NEWKEY };
+// BLOG2_RETIRED: "0" wakes the dormant two-project routing so its logic stays tested; without it everything is the old project (owner 2026-12-13)
+const CFG_ON = { BLOG2_RETIRED: "0", BLOG2_SUPABASE_URL: NEW, BLOG2_SUPABASE_ANON_KEY: NEWKEY };
 const SW_ON = { ...CFG_ON, BLOG_WRITE_TARGET: "new", BLOG2_SUPABASE_SERVICE_ROLE_KEY: SVC };
 
 // fake database: old holds th/a, th/b (old text), en/a ; new holds th/b (new text, same address as old), th/c, th/d(draft)
@@ -51,7 +52,10 @@ console.log("blog-sources");
   const S = await imp("blog-sources.mjs");
   ok(S.blog2Config({}, OLD) === null, "nothing set → new project not configured");
   ok(S.blog2Config({ BLOG2_SUPABASE_URL: NEW }, OLD) === null, "URL without key → not configured");
-  ok(S.blog2Config({ VITE_BLOG2_SUPABASE_URL: NEW, VITE_BLOG2_SUPABASE_ANON_KEY: "k" }, OLD) !== null, "VITE_ spelling accepted");
+  ok(S.blog2Config({ BLOG2_RETIRED: "0", VITE_BLOG2_SUPABASE_URL: NEW, VITE_BLOG2_SUPABASE_ANON_KEY: "k" }, OLD) !== null, "VITE_ spelling accepted");
+  // owner 2026-12-13: ONE Supabase project. With the variables still set (as they are on Vercel) and no explicit override, nothing reads or writes the second project
+  ok(S.blog2Config({ VITE_BLOG2_SUPABASE_URL: NEW, VITE_BLOG2_SUPABASE_ANON_KEY: "k", BLOG2_SUPABASE_URL: NEW, BLOG2_SUPABASE_ANON_KEY: "k" }, OLD) === null
+    && S.blog2ServiceConfig({ BLOG2_SUPABASE_URL: NEW, BLOG2_SUPABASE_SERVICE_ROLE_KEY: SVC, BLOG_WRITE_TARGET: "new" }, OLD) === null, "retired: the second project is neither read nor written while its variables are still set");
   ok(S.blog2Config({ BLOG2_SUPABASE_URL: OLD, BLOG2_SUPABASE_ANON_KEY: "k" }, OLD) === null, "the same project as the old one → not configured");
   ok(S.blog2Config({ BLOG2_SUPABASE_URL: "http://evil.example", BLOG2_SUPABASE_ANON_KEY: "k" }, OLD) === null, "a non-supabase / non-https URL is refused");
   ok(S.blogWriteTarget({}) === "old" && S.blogWriteTarget({ BLOG_WRITE_TARGET: "yes" }) === "old" && S.blogWriteTarget({ BLOG_WRITE_TARGET: "new" }) === "new", "write target is new only for the exact value new");
@@ -171,7 +175,7 @@ console.log("AdminBlog.tsx routing");
   ok(toNew("1", undefined, true) === false && toNew("1", "new", false) === true && toNew("", undefined, false) === false && toNew("", undefined, true) === true, "old-article edit stays old even with the switch on; new article: old when off, new when on");
   ok(/toNew\s*\n?\s*\? \(f\.id \? blog2Admin\("update"[^)]*\) : blog2Admin\("insert"/.test(s) && /sb\.from\("blog_posts"\)\.update\(payload\)/.test(s) && /sb\.from\("blog_posts"\)\.insert\(/.test(s), "write(): new → blog2Admin insert/update, otherwise the old sb.from('blog_posts')");
   const w = fs.readFileSync(path.join(ROOT, "supabase-blog2.ts"), "utf8");
-  ok(/BLOG_WRITE_NEW: boolean = false;/.test(w) && /BLOG2_ADMIN_ON: boolean = envv\(\(\) => import\.meta\.env\.VITE_BLOG_WRITE_TARGET\)\.toLowerCase\(\) === "new"/.test(w), "owner 2026-12-13: a new article is never written to the second project; the admin switch only opens its existing articles");
+  ok(/BLOG_WRITE_NEW: boolean = false;/.test(w) && /BLOG2_ADMIN_ON: boolean = !BLOG2_RETIRED && envv\(\(\) => import\.meta\.env\.VITE_BLOG_WRITE_TARGET\)\.toLowerCase\(\) === "new"/.test(w) && /export const blog2: any = !BLOG2_RETIRED && /.test(w), "owner 2026-12-13: a new article is never written to the second project; the admin switch only opens its existing articles");
   ok(/useState<"old" \| "new">\("old"\)/.test(s) && /\{BLOG2_ADMIN_ON && <div data-blog-src/.test(s), "the admin list opens on the main project; the second project's tab shows only while the variable is set");
   ok(!/SERVICE_ROLE/.test(w.replace(/never in the bundle|SERVICE-ROLE key is never/g, "")), "browser switch defaults off; the service key is not referenced by the bundle code");
 }
