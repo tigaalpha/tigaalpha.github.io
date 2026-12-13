@@ -377,6 +377,16 @@ if (BROWSER.length) {
         const tgt = await txt(p, ".practiceov .practicenow-note.target"), sol = await txt(p, ".practiceov .practicenow-sol");
         rec(`[${lang}] m2 in C, Practice: after the C, "Play this" says D♭ and the sung name ${SOL[lang] || "Re♭"}`, tgt === "D♭" && sol === (SOL[lang] || "Re♭"), `${tgt} / ${sol}`);
         await shot(s, "m2-practice");
+        await closePractice(p);
+        // the left hand: the Teacher page's hand switch, then Practice
+        await tap(p, ".nowcard .handbtn"); await p.waitForTimeout(500);
+        const chartL = await txt(p, ".fchart-notes span");
+        await practice(p);
+        const c3 = await chips(p);
+        await press(p, ".practiceov .pk.lit"); await p.waitForTimeout(500);
+        const t3 = await txt(p, ".practiceov .practicenow-note.target"), sol3 = await txt(p, ".practiceov .practicenow-sol");
+        rec(`[${lang}] m2 in C, left hand: the chart "C · D♭", the chips "C", "D♭", "Play this" D♭ ${SOL[lang] || "Re♭"}`, chartL === "C · D♭" && eq(c3, ["C", "D♭"]) && t3 === "D♭" && sol3 === (SOL[lang] || "Re♭"), `${chartL} | ${c3.join(" ")} | ${t3} ${sol3}`);
+        await shot(s, "m2-left");
         // a wrong key on the D♭ (the white D), then the D♭: the round ends with that note missed
         const wrong = await p.evaluate(() => { const k = [...document.querySelectorAll(".practiceov .pk.w")].find(x => !x.classList.contains("lit") && (x.querySelector(".kn") || {}).textContent === "D"); if (!k) return false; for (const t of ["pointerdown", "pointerup"]) k.dispatchEvent(new PointerEvent(t, { bubbles: true, pointerId: 4, pressure: 0.5 })); return true; });
         await p.waitForTimeout(500);
@@ -388,16 +398,6 @@ if (BROWSER.length) {
         const c2 = await chips(p), t2 = await txt(p, ".practiceov .practicenow-note.target");
         rec(`[${lang}] m2 in C: the missed-notes drill still says D♭ (chips ${c2.join(" ")}, "Play this" ${t2})`, c2.length >= 1 && c2.includes("D♭") && c2.every(x => !/[#♯]/.test(x)) && !/[#♯]/.test(t2 || ""), `${c2.join(" ")} / ${t2}`);
         await shot(s, "m2-spot");
-        await closePractice(p);
-        // the left hand: the Teacher page's hand switch, then Practice
-        await tap(p, ".nowcard .handbtn"); await p.waitForTimeout(500);
-        const chartL = await txt(p, ".fchart-notes span");
-        await practice(p);
-        const c3 = await chips(p);
-        await press(p, ".practiceov .pk.lit"); await p.waitForTimeout(500);
-        const t3 = await txt(p, ".practiceov .practicenow-note.target"), sol3 = await txt(p, ".practiceov .practicenow-sol");
-        rec(`[${lang}] m2 in C, left hand: the chart "C · D♭", the chips "C", "D♭", "Play this" D♭ ${SOL[lang] || "Re♭"}`, chartL === "C · D♭" && eq(c3, ["C", "D♭"]) && t3 === "D♭" && sol3 === (SOL[lang] || "Re♭"), `${chartL} | ${c3.join(" ")} | ${t3} ${sol3}`);
-        await shot(s, "m2-left");
         await closePractice(p);
         rec(`[${lang}] interval flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { rec(`[${lang}] interval flow ran to the end`, false, String(e && e.message || e).slice(0, 300)); await shot(s, "interval-FAILED"); }
@@ -439,11 +439,16 @@ if (BROWSER.length) {
         // card 04: the Play Along drill list, E♭ major (its title and ready screen; nothing is started, no use is spent)
         await tap(p, ".senseiback"); await p.waitForTimeout(900); await settle(p);
         const doors = await p.$$(".pcard.pcard-play");
-        await doors[1].click(); await p.waitForTimeout(1300);
+        await doors[1].click(); await p.waitForTimeout(1300); await settle(p);
+        await p.waitForSelector('.drillcard[data-drill="sc_major_D#"]', { timeout: 8000 });
         const card = await txt(p, '.drillcard[data-drill="sc_major_D#"]');
-        await p.click('.drillcard[data-drill="sc_major_D#"]'); await p.waitForSelector(".songready", { timeout: 8000 }); await p.waitForTimeout(700);
-        const ready = await txt(p, ".songready");
-        rec(`[${lang}] card 04 E♭ major afterwards: the drill card and its ready screen say E♭, never D# / D♯`, /E♭/.test(card || "") && /E♭/.test(ready || "") && NO_SHARP(card, /D#|D♯/) && NO_SHARP(ready, /D#|D♯/), `${card} | ${(ready || "").slice(0, 80)}`);
+        // the list is long: bring the card into view and tap it as a finger does (a tip may drop over the list a moment after it opens)
+        await p.evaluate(() => { const c = document.querySelector('.drillcard[data-drill="sc_major_D#"]'); if (c) c.scrollIntoView({ block: "center" }); });
+        await p.waitForTimeout(500); await settle(p);
+        await p.evaluate(() => { const c = document.querySelector('.drillcard[data-drill="sc_major_D#"]'); if (c) c.click(); });
+        await p.waitForSelector(".songready", { timeout: 8000 }); await p.waitForTimeout(700);
+        const ready = await txt(p, ".songov");   // the play screen: its title bar and the ready screen (a first-time player's intro card in its place)
+        rec(`[${lang}] card 04 E♭ major afterwards: the drill card and its play screen say E♭, never D# / D♯`, /E♭/.test(card || "") && /E♭/.test(ready || "") && NO_SHARP(card, /D#|D♯/) && NO_SHARP(ready, /D#|D♯/), `${card} | ${(ready || "").slice(0, 80)}`);
         await shot(s, "eb-drill-ready");
         rec(`[${lang}] chords flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { rec(`[${lang}] chords flow ran to the end`, false, String(e && e.message || e).slice(0, 300)); await shot(s, "chords-FAILED"); }
