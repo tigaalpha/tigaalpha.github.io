@@ -368,7 +368,12 @@ if (BROWSER.length) {
     const noteOf = (el) => { const k = Object.keys(el).find(x => x.startsWith("__reactFiber")); return k && el[k] ? el[k].key : null; };
     const keys = [...document.querySelectorAll(".pw .pk")].map(noteOf).filter(Boolean);
     const lbl = document.querySelector(".pw .octlbl");
-    return { n: keys.length, keys, label: lbl ? lbl.textContent.trim() : null };
+    /* Since round 2 the octave arrows and their label sit in the Teacher tools fold (closed by default) when the lesson has no
+       finger chart, as card 10's chords do: then the range is read from the keys the keyboard actually draws (lowest – highest). */
+    const midi = (n) => { const m = /^([A-G])(#?)(-?\d)$/.exec(n); return m ? (Number(m[3]) + 1) * 12 + { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }[m[1]] + (m[2] ? 1 : 0) : NaN; };
+    const ok = keys.filter((k) => !Number.isNaN(midi(k))).sort((a, b) => midi(a) - midi(b));
+    const drawn = ok.length ? ok[0] + "–" + ok[ok.length - 1] : null;
+    return { n: keys.length, keys, label: lbl ? lbl.textContent.trim() : drawn, folded: !lbl };
   });
   const onsets = (arr, from) => { const t = arr.filter(x => x >= from).sort((a, b) => a - b); let n = 0, prev = -1e9; for (const x of t) { if (x - prev > 80) n++; prev = x; } return n; };
   async function practiseToEnd(p) {
