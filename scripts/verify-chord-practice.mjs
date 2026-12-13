@@ -18,10 +18,11 @@
      05 C -> Practice -> Block -> 16 lit taps -> the result; exactly one note sounded per correct tap (one non-looping
      AudioBufferSourceNode.start: a sample, or the modelled voice's hammer), the finished chord once more, softly; a wrong key flashes red;
      05 in C, D, E: "Play this" and the stats inside 0..412, the overlay not rotated; 09 Practice has the Block / Broken row and a Block run
-     reaches its result; 03 m2: white keys >= 44 px; a triad too; the octave stage's long scale still turns sideways; no page errors.
+     reaches its result; 03 m2: white keys >= 44 px; a triad too; Arabic keeps the keys left to right; the octave stage's long scale still
+     turns sideways; no page errors.
 
      node scripts/verify-chord-practice.mjs                  both parts (PART B needs npm run build first)
-     ONLY=pure node scripts/verify-chord-practice.mjs        PART A only; ONLY=hit,prog,short,octave,layout a subset of PART B
+     ONLY=pure node scripts/verify-chord-practice.mjs        PART A only; ONLY=hit,prog,short,octave,layout,rtl a subset of PART B
      LANGS=en DIST=<dir> SHOT=<dir>                          one language, another build, screenshots
 
    Exit 1 with "this check did NOT run" when Playwright / Chromium or dist/ are missing: that is not a pass. Headless only: nothing was
@@ -247,7 +248,7 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
 }
 
 /* ═══════════════ PART B: the built app ═══════════════ */
-const BROWSER = ["hit", "prog", "short", "octave", "layout"].filter(want);
+const BROWSER = ["hit", "prog", "short", "octave", "layout", "rtl"].filter(want);
 if (BROWSER.length) {
   let chromium = null;
   for (const p of ["playwright", "/opt/node22/lib/node_modules/playwright", "/usr/lib/node_modules/playwright"]) { try { chromium = require(p).chromium; break; } catch (e) {} }
@@ -503,6 +504,23 @@ if (BROWSER.length) {
       } catch (e) { check(`[${lang}] octave stage ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "octave-FAILED"); }
       await s.ctx.close();
     }
+  }
+  /* ── Arabic: the page runs right to left, the keys do not ── */
+  if (want("rtl")) {
+    const s = await guest("ar"), p = s.p;
+    try {
+      check("[ar] the page is right-to-left, 03 Interval m2 in C opens", (await p.evaluate(() => document.documentElement.dir)) === "rtl" && await openStage(p, "interval", "m2", 0));
+      await openPractice(p);
+      const r = await p.evaluate(() => {
+        const win = document.querySelector(".practiceov .pkwin"); const wr = win && win.getBoundingClientRect();
+        const vis = [...document.querySelectorAll(".practiceov .pk.w")].map(e => ({ r: e.getBoundingClientRect(), l: (e.querySelector(".kn") || {}).textContent, lit: e.classList.contains("lit") })).filter(k => wr && k.r.right > wr.left + 1 && k.r.left < wr.right - 1).sort((a, b) => a.r.left - b.r.left);
+        return { dir: win ? getComputedStyle(win).direction : null, labels: vis.map(k => k.l).join(""), litFirst: vis.length ? vis[0].lit : false, minW: vis.length ? Math.min(...vis.map(k => k.r.width)) : 0 };
+      });
+      check("[ar] the window of keys stays left-to-right: C D E F G A B from the left, the lit C the first key, each >= 44 px", r.dir === "ltr" && r.labels === "CDEFGAB" && r.litFirst && r.minW >= 44, JSON.stringify(r));
+      await shot(s, "rtl-interval");
+      check("[ar] no page errors", s.errs.length === 0, s.errs.join(" | "));
+    } catch (e) { check("[ar] the Arabic check ran to the end", false, String(e && e.message || e).slice(0, 200)); await shot(s, "rtl-FAILED"); }
+    await s.ctx.close();
   }
   await browser.close(); server.close();
 }
