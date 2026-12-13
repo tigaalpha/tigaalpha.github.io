@@ -424,14 +424,16 @@ if (BROWSER.length) {
         check(`[${lang}] 09: Block can be chosen in Practice`, await toBlock(p));
         const st0 = await stats(p);
         const seen = [];
+        let taps = 0;
         for (let i = 0; i < 30; i++) {
           if (await p.$(".presultwrap")) break;
           if (!(await tapSel(p, ".practiceov .pk.lit"))) { await p.waitForTimeout(200); continue; }
+          taps++;
           await p.waitForTimeout(240);
           const st = await stats(p); if (st) seen.push(st.done);
         }
         await p.waitForSelector(".presultwrap", { timeout: 15000 }).catch(() => {});
-        check(`[${lang}] 09 Block: 0 / 12 -> 12 lit taps -> the result`, !!st0 && st0.total === 12 && st0.done === 0 && !!(await p.$(".presultwrap")) && seen.length === 12 && seen[2] === 3 && seen[5] === 6, JSON.stringify(st0) + " " + seen.join(","));
+        check(`[${lang}] 09 Block: 0 / 12 -> 12 lit taps -> the result`, !!st0 && st0.total === 12 && st0.done === 0 && !!(await p.$(".presultwrap")) && taps === 12 && seen[2] === 3 && seen[5] === 6 && seen[8] === 9, JSON.stringify(st0) + ` ${taps} taps, progress ` + seen.join(","));
         await shot(s, "prog-result");
         check(`[${lang}] 09 flow: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { check(`[${lang}] 09 flow ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "prog-FAILED"); }
