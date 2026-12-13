@@ -155,6 +155,10 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   check("b · the same wrong chord heard by the polyphonic microphone is not charged (the gate: no two tones of C)", h.H.practiceMiss === m0 + 2 && h.H.practiceIdx === 0, "miss " + h.H.practiceMiss);
   await tap("A4");
   check("b · a lone wrong tap later is charged again", h.H.practiceMiss === m0 + 3, "miss " + h.H.practiceMiss);
+  // a polyphonic strike of the right chord with one more pitch in it (an overtone, a string still ringing): the chord counts, the extra is not charged
+  await start(hcSeq());
+  await play({ note: "C4", notes: ["C4", "E4", "F#4", "G4", "C5"], freq: null, source: "mic", poly: true }); tick(900);
+  check("b · a polyphonic-mic strike of C with an extra F♯ in it: the chord counts (4 / 16) and the F♯ is not charged", h.H.practiceIdx === 4 && h.H.practiceMiss === 0, JSON.stringify(S()));
   // in C: a white key of ANOTHER chord is charged now (it used to be excused because it is somewhere in the path)
   await start(hcSeq());
   for (const n of HC.slice(0, 4)) await tap(n);
