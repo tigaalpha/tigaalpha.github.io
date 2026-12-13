@@ -574,7 +574,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
           <div className="pkwrap" data-keys={keyWin ? keyWin.vis : undefined} data-wrong={wrongIdx ? wrongFlash.note : undefined}>
             {wrongIdx > 0 && <style>{`.practiceov .pkwrap .kr>.pk:nth-child(${wrongIdx}){animation:pk-wrong${wrongFlash.n % 2} .46s ease-out}.practiceov .pkwrap .kr>.pk:nth-child(${wrongIdx})::before{content:"✕";position:absolute;left:0;right:0;top:30%;text-align:center;font:800 14px/1 var(--f-app);color:#fff;text-shadow:0 0 6px #ff2d55;pointer-events:none;z-index:8}`}</style>}
             {keyWin
-              ? <div className="pkwin"><div className="pkwin-in" style={{ width: (14 / keyWin.vis * 100) + "%", transform: `translateX(${-keyWin.start / 14 * 100}%)` }}>{piano}</div></div>
+              ? <div className="pkwin" style={{ "--vis": keyWin.vis } as any}><div className="pkwin-in" style={{ width: (14 / keyWin.vis * 100) + "%", transform: `translateX(${-keyWin.start / 14 * 100}%)` }}>{piano}</div></div>
               : piano}
           </div>
         );

@@ -106,6 +106,9 @@ const PAUSE_GAP_MS = 4000;
 const CHORD_RING_MS = 600;
 const STRIKE_MS = 350;
 const CHORD_DONE_VEL = 0.3, CHORD_DONE_DUR = 0.6;
+/* P0-1's "a reading that does not match is only shown until it repeats" window (micDoubt), shared by the polyphonic strike's extra pitches
+   (batchDoubt, R1 review): the same wrong pitch class heard again within this time is a real wrong key. */
+const MIC_DOUBT_MS = 2500;
 /* The size of the chord window of a Block drill, or 0 when the drill is graded as one whole chord (a triad, a 7th, an interval). */
 function chordWindowOf(seq, mode, total) {
   if (mode !== "chord" && mode !== "prog") return 0;
@@ -253,6 +256,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   const practiceChordGrpRef = useRef(-1); // progression block practice: start index of the chord window currently being struck, or -1 when this drill is not a chord-by-chord progression
   const practicePrevChordRef = useRef(null); // R1: { pcs: Set, t } the chord window finished last and when, so its still-ringing tones are not charged (CHORD_RING_MS)
   const practiceStrikeRef = useRef(0);       // R1: when the last CHARGED wrong key of a Block drill came; more wrong keys inside STRIKE_MS are the same strike
+  const batchDoubtRef = useRef(new Map());   // R1 review: pitch class -> { t, strike } of a wrong pitch first heard inside an accepted polyphonic strike (batchDoubt)
+  const batchStrikeRef = useRef(0);          // R1 review: a number for each polyphonic strike handed on note by note, so two readings of ONE strike are one
   const practiceMissRef = useRef(0);
   const practiceNoteMissesRef = useRef([]); // Auto-Teach แม่นยำ (แผนข้อ 1+3): pitch-class ที่พลาดระหว่างซ้อม — flush ตอน finishPractice
   const practiceMissSnapshotRef = useRef([]); // Learning Data v1: โน้ตที่พลาด 6 ตัวล่าสุดของรอบ — อ่านโดย event tiga:practice-done หลัง flush
@@ -353,11 +358,25 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   function micDoubt(d, heardNote) {
     if (d.freq == null) return false;
     const pc = pcOf(heardNote), now = Date.now(), prev = micDoubtRef.current;
-    if (prev && prev.pc === pc && now - prev.t < 2500) { micDoubtRef.current = null; return false; }
+    if (prev && prev.pc === pc && now - prev.t < MIC_DOUBT_MS) { micDoubtRef.current = null; return false; }
     micDoubtRef.current = { pc, t: now };
     setPracticeHeard({ note: heardNote, ok: false, doubt: true });
     clearTimeout(practiceHeardTimer.current);
     practiceHeardTimer.current = setTimeout(() => setPracticeHeard(null), 650);
+    return true;
+  }
+  /* R1 review — micDoubt's rule for the polyphonic microphone. A strike the Block gate accepted can carry a pitch that is not the chord's
+     (a string still ringing, an overtone, or a real wrong key): its FIRST reading is only shown, never charged, and the same wrong pitch
+     class in ANOTHER strike within MIC_DOUBT_MS is a real wrong key and is charged (once: STRIKE_MS folds the rest of that strike). Kept by
+     pitch class, so a strike with two wrong pitches is remembered whole, and by strike, so A4 and A5 read in ONE strike are one reading.
+     (micDoubt itself stops at freq == null: a batch's notes carry no frequency, so without this the same wrong chord could never count.)
+     Returns true when the reading was set aside. */
+  function batchDoubt(heardNote, strike) {
+    const pc = pcOf(heardNote), now = Date.now(), m = batchDoubtRef.current;
+    for (const [k, v] of m) if (now - v.t >= MIC_DOUBT_MS) m.delete(k);
+    const prev = m.get(pc);
+    if (prev && prev.strike !== strike) { m.delete(pc); return false; }
+    if (!prev) m.set(pc, { t: now, strike });
     return true;
   }
   /* D5 — did the help work? openHelpLoop records the help as an intervention (skill "practice-note", strategy "practice-help-L2/L3"); closeHelpLoop
@@ -437,30 +456,34 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         const win = grp >= 0 ? (((lastSeq.current || {}).chordGroupSize) || tg.length) : tg.length;
         const lo = grp >= 0 ? grp : 0;
         const hi = grp >= 0 ? Math.min(tg.length, grp + win) : tg.length;
-        const remaining = hi - lo - hitSet.size;   // hitSet ⊆ [lo, hi) always
-        const matches = [];
-        for (let i = lo; i < hi; i++) {
-          if (hitSet.has(i)) continue;
-          if (d.notes.some(n => notePitchMatches({ note: n, freq: null }, pcOf(tg[i])))) matches.push(i);
-        }
+        // Counted in PITCH CLASSES, not in keys (R1 review): a Hit Chords chord has its root twice (C4 E4 G4 C5), so one heard C used to
+        // match two keys and pass the "two tones together" rule on its own (a lone C credited 1 / 16, and V heard as G with chord I's C
+        // and E still ringing credited the G); C4 with its own octave (an overtone) is one tone as well. Two DIFFERENT tones of the chord
+        // still to play are needed, or one when only one is left (the last tone, or the two Cs of a doubled root). For a triad, a 7th
+        // or an interval every tone is a different pitch class, so this is the same count as before.
+        const leftPcs = new Set();
+        for (let i = lo; i < hi; i++) if (!hitSet.has(i)) leftPcs.add(pcOf(tg[i]));   // hitSet ⊆ [lo, hi) always
+        const heardPcs = new Set(d.notes.map(n => pcOf(n)).filter(pc => leftPcs.has(pc)));
         // Only the final note(s) may be finished one at a time — otherwise a chord
         // whose last note the mic keeps missing could never be completed at all.
-        const needed = Math.min(2, Math.max(1, remaining));
-        if (matches.length < needed) {
+        const needed = Math.min(2, Math.max(1, leftPcs.size));
+        if (heardPcs.size < needed) {
           setPracticeHeard({ note: d.notes[0], ok: false });
           clearTimeout(practiceHeardTimer.current);
           practiceHeardTimer.current = setTimeout(() => setPracticeHeard(null), 650);
           return;                                  // heard something, but not a real block strike of this chord
         }
       }
-      // fromBatch: a strike the gate above accepted as this chord; a pitch in it that is not one of the chord's (a string still
-      // ringing, an overtone the polyphonic detector caught) is shown but never charged (the Block branch below)
+      // fromBatch: a strike the gate above accepted as this chord, handed on note by note with its own number (strike). A pitch in it that
+      // is not one of the chord's (a string still ringing, an overtone, or a real wrong key) goes through batchDoubt in the Block branch:
+      // shown the first time, charged when it comes back in another strike (R1 review; it used to be charged at once before R1).
       // One strike is one chord (R1): once it finishes the chord (the window moves on, or the drill ends) the rest of the same strike is not
       // handed to the NEXT chord, or the strike of C would also strike the G of the chord after it.
       const grp0 = practiceChordGrpRef.current;
+      const strike = ++batchStrikeRef.current;
       for (const n of d.notes) {
         if (!practiceActiveRef.current || practiceChordGrpRef.current !== grp0) break;
-        handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true });
+        handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true, strike });
       }
       return;
     }
@@ -477,8 +500,17 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       const win = grp >= 0 ? (((lastSeq.current || {}).chordGroupSize) || targets.length) : targets.length;
       const lo = grp >= 0 ? grp : 0;
       const hi = grp >= 0 ? Math.min(targets.length, grp + win) : targets.length;
+      /* Which key of the window was struck (R1 review). A tap, MIDI and the polyphonic batch name the KEY (freq == null), so the key of
+         that very name is taken first: Hit Chords has its root twice (C4 E4 G4 C5), and the first free C used to be taken whatever was
+         pressed, so C5 struck first ticked C4 (and left the pressed C5 lit), and C4 pressed twice filled C5's place. Only when no key
+         of the window has that name is the pitch class enough (the monophonic microphone, which hears a frequency, is always judged by
+         pitch class, as before). A tap or a MIDI key that is the same key as one already struck in this window is that key again (the
+         echo below), never the next key with its letter; the microphone keeps the pitch-class reading, octaves are not its strength. */
       let matchedIdx = -1;
-      for (let i = lo; i < hi; i++) {
+      if (d.freq == null) for (let i = lo; i < hi; i++) if (!hit.has(i) && targets[i] === heardNote) { matchedIdx = i; break; }
+      let sameKeyAgain = false;
+      if (matchedIdx < 0 && d.freq == null && d.source !== "mic") for (let i = lo; i < hi; i++) if (hit.has(i) && targets[i] === heardNote) { sameKeyAgain = true; break; }
+      if (matchedIdx < 0 && !sameKeyAgain) for (let i = lo; i < hi; i++) {
         if (hit.has(i)) continue;
         if (notePitchMatches(d, pcOf(targets[i]))) { matchedIdx = i; break; }
       }
@@ -506,7 +538,9 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // are struck, by their own index (a chord struck top-first must not show its root as done and its top as still to play).
         setPracticeHitIdxs(grp >= 0 ? Array.from({ length: lo }, (_, i) => i).concat(Array.from(hit).sort((a, b) => a - b)) : Array.from(hit));
         const chordDone = hit.size >= hi - lo;
-        if (chordDone && d.source !== "mic") {   // the chord, once, softly, below the learner's own keys (CHORD_DONE_VEL)
+        // the chord, once, softly, below the learner's own keys (CHORD_DONE_VEL). Not for the drill's LAST chord: finishPractice ends the
+        // drill with that chord in place of its click / reward (R1 review: the two used to sound together, a C major fanfare over D♭).
+        if (chordDone && d.source !== "mic" && doneTotal < targets.length) {
           try { for (let i = lo; i < hi; i++) playPianoNote(targets[i], CHORD_DONE_DUR, CHORD_DONE_VEL); } catch (e) {}
           micMuteUntilRef.current = Date.now() + Math.round(CHORD_DONE_DUR * 1000);
         }
@@ -531,9 +565,10 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         const prevChord = practicePrevChordRef.current;
         const isRepeat = targets.some((tn, i) => i >= lo && i < hi && hit.has(i) && pcOf(tn) === hpc)
           || (!!prevChord && now - prevChord.t < CHORD_RING_MS && prevChord.pcs.has(hpc));
-        if (!isRepeat && micDoubt(d, heardNote)) return;
-        // a pitch the polyphonic microphone heard INSIDE a strike it accepted as this chord: not certain enough to charge (see the batch gate)
-        const unsure = !isRepeat && d.fromBatch === true;
+        // a monophonic microphone reading: micDoubt. A pitch the polyphonic microphone heard INSIDE a strike the gate accepted as this
+        // chord: batchDoubt, the same rule by pitch class (its first reading is shown, not charged; again in another strike, it is charged).
+        if (!isRepeat && !d.fromBatch && micDoubt(d, heardNote)) return;
+        const unsure = !isRepeat && d.fromBatch === true && batchDoubt(heardNote, d.strike);
         // the other keys of one wrong strike (a wrong chord: three keys at once) are the same miss, not three
         const sameStrike = !isRepeat && !unsure && now - practiceStrikeRef.current < STRIKE_MS;
         if (!isRepeat && !unsure && !sameStrike) {
@@ -762,7 +797,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     const win0 = style0 === "block" && gs0 > 0;
     practiceChordGrpRef.current = win0 ? 0 : -1;
     practiceHitSetRef.current = new Set();
-    practicePrevChordRef.current = null; practiceStrikeRef.current = 0;
+    practicePrevChordRef.current = null; practiceStrikeRef.current = 0; batchDoubtRef.current = new Map();
     // Persist the derived uniform window back onto lastSeq so every other
     // reader (handlePlayedNote's window, restartPractice, the drill-deck save)
     // sees the same size without re-deriving chordSizes each time.
@@ -854,7 +889,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     const winR = styleR === "block" && gsR > 0;
     practiceChordGrpRef.current = winR ? 0 : -1;
     practiceHitSetRef.current = new Set();   // empty, as in startPractice (R1): nothing of the first chord is struck yet
-    practicePrevChordRef.current = null; practiceStrikeRef.current = 0;
+    practicePrevChordRef.current = null; practiceStrikeRef.current = 0; batchDoubtRef.current = new Map();
     // Persist the derived window back onto lastSeq (same as startPractice does)
     // so the PracticeOverlay's chordGroupSize prop — read from lastSeq at render
     // time, right after this restart — lights only the CURRENT chord's notes.
@@ -1214,7 +1249,19 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
        of its pitches out of the microphone's detector for as long as it sounds, like every note the app plays back. */
     const tgtNow = practiceTargetRef.current;
     const wholeScale = practiceModeRef.current === "scale" && !practiceIsSpotRef.current && tgtNow.length >= 9 && endsWhereItBegan(tgtNow);
-    if (wholeScale && cue !== "levelup") {
+    /* A Block chord drill (a chord, an interval, a chord path) ends the same way, on its own last chord (R1 review): the soft "that chord
+       is done" sound every chord of the drill gets, here in place of the click / reward, never on top of them (a C major fanfare over a
+       D♭ chord). A celebration keeps its fanfare alone. The window is still the last chord's: handlePlayedNote calls this before moving it. */
+    let blockEnd = null;
+    if (!wholeScale && (practiceModeRef.current === "chord" || practiceModeRef.current === "prog") && chordStyle === "block" && practiceIdxRef.current >= tgtNow.length && tgtNow.length) {
+      const grpE = practiceChordGrpRef.current;
+      const loE = grpE >= 0 ? grpE : 0;
+      const hiE = grpE >= 0 ? Math.min(tgtNow.length, grpE + (((lastSeq.current || {}).chordGroupSize) || tgtNow.length)) : tgtNow.length;
+      blockEnd = tgtNow.slice(loE, hiE);
+    }
+    if (blockEnd && blockEnd.length && cue !== "levelup") {
+      try { blockEnd.forEach(n => playPianoNote(n, CHORD_DONE_DUR, CHORD_DONE_VEL)); } catch (e) {}
+    } else if (wholeScale && cue !== "levelup") {
       try {
         const up = wayUp(tgtNow);
         const chord = up.length >= 5 ? [up[0], up[2], up[4]] : [up[0]];

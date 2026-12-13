@@ -80,9 +80,10 @@ export async function run() {
 `);
   // the hook's own "./music-engine": the real module with playPianoNote / playMiss logged (every other importer gets the module untouched)
   const spy = `export * from ${JSON.stringify(ME)};
-import { playPianoNote as __p, playMiss as __m } from ${JSON.stringify(ME)};
+import { playPianoNote as __p, playMiss as __m, playUi as __u } from ${JSON.stringify(ME)};
 export function playPianoNote(note, dur, vel) { (globalThis.__ppn = globalThis.__ppn || []).push({ note, dur, vel }); return __p(note, dur, vel); }
-export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || []).push({ soft, safe }); return __m(soft, safe); }`;
+export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || []).push({ soft, safe }); return __m(soft, safe); }
+export function playUi(kind) { (globalThis.__pu = globalThis.__pu || []).push(kind); return __u(kind); }`;
   const out = path.join(dir, "h.mjs");
   await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "error", external: ["react", "react-dom", "react-dom/client", "react-dom/test-utils"], loader: { ".js": "jsx" },
     plugins: [
@@ -103,7 +104,8 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   const tap = async (note, src = "screen") => { await play({ note, freq: null, source: src }); tick(500); };   // 0.5 s between taps
   const ppn = () => (globalThis.__ppn = globalThis.__ppn || []);
   const pm = () => (globalThis.__pm = globalThis.__pm || []);
-  const resetLogs = () => { ppn().length = 0; pm().length = 0; };
+  const pu = () => (globalThis.__pu = globalThis.__pu || []);
+  const resetLogs = () => { ppn().length = 0; pm().length = 0; pu().length = 0; };
   async function start(seq, style = "block") {
     if (h.style !== style) await act(async () => { h.setStyle(style); });
     h.H.__lastSeq.current = seq;
@@ -121,10 +123,12 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   await start(hcSeq());
   check("a · Block starts at 0 / 16 with nothing struck (the first chord is not pre-filled)", h.H.practiceIdx === 0 && h.H.practiceHitIdxs.length === 0);
   const seen = [];
-  for (let c = 0; c < 4; c++) { const ch = HC.slice(c * 4, c * 4 + 4); await play({ note: ch[0], notes: ch, freq: null, source: "mic", poly: true }); seen.push(h.H.practiceIdx); tick(900); }
+  let ppnMid = -1;
+  for (let c = 0; c < 4; c++) { const ch = HC.slice(c * 4, c * 4 + 4); if (c === 3) ppnMid = ppn().length; await play({ note: ch[0], notes: ch, freq: null, source: "mic", poly: true }); seen.push(h.H.practiceIdx); tick(900); }
   check("a · one polyphonic-mic strike per chord: 4 -> 8 -> 12 -> 16", eq(seen, [4, 8, 12, 16]), seen.join(","));
   check("a · ...and the result, at 100 %", !!h.H.practiceResult && h.H.practiceResult.accuracy === 100 && h.H.practiceMiss === 0, JSON.stringify(h.H.practiceResult && { acc: h.H.practiceResult.accuracy }));
-  check("f · a chord heard by the microphone is not played back (no echo, no 'chord done' sound)", ppn().length === 0, JSON.stringify(ppn().slice(0, 3)));
+  check("f · a chord heard by the microphone is not played back (no echo, no 'chord done' sound) while the drill goes on", ppnMid === 0, JSON.stringify(ppn().slice(0, 3)));
+  check("f · ...and the drill ends on its last chord, softly, in place of the click / reward (one end cue, in key)", eq(ppn().map(e => e.note), HC.slice(12)) && ppn().every(e => e.vel <= 0.35) && !pu().some(k => k === "click" || k === "reward"), JSON.stringify({ ppn: ppn(), ui: pu() }));
   await start(hcSeq());
   const seenT = [];
   for (let c = 0; c < 4; c++) { for (const n of HC.slice(c * 4, c * 4 + 4)) await tap(n); seenT.push(h.H.practiceIdx); }
@@ -134,6 +138,7 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   const soft = ppn();
   check("f · on-screen taps: the pressed key is never played again by the engine (one sound per press)", soft.length === 16 && soft.every(e => e.vel != null && e.vel < 0.5), JSON.stringify(soft.slice(0, 5)));
   check("f · each finished chord sounds once, all its notes, softly (velocity < the press) and short (<= 0.7 s)", eq(soft.map(e => e.note), HC) && soft.every(e => e.vel <= 0.35 && e.dur <= 0.7), soft.map(e => e.note + "@" + e.vel).slice(0, 5).join(" "));
+  check("f · the last chord's soft sound is the end cue itself: no click / reward on top of it (a fixed pitch across the chord's key)", !pu().some(k => k === "click" || k === "reward" || k === "levelup"), JSON.stringify(pu()));
   // a chord struck top-first
   await start(hcSeq());
   await tap("G4");
@@ -186,6 +191,76 @@ export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || [])
   const m3 = h.H.practiceMiss;
   await play({ note: "F#4", freq: 370, source: "mic" }); tick(100);
   check("b · one mismatching (mono) microphone reading is not charged (micDoubt still guards the mic)", h.H.practiceMiss === m3 && !!h.H.practiceHeard && h.H.practiceHeard.doubt === true, "miss " + h.H.practiceMiss);
+
+  /* ── r · the independent reviews of R1 (2026-12-13), one block per finding ── */
+  const poly = async (notes, gap = 900) => { await play({ note: notes[0], notes, freq: null, source: "mic", poly: true }); tick(gap); };
+  const triSeq = (stageId = "triad") => ({ notes: ["C4", "E4", "G4"], mode: "chord", fingers: [1, 3, 5], label: "C major triad", key: null, stageId });
+  // r1 · the polyphonic microphone: a wrong pitch inside an accepted strike follows micDoubt's rule by pitch class (first shown, then charged)
+  await start(triSeq());
+  await poly(["A4", "C5", "E5"]);
+  check("r1 · C triad, Block, mic: an Am strike (its C and E count): 2 / 3, the A only doubted (no miss)", h.H.practiceIdx === 2 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  await poly(["G4"]);
+  check("r1 · ...G finishes it at 100 % (one stray reading costs nothing)", !!h.H.practiceResult && h.H.practiceResult.accuracy === 100, JSON.stringify(S()));
+  await start(triSeq());
+  await poly(["A4", "C5", "E5"]);
+  await poly(["A4", "C5", "E5"]);                       // no G in it: the gate refuses it, as before
+  await poly(["A4", "G4"], 600);                        // the same A, in another accepted strike, 1.8 s after the first
+  check("r1 · the same wrong A heard again in another accepted strike within 2.5 s: charged, once (miss 1, under 100 %)", h.H.practiceMiss === 1 && !!h.H.practiceResult && h.H.practiceResult.accuracy < 100, JSON.stringify({ miss: h.H.practiceMiss, acc: h.H.practiceResult && h.H.practiceResult.accuracy }));
+  await start(hcSeq());
+  await poly(["C4", "E4", "A4", "B4"], 800);
+  check("r1 · Hit Chords C, mic: C and E with A and B in the strike: 2 / 16, A and B only doubted", h.H.practiceIdx === 2 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  await poly(["A4", "B4", "G4", "C5"], 800);
+  check("r1 · ...A and B again in the next strike: ONE miss (both remembered, one strike), and G, C5 finish the chord (4 / 16)", h.H.practiceMiss === 1 && h.H.practiceIdx === 4, JSON.stringify(S()));
+  await start(triSeq());
+  await poly(["C4", "E4", "A4", "A5"], 800);
+  check("r1 · A4 and A5 read in ONE strike are one reading: doubted, not charged", h.H.practiceIdx === 2 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  tick(3000);
+  await poly(["A4", "G4"], 600);
+  check("r1 · ...the same A in a strike 3.8 s later is doubted afresh (not charged), and G finishes at 100 %", h.H.practiceMiss === 0 && !!h.H.practiceResult && h.H.practiceResult.accuracy === 100, JSON.stringify(S()));
+  // r2 · the doubled root: the key of that name first, the same key twice is not the other C, the gate counts different tones
+  await start(hcSeq());
+  await tap("C5");
+  check("r2 · Hit Chords C, Block: C5 tapped first ticks C5 (index 3); C4 stays to play", eq(h.H.practiceHitIdxs, [3]) && h.H.practiceIdx === 1, JSON.stringify(S()));
+  await start(hcSeq());
+  await play({ note: "C5", freq: null, source: "midi", vel: 80 }); tick(500);
+  check("r2 · ...on MIDI too: C5 first ticks index 3", eq(h.H.practiceHitIdxs, [3]), JSON.stringify(S()));
+  await start(hcSeq());
+  await tap("C4"); await tap("C4");
+  check("r2 · C4 tapped twice: the second is the same key again (no miss, no progress), it does not fill C5's place", eq(h.H.practiceHitIdxs, [0]) && h.H.practiceIdx === 1 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  await tap("E4"); await tap("G4");
+  check("r2 · ...E and G: 3 / 16, the chord waits for C5", h.H.practiceIdx === 3 && eq(h.H.practiceHitIdxs, [0, 1, 2]), JSON.stringify(S()));
+  await tap("C5");
+  check("r2 · ...C5 finishes it: 4 / 16", h.H.practiceIdx === 4, JSON.stringify(S()));
+  await start({ notes: ["C4", "C5"], mode: "chord", fingers: [1, 5], label: "P8", key: null, stageId: null });
+  await tap("C4"); await tap("C4");
+  check("r2 · the octave C4-C5 in Block: C4 twice does not finish it (1 / 2, no result)", h.H.practiceIdx === 1 && !h.H.practiceResult, JSON.stringify(S()));
+  await tap("C5");
+  check("r2 · ...C5 does", !!h.H.practiceResult, JSON.stringify(S()));
+  await start(hcSeq());
+  await poly(["C4"]);
+  check("r2 · a lone polyphonic C at the start credits nothing (two different tones of the chord are needed)", h.H.practiceIdx === 0 && h.H.practiceHitIdxs.length === 0, JSON.stringify(S()));
+  await poly(["C4", "C5"]);
+  check("r2 · C4 with its own octave (one pitch class, maybe an overtone) credits nothing either", h.H.practiceIdx === 0, JSON.stringify(S()));
+  await poly(["C4", "E4", "G4", "C5"]);
+  check("r2 · the real strike of C: 4 / 16", h.H.practiceIdx === 4, JSON.stringify(S()));
+  await poly(["G4", "C4", "E4"]);
+  check("r2 · V heard only as G, with chord I's C and E ringing on: not credited (still 4 / 16)", h.H.practiceIdx === 4 && h.H.practiceMiss === 0, JSON.stringify(S()));
+  await poly(["G4", "B4", "D5"]);
+  check("r2 · ...G B D struck: 7 / 16, the G is G4 (index 4), not G5", h.H.practiceIdx === 7 && eq(h.H.practiceHitIdxs.slice(4), [4, 5, 6]), JSON.stringify(S()));
+  await poly(["G5"]);
+  check("r2 · ...the one tone left may come alone: 8 / 16", h.H.practiceIdx === 8, JSON.stringify(S()));
+  await start(hcSeq());
+  await play({ note: "C5", freq: 523.25, source: "mic" }); tick(600);
+  check("r2 · the monophonic microphone is still judged by pitch class (C5 heard fills the first free C)", eq(h.H.practiceHitIdxs, [0]), JSON.stringify(S()));
+  // r4 · the end: one cue, in key. A plain finish ends on the soft last chord; a celebration (a stage unlocked: levelup) on its fanfare alone
+  await start({ notes: ["G4", "B4", "D5", "F5"], mode: "chord", fingers: [1, 2, 3, 5], label: "G7 (end)", key: null, stageId: "seventh" });
+  await tap("G4"); await tap("B4"); await tap("D5"); resetLogs();
+  await tap("F5");
+  check("r4 · a Block 7th whose finish unlocks its stage: the levelup fanfare only, no chord sound under it", eq(pu(), ["levelup"]) && ppn().length === 0 && !!h.H.practiceResult, JSON.stringify({ ui: pu(), ppn: ppn() }));
+  await act(async () => { h.H.restartPractice(); }); tick(500);
+  await tap("G4"); await tap("B4"); await tap("D5"); resetLogs();
+  await tap("F5");
+  check("r4 · ...played again (nothing to celebrate): its own chord, once and softly, and no click / reward on top", eq(ppn().map(e => e.note), ["G4", "B4", "D5", "F5"]) && ppn().every(e => e.vel <= 0.35 && e.dur <= 0.7) && pu().length === 0, JSON.stringify({ ui: pu(), ppn: ppn() }));
 
   // ── c · Block -> Broken -> Block, then Restart ──
   await start(hcSeq());
