@@ -16,18 +16,25 @@ import { xl, by } from "./lang-extra";
    internally. recommendNext/toggleChordStyle are PianoApp closures (not
    top-level, not exported), so they're threaded as props. ── */
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
-export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
+export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, seqNotes = null, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
   const [octaves, setOctaves] = useState(1);
   useEffect(() => { if (octaves > 1 && stopDemo) stopDemo(); }, [octaves]);   // opening the landscape octave page ends the portrait page's demo (its timers would keep sounding and lighting keys)
   /* The keyboard is fitted to the lesson on it by the same helper Play Along lays its keys out with (songKeyRange): when a new
      lesson arrives the two octaves shown start at the C its notes need, so a lit key is never off the screen because the keyboard
-     was left shifted by the lesson before. Still two octaves (the keys keep their size) and the arrows still move it by hand. */
-  const lessonSig = fingerChart && fingerChart.notes ? fingerChart.notes.map((p: any) => p.note).join() : "";
+     was left shifted by the lesson before. Two octaves (the keys keep their size) unless the demo's notes cannot fit in any two
+     octaves that start on a C (card 10's 9ths in B and B♭ reach C♯6 / C6 from B4 / B♭4): then three, the way Practice fits
+     them. The notes are every note the last demo sounds (seqNotes, its resolution tail included), so a lesson with no finger
+     chart is fitted too; the finger chart's notes are the fallback. The arrows still move it by hand. */
+  const fitNotes = seqNotes && seqNotes.length ? seqNotes : fingerChart && fingerChart.notes ? fingerChart.notes.map((p: any) => p.note) : [];
+  const lessonSig = fitNotes.join();
+  const [pianoOcts, setPianoOcts] = useState(2);
   useEffect(() => {
     if (!lessonSig || !setPianoOct) return;
-    const r = songKeyRange(fingerChart.notes, "right");
-    setPianoOct(Math.max(2, Math.min(5, r.baseOct)));
+    const r = songKeyRange(fitNotes, "right");
+    const o = r.octs > 2 ? 3 : 2;
+    setPianoOcts(o);
+    setPianoOct(Math.max(2, Math.min(o === 3 ? 4 : 5, r.baseOct)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonSig]);
   const tt = todayTags || {};
@@ -145,7 +152,7 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
               </div>
             )}
             {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} />}
-            <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} onNote={handleMainKey} hand={hand} />
+            <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} octs={pianoOcts > 2 ? pianoOcts : null} onNote={handleMainKey} hand={hand} />
             {/* Plan 28 · B3 — the finger table is a hand: the finger for the note that is lit (demo or key) is the one that glows,
                 the same drawing the practice screen uses; the note names stay as quiet text below. */}
             <div className={merged ? "tcard" : undefined}>
@@ -160,8 +167,8 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
                   <FingerHand finger={cur && cur.finger != null ? cur.finger : 0} hand={hand} />
                   <div className="fchart-notes"><span>{spellNames(fingerChart.notes).join(" · ")}</span><div className="octctl" title={lc.octaveHint}>
                 <button className="octbtn" onClick={() => setPianoOct(o => Math.max(2, o - 1))} disabled={pianoOct <= 2} aria-label={xl(lang, "Octave down")}>◀</button>
-                <span className="octlbl">C{pianoOct}–B{pianoOct + 1}</span>
-                <button className="octbtn" onClick={() => setPianoOct(o => Math.min(5, o + 1))} disabled={pianoOct >= 5} aria-label={xl(lang, "Octave up")}>▶</button>
+                <span className="octlbl">C{pianoOct}–B{pianoOct + pianoOcts - 1}</span>
+                <button className="octbtn" onClick={() => setPianoOct(o => Math.min(7 - pianoOcts, o + 1))} disabled={pianoOct >= 7 - pianoOcts} aria-label={xl(lang, "Octave up")}>▶</button>
               </div></div>
                 </div>
               );
@@ -192,8 +199,8 @@ export function SenseiView({ onPlayBeat = null, stopDemo = null, startOctavePrac
               </button>
               {!(fingerChart && fingerChart.notes && fingerChart.notes.some(p => p.finger != null)) && <div className="recrow2"><div className="octctl" title={lc.octaveHint}>
                 <button className="octbtn" onClick={() => setPianoOct(o => Math.max(2, o - 1))} disabled={pianoOct <= 2} aria-label={xl(lang, "Octave down")}>◀</button>
-                <span className="octlbl">C{pianoOct}–B{pianoOct + 1}</span>
-                <button className="octbtn" onClick={() => setPianoOct(o => Math.min(5, o + 1))} disabled={pianoOct >= 5} aria-label={xl(lang, "Octave up")}>▶</button>
+                <span className="octlbl">C{pianoOct}–B{pianoOct + pianoOcts - 1}</span>
+                <button className="octbtn" onClick={() => setPianoOct(o => Math.min(7 - pianoOcts, o + 1))} disabled={pianoOct >= 7 - pianoOcts} aria-label={xl(lang, "Octave up")}>▶</button>
               </div></div>}
             </div>
             {merged && nowEl}
