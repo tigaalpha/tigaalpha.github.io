@@ -147,15 +147,17 @@ console.log("admin route (api/blog2-admin.js → scripts/blog2-admin.mjs)");
   ok(r.status === 403 && hits(log, NEW).length === 0, "signed in but not top admin → 403, nothing sent to the new project");
   log = []; r = await A.handleBlog2Admin(req({ action: "insert", row: ROW }), { ...SW_ON }, fakeFetch(log), OLDC);
   const post = hits(log, NEW).filter((l) => l.method === "POST");
-  ok(r.status === 200 && post.length === 1 && post[0].key.includes(SVC), "admin insert → exactly one POST to the NEW project with the new service key");
+  ok(r.status === 410 && post.length === 0, "admin insert → 410 and nothing sent to the NEW project (owner 2026-12-13: new articles go to the main project)");
   ok(hits(log, OLD).every((l) => l.path === "/auth/v1/user" || l.path === "/rest/v1/rpc/is_top_admin") && !JSON.stringify(log.filter((l) => l.base === OLD)).includes(SVC), "the old project is only asked who the caller is; blog_posts of the old project is never touched, the new secret never goes there");
-  log = []; r = await A.handleBlog2Admin(req({ action: "insert", row: { ...ROW, lang: "xx" } }), { ...SW_ON }, fakeFetch(log), OLDC);
+  // the field checks are now exercised through "update" (the one write left on the second project, for its existing articles)
+  const ID = "33333333-3333-4333-8333-333333333333";
+  log = []; r = await A.handleBlog2Admin(req({ action: "update", id: ID, row: { ...ROW, lang: "xx" } }), { ...SW_ON }, fakeFetch(log), OLDC);
   ok(r.status === 400 && hits(log, NEW).length === 0, "a bad language is refused before any write");
-  log = []; r = await A.handleBlog2Admin(req({ action: "insert", row: { ...ROW, slug: "Bad Slug", id: "x", author_id: "y" } }), { ...SW_ON }, fakeFetch(log), OLDC);
-  ok(r.status === 400, "a bad slug is refused");
-  log = []; r = await A.handleBlog2Admin(req({ action: "insert", row: { ...ROW, evil: 1, id: "forced", author_id: "forced" } }), { ...SW_ON }, fakeFetch(log), OLDC);
-  const sent = JSON.parse(fs.existsSync("/dev/null") ? JSON.stringify(r.body.data) : "{}");
-  ok(r.status === 200 && !("evil" in sent) && sent.id !== "forced" && sent.author_id === "11111111-1111-4111-8111-111111111111", "unknown fields dropped; author_id is the verified admin");
+  log = []; r = await A.handleBlog2Admin(req({ action: "update", id: ID, row: { ...ROW, slug: "Bad Slug", id: "x", author_id: "y" } }), { ...SW_ON }, fakeFetch(log), OLDC);
+  ok(r.status === 400 && hits(log, NEW).length === 0, "a bad slug is refused");
+  log = []; r = await A.handleBlog2Admin(req({ action: "update", id: ID, row: { ...ROW, evil: 1, id: "forced", author_id: "forced" } }), { ...SW_ON }, fakeFetch(log), OLDC);
+  const sent = (r.body && r.body.data) || {};
+  ok(r.status === 200 && !("evil" in sent) && sent.id === ID && !("author_id" in sent), "unknown fields dropped; the id and the author cannot be forced through an update");
   log = []; r = await A.handleBlog2Admin(req({ action: "update", id: "33333333-3333-4333-8333-333333333333", row: ROW }), { ...SW_ON }, fakeFetch(log), OLDC);
   ok(r.status === 200 && hits(log, NEW).some((l) => l.method === "PATCH"), "update of a new-project article → PATCH on the new project");
 }
@@ -169,7 +171,9 @@ console.log("AdminBlog.tsx routing");
   ok(toNew("1", undefined, true) === false && toNew("1", "new", false) === true && toNew("", undefined, false) === false && toNew("", undefined, true) === true, "old-article edit stays old even with the switch on; new article: old when off, new when on");
   ok(/toNew\s*\n?\s*\? \(f\.id \? blog2Admin\("update"[^)]*\) : blog2Admin\("insert"/.test(s) && /sb\.from\("blog_posts"\)\.update\(payload\)/.test(s) && /sb\.from\("blog_posts"\)\.insert\(/.test(s), "write(): new → blog2Admin insert/update, otherwise the old sb.from('blog_posts')");
   const w = fs.readFileSync(path.join(ROOT, "supabase-blog2.ts"), "utf8");
-  ok(/BLOG_WRITE_NEW: boolean = envv\(\(\) => import\.meta\.env\.VITE_BLOG_WRITE_TARGET\)\.toLowerCase\(\) === "new"/.test(w) && !/SERVICE_ROLE/.test(w.replace(/never in the bundle|SERVICE-ROLE key is never/g, "")), "browser switch defaults off; the service key is not referenced by the bundle code");
+  ok(/BLOG_WRITE_NEW: boolean = false;/.test(w) && /BLOG2_ADMIN_ON: boolean = envv\(\(\) => import\.meta\.env\.VITE_BLOG_WRITE_TARGET\)\.toLowerCase\(\) === "new"/.test(w), "owner 2026-12-13: a new article is never written to the second project; the admin switch only opens its existing articles");
+  ok(/useState<"old" \| "new">\("old"\)/.test(s) && /\{BLOG2_ADMIN_ON && <div data-blog-src/.test(s), "the admin list opens on the main project; the second project's tab shows only while the variable is set");
+  ok(!/SERVICE_ROLE/.test(w.replace(/never in the bundle|SERVICE-ROLE key is never/g, "")), "browser switch defaults off; the service key is not referenced by the bundle code");
 }
 
 // ── 5. translation insert (temp copy of the script, fake fetch preloaded) ──
@@ -193,13 +197,13 @@ console.log("blog-translation-insert.mjs");
   r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...CFG_ON });
   ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(OLD), "new configured, switch off: still the old project");
   r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...SW_ON });
-  ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(NEW + "/rest/v1/blog_posts") && r.calls[0].auth === "Bearer " + SVC, "switch on: the insert goes to the NEW project with the NEW service key");
+  ok(r.code === 2 && r.calls.length === 0, "switch on: stops (exit 2), nothing sent to either project (owner 2026-12-13: the second project takes no new rows)");
   r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", BLOG_WRITE_TARGET: "new", BLOG2_SUPABASE_URL: NEW });
   ok(r.code === 2 && r.calls.length === 0, "switch on without the new service key: stops (exit 2), nothing sent, no fallback to the old project");
-  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...SW_ON, BLOG_TRANSLATION_SLUGS: "not-foo" });
+  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", BLOG_TRANSLATION_SLUGS: "not-foo" });
   ok(r.code === 0 && r.calls.length === 0, "slugs filter with no match: nothing sent");
-  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", ...SW_ON, BLOG_TRANSLATION_SLUGS: "foo" });
-  ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(NEW), "slugs filter foo: the matching file is sent to the new project");
+  r = run({ SUPABASE_SERVICE_ROLE_KEY: "old-service-key", BLOG_TRANSLATION_SLUGS: "foo" });
+  ok(r.code === 0 && r.calls.length === 1 && r.calls[0].url.startsWith(OLD), "slugs filter foo: the matching file is sent to the main (old) project");
   fs.rmSync(tmp, { recursive: true, force: true });
 }
 

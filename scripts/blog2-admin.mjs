@@ -82,11 +82,8 @@ export async function handleBlog2Admin(req, env, fetchImpl, old) {
   const fail = async (r) => { let m = ""; try { const j = await r.json(); m = (j && (j.message || j.error)) || ""; } catch {} return err(r.status >= 500 ? 502 : 400, m || "the second blog project refused the request (" + r.status + ")"); };
   try {
     if (body.action === "insert") {
-      const c = cleanRow(body.row); if (c.error) return err(400, c.error);
-      const r = await rest("", { method: "POST", headers: { Prefer: "return=representation" }, body: JSON.stringify({ ...c.row, author_id: userId, updated_at: new Date().toISOString() }) });
-      if (!r.ok) return fail(r);
-      const data = await r.json();
-      return out(200, { data: Array.isArray(data) ? data[0] || null : data });
+      // Owner 2026-12-13: new articles go to the old (main) project only; the second project keeps what it has until it is merged back.
+      return err(410, "new articles are saved in the main project now (owner 2026-12-13); the second project only keeps its existing articles until the merge");
     }
     if (body.action === "update") {
       if (typeof body.id !== "string" || !UUID.test(body.id)) return err(400, "bad id");

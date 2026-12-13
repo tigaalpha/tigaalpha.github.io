@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { sb } from "./supabase-client";
-import { BLOG_WRITE_NEW, blog2Admin, fromNew } from "./supabase-blog2";
+import { BLOG_WRITE_NEW, BLOG2_ADMIN_ON, blog2Admin, fromNew } from "./supabase-blog2";
 import { BlogBody, BlogPost, BLOG_CATS, catName, catLabel } from "./BlogPage";
 import { BlogStatsCard } from "./AdminBlogStats";
 import { blogImageStoragePath, isStorageObjectExistsError } from "./blog-cover-path";
@@ -29,7 +29,7 @@ export function AdminBlog({ lang }: { lang: string }) {
   const [f, setF] = useState<any>(null);
   const [busy, setBusy] = useState(false), [msg, setMsg] = useState<{ t: string; ok: boolean } | null>(null), [prev, setPrev] = useState(false), [up, setUp] = useState(false);
   const [filt, setFilt] = useState("all");
-  const [src, setSrc] = useState<"old" | "new">(BLOG_WRITE_NEW ? "new" : "old");   // which project the list shows: "new" only exists while VITE_BLOG_WRITE_TARGET=new (see supabase-blog2.ts)
+  const [src, setSrc] = useState<"old" | "new">("old");   // which project the list shows: the main project first; "new" (the second project, until it is merged back) only while VITE_BLOG_WRITE_TARGET=new (see supabase-blog2.ts)
   const [q, setQ] = useState("");
   const [deb, setDeb] = useState("");
   const [page, setPage] = useState(0);
@@ -167,8 +167,8 @@ export function AdminBlog({ lang }: { lang: string }) {
       {!f ? (<>
         <BlogStatsCard lang={lang} range="30" own />
         <button className="songbtn" data-blog-new onClick={() => { setF({ ...EMPTY }); setPrev(false); setMsg(null); }} style={{ marginBottom: 12, width: "100%", padding: "14px 0", fontSize: 16 }}>＋ {T("เขียนบทความใหม่", "Write a new article", "写新文章")}</button>
-        {BLOG_WRITE_NEW && <div data-blog-src style={{ display: "flex", gap: 6, marginBottom: 10 }}>
-          {([["new", T("โปรเจกต์ใหม่ (บทความใหม่)", "New project (new articles)", "新项目（新文章）")], ["old", T("โปรเจกต์หลัก (บทความเก่า)", "Main project (old articles)", "主项目（旧文章）")]] as [string, string][]).map(([k, n]) => <button key={k} type="button" data-blog-src-pick={k} onClick={() => { setSrc(k as "old" | "new"); setCounts(null); }} className={src === k ? "songbtn" : "songbtn ghost"} style={{ flex: 1, padding: "8px 0", fontSize: 13 }}>{n}</button>)}
+        {BLOG2_ADMIN_ON && <div data-blog-src style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+          {([["old", T("โปรเจกต์หลัก (บทความใหม่บันทึกที่นี่)", "Main project (new articles are saved here)", "主项目（新文章保存在这里）")], ["new", T("โปรเจกต์ที่สอง (รอรวมกลับ แก้ไข/ลบได้)", "Second project (until the merge: edit or delete)", "第二项目（待合并：可编辑或删除）")]] as [string, string][]).map(([k, n]) => <button key={k} type="button" data-blog-src-pick={k} onClick={() => { setSrc(k as "old" | "new"); setCounts(null); }} className={src === k ? "songbtn" : "songbtn ghost"} style={{ flex: 1, padding: "8px 0", fontSize: 13 }}>{n}</button>)}
         </div>}
         <div style={{ display: "flex", gap: 6, marginBottom: 12, flexWrap: "wrap" }}>
           {([["all", T("ทั้งหมด", "All", "全部")], ...ALL_LANGS.map(l => [l, LANG_META[l].name])] as [string, string][]).map(([l, n]) => { const c = countOf(l); return <button key={l} type="button" data-blog-filter={l} data-blog-n={c == null ? "" : String(c)} onClick={() => setFilt(l)} className={filt === l ? "songbtn" : "songbtn ghost"} style={{ flex: "1 0 auto", padding: "8px 10px" }}>{n}{c == null ? "" : " · " + c}</button>; })}

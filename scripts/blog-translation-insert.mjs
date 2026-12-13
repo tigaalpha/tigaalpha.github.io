@@ -5,7 +5,7 @@
    published = true, live_only = true (served live, like every queue translation; the static builder writes no page). ON CONFLICT (lang, slug) DO NOTHING: re-running is safe and never overwrites.
    Writes data/blog-translation/inserted-<lang>.json (slugs sent) and progress.md numbers. Reads nothing from the database except the answer of the insert itself (Prefer: return=minimal + count). */
 import { toStaticCovers } from "./blog-cover-urls.mjs";
-import { blogWriteTarget, blog2ServiceConfig } from "./blog-sources.mjs";
+import { blogWriteTarget } from "./blog-sources.mjs";
 import fs from "node:fs"; import path from "node:path"; import { execFileSync } from "node:child_process"; import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), D = path.join(ROOT, "data/blog-translation");
 const lang = process.argv[2], limit = Math.max(1, Math.min(25, Number(process.argv[3]) || 25));
@@ -13,10 +13,11 @@ const OLD_URL = fs.readFileSync(path.join(ROOT, "supabase-client.ts"), "utf8").m
 /* Target (scripts/blog-sources.mjs): default = the old project with SUPABASE_SERVICE_ROLE_KEY, as always. BLOG_WRITE_TARGET=new = the new blog project (tiga-blog) with BLOG2_SUPABASE_URL + BLOG2_SUPABASE_SERVICE_ROLE_KEY;
    if those are missing the run STOPS (exit 2): it never falls back to the old project and never sends one project's key to the other. */
 let URL_ = OLD_URL, KEY = process.env.SUPABASE_SERVICE_ROLE_KEY;
+/* Owner 2026-12-13: nothing new goes into the second project any more (it will be merged back into the old one). A run that still has BLOG_WRITE_TARGET=new
+   STOPS (exit 2) instead of writing there, and does not silently switch to the old project either: unset the repository variable BLOG_WRITE_TARGET to write to the old project. */
 if (blogWriteTarget() === "new") {
-  const t = blog2ServiceConfig(process.env, OLD_URL);
-  if (!t) { console.error("BLOG_WRITE_TARGET=new needs BLOG2_SUPABASE_URL and BLOG2_SUPABASE_SERVICE_ROLE_KEY (the new project's own, not the old project's)"); process.exit(2); }
-  URL_ = t.url; KEY = t.serviceKey;
+  console.error("BLOG_WRITE_TARGET=new: the second blog project takes no new rows any more (owner 2026-12-13). Unset the repository variable BLOG_WRITE_TARGET to insert into the main project.");
+  process.exit(2);
 }
 if (!/^[a-z]{2}$/.test(lang || "") || !KEY) { console.error("usage: SUPABASE_SERVICE_ROLE_KEY=... blog-translation-insert.mjs <lang> [limit<=25]   (BLOG_WRITE_TARGET=new + BLOG2_SUPABASE_URL + BLOG2_SUPABASE_SERVICE_ROLE_KEY for the new project; optional BLOG_TRANSLATION_SLUGS=slug,slug)"); process.exit(2); }
 const doneFile = path.join(D, `inserted-${lang}.json`), done = new Set(fs.existsSync(doneFile) ? JSON.parse(fs.readFileSync(doneFile, "utf8")) : []);
