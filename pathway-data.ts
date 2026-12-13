@@ -401,7 +401,7 @@ Am · F · C · G — 从关系小调开始
     },
   },
   {
-    id: "tension", icon: "⚡", title: { th: "เทนชั่น (Tension)", en: "Tension", zh: "张力音 (Tension)" }, subtitle: { th: "โน้ตสีสัน 9, 11, 13", en: "Color notes — 9, 11, 13", zh: "色彩音 — 9、11、13" },
+    id: "tension", icon: "⚡", title: { th: "เทนชั่น (Tension)", en: "Tension", zh: "张力音 (Tension)" }, subtitle: { th: "โน้ตสีสัน — โน้ตตัวที่ 9", en: "Color notes — the 9th", zh: "色彩音 — 九音" },
     level: 6, color: "#d97757", group: "advanced",
     demo: ["C4","E4","G4","B4","D5"], demoMode: "chord",
     learn: {
@@ -412,18 +412,28 @@ Am · F · C · G — 从关系小调开始
     /* The ten 9th-family voicings, written in C and transposed into whichever
        of the 12 keys the learner picks. No demoFingers on purpose: every one
        of these spans a major 9th (C4-D5) and the workable fingering depends on
-       hand size and voicing — a blank is honest where 1-2-3-4-5 would not be. */
+       hand size and voicing — a blank is honest where 1-2-3-4-5 would not be.
+       `degrees` spells each one through spellFromRoot like the 7th chords: the
+       9th is [9, 14] — the letter of the 2nd, a major 9th above the root — so
+       F♯maj9 prints F♯ A♯ C♯ E♯ G♯ and C°9 prints C E♭ G♭ B𝄫 D (the sound stays
+       the transposed demo). The 11th and 13th are not taught here (yet).
+       `resolve` (demo only, written in C and transposed like `demo`): the
+       chord(s) a LEANING type goes to, sounded and lit right after the demo so
+       it ends resolved (docs/music-and-emotion-principles.md: anticipation,
+       then resolution). It is what the lesson's "Where it goes" line names
+       (i18n.ts TENSION_FEEL `goes`); the resting types (maj9, m9, 6/9, m6/9)
+       have none. Practice still asks for the five chord tones only. */
     types: [
-      { id: "maj9",     label: { th: "เมเจอร์ 9",            en: "Major 9",         zh: "大九"   }, symbol: "Δ9",     demo: ["C4","E4","G4","B4","D5"]    },
-      { id: "dom9",     label: { th: "โดมินันต์ 9",           en: "Dominant 9",      zh: "属九"   }, symbol: "9",     demo: ["C4","E4","G4","A#4","D5"]   },
-      { id: "min9",     label: { th: "ไมเนอร์ 9",             en: "Minor 9",         zh: "小九"   }, symbol: "m9",    demo: ["C4","D#4","G4","A#4","D5"]  },
-      { id: "m7b5add9", label: { th: "ไมเนอร์ 7♭5 (9)",       en: "Minor 7♭5 (9)",   zh: "半减九" }, symbol: "ø9",    demo: ["C4","D#4","F#4","A#4","D5"] },
-      { id: "ninesus4", label: { th: "ไนน์ ซัส 4",            en: "9 sus4",          zh: "九挂四" }, symbol: "9sus4", demo: ["C4","F4","G4","A#4","D5"]   },
-      { id: "dim9",     label: { th: "ดิมินิช 9",             en: "Diminished 9",    zh: "减九"   }, symbol: "°9",    demo: ["C4","D#4","F#4","A4","D5"]  },
-      { id: "six9",     label: { th: "เมเจอร์ 6/9",           en: "Major 6/9",       zh: "六九"   }, symbol: "6/9",   demo: ["C4","E4","G4","A4","D5"]    },
-      { id: "min69",    label: { th: "ไมเนอร์ 6/9",           en: "Minor 6/9",       zh: "小六九" }, symbol: "m6/9",  demo: ["C4","D#4","G4","A4","D5"]   },
-      { id: "aug9",     label: { th: "ออกเมนต์ 7 (9)",        en: "Augmented 7 (9)", zh: "增九"   }, symbol: "+9",    demo: ["C4","E4","G#4","A#4","D5"]  },
-      { id: "minmaj9",  label: { th: "ไมเนอร์-เมเจอร์ 9",    en: "Minor-Major 9",   zh: "小大九" }, symbol: "mΔ9",   demo: ["C4","D#4","G4","B4","D5"]   },
+      { id: "maj9",     label: { th: "เมเจอร์ 9",            en: "Major 9",         zh: "大九"   }, symbol: "Δ9",     degrees: [[1,0],[3,4],[5,7],[7,11],[9,14]], demo: ["C4","E4","G4","B4","D5"]    },
+      { id: "dom9",     label: { th: "โดมินันต์ 9",           en: "Dominant 9",      zh: "属九"   }, symbol: "9",     degrees: [[1,0],[3,4],[5,7],[7,10],[9,14]], resolve: [["F4","A4","C5"]], demo: ["C4","E4","G4","A#4","D5"]   },
+      { id: "min9",     label: { th: "ไมเนอร์ 9",             en: "Minor 9",         zh: "小九"   }, symbol: "m9",    degrees: [[1,0],[3,3],[5,7],[7,10],[9,14]], demo: ["C4","D#4","G4","A#4","D5"]  },
+      { id: "m7b5add9", label: { th: "ไมเนอร์ 7♭5 (9)",       en: "Minor 7♭5 (9)",   zh: "半减九" }, symbol: "ø9",    degrees: [[1,0],[3,3],[5,6],[7,10],[9,14]], resolve: [["F4","A4","C5","D#5"],["A#4","C#5","F5"]], demo: ["C4","D#4","F#4","A#4","D5"] },
+      { id: "ninesus4", label: { th: "ไนน์ ซัส 4",            en: "9 sus4",          zh: "九挂四" }, symbol: "9sus4", degrees: [[1,0],[4,5],[5,7],[7,10],[9,14]], resolve: [["C4","E4","G4","A#4","D5"],["F4","A4","C5"]], demo: ["C4","F4","G4","A#4","D5"]   },
+      { id: "dim9",     label: { th: "ดิมินิช 9",             en: "Diminished 9",    zh: "减九"   }, symbol: "°9",    degrees: [[1,0],[3,3],[5,6],[7,9],[9,14]], resolve: [["C#4","F4","G#4","C#5"]], demo: ["C4","D#4","F#4","A4","D5"]  },
+      { id: "six9",     label: { th: "เมเจอร์ 6/9",           en: "Major 6/9",       zh: "六九"   }, symbol: "6/9",   degrees: [[1,0],[3,4],[5,7],[6,9],[9,14]], demo: ["C4","E4","G4","A4","D5"]    },
+      { id: "min69",    label: { th: "ไมเนอร์ 6/9",           en: "Minor 6/9",       zh: "小六九" }, symbol: "m6/9",  degrees: [[1,0],[3,3],[5,7],[6,9],[9,14]], demo: ["C4","D#4","G4","A4","D5"]   },
+      { id: "aug9",     label: { th: "ออกเมนต์ 7 (9)",        en: "Augmented 7 (9)", zh: "增九"   }, symbol: "+9",    degrees: [[1,0],[3,4],[5,8],[7,10],[9,14]], resolve: [["F4","A4","C5"]], demo: ["C4","E4","G#4","A#4","D5"]  },
+      { id: "minmaj9",  label: { th: "ไมเนอร์-เมเจอร์ 9",    en: "Minor-Major 9",   zh: "小大九" }, symbol: "mΔ9",   degrees: [[1,0],[3,3],[5,7],[7,11],[9,14]], resolve: [["C4","D#4","G4","A4","D5"]], demo: ["C4","D#4","G4","B4","D5"]   },
     ],
     typesInfo: {
       th: `⚡ 10 ชนิดของคอร์ดเทนชั่นตระกูล 9 (ตัวอย่างคีย์ C)

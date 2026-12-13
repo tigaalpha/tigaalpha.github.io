@@ -193,8 +193,9 @@ const pickFirst = async (page) => {   // step 1 the type (when the stage has typ
 {
   const { ctx, page, errors } = await visitor();
   await boot(page);
-  await openCard(page, "tension"); await pickFirst(page); await page.waitForTimeout(600);
-  ok(await has(page, "[data-trial-invite]") && (await page.getAttribute("[data-trial-invite]", "data-reason")) === "ai", "an AI-only lesson (Tension) shows the invitation at once, reason 'ai'");
+  // Block Chords: Tension (card 10) was the AI-only example until it got its own built-in lesson on 2026-12-12 (scripts/verify-tension-lesson.mjs)
+  await openCard(page, "blockchord"); await pickFirst(page); await page.waitForTimeout(600);
+  ok(await has(page, "[data-trial-invite]") && (await page.getAttribute("[data-trial-invite]", "data-reason")) === "ai", "an AI-only lesson (Block Chords) shows the invitation at once, reason 'ai'");
   ok((await uses(page)) === null, "...and spends no use");
   ok(await has(page, ".pathpage"), "...and the Pathway is still there (no half-opened lesson)");
   await page.click("[data-invite-close]"); await page.waitForTimeout(300);

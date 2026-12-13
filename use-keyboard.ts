@@ -54,6 +54,9 @@ export function useKeyboard() {
 
   const seqTimers = useRef([]);
   const lastSeq = useRef(null);   // remembers last played sequence for the replay button
+  // every note the last demo sounds (its chord / scale plus the resolution tail of a leaning chord): the Teacher page fits its
+  // keyboard to these, so a lesson with no finger chart (card 10's 9ths) is fitted too and no lit key falls off the keyboard
+  const [seqNotes, setSeqNotes] = useState(null);
 
   // recompute the fingering chart instantly when the hand is switched
   useEffect(() => {
@@ -92,6 +95,19 @@ export function useKeyboard() {
     setSeqPlaying(true);
     const { notes, mode } = parsed;
     setSeqIsChord(mode === "chord" || mode === "prog");
+    /* A leaning chord's resolution (card 10: parsed.tail, chords built by buildStageDemoSeq from the type's `resolve`): struck and
+       lit as blocks right after the demo, in either style, so the demo ends on the chord it leans to. Sound and light only:
+       Practice reads `notes`, never the tail. */
+    const tail = Array.isArray(parsed.tail) && parsed.tail.length ? parsed.tail.filter(ch => Array.isArray(ch) && ch.length) : [];
+    setSeqNotes(notes.concat(...tail));
+    const TAIL_GAP = 1100, TAIL_DUR = 2.4;
+    const playTail = (startMs) => {   // returns when the last tail chord has rung out
+      tail.forEach((ch, ci) => {
+        const t = setTimeout(() => { ch.forEach(n => playPianoNote(n, TAIL_DUR)); setLitNote(null); setLitSet(ch); setFingerMap({}); }, startMs + ci * TAIL_GAP);
+        seqTimers.current.push(t);
+      });
+      return startMs + (tail.length - 1) * TAIL_GAP + TAIL_DUR * 1000;
+    };
 
     // recompute fingering for the currently selected hand
     let fingers = parsed.fingers;
@@ -162,13 +178,14 @@ export function useKeyboard() {
         seqTimers.current.push(tEnd);
         return;
       }
-      const dur = 2.6;
+      const dur = tail.length ? 2.0 : 2.6;
       notes.forEach(n => playPianoNote(n, dur));
       setLitSet(notes);
       const fmap = {};
       if (fingers) notes.forEach((n, i) => { if (fingers[i] != null) fmap[n] = fingers[i]; });
       setFingerMap(fmap);
-      const tEnd = setTimeout(() => { setLitSet(null); setFingerMap({}); setSeqPlaying(false); }, dur * 1000 + 200);
+      const endAt = tail.length ? playTail(1800) : dur * 1000;   // the tension rings, then the chord it leans to
+      const tEnd = setTimeout(() => { setLitSet(null); setFingerMap({}); setSeqPlaying(false); }, endAt + 200);
       seqTimers.current.push(tEnd);
       return;
     }
@@ -224,7 +241,7 @@ export function useKeyboard() {
       for (let i = 0; i < notes.length; i++) { if (i > 0 && i % progGs === 0) t += 260; at.push(t); t += interval; }
     }
     // test door (tg_test_hook): what this demo is about to play, in order, so a harness can check it without listening
-    try { if ((window as any).__tgTest) (window as any).__tgTest.lastDemo = { mode, order: order.slice(), at: at ? at.slice() : null, fingers: fingerOrder.slice() }; } catch (e) {}
+    try { if ((window as any).__tgTest) (window as any).__tgTest.lastDemo = { mode, order: order.slice(), at: at ? at.slice() : null, fingers: fingerOrder.slice(), tail: tail.map(ch => ch.slice()) }; } catch (e) {}
 
     order.forEach((n, i) => {
       const delay = at ? at[i] : i * interval;
@@ -237,7 +254,8 @@ export function useKeyboard() {
       seqTimers.current.push(t);
     });
     const totalMs = at ? at[at.length - 1] : order.length * interval;
-    const tEnd = setTimeout(() => { setLitNote(null); setFingerMap({}); setSeqPlaying(false); }, totalMs + 400);
+    const endAt = tail.length ? playTail(totalMs + 400) : totalMs;   // the broken chord walks back to its root, a breath, then the chord it leans to
+    const tEnd = setTimeout(() => { setLitNote(null); setLitSet(null); setFingerMap({}); setSeqPlaying(false); }, endAt + 400);
     seqTimers.current.push(tEnd);
   }
 
@@ -320,5 +338,5 @@ export function useKeyboard() {
     };
   }, []);
 
-  return { litNote, setLitNote, litSet, setLitSet, fingerMap, setFingerMap, fingerChart, setFingerChart, chordStyle, setChordStyle, seqIsChord, setSeqIsChord, hand, setHand, pianoOct, setPianoOct, recording, setRecording, hasClip, setHasClip, playingClip, setPlayingClip, hasSeq, setHasSeq, seqPlaying, setSeqPlaying, seqTimers, lastSeq, recordingRef, recStartRef, recEventsRef, clipRef, clipTimersRef, clearSeq, playSequence, togglePlayPause, toggleChordStyle, replayLast, handleMainKey, stopClip, toggleRecord, playClip };
+  return { litNote, setLitNote, litSet, setLitSet, fingerMap, setFingerMap, fingerChart, setFingerChart, chordStyle, setChordStyle, seqIsChord, setSeqIsChord, hand, setHand, pianoOct, setPianoOct, seqNotes, recording, setRecording, hasClip, setHasClip, playingClip, setPlayingClip, hasSeq, setHasSeq, seqPlaying, setSeqPlaying, seqTimers, lastSeq, recordingRef, recStartRef, recEventsRef, clipRef, clipTimersRef, clearSeq, playSequence, togglePlayPause, toggleChordStyle, replayLast, handleMainKey, stopClip, toggleRecord, playClip };
 }

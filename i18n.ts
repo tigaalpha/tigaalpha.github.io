@@ -1,6 +1,6 @@
 import { PATHWAY } from "./pathway-data";
 import { isExtraLang, xlate, LANG_META, replyInstruction, catalogVersion, xl, by } from "./lang-extra";
-import { INTERVAL_FEEL, TRIAD_FEEL, SEVENTH_FEEL, progressionChordLabels } from "./music-engine";
+import { INTERVAL_FEEL, TRIAD_FEEL, SEVENTH_FEEL, progressionChordLabels, spellFromRoot, semisFromC } from "./music-engine";
 
 /* ── i18n.ts ──
    Translation strings (`tr()`, `L`, `FLAGS`, `FLAG_NAMES`), the Pathway's
@@ -20,10 +20,12 @@ import { INTERVAL_FEEL, TRIAD_FEEL, SEVENTH_FEEL, progressionChordLabels } from 
    + topic always deserves the exact same theory-accurate lesson, so we
    build it from data already in this file (transposed demo notes + the
    FEEL tables below) instead of re-asking the live AI every time. Instant,
-   free, and just as accurate. Anything NOT covered here (tension/block/
-   slash/pad chords, or a types-having stage with no type picked yet)
-   still asks the live AI exactly as before — prepared answer first, live
-   AI as the fallback, never the only option. */
+   free, and just as accurate. Tension (card 10, the 9th family) joined on
+   2026-12-12: its ten types carry `degrees`, so the same letter-first
+   spelling and a TENSION_FEEL line cover it. Anything NOT covered here
+   (block/slash/pad chords, or a types-having stage with no type picked
+   yet) still asks the live AI exactly as before — prepared answer first,
+   live AI as the fallback, never the only option. */
 export function degreeLabel(i, lang) {
   const TH = ["ราก (Root)", "3rd", "5th", "7th"], EN = ["Root", "3rd", "5th", "7th"], ZH = ["根音 (Root)", "三音", "五音", "七音"];
   const arr = lang === "th" ? TH : lang === "zh" ? ZH : EN.map(x => xl(lang, x));   // xl on the array itself is inert: each label goes through the catalog on its own
@@ -61,6 +63,152 @@ const SCALE_TYPE_INFO = {
     zh: "旋律小调——上行时第6、第7级同时升高（♭3，第6、7级还原），消除了和声小调的增二度，旋律上行更流畅。下行还原为自然小调，因为下行不需要趋向主音。（这是古典惯例；爵士乐通常上下行都用上行形式。）",
   },
 };
+
+/* Card 10, Tension: the ten 9th-family chords (pathway-data.ts "tension").
+   Each entry says how the chord SOUNDS and where it WANTS TO GO — colour and
+   pull, the anticipation-then-resolution the music-and-emotion principles
+   build on (docs/music-and-emotion-principles.md); never a claim about the
+   body. `from` is the chord the learner already played on card 07 or 08, so
+   the lesson can say "Cmaj9 = your Cmaj7 from card 08 + D": a 9th chord is
+   an old chord plus one colour note, not a new shape to memorise. `goes`
+   picks the "where it goes" line: rest (a resting chord, it can end a song),
+   fourth (to the major chord a 4th up), aug (the same, the ♯5 rising),
+   half (the ii of a minor ii–V–i: on to the V7 a 4th up, then its minor i),
+   sus (the 4th falls to the 3rd, then the 9th chord goes home a 4th up),
+   pass (a bridge, as its character line says: the root rises a half step), mm (the major 7th steps down
+   to the 6th). The chords a leaning type's line names are exactly the ones
+   its demo sounds after it (pathway-data.ts `resolve`), so the demo ends
+   resolved and the page never names one chord while it plays another.
+   Formulas are intervals from the root, the same style as SEVENTH_FEEL. */
+const TENSION_FEEL = {
+  maj9: { sym: "maj9", formula: "1–3–5–7–9", from: { card: "08", sym: "maj7" }, goes: "rest",
+    th: "หรูหรา โปร่ง สว่าง — โน้ต 9 ลอยอยู่บนคอร์ดที่นิ่งสงบอยู่แล้ว จึงไม่ดึงไปไหน",
+    en: "lush, open and bright — the 9th floats on top of a chord that is already at rest, so nothing pulls",
+    zh: "华丽、通透、明亮——九音飘在本已安定的和弦之上，没有任何拉力" },
+  dom9: { sym: "9", formula: "1–3–5–♭7–9", from: { card: "08", sym: "7" }, goes: "fourth",
+    th: "อุ่น ฟังก์ บลูส์ และเอนไปข้างหน้า — เหมือน Dominant 7 ที่อยู่ข้างใต้ มันอยากเคลื่อนต่อ",
+    en: "warm, funky and bluesy, leaning forward — like the Dominant 7 underneath, it wants to move on",
+    zh: "温暖、放克、蓝调，向前倾——和底下的属七和弦一样，它想继续前进" },
+  min9: { sym: "m9", formula: "1–♭3–5–♭7–9", from: { card: "08", sym: "m7" }, goes: "rest",
+    th: "นุ่ม เท่ ละมุน — โน้ต 9 ทำให้ไมเนอร์ 7 สว่างขึ้นโดยไม่เสียความเศร้าอ่อน ๆ ของมัน",
+    en: "soft, cool and velvety — the 9th brightens the Minor 7 without losing its gentle sadness",
+    zh: "柔和、酷、丝滑——九音让小七和弦更明亮，却不失它淡淡的忧伤" },
+  m7b5add9: { sym: "ø9", formula: "1–♭3–♭5–♭7–9", from: { card: "08", sym: "ø7" }, goes: "half",
+    th: "ตึงและหม่น แต่มีแสงจากโน้ต 9 — เป็นคอร์ด ii ของ ii–V–i ไมเนอร์ จึงอยากเดินต่อ",
+    en: "tense and wistful, with a ray of light from the 9th — it is the ii of a minor ii–V–i, so it wants to go on",
+    zh: "紧张而惆怅，九音带来一丝光亮——它是小调 ii–V–i 的 ii，所以想继续走" },
+  ninesus4: { sym: "9sus4", formula: "1–4–5–♭7–9", from: { card: "08", sym: "7", sus: true }, goes: "sus",
+    th: "ลอยค้าง ยังไม่ตัดสินใจ — ไม่มีโน้ต 3 เสียงจึงเปิดโล่ง และโน้ต 4 อยากลงมาหาโน้ต 3",
+    en: "hovering and undecided — with no 3rd the sound is open, and the 4th wants to step down to the 3rd",
+    zh: "悬浮、未决——没有三音，声音开阔，四音想往下走到三音" },
+  dim9: { sym: "°9", formula: "1–♭3–♭5–♭♭7–9", from: { card: "08", sym: "°7" }, goes: "pass",
+    th: "มืด ลึกลับ บีบแน่น — เป็นคอร์ดสะพานที่พาไปคอร์ดถัดไป ไม่ใช่คอร์ดจบ",
+    en: "dark, mysterious and tightly packed — a bridge chord that carries you to the next chord, never an ending",
+    zh: "阴暗、神秘、紧凑——一个把你带到下一个和弦的过渡和弦，从不用来结束" },
+  six9: { sym: "6/9", formula: "1–3–5–6–9", from: { card: "07", triad: { th: "เมเจอร์", en: "major", zh: "大三和弦" } }, goes: "rest",
+    th: "อบอุ่น สดใส และนิ่ง — ไม่มีโน้ต 7 จึงไม่มีแรงดึงเลย",
+    en: "warm, bright and settled — with no 7th there is no pull at all",
+    zh: "温暖、明亮、安定——没有七音，就完全没有拉力" },
+  min69: { sym: "m6/9", formula: "1–♭3–5–6–9", from: { card: "07", triad: { th: "ไมเนอร์", en: "minor", zh: "小三和弦" } }, goes: "rest",
+    th: "ไมเนอร์ที่ไม่หม่น — โน้ต 6 และ 9 เติมแสงให้ ฟังนุ่มและเปิดกว้าง",
+    en: "a minor that is not gloomy — the 6th and 9th let light in; soft and open",
+    zh: "不阴郁的小调——六音和九音带来光亮，柔和而开阔" },
+  aug9: { sym: "+9", formula: "1–3–♯5–♭7–9", from: { card: "08", sym: "+7" }, goes: "aug",
+    th: "แปลก แวววาว และดันไปข้างหน้าแรง — โน้ต ♯5 อยากขึ้นต่ออีกครึ่งเสียง",
+    en: "strange and shimmering, pushing hard forward — the ♯5 wants to rise another half step",
+    zh: "奇异、闪烁，强力向前推——♯5 想再升高半音" },
+  minmaj9: { sym: "mΔ9", formula: "1–♭3–5–7–9", from: { card: "08", sym: "mΔ7" }, goes: "mm",
+    th: "ลึกลับ แบบหนังสายลับ — ไมเนอร์ที่มีโน้ต 7 เมเจอร์ ตึงเบา ๆ แต่ฟังสวย",
+    en: "mysterious, the spy-film sound — a minor chord with a major 7th, gently tense and beautiful",
+    zh: "神秘，谍战片音色——带大七度的小和弦，略带紧张却很美" },
+};
+// a chord tone's name by its DEGREE (a 6/9 has no 7th, a 9sus4 has no 3rd), not by its place in the list
+function tensionDegLabel(deg, lang) {
+  const TH = { 1: "ราก (Root)", 3: "3rd", 4: "4th", 5: "5th", 6: "6th", 7: "7th", 9: "9th" };
+  const EN = { 1: "Root", 3: "3rd", 4: "4th", 5: "5th", 6: "6th", 7: "7th", 9: "9th" };
+  const ZH = { 1: "根音 (Root)", 3: "三音", 4: "四音", 5: "五音", 6: "六音", 7: "七音", 9: "九音" };
+  if (lang === "th") return TH[deg] || `#${deg}`;
+  if (lang === "zh") return ZH[deg] || `#${deg}`;
+  return EN[deg] ? xl(lang, EN[deg]) : `#${deg}`;
+}
+function tensionLesson(chordType, keyId, keyLabel, fullTitle, lang) {
+  const f = TENSION_FEEL[chordType.id];
+  const sp = spellFromRoot(keyId, chordType.degrees);   // letter-first: the 9th takes the letter of the 2nd
+  const root = sp[0], ninth = sp[sp.length - 1], name = root + f.sym;
+  const notesTxt = sp.join(" ");
+  const degs = chordType.degrees.map(([d], i) => `${tensionDegLabel(d, lang)}=${sp[i]}`).join(", ");
+  // the link back to a chord the learner already played
+  const card = f.from.card;
+  let fromTh, fromEn, fromZh;
+  if (f.from.triad) {
+    const base = sp.slice(0, 3).join(" "), sixth = sp[3];
+    fromTh = `${name} = ไทรแอด ${root} ${f.from.triad.th}ที่คุณเล่นในการ์ด ${card} (${base}) + ${sixth} + ${ninth}`;
+    fromEn = `${name} = your ${root} ${f.from.triad.en} triad from card ${card} (${base}) + ${sixth} + ${ninth}`;
+    fromZh = `${name} = 你在卡片 ${card} 弹过的 ${root} ${f.from.triad.zh}（${base}）+ ${sixth} + ${ninth}`;
+  } else if (f.from.sus) {
+    const b7 = spellFromRoot(keyId, [[1, 0], [3, 4], [5, 7], [7, 10]]);   // the plain dominant 7th of card 08
+    const baseName = root + f.from.sym, base = b7.join(" "), third = b7[1], fourth = sp[1];
+    fromTh = `${name} = ${baseName} ที่คุณเล่นในการ์ด ${card} (${base}) ยก ${third} ขึ้นเป็น ${fourth} แล้วเพิ่ม ${ninth}`;
+    fromEn = `${name} = your ${baseName} from card ${card} (${base}) with ${third} raised to ${fourth}, + ${ninth}`;
+    fromZh = `${name} = 你在卡片 ${card} 弹过的 ${baseName}（${base}），把 ${third} 升到 ${fourth}，再加 ${ninth}`;
+  } else {
+    const baseName = root + f.from.sym, base = sp.slice(0, 4).join(" ");
+    fromTh = `${name} = ${baseName} ที่คุณเล่นในการ์ด ${card} (${base}) + ${ninth}`;
+    fromEn = `${name} = your ${baseName} from card ${card} (${base}) + ${ninth}`;
+    fromZh = `${name} = 你在卡片 ${card} 弹过的 ${baseName}（${base}）+ ${ninth}`;
+  }
+  // where the colour wants to go: anticipation, then the resolution — the demo sounds it right after the chord (pathway-data.ts `resolve`)
+  const up4 = spellFromRoot(keyId, [[4, 5]])[0];   // the root a 4th up (C → F, F♯ → B, D♭ → G♭)
+  const tri = spellFromRoot(up4, [[1, 0], [3, 4], [5, 7]]), triTxt = tri.join(" ");
+  let goTh, goEn, goZh;
+  if (f.goes === "fourth") {
+    goTh = `ไปหา ${up4} (${triTxt}) คอร์ดที่อยู่สูงขึ้นไปขั้นคู่ 4 — ตัวอย่างเล่นต่อให้ทันที ฟังแรงดึงคลายลง`;
+    goEn = `to ${up4} (${triTxt}), the chord a 4th up — the demo plays it right after, so you hear the pull let go`;
+    goZh = `去高四度的 ${up4}（${triTxt}）——示范紧接着弹它，听拉力释放`;
+  } else if (f.goes === "aug") {
+    goTh = `ไปหา ${up4} (${triTxt}) ที่อยู่สูงขึ้นไปขั้นคู่ 4 — โน้ต ${sp[2]} ขยับขึ้นครึ่งเสียงไปเป็น ${tri[1]} แล้วตัวอย่างจบที่คอร์ดนั้น`;
+    goEn = `to ${up4} (${triTxt}), a 4th up — the ${sp[2]} rises a half step to ${tri[1]}, and the demo ends there`;
+    goZh = `去高四度的 ${up4}（${triTxt}）——${sp[2]} 上行半音到 ${tri[1]}，示范就停在那里`;
+  } else if (f.goes === "half") {
+    // the ii of a minor ii–V–i: on to the V7 a 4th up, then home to the minor i a 4th above that (Cø → F7 → B♭m)
+    const v7Txt = spellFromRoot(up4, [[1, 0], [3, 4], [5, 7], [7, 10]]).join(" ");
+    const iRoot = spellFromRoot(up4, [[4, 5]])[0], iTxt = spellFromRoot(iRoot, [[1, 0], [3, 3], [5, 7]]).join(" ");
+    goTh = `ไปหา ${up4}7 (${v7Txt}) ที่อยู่สูงขึ้นไปขั้นคู่ 4 (คอร์ด V ของ ii–V–i ไมเนอร์) แล้วกลับบ้านที่ ${iRoot}m (${iTxt}) — ตัวอย่างเล่นให้ฟังทั้งสองคอร์ด`;
+    goEn = `to ${up4}7 (${v7Txt}), a 4th up (the V of a minor ii–V–i), then home to ${iRoot}m (${iTxt}) — the demo plays both`;
+    goZh = `去高四度的 ${up4}7（${v7Txt}）——小调 ii–V–i 的 V，再回到 ${iRoot}m（${iTxt}）；示范两个都弹`;
+  } else if (f.goes === "sus") {
+    const third = spellFromRoot(keyId, [[3, 4]])[0];
+    goTh = `ให้โน้ต ${sp[1]} ลงมาหา ${third} — ${name} กลายเป็น ${root}9 ความค้างคาก็คลายลง แล้ว ${root}9 กลับบ้านที่ ${up4} (${triTxt}) ตามที่ตัวอย่างเล่นให้ฟัง`;
+    goEn = `let the ${sp[1]} step down to ${third} — ${name} becomes ${root}9 and the suspense resolves; then ${root}9 goes home to ${up4} (${triTxt}), as the demo plays it`;
+    goZh = `让 ${sp[1]} 下行到 ${third}——${name} 变成 ${root}9，悬念得到解决；然后 ${root}9 回到 ${up4}（${triTxt}），就像示范弹的那样`;
+  } else if (f.goes === "mm") {
+    const sixth = spellFromRoot(keyId, [[6, 9]])[0];
+    goTh = `ให้โน้ต ${sp[3]} ลงมาหา ${sixth} — ${name} กลายเป็น ${root}m6/9 ความลึกลับก็คลายลง ตัวอย่างจบที่คอร์ดนั้น`;
+    goEn = `let the ${sp[3]} step down to ${sixth} — ${name} becomes ${root}m6/9 and the mystery relaxes; the demo ends there`;
+    goZh = `让 ${sp[3]} 下行到 ${sixth}——${name} 变成 ${root}m6/9，神秘感随之放松；示范停在那里`;
+  } else if (f.goes === "pass") {
+    // a diminished chord leans up: its root rises a half step (C°7 → D♭, the leading tone's pull); the target is named the way
+    // the key picker names that pitch, so D♭°9 goes to D, not to E𝄫
+    const hs = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"][(semisFromC(keyId) + 1) % 12];
+    const hsTxt = spellFromRoot(hs, [[1, 0], [3, 4], [5, 7]]).join(" ");
+    goTh = `รากขยับขึ้นครึ่งเสียงไปหา ${hs} (${hsTxt}) แล้วความตึงก็คลายลงตรงนั้น — ตัวอย่างเล่นให้ฟัง`;
+    goEn = `its root rises a half step to ${hs} (${hsTxt}) and the tension lets go there — the demo plays it`;
+    goZh = `根音上行半音到 ${hs}（${hsTxt}），张力在那里释放——示范会弹给你听`;
+  } else {
+    goTh = "ไม่ต้องไปไหน — คอร์ดนี้นิ่งอยู่แล้ว ใช้เป็นคอร์ดจบเพลงได้อย่างนุ่มนวล";
+    goEn = "nowhere it has to — it is already at rest, so it can end a song softly";
+    goZh = "不必去哪里——它本身已经安定，可以柔和地结束一首歌";
+  }
+  /* What the card's word means, before the chord's character: a tension is a colour note on top of the chord, and the pull (or the
+     rest) comes from the chord underneath — so a resting Cmaj9 on the "Tension" card is not a contradiction. The tip: one hand
+     across a 9th is a stretch many hands (children's included) cannot make, so it names the usual split, root in the left hand. */
+  const T = {
+    th: `⚡ ${fullTitle} · ${keyLabel}\n\nสูตร: ${f.formula}\nโน้ต: ${notesTxt} (${degs})\nต่อยอดจากการ์ด ${card}: ${fromTh}\nเทนชั่นคืออะไร: โน้ตสีสันที่วางซ้อนไว้บนคอร์ด เหนือโน้ตของคอร์ดเอง — ที่นี่คือโน้ต 9 (${ninth}) มันเติมสีสัน ส่วนคอร์ดจะดึงไปต่อหรือนิ่งอยู่ ขึ้นกับคอร์ดที่อยู่ข้างใต้\nลักษณะเสียง: ${f.th}\nไปต่อที่ไหน: ${goTh}\n\n💡 โน้ต 9 ก็คือโน้ตตัวที่ 2 ที่สูงขึ้นไปหนึ่งออกเทฟ ชื่อตัวอักษรเดียวกัน (${ninth}) เล่นแบบ broken ก่อน ไล่ทีละตัวจากล่างขึ้นบนแล้วกลับลงมาที่ราก มือจึงขยับได้โดยไม่ต้องกางนิ้วสุด แล้วค่อยลองกดพร้อมกันแบบ block ฟังสีสันที่ ${ninth} เติมไว้ด้านบน ถ้ากางมือไม่ถึงโน้ต 9 ให้กดรากด้วยมือซ้าย อีก 4 ตัวด้วยมือขวา — นักเปียโนส่วนใหญ่ก็แบ่งมือแบบนี้`,
+    en: `⚡ ${fullTitle} · ${keyLabel}\n\nFormula: ${f.formula}\nNotes: ${notesTxt} (${degs})\nBuilt on card ${card}: ${fromEn}\nWhat a tension is: a color note stacked on top of a chord, above its own notes — here the 9th (${ninth}). It adds color; whether the chord pulls or rests comes from the chord underneath.\nCharacter: ${f.en}\nWhere it goes: ${goEn}\n\n💡 The 9th is the 2nd one octave up — the same letter (${ninth}). Play it broken first, one note at a time from the bottom up and back down to the root, so the hand can move instead of stretching. Then try them together as a block and listen to the color the ${ninth} adds on top. If the 9th is out of reach, play the root with your left hand and the other four with your right — the usual way pianists split it.`,
+    zh: `⚡ ${fullTitle} · ${keyLabel}\n\n公式：${f.formula}\n音符：${notesTxt}（${degs}）\n建立在卡片 ${card} 上：${fromZh}\n什么是张力音：叠在和弦本身的音之上的色彩音——这里是九音（${ninth}）。它增添色彩；和弦想继续走还是安定，取决于底下的和弦。\n音色：${f.zh}\n走向：${goZh}\n\n💡 九音就是高一个八度的二音——字母相同（${ninth}）。先分解弹：从下往上一个一个弹，再回到根音，手可以移动，不必硬撑。然后试着一起按下（块状），听听 ${ninth} 在上方添加的色彩。如果手够不到九音，就用左手弹根音、右手弹其余四个音——钢琴家通常就是这样分配的。`,
+  };
+  return by(T, lang) || T.en;
+}
 
 export function localPathwayLesson(stage, keyId, keyLabel, chordType, demoNotes, fullTitle, lang, scaleType) {
   const notesTxt = demoNotes.join(" ");
@@ -123,6 +271,8 @@ export function localPathwayLesson(stage, keyId, keyLabel, chordType, demoNotes,
     };
     return by(T, lang) || T.en;
   }
+  // card 10: a 9th chord = a chord from card 07/08 + one colour note (its own table above; the notes are spelled from `degrees`)
+  if (chordType && TENSION_FEEL[chordType.id] && Array.isArray(chordType.degrees)) return tensionLesson(chordType, keyId, keyLabel, fullTitle, lang);
   return null; // no local template for this combo — ask the live AI (2nd tier)
 }
 
