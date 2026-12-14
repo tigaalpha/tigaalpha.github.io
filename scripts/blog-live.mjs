@@ -1,6 +1,6 @@
 // On-demand blog HTML. Reads published rows only. Never writes a post, a slug, or a queue.
 import fs from "node:fs";
-import { articleHtml, feedXml, indexHtml, relatedPosts } from "./build-blog-pages.mjs";
+import { articleHtml, feedXml, indexHtml, relatedPosts, INDEX_PAGE } from "./build-blog-pages.mjs";
 import { toStaticCovers } from "./blog-cover-urls.mjs";
 import { blog2Config, mergeBlogRows, mergeBlogRowsByTime } from "./blog-sources.mjs";
 import { BLOG_LANGS, STATIC_BLOG_LANGS, baseSlug, groupSlugs, sameGroup, blogSitemapIndexXml, fromQuery, notFoundHtml, pickPost, sitemapLangBuild, totalFromContentRange } from "./blog-paths.mjs";
@@ -18,12 +18,25 @@ const noNew = () => [];
 export const BLOG_SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
 
 const HTML = "text/html; charset=utf-8";
-const MISS = { "content-type": HTML, "cache-control": "no-store", "x-blog-source": "live", "x-robots-tag": "noindex" };
-/* Cache policy of the live answers. The CDN keeps an answer for s-maxage and, after that, serves the stale copy once while it fetches a fresh one (stale-while-revalidate), so a crawler or a reader
-   almost never waits for the database. An article changes only when its translation is fixed (rare), so it may live an hour at the edge; a list, a feed or a sitemap gains rows as articles are published,
-   so it lives ten minutes. A 404 / 503 stays "no-store" (MISS above), so an article that is not published yet is never cached as missing. */
-export const CACHE_ARTICLE = "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400";
+/* Cache policy of the live answers. Vercel's CDN caches a function only when the response carries s-maxage (or CDN-Cache-Control / Vercel-CDN-Cache-Control).
+   vercel.json's catch-all Cache-Control has no s-maxage; a function header wins over that catch-all, and Vercel-CDN-Cache-Control wins over both, so the CDN TTL is set here and not by the catch-all.
+   When Cache-Control is the only cache header, Vercel strips s-maxage before the browser sees it — the CDN still honoured it (x-vercel-cache HIT). The CDN headers below keep that TTL explicit.
+   Articles stay fresh for 3 days, then stale-while-revalidate for 7 days. A 1-hour fresh window did not absorb a crawler that comes back the next day: each return revalidated and downloaded the row again.
+   An edit to an existing article can therefore take up to about 3 days to replace the cached HTML. A list, a feed or a sitemap stays fresh for 10 minutes (then 1 hour stale) so a newly published article
+   shows on the index within minutes. 404 and 503 are no-store on every cache header, so a URL that 404s before the article exists is never stuck as missing, and a read failure is never stored. */
+export const CACHE_ARTICLE = "public, max-age=300, s-maxage=259200, stale-while-revalidate=604800";
 export const CACHE_LIST = "public, max-age=120, s-maxage=600, stale-while-revalidate=3600";
+export const CDN_ARTICLE = "public, s-maxage=259200, stale-while-revalidate=604800";
+export const CDN_LIST = "public, s-maxage=600, stale-while-revalidate=3600";
+const NO_STORE = "no-store";
+function cacheControlHeaders(kind) {
+  if (kind === "article" || kind === "list") {
+    const cdn = kind === "article" ? CDN_ARTICLE : CDN_LIST;
+    return { "cache-control": kind === "article" ? CACHE_ARTICLE : CACHE_LIST, "cdn-cache-control": cdn, "vercel-cdn-cache-control": cdn };
+  }
+  return { "cache-control": NO_STORE, "cdn-cache-control": NO_STORE, "vercel-cdn-cache-control": NO_STORE };
+}
+const MISS = { "content-type": HTML, ...cacheControlHeaders("none"), "x-blog-source": "live", "x-robots-tag": "noindex" };
 
 function result(status, body, headers) {
   return { status, body, headers };
@@ -148,11 +161,54 @@ export function fetchLangRows(lang, fetchImpl) {
   return withNew(read, read, fetchImpl);
 }
 
+// One warm Vercel instance serves many listing URLs (the index, page/N, the feed, the sitemap). They share one meta read for two minutes.
+// Keyed by the fetch function so a test double never receives another double's rows. Off unless VERCEL=1, which the smoke scripts unset.
+const LIST_MEMO_MS = 120000;
+const listMemo = new WeakMap();
+function memoList(fetchImpl, key, load) {
+  if (process.env.VERCEL !== "1") return load();
+  let box = listMemo.get(fetchImpl);
+  if (!box) { box = new Map(); listMemo.set(fetchImpl, box); }
+  const now = Date.now();
+  const hit = box.get(key);
+  if (hit && now - hit.at < LIST_MEMO_MS) return hit.p;
+  const p = Promise.resolve().then(load).then((v) => { box.set(key, { at: Date.now(), p: Promise.resolve(v) }); return v; }, (e) => { box.delete(key); throw e; });
+  box.set(key, { at: now, p });
+  return p;
+}
+
 // The rows of ONE language, the five columns a sitemap needs, newest first: what a sitemap-blog-<lang>.xml is made of. No live_only filter: the file lists the rows that are files in the deploy and the live_only ones alike,
 // and a database without that column (it answers 400 to a filter on it) needs no special case.
 export function fetchLangMeta(lang, fetchImpl, readOpts) {
-  const read = langRead(META_COLS, readOpts)(lang);
-  return withNew(read, read, fetchImpl);
+  const load = () => { const read = langRead(META_COLS, readOpts)(lang); return withNew(read, read, fetchImpl); };
+  return memoList(fetchImpl, "meta:" + lang, load);
+}
+
+// Titles and excerpts for ONE index page or the feed, after the order was decided from the meta columns. feedXml keeps 40 items.
+const FEED_KEEP = 40;
+export async function fetchCards(lang, slugs, fetchImpl) {
+  const uniq = [...new Set((slugs || []).filter((s) => typeof s === "string" && s))];
+  if (!uniq.length) return [];
+  const q = `select=${LIST_COLS}&published=eq.true&lang=eq.${encodeURIComponent(lang)}&slug=in.(${uniq.map(encodeURIComponent).join(",")})&limit=${uniq.length}`;
+  const read = (base) => readListPage(`${base}/rest/v1/blog_posts?${q}`, fetchImpl, false, AbortSignal.timeout(LIST_TIMEOUT_MS)).then((r) => r.data);
+  if (!BLOG2) return read(BLOG_API_URL);
+  const [oldRows, newRows] = await Promise.all([read(BLOG_API_URL), read(BLOG2.url).catch(noNew)]);
+  return mergeBlogRows(oldRows, newRows);
+}
+async function hydrateVisible(lang, list, kind, page, fetchImpl) {
+  let visible;
+  if (kind === "feed") visible = list.slice(0, FEED_KEEP);
+  else {
+    const pages = Math.max(1, Math.ceil(list.length / INDEX_PAGE) || 1);
+    const p = Math.min(Math.max(1, page || 1), pages);
+    visible = list.slice((p - 1) * INDEX_PAGE, p * INDEX_PAGE);
+  }
+  const need = visible.filter((row) => typeof row.title !== "string").map((row) => row.slug);
+  if (!need.length) return;
+  const cards = await fetchCards(lang, need, fetchImpl);
+  const by = new Map(cards.filter((row) => row && row.slug).map((row) => [row.slug, row]));
+  for (const row of visible) { const card = by.get(row.slug); if (card) Object.assign(row, card); }
+  if (visible.some((row) => typeof row.title !== "string")) throw new Error("blog cards short");
 }
 
 /* The "related articles" box of ONE article page must not download the whole language (a language holds ~1,300 rows once the translations are in). At most two small queries of 8 rows:
@@ -237,7 +293,7 @@ function catalogHit(catalog, parsed) {
 function redirectToFile(lang, slug) {
   return result(301, "", {
     location: `${BLOG_SITE}/blog/${lang}/${encodeURIComponent(slug)}.html`,
-    "cache-control": "no-store",
+    ...cacheControlHeaders("none"),
     "x-blog-source": "live",
   });
 }
@@ -255,15 +311,18 @@ export async function serveBlog(query, fetchImpl, opts) {
   const parsed = fromQuery(query);
   if (parsed.kind === "index" || parsed.kind === "feed") {
     let db = [], failed = false;
-    try { db = await fetchLangRows(parsed.lang, fetchImpl); }
+    // Meta columns decide the order and the page count. Title and excerpt are read only for the rows this response shows (one index page, or the feed's 40).
+    try { db = await fetchLangMeta(parsed.lang, fetchImpl, { timeoutMs: opts && opts.listTimeoutMs }); }
     catch { failed = true; }
     const list = rowsForLang(parsed.lang, failed ? [] : db, catalog);
     if (!list.length && failed) return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang));
     if (!list.length && (STATIC_BLOG_LANGS.includes(parsed.lang) || parsed.lang === "de")) return result(404, notFoundHtml(parsed.lang), miss(parsed.lang));   // de has no committed article: until a row exists its index is a 404, like a source-file language
+    try { await hydrateVisible(parsed.lang, list, parsed.kind, parsed.page || 1, fetchImpl); }
+    catch { return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang)); }
     if (parsed.kind === "feed") {
       return result(200, feedXml(parsed.lang, list), {
         "content-type": "application/rss+xml; charset=utf-8",
-        "cache-control": CACHE_LIST,
+        ...cacheControlHeaders("list"),
         "x-blog-source": "live",
       });
     }
@@ -271,7 +330,7 @@ export async function serveBlog(query, fetchImpl, opts) {
     return result(200, html, {
       "content-type": HTML,
       "content-language": contentLanguage(parsed.lang),
-      "cache-control": CACHE_LIST,
+      ...cacheControlHeaders("list"),
       "x-blog-source": "live",
     });
   }
@@ -297,7 +356,7 @@ export async function serveBlog(query, fetchImpl, opts) {
   return result(200, html, {
     "content-type": HTML,
     "content-language": contentLanguage(post.lang),
-    "cache-control": CACHE_ARTICLE,
+    ...cacheControlHeaders("article"),
     "x-blog-source": "live",
   });
 }
@@ -309,8 +368,8 @@ export async function serveBlog(query, fetchImpl, opts) {
      serveBlogSitemapQuery(query, fetch, opts) what api/blog-sitemap.js calls: it takes ?lang= (the first one, when it is an array).
    A file reads only its own language (2 to 4 requests of 1,000 rows, two rounds) and is held under the platform's response limit by a safety cap (the newest urls are kept, what is left out is logged and sent as
    x-blog-sitemap-dropped). A failing read is a 503 with no body, never half a file. */
-const SITEMAP_HEADERS = { "content-type": "application/xml; charset=utf-8", "cache-control": CACHE_LIST, "x-blog-source": "live" };
-const SITEMAP_FAILED = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store", "x-blog-source": "live" };
+const SITEMAP_HEADERS = { "content-type": "application/xml; charset=utf-8", ...cacheControlHeaders("list"), "x-blog-source": "live" };
+const SITEMAP_FAILED = { "content-type": "text/plain; charset=utf-8", ...cacheControlHeaders("none"), "x-blog-source": "live" };
 function sitemapAnswer(built, lang) {
   const headers = { ...SITEMAP_HEADERS };
   if (built.dropped) {
