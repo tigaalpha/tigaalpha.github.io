@@ -11,5 +11,7 @@ export default async function handler(req, res) {
   res.statusCode = out.status;
   res.setHeader("content-type", "application/json; charset=utf-8");
   res.setHeader("cache-control", "no-store");
+  res.setHeader("cdn-cache-control", "no-store");
+  res.setHeader("vercel-cdn-cache-control", "no-store");
   res.end(JSON.stringify(out.body));
 }
