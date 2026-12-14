@@ -3,6 +3,8 @@
    (deployed at https://www.tigaalpha.com/blog-covers/<md5>.webp) and data/blog-cover-migration/manifest.json lists every old object name per picture.
    toStaticCovers(text) rewrites any https://<any project>.supabase.co/storage/v1/object/public/blog-images/<name> whose <name> is in the manifest to the
    site URL, so a row copied from an old source (the snapshot, a translation file) never points readers back at Supabase. Unknown names are left as they are.
+   covers_objects (2026-12-14) are the content-addressed names covers/<sha256>.webp. They are not duplicate_objects: the dedupe script must not delete them.
+   The sha256 stored on each image is the storage identity from before the in-place recompress, so the rewrite keeps working after the repo bytes change.
    The host is matched loosely on purpose: articles may come from more than one Supabase project. */
 import fs from "node:fs";
 const MANIFEST = new URL("../data/blog-cover-migration/manifest.json", import.meta.url);
@@ -17,6 +19,7 @@ export function coverMap() {
       const file = im.repo_file.split("/").pop();
       map.set(im.canonical_object.replace(/^blog-images\//, ""), file);
       for (const o of im.duplicate_objects || []) map.set(o, file);
+      for (const o of im.covers_objects || []) if (typeof o === "string" && o) map.set(o, file);
     }
   } catch { /* no manifest: nothing is rewritten */ }
   return map;

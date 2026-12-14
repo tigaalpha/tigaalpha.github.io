@@ -22,6 +22,12 @@
       ]
     },
     {
+      "source": "/blog-covers/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
       "source": "/blog/(ja|ko|ru|hi|es|fr|ar)/feed.xml",
       "headers": [{ "key": "Content-Type", "value": "application/rss+xml; charset=utf-8" }]
     },
@@ -77,7 +83,7 @@
     { "source": "/((?!sw\\.js|manifest\\.webmanifest|icon\\.svg|updates/|api/|llms\\.txt$|llms-full\\.txt$|sitemap-blog\\.xml$|sitemap-blog-[a-z]+\\.xml$).*)", "destination": "/index.html" }
   ],
   "functions": {
-    "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,data/blog-cover-migration/manifest.json}", "maxDuration": 30 },
+    "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,data/blog-cover-migration/manifest.json,blog-cover-img.mjs,blog-cover-img-data.mjs}", "maxDuration": 30 },
     "api/blog-sitemap.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json}", "maxDuration": 30 },
     "api/blog2-admin.js": { "includeFiles": "supabase-client.ts", "maxDuration": 30 }
   }
