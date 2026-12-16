@@ -27,7 +27,8 @@
      hit       card 05 in B♭: the title says B♭, nothing on the Teacher page or in Practice says A#; card 09 in F says "IV = B♭",
                in E♭ "IV = A♭" and "I = E♭"
      double    card 03 m2 in A♭ and card 08 dim7 in C: B𝄫 on the chart, the chips and "Play this", sung "ที𝄫" / "Ti𝄫" (the white A);
-               card 07 E♭ minor triad over two octaves (Teacher tools, Range 2, the octave page's Practice): E♭ G♭ B♭, never D# F# A#
+               card 07 E♭ minor triad over two octaves (Teacher tools, Range 2): the octave page's staff and its Practice say E♭ G♭ B♭,
+               never D# F# A#
    Zero page errors everywhere.
 
      node scripts/verify-lesson-spelling.mjs                     # both parts (PART B needs `npm run build` first)
@@ -578,6 +579,9 @@ if (BROWSER.length) {
         await p.selectOption(".octsel select", "2"); await p.waitForTimeout(900); await settle(p);
         await p.waitForSelector(".ost-prac", { timeout: 8000 });
         await shot(s, "ebm-octave-stage");
+        /* the octave page's own staff writes the triad as the lesson does (it has no scale of its own to spell it by): flats, never a sharp */
+        const ostAcc = await p.$$eval(".ost .ost-staff text", ts => ts.map(t => (t.textContent || "").trim()).filter(x => /^(♯|♭|x|♭♭)$/.test(x)));
+        rec(`[${lang}] E♭ minor triad over two octaves: the octave page's staff writes E♭ G♭ B♭ (only ♭), never D♯ F♯ A♯`, ostAcc.length >= 6 && ostAcc.every(x => x === "♭"), ostAcc.join(" "));
         await p.evaluate(() => { const b = document.querySelector(".ost-prac"); if (b) b.click(); });
         await p.waitForSelector(".practiceov", { timeout: 8000 }); await p.waitForTimeout(700); await settle(p);
         const c3 = await chips(p), pr3 = await txt(p, ".practiceov");

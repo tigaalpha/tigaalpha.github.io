@@ -100,7 +100,7 @@ export function extendPattern(notes: { note: string; finger: number | null }[], 
   return out;
 }
 const TYPE_NAME: Record<string, Record<string, string>> = { major: { th: "สเกลเมเจอร์", en: "Major Scale", zh: "大调音阶" }, "natural minor": { th: "สเกลไมเนอร์เนเชอรัล", en: "Natural Minor Scale", zh: "自然小调音阶" }, "harmonic minor": { th: "สเกลไมเนอร์ฮาร์โมนิก", en: "Harmonic Minor Scale", zh: "和声小调音阶" }, "melodic minor": { th: "สเกลไมเนอร์เมโลดิก", en: "Melodic Minor Scale", zh: "旋律小调音阶" } };
-export function OctaveStage({ notes: notesProp, label: labelProp, octaves, setOctaves, hand, setHand, lang, onClose, onPractice }: any) {
+export function OctaveStage({ notes: notesProp, label: labelProp, names: namesProp = null, octaves, setOctaves, hand, setHand, lang, onClose, onPractice }: any) {
   // Tap the title to change the key without leaving the page: any of the 12 keys of the same kind of scale (major, natural / harmonic / melodic minor).
   const kind0 = useMemo(() => scaleKind(notesProp), [notesProp]);
   const [pickPc, setPickPc] = useState<number | null>(null); const [keysOpen, setKeysOpen] = useState(false);
@@ -109,6 +109,9 @@ export function OctaveStage({ notes: notesProp, label: labelProp, octaves, setOc
   useEffect(() => { setPickPc(null); }, [lessonSig]);
   const notes = useMemo(() => (kind0 && pickPc != null ? buildScale(pickPc, kind0.type) : notesProp), [kind0, pickPc, notesProp]);
   const kindNow = useMemo(() => scaleKind(notes), [notes]), sp = useMemo(() => (kindNow ? spellScale(kindNow.pc, kindNow.type) : null), [kindNow]);
+  /* the staff of a lesson with no scale of its own (a chord, an interval, melodic minor's 15 notes) is written with the lesson's names, as the
+     chart and the Practice it opens write them (E♭ minor triad: E♭ G♭ B♭, not D♯ F♯ A♯); its key cannot be changed here, so `notes` are the lesson's */
+  const spStaff = useMemo(() => sp || spOfNames(notes, namesProp), [sp, notes, namesProp]);
   const curPc = kind0 ? (pickPc != null ? pickPc : kind0.pc) : -1;
   const label = kind0 && pickPc != null ? `${by(TYPE_NAME[kind0.type] || TYPE_NAME.major, lang) || TYPE_NAME[kind0.type].en} · ${rootLabel(pickPc, kind0.type)}` : labelProp;
   const [both, setBoth] = useState(true);   // up AND down by default: the demo, the orange light and the staff all follow the lesson back down
@@ -185,7 +188,7 @@ export function OctaveStage({ notes: notesProp, label: labelProp, octaves, setOc
           </div>
         ))}
         {(() => { const start = Math.floor(Math.max(0, staffIdx) / 16) * 16, here = staffIdx - start; return (
-          <div className="ost-card"><StaffCard notes={staffSeq.slice(start, start + 16)} active={here >= 0 && here < 16 ? here : -1} title={"bars " + (start / 4 + 1) + "-" + (start / 4 + 4)} bass={hand === "left"} sp={sp} /></div>); })()}
+          <div className="ost-card"><StaffCard notes={staffSeq.slice(start, start + 16)} active={here >= 0 && here < 16 ? here : -1} title={"bars " + (start / 4 + 1) + "-" + (start / 4 + 4)} bass={hand === "left"} sp={spStaff} /></div>); })()}
       </div>
       <div className="ost-kbwrap">
         <div className="ost-kb">
