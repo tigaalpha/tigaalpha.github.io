@@ -606,6 +606,21 @@ if (BROWSER.length) {
         const endN = tE ? await notesIn(p, tE, 400) : -1, endUi = tE ? await uiCuesIn(p, tE, 400) : [];
         const chordAtEnd = endN - 1, fanfare = endUi.length === 4 && [523, 659, 784, 1047].every(f => endUi.some(x => Math.abs(x - f) < 0.01));
         check(`[${lang}] 07 G Block: 3 lit taps reach the result, and the end is ONE cue (the soft chord alone, or the fanfare alone)`, tapsT === 3 && !!(await p.$(".presultwrap")) && ((chordAtEnd === 3 && endUi.length === 0) || (chordAtEnd === 0 && fanfare)), JSON.stringify({ tapsT, endN, endUi }));
+        // the same drill again from the Teacher page: nothing to celebrate now, so the end is the soft chord itself, with no click / reward
+        await p.waitForTimeout(1200); await clear(p);
+        await p.click(".practiceov .practicehdr .cbtn"); await p.waitForTimeout(700);
+        await openPractice(p);
+        let tE2 = 0, taps2 = 0;
+        for (let i = 0; i < 6; i++) {
+          if (await p.$(".presultwrap")) break;
+          const left = await p.evaluate(() => document.querySelectorAll(".practiceov .pk.lit").length);
+          if (left === 1) tE2 = await nowMs(p);
+          if (!(await tapSel(p, ".practiceov .pk.lit"))) { await p.waitForTimeout(200); continue; }
+          taps2++; await p.waitForTimeout(450);
+        }
+        await p.waitForSelector(".presultwrap", { timeout: 8000 }).catch(() => {});
+        const endN2 = tE2 ? await notesIn(p, tE2, 400) : -1, endUi2 = tE2 ? await uiCuesIn(p, tE2, 400) : [];
+        check(`[${lang}] 07 G Block a second time: the end is its own chord, softly (the key + 3 notes), and no click / reward / fanfare on top`, taps2 === 3 && !!(await p.$(".presultwrap")) && endN2 === 4 && endUi2.length === 0, JSON.stringify({ taps2, endN2, endUi2 }));
         check(`[${lang}] short drills: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { check(`[${lang}] short drills ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "short-FAILED"); }
       await s.ctx.close();
