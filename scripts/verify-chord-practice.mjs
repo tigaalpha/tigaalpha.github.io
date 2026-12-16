@@ -20,6 +20,12 @@
      05 in C, D, E: "Play this" and the stats inside 0..412, the overlay not rotated; 09 Practice has the Block / Broken row and a Block run
      reaches its result; 03 m2: white keys >= 44 px; a triad too; Arabic keeps the keys left to right; the octave stage's long scale still
      turns sideways; no page errors.
+   The independent reviews of R1 (2026-12-13), r1 / r2 / r4 in PART A and these in PART B:
+     r1  the polyphonic mic: a wrong pitch inside an accepted strike is doubted once, charged when it comes back in another strike
+     r2  a doubled root (C4 E4 G4 C5): the key of that very name is ticked; the same key twice is not the other C; the strike gate counts
+         different pitch classes. In Chromium: 05 D Block, the top D tapped first goes dark and the bottom D stays lit
+     r4  the end of a Block chord drill is one cue in key: its own chord softly, or a celebration's fanfare alone (07 G in Chromium too)
+     r5  1024 x 768: the one-octave window is capped (white keys no wider than 1.2 x their height) and centred
 
      node scripts/verify-chord-practice.mjs                  both parts (PART B needs npm run build first)
      ONLY=pure node scripts/verify-chord-practice.mjs        PART A only; ONLY=hit,prog,short,octave,layout,rtl a subset of PART B
@@ -351,8 +357,8 @@ if (BROWSER.length) {
   /* A fresh guest: nothing stored but the language a visitor chose (and the cookie answer). No test switch: the 3 free uses are real,
      and every flow below fits in them. Every non-looping AudioBufferSourceNode.start is logged: a piano note is exactly one of them (the
      sample once it is loaded, the modelled voice's hammer before that); the miss thud and other noises loop and are not counted. */
-  async function guest(lang, { page: startPage = "" } = {}) {
-    const ctx = await browser.newContext({ viewport: { width: 412, height: 915 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "th" ? "th-TH" : "en-US" });
+  async function guest(lang, { page: startPage = "", width = 412, height = 915 } = {}) {
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block", locale: lang === "th" ? "th-TH" : "en-US" });
     await ctx.route(/supabase\.co|googleapis|google-analytics|googletagmanager|jsdelivr|storage\.googleapis|facebook|tiktok/, r => r.abort());
     await ctx.addInitScript(({ lang, startPage }) => {
       if (!localStorage.getItem("__seeded")) {
@@ -367,6 +373,13 @@ if (BROWSER.length) {
       try {
         const st = AudioBufferSourceNode.prototype.start;
         AudioBufferSourceNode.prototype.start = function () { try { if (!this.loop) window.__notes.push({ t: performance.now(), dur: this.buffer ? this.buffer.duration : 0 }); } catch (e) {} return st.apply(this, arguments); };
+      } catch (e) {}
+      // the app's small UI cues (playUi: click 620 Hz, reward 659 + 988, levelup 523 659 784 1047) are plain oscillators at those exact
+      // frequencies; a piano partial is never one of these round numbers (C5 is 523.25 Hz)
+      window.__osc = [];
+      try {
+        const os = OscillatorNode.prototype.start;
+        OscillatorNode.prototype.start = function () { try { window.__osc.push({ t: performance.now(), f: this.frequency.value }); } catch (e) {} return os.apply(this, arguments); };
       } catch (e) {}
     }, { lang, startPage });
     const p = await ctx.newPage();
@@ -387,6 +400,8 @@ if (BROWSER.length) {
   const tapSel = (p, sel) => p.evaluate((sel) => { const k = document.querySelector(sel); if (!k) return false; k.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 7, pressure: 0.5 })); window.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 7 })); k.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 7 })); return true; }, sel);
   const stats = (p) => p.evaluate(() => { const t = document.querySelector(".practicestats"); const m = t && /✓\s*(\d+)\s*\/\s*(\d+)/.exec(t.innerText); return m ? { done: +m[1], total: +m[2] } : null; });
   const notesSince = (p, t0) => p.evaluate((t0) => window.__notes.filter(n => n.t >= t0).length, t0);
+  const notesIn = (p, t0, ms) => p.evaluate(([t0, ms]) => window.__notes.filter(n => n.t >= t0 && n.t <= t0 + ms).length, [t0, ms]);
+  const uiCuesIn = (p, t0, ms) => p.evaluate(([t0, ms]) => window.__osc.filter(o => o.t >= t0 && o.t <= t0 + ms && [620, 659, 988, 523, 784, 1047].some(f => Math.abs(o.f - f) < 0.01)).map(o => o.f), [t0, ms]);
   const nowMs = (p) => p.evaluate(() => performance.now());
   // the Hit Chords picker of card 05: the key tiles in KEYS_12 order (C G D A E B F F# Db Ab Eb Bb)
   async function openHit(p, keyIdx) {
@@ -490,6 +505,22 @@ if (BROWSER.length) {
             const L = await layout(p);
             check(`[${lang}] 05 ${name} ${style}: upright (no rotate), "Play this" and the stats inside the 412 x 915 screen, 14 white keys`, !/rotate\(/.test(L.ov) && inside(L.now) && inside(L.stats) && L.whites === 14, JSON.stringify(L));
           }
+          if (name === "D") {
+            /* R1 review: the chord's root is in it twice (D4 F#4 A4 D5). The TOP D tapped first is the key that goes dark; the bottom D
+               stays lit (it used to be the other way round: the first free D was ticked whatever was pressed). */
+            const marked = await p.evaluate(() => {
+              const lit = [...document.querySelectorAll(".practiceov .pk.w.lit")].sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left);
+              if (lit.length < 2) return null;
+              const lo = lit[0], hi = lit[lit.length - 1];
+              lo.setAttribute("data-rootlo", "1"); hi.setAttribute("data-roothi", "1");
+              const lab = (e) => ((e.querySelector(".kn") || {}).textContent || "").trim();
+              return { lo: lab(lo), hi: lab(hi), lit: document.querySelectorAll(".practiceov .pk.lit").length };
+            });
+            await tapSel(p, ".practiceov .pk[data-roothi]"); await p.waitForTimeout(350);
+            const after = await p.evaluate(() => ({ hi: document.querySelector(".practiceov .pk[data-roothi]").classList.contains("lit"), lo: document.querySelector(".practiceov .pk[data-rootlo]").classList.contains("lit"), lit: document.querySelectorAll(".practiceov .pk.lit").length }));
+            const stD = await stats(p);
+            check(`[${lang}] 05 D Block: the top D tapped first goes dark and the bottom D stays lit (1 / 16)`, !!marked && marked.lo === marked.hi && marked.lo !== "" && !after.hi && after.lo && after.lit === marked.lit - 1 && !!stD && stD.done === 1, JSON.stringify({ marked, after, stD }));
+          }
           await shot(s, "hit-" + name);
           await p.click(".practiceov .practiceexit"); await p.waitForTimeout(600);
           await p.click(".senseiback").catch(() => {}); await p.waitForTimeout(1000);
@@ -559,9 +590,42 @@ if (BROWSER.length) {
         });
         check(`[${lang}] 07 G major triad (G B D, across a C): about one octave in view (7 or 8 white keys >= 44 px), every lit key in it`, t.win && (t.shown === 7 || t.shown === 8) && t.minW >= 44 && t.lit.length >= 1 && t.lit.every(Boolean), JSON.stringify(t));
         await shot(s, "triad-G");
+        /* R1 review: the end of a Block chord drill has ONE cue, in key. The last tap sounds its key; then either the chord itself, softly
+           (a plain finish), or the levelup fanfare alone (a first finish unlocks the stage) — never the chord with a fixed-pitch fanfare,
+           click or reward on top of it (a C major arpeggio over another key's chord). */
+        check(`[${lang}] 07 G: Block can be chosen`, await toBlock(p));
+        let tE = 0, tapsT = 0;
+        for (let i = 0; i < 6; i++) {
+          if (await p.$(".presultwrap")) break;
+          const left = await p.evaluate(() => document.querySelectorAll(".practiceov .pk.lit").length);
+          if (left === 1) tE = await nowMs(p);
+          if (!(await tapSel(p, ".practiceov .pk.lit"))) { await p.waitForTimeout(200); continue; }
+          tapsT++; await p.waitForTimeout(450);
+        }
+        await p.waitForSelector(".presultwrap", { timeout: 8000 }).catch(() => {});
+        const endN = tE ? await notesIn(p, tE, 400) : -1, endUi = tE ? await uiCuesIn(p, tE, 400) : [];
+        const chordAtEnd = endN - 1, fanfare = endUi.length === 4 && [523, 659, 784, 1047].every(f => endUi.some(x => Math.abs(x - f) < 0.01));
+        check(`[${lang}] 07 G Block: 3 lit taps reach the result, and the end is ONE cue (the soft chord alone, or the fanfare alone)`, tapsT === 3 && !!(await p.$(".presultwrap")) && ((chordAtEnd === 3 && endUi.length === 0) || (chordAtEnd === 0 && fanfare)), JSON.stringify({ tapsT, endN, endUi }));
         check(`[${lang}] short drills: no page errors`, s.errs.length === 0, s.errs.join(" | "));
       } catch (e) { check(`[${lang}] short drills ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(s, "short-FAILED"); }
       await s.ctx.close();
+      /* R1 review: on a tablet the one-octave window is capped (about 72 px a white key) and centred; it used to fill the width, white keys
+         141 px wide and 80 px tall that no longer looked like a piano. */
+      const sT = await guest(lang, { width: 1024, height: 768 }), pT = sT.p;
+      try {
+        check(`[${lang}] 1024 x 768: 03 Interval, m2, in C opens`, await openStage(pT, "interval", "m2", 0));
+        await openPractice(pT);
+        const k = await pT.evaluate(() => {
+          const win = document.querySelector(".practiceov .pkwin"); const wr = win && win.getBoundingClientRect();
+          const box = document.querySelector(".practiceov .pkwrap"), br = box && box.getBoundingClientRect();
+          const vis = [...document.querySelectorAll(".practiceov .pk.w")].map(e => e.getBoundingClientRect()).filter(r => wr && r.right > wr.left + 1 && r.left < wr.right - 1);
+          return { winW: wr ? Math.round(wr.width) : 0, gapL: wr && br ? Math.round(wr.left - br.left) : -1, gapR: wr && br ? Math.round(br.right - wr.right) : -1, shown: vis.length, maxW: vis.length ? Math.max(...vis.map(r => r.width)) : 0, minH: vis.length ? Math.min(...vis.map(r => r.height)) : 0 };
+        });
+        check(`[${lang}] 1024 x 768: 7 white keys in view, each no wider than 1.2 x its height (and <= 73 px), the window centred`, k.shown === 7 && k.maxW <= 73 && k.maxW <= 1.2 * k.minH && k.gapL >= 0 && Math.abs(k.gapL - k.gapR) <= 2, JSON.stringify(k));
+        await shot(sT, "tablet-interval");
+        check(`[${lang}] 1024 x 768: no page errors`, sT.errs.length === 0, sT.errs.join(" | "));
+      } catch (e) { check(`[${lang}] the tablet check ran to the end`, false, String(e && e.message || e).slice(0, 200)); await shot(sT, "tablet-FAILED"); }
+      await sT.ctx.close();
     }
 
     /* ── the octave stage's long scale still turns sideways (round 2 left it so) ── */
