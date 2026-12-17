@@ -100,7 +100,11 @@ function diffTrees(a, b) {
 const MOVE = ` (if the page output was changed on purpose after ${BASELINE_REF}, move BLOG_BASELINE_REF to the commit before that change)`;
 const gitShow = (rel) => { try { return execFileSync("git", ["show", `${BASELINE_REF}:${rel}`], { cwd: ROOT, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, stdio: ["ignore", "pipe", "ignore"] }); } catch { return null; } };
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
-const writeRoot = (root, files) => { for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); } if (/blog-gate\.mjs/.test(files["scripts/build-blog-pages.mjs"] || "")) { const rel = "scripts/blog-gate.mjs"; fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), read(rel)); } if (/blog-cta-map\.mjs/.test(files["scripts/build-blog-pages.mjs"] || "")) { const rel = "scripts/blog-cta-map.mjs"; fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), read(rel)); } };   // the current generator imports the preview gate: a sandbox with it gets that file too (an older generator does not import it)
+const writeRoot = (root, files) => { for (const [rel, text] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), text); } const genSrc = files["scripts/build-blog-pages.mjs"] || "";
+  for (const rel of ["scripts/blog-gate.mjs", "scripts/blog-cta-map.mjs", "scripts/blog-cover-urls.mjs", "scripts/blog-sources.mjs"]) {
+    if (genSrc.includes(rel.slice("scripts/".length))) { fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true }); fs.writeFileSync(path.join(root, rel), read(rel)); }
+  }
+};   // the current generator imports these; a sandbox whose generator names one gets that file too (an older generator does not)
 const runGen = (script, env) => execFileSync(process.execPath, [script], { env: { ...process.env, SITE_URL: SITE, ...env }, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"], maxBuffer: 64 * 1024 * 1024 });
 const CUR = { "scripts/build-blog-pages.mjs": read("scripts/build-blog-pages.mjs"), "scripts/blog-paths.mjs": read("scripts/blog-paths.mjs"), "scripts/blog-live.mjs": read("scripts/blog-live.mjs"), "supabase-client.ts": read("supabase-client.ts") };
 const BASE = Object.fromEntries(Object.keys(CUR).map(k => [k, gitShow(k)]));
@@ -254,7 +258,11 @@ heading("live function: a live-only article is a normal article page");
 {
   const api = makeApi(DB);
   const out = await live.serveBlog({ lang: "en", rest: "clone-live.html" }, api.fetchImpl, OPTS);
-  ok(out.status === 200 && out.headers["content-type"].startsWith("text/html") && out.headers["content-language"] === "en" && out.headers["cache-control"] === live.CACHE_ARTICLE && out.headers["x-blog-source"] === "live", "GET /blog/en/clone-live.html (live_only = true) is 200, text/html, content-language en, cached 120 s");
+  ok(out.status === 200 && out.headers["content-type"].startsWith("text/html") && out.headers["content-language"] === "en" && out.headers["cache-control"] === live.CACHE_ARTICLE && out.headers["cdn-cache-control"] === live.CDN_ARTICLE && out.headers["vercel-cdn-cache-control"] === live.CDN_ARTICLE && out.headers["x-blog-source"] === "live", "GET /blog/en/clone-live.html (live_only = true) is 200, text/html, content-language en, CDN-cached 3 days");
+  const idx = await live.serveBlog({ lang: "en" }, makeApi(DB).fetchImpl, OPTS);
+  ok(idx.status === 200 && idx.headers["cache-control"] === live.CACHE_LIST && idx.headers["vercel-cdn-cache-control"] === live.CDN_LIST && idx.headers["cdn-cache-control"] === live.CDN_LIST && idx.body.includes("EN Title"), "the language index is CDN-cached 10 minutes and still prints titles");
+  const gone = await live.serveBlog({ lang: "en", rest: "missing-article.html" }, makeApi(DB).fetchImpl, OPTS);
+  ok(gone.status === 404 && gone.headers["cache-control"] === "no-store" && gone.headers["cdn-cache-control"] === "no-store" && gone.headers["vercel-cdn-cache-control"] === "no-store", "an unknown article is 404 and is not cached at the browser or the CDN");
   const staticPage = fs.readFileSync(path.join(A.out, "en/clone-static.html"), "utf8");
   const norm = (h) => h.split("clone-static").join("clone-live").replace(/<nav class="rel"[\s\S]*?<\/nav>/, "");
   ok(norm(staticPage) === norm(out.body), "its HTML is the HTML the generator writes for the same article as a static row (slug aside, related box aside)");
@@ -437,7 +445,7 @@ heading("sitemap: with the whole queue published, every file stays far below wha
   const files = [];
   for (const l of paths.BLOG_LANGS) files.push([l, await live.serveBlogSitemap(api.fetchImpl, OPTS, l)]);
   const sizes = files.map(([, a]) => Buffer.byteLength(a.body)), biggest = Math.max(...sizes);
-  ok(files.length === paths.BLOG_LANGS.length && files.every(([, a]) => a.status === 200 && a.headers["content-type"].startsWith("application/xml") && a.headers["cache-control"] === live.CACHE_LIST && a.headers["x-blog-source"] === "live" && !a.headers["x-blog-sitemap-dropped"]), "one file per language (eleven with de) answers 200 as XML, cached ten minutes at the edge, with nothing left out");
+  ok(files.length === paths.BLOG_LANGS.length && files.every(([, a]) => a.status === 200 && a.headers["content-type"].startsWith("application/xml") && a.headers["cache-control"] === live.CACHE_LIST && a.headers["cdn-cache-control"] === live.CDN_LIST && a.headers["vercel-cdn-cache-control"] === live.CDN_LIST && a.headers["x-blog-source"] === "live" && !a.headers["x-blog-sitemap-dropped"]), "one file per language (eleven with de) answers 200 as XML, cached ten minutes at the edge, with nothing left out");
   ok(biggest < PLATFORM_LIMIT / 4, `the biggest file (sitemap-blog-${files[sizes.indexOf(biggest)][0]}.xml) is ${(biggest / 1e6).toFixed(2)} MB, under a quarter of the platform's 4.5 MB (all of them: ${sizes.map(n => (n / 1e6).toFixed(2)).join(" ")} MB)`);
   const locsOf = new Map();
   for (const [l, a] of files) {
@@ -801,7 +809,7 @@ if (!haveBase) {
     const a = await oldLive.serveBlog(query, makeApi(DB).fetchImpl, OPTS), b = await live.serveBlog(query, makeApi(DB).fetchImpl, OPTS);
     compared++;
     // the cache policy was changed on purpose (2026-11-18: CACHE_ARTICLE / CACHE_LIST, asserted above and in the sitemap test); every other header is still compared
-    const noCache = (h) => { const c = { ...h }; delete c["cache-control"]; return JSON.stringify(c); };
+    const noCache = (h) => { const c = { ...h }; delete c["cache-control"]; delete c["cdn-cache-control"]; delete c["vercel-cdn-cache-control"]; return JSON.stringify(c); };
     if (a.status !== b.status || (typeof a.body === "string" ? gateFree(a.body) !== gateFree(b.body) : a.body !== b.body) || noCache(a.headers) !== noCache(b.headers) || (b.status === 200 && !/s-maxage=\d+/.test(b.headers["cache-control"] || ""))) differ.push(what);
   };
   for (const r of publishedDb) await same(`${r.lang}/${r.slug}`, { lang: r.lang, rest: r.slug + ".html" });
@@ -876,6 +884,20 @@ if (process.env.PERF) {
   if (oldStatic) ok(oldStatic.files.length === newStatic.files.length && diffTrees(oldStatic.out, newStatic.out).length === 0, "the static part is byte-identical to the old generator's output");
   if (oldStatic) ok(newStatic.cpu <= oldStatic.cpu * 1.5 + 500, `the static part is not slower than before (median CPU ${(newStatic.cpu / 1000).toFixed(1)} s now, ${(oldStatic.cpu / 1000).toFixed(1)} s before; with the 12,000 flagged rows in the input: ${(newAll.cpu / 1000).toFixed(1)} s)`);
   if (oldAll) ok(oldAll.files.length >= 15500 && bytes(oldAll) > 3 * bytes(newAll), `control: the old generator writes ${oldAll.files.length} files, ${(bytes(oldAll) / 1e6).toFixed(0)} MB, for the same input`);
+}
+
+heading("live function: one warm instance reuses a language's meta read");
+{
+  const prev = process.env.VERCEL;
+  process.env.VERCEL = "1";
+  try {
+    const rows = bigRows(20), api = makeApi(rows);
+    const a = await live.fetchLangMeta("en", api.fetchImpl), b = await live.fetchLangMeta("en", api.fetchImpl);
+    ok(a.length === b.length && a.length > 0 && api.log.length === 1, "with VERCEL=1 a second meta read of the same language on the same fetch does not ask the database again");
+    const other = makeApi(rows);
+    await live.fetchLangMeta("en", other.fetchImpl);
+    ok(other.log.length === 1, "a different fetch function does not reuse that cache");
+  } finally { if (prev === undefined) delete process.env.VERCEL; else process.env.VERCEL = prev; }
 }
 
 ok(mtimes() === repoBefore, "no committed file (sitemap.xml, blog/sitemap-static.xml, api/blog-live-catalog.json) was written");

@@ -4,5 +4,7 @@ export default function handler(req, res) {
   res.setHeader("content-type", "text/plain; charset=utf-8");
   res.setHeader("x-robots-tag", "noindex");
   res.setHeader("cache-control", "no-store");
+  res.setHeader("cdn-cache-control", "no-store");
+  res.setHeader("vercel-cdn-cache-control", "no-store");
   res.end("Not found\n");
 }

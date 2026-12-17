@@ -3,6 +3,7 @@ import { sb } from "./supabase-client";
 import { blog2, fromNew, mergeBlog } from "./supabase-blog2";
 
 import { pickT, xl, ALL_LANGS, LANG_META, localeOf, dateLocale, isExtraLang, dirOf } from "./lang-extra";
+import { altForLang, coverPicture, rewriteBlogImageUrl } from "./blog-cover-img.mjs";
 /* Blog (owner 2026-10-31): articles in Thai, English and Mandarin (since 2026-11-11 also Japanese, Korean and Russian, since 2026-11-13 also Hindi, Spanish, French and Arabic), written only by the top admin (AdminBlog.tsx) and stored in public.blog_posts.
    The body is plain text with a tiny markup: "# " / "## " headings, "- " bullets, **bold**, [text](https://link) and ![alt](https://image) — rendered as React elements, never as HTML.
    Where the list comes from (owner 2026-11-13: "choosing a flag shows that language's articles straight away"): the rows of public.blog_posts for the open language, merged by slug with the committed articles of
@@ -37,29 +38,35 @@ export const minsText = (n: number, lang: string, long = false) => {
 const LIST_SELECT = "id,lang,slug,category,title,excerpt,cover_url,cover_alt,published,created_at,updated_at";
 export type BlogPost = { id: string; lang: string; slug: string; category?: string; title: string; excerpt: string; body: string; cover_url: string | null; cover_alt?: string | null; published: boolean; created_at: string; updated_at: string };
 const safeUrl = (u: string) => /^https:\/\/[^\s"'<>]+$/i.test(u) ? u : "";
-function inline(s: string, k: string) {
+function BlogImg({ src, alt, lazy, style }: { src: string; alt: string; lazy?: boolean; style?: any }) {
+  const u = rewriteBlogImageUrl(src);
+  const pic = coverPicture(u);
+  if (!pic) return <img src={u} alt={alt} loading={lazy ? "lazy" : undefined} style={style} />;
+  return <img src={pic.src} srcSet={pic.srcset} sizes={pic.sizes} width={pic.width} height={pic.height} alt={alt} loading={lazy ? "lazy" : undefined} style={style} />;
+}
+function inline(s: string, k: string, lang?: string, fallbackAlt?: string) {
   const out: any[] = []; const re = /(\*\*[^*]+\*\*|!\[[^\]]*\]\([^)\s]+\)|\[[^\]]+\]\([^)\s]+\))/g; let last = 0, m: RegExpExecArray | null, i = 0;
   while ((m = re.exec(s))) {
     if (m.index > last) out.push(s.slice(last, m.index)); const t = m[0];
     if (t.startsWith("**")) out.push(<b key={k + i}>{t.slice(2, -2)}</b>);
-    else if (t.startsWith("![")) { const mm = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t); const u = mm ? safeUrl(mm[2]) : ""; if (u) out.push(<img key={k + i} src={u} alt={mm![1]} loading="lazy" style={{ maxWidth: "100%", borderRadius: 12, display: "block", margin: "10px 0" }} />); }
+    else if (t.startsWith("![")) { const mm = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t); const u = mm ? safeUrl(mm[2]) : ""; if (u) out.push(<BlogImg key={k + i} src={u} alt={altForLang(mm![1], lang, fallbackAlt)} lazy style={{ maxWidth: "100%", height: "auto", borderRadius: 12, display: "block", margin: "10px 0" }} />); }
     else { const mm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t); const u = mm ? safeUrl(mm[2]) : ""; out.push(u ? <a key={k + i} href={u} target="_blank" rel="noopener noreferrer" style={{ color: "var(--clay,#d97757)" }}>{mm![1]}</a> : t); }
     last = m.index + t.length; i++;
   }
   if (last < s.length) out.push(s.slice(last)); return out;
 }
 const hideBlogImgTokens = (text: string) => String(text || "").replace(/[ \t]*\{\{IMG:[^}]+\}\}[ \t]*/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n");
-export function BlogBody({ text }: { text: string }) {
+export function BlogBody({ text, lang, fallbackAlt }: { text: string; lang?: string; fallbackAlt?: string }) {
   const lines = hideBlogImgTokens(text || "").replace(/\r/g, "").split("\n"), els: any[] = []; let bullets: string[] = [], key = 0;
   // the bullets' indent is paddingInlineStart, never a physical left padding: in a right-to-left article the bullets sit on the right
-  const flush = () => { if (bullets.length) { els.push(<ul key={"u" + key++} style={{ paddingInlineStart: 22, margin: "8px 0" }}>{bullets.map((b, i) => <li key={i} style={{ margin: "4px 0" }}>{inline(b, "b" + i)}</li>)}</ul>); bullets = []; } };
+  const flush = () => { if (bullets.length) { els.push(<ul key={"u" + key++} style={{ paddingInlineStart: 22, margin: "8px 0" }}>{bullets.map((b, i) => <li key={i} style={{ margin: "4px 0" }}>{inline(b, "b" + i, lang, fallbackAlt)}</li>)}</ul>); bullets = []; } };
   for (const ln of lines) {
     if (/^\s*[-*] /.test(ln)) { bullets.push(ln.replace(/^\s*[-*] /, "")); continue; }
     flush();
-    if (/^## /.test(ln)) els.push(<h3 key={"h" + key++} style={{ fontSize: 18, margin: "18px 0 6px" }}>{inline(ln.slice(3), "h" + key)}</h3>);
-    else if (/^# /.test(ln)) els.push(<h2 key={"h" + key++} style={{ fontSize: 21, margin: "20px 0 8px" }}>{inline(ln.slice(2), "h" + key)}</h2>);
+    if (/^## /.test(ln)) els.push(<h3 key={"h" + key++} style={{ fontSize: 18, margin: "18px 0 6px" }}>{inline(ln.slice(3), "h" + key, lang, fallbackAlt)}</h3>);
+    else if (/^# /.test(ln)) els.push(<h2 key={"h" + key++} style={{ fontSize: 21, margin: "20px 0 8px" }}>{inline(ln.slice(2), "h" + key, lang, fallbackAlt)}</h2>);
     else if (ln.trim() === "") continue;
-    else els.push(<p key={"p" + key++} style={{ margin: "8px 0", lineHeight: 1.75 }}>{inline(ln, "p" + key)}</p>);
+    else els.push(<p key={"p" + key++} style={{ margin: "8px 0", lineHeight: 1.75 }}>{inline(ln, "p" + key, lang, fallbackAlt)}</p>);
   }
   flush(); return <div>{els}</div>;
 }
@@ -206,10 +213,10 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
             <button className="songbtn ghost" onClick={() => setOpen(null)} style={{ marginBottom: 12 }}><span aria-hidden="true">{appDir === "rtl" ? "→" : "←"}</span> {T("กลับ", "Back", "返回")}</button>
           </div>
           <article data-blog-post dir={dirOf(open.lang)} lang={htmlLang(open.lang)}>
-            {open.cover_url && safeUrl(open.cover_url) && <img src={safeUrl(open.cover_url)} alt={open.cover_alt || ""} style={{ width: "100%", borderRadius: 14, marginBottom: 12 }} />}
+            {open.cover_url && safeUrl(open.cover_url) && <BlogImg src={safeUrl(open.cover_url)} alt={altForLang(open.cover_alt, open.lang, open.title)} style={{ width: "100%", height: "auto", borderRadius: 14, marginBottom: 12 }} />}
             <h1 style={{ fontSize: 26, lineHeight: tall(open.lang) ? 1.55 : 1.3, margin: "4px 0 6px" }}>{open.title}</h1>
             <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>{catName(open.category || "tips", open.lang)} · {fmtDate(open.created_at, open.lang)}{typeof open.body === "string" ? <> · {minsText(readMins(open.body), open.lang, true)}</> : null}{openViews ? <span data-blog-views> · {viewsText(openViews, open.lang)}</span> : null}</div>
-            {typeof open.body === "string" ? <BlogBody text={open.body} /> : <div data-blog-loading style={{ color: "var(--muted)", fontSize: 14 }}>…</div>}
+            {typeof open.body === "string" ? <BlogBody text={open.body} lang={open.lang} fallbackAlt={open.title} /> : <div data-blog-loading style={{ color: "var(--muted)", fontSize: 14 }}>…</div>}
           </article>
         </>) : (
           /* the list takes the direction (and the language, for the right glyph shapes) of the ARTICLES in it, not of the app */
@@ -228,7 +235,7 @@ export function BlogPage({ lang, onBack }: { lang: string; onBack?: () => void }
                 : <div data-blog-empty style={{ textAlign: "center", color: "var(--muted)", padding: 30 }}>{tab === "th" ? "ยังไม่มีบทความภาษาไทย โปรดรอติดตาม" : tab === "zh" ? "暂无中文文章，敬请期待" : tab === "en" ? "No English articles yet — check back soon" : EMPTY_TXT[tab] || xl(tab, "No articles in this language yet — check back soon")}</div>
             ) : shown.map(p => (
               <button key={p.id} data-blog-card data-blog-slug={p.slug} onClick={() => setOpen(p)} style={{ display: "block", width: "100%", textAlign: "start", background: "var(--card)", border: "1px solid var(--bd, #eadfd4)", borderRadius: 16, padding: 14, margin: "0 0 12px", cursor: "pointer", color: "var(--text)", fontFamily: "inherit" }}>
-                {p.cover_url && safeUrl(p.cover_url) && <img src={safeUrl(p.cover_url)} alt={p.cover_alt || ""} loading="lazy" style={{ width: "100%", borderRadius: 10, marginBottom: 10 }} />}
+                {p.cover_url && safeUrl(p.cover_url) && <BlogImg src={safeUrl(p.cover_url)} alt={altForLang(p.cover_alt, tab, "")} lazy style={{ width: "100%", height: "auto", borderRadius: 10, marginBottom: 10 }} />}
                 <div style={{ fontWeight: 800, fontSize: 17, lineHeight: tall(tab) ? 1.6 : 1.35 }}>{p.title}</div>
                 {p.excerpt && <div style={{ fontSize: 14, color: "var(--text2, #6b5d52)", margin: "6px 0 8px", lineHeight: 1.55 }}>{p.excerpt}</div>}
                 <div style={{ fontSize: 12, color: "var(--muted)" }}>{catName(p.category || "tips", tab)} · {fmtDate(p.created_at, tab)}{typeof p.body === "string" ? <> · {minsText(readMins(p.body), tab)}</> : null}{counts[tab + "|" + p.slug] ? <span data-blog-views> · {viewsText(counts[tab + "|" + p.slug], tab)}</span> : null}</div>
