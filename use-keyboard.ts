@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { getFingers, TRIAD_FINGER_LH, TRIAD_FINGER_RH, stopAllPianoNotes, playPianoNote, playUi, getAC, PROG_FINGER_RH, PROG_FINGER_LH } from "./music-engine";
+import { getFingers, TRIAD_FINGER_LH, TRIAD_FINGER_RH, stopAllPianoNotes, playPianoNote, playUi, getAC, PROG_FINGER_RH, PROG_FINGER_LH, lessonSpelling, setDisplaySpelling } from "./music-engine";
 /* ── use-keyboard.ts ──
    Owns the on-screen keyboard's display state (lit note/keys, finger
    numbers, the persistent fingering chart, chord voicing style, hand
@@ -108,6 +108,13 @@ export function useKeyboard() {
       });
       return startMs + (tail.length - 1) * TAIL_GAP + TAIL_DUR * 1000;
     };
+    /* One name for every note (2026-12-13): the lesson's own spelling (parsed.spelled, what its text prints: D♭ in a minor 2nd
+       from C, B♭ in F) names its notes on the finger chart and in Practice too. Every sequence that starts here replaces the
+       last one's names, and one without a spelling clears them, so a lesson's names never reach the next thing played.
+       clearSeq() leaves them alone on purpose: it is also Practice's "silence the demo" as the round opens (startPractice),
+       and clearing there would take the names away the moment they are needed. */
+    const spell = lessonSpelling(notes, parsed.spelled);
+    setDisplaySpelling(spell ? { map: spell.map } : null);
 
     // recompute fingering for the currently selected hand
     let fingers = parsed.fingers;
@@ -127,7 +134,7 @@ export function useKeyboard() {
     // build a persistent fingering chart (ascending notes + finger numbers)
     if (fingers) {
       const pairs = notes.map((n, i) => ({ note: n, finger: fingers[i] != null ? fingers[i] : null }));
-      setFingerChart({ label: parsed.label, notes: pairs, mode, key: parsed.key || null, gs: parsed.prog && parsed.chordGroupSize === 4 ? 4 : 0 });
+      setFingerChart({ label: parsed.label, notes: pairs, mode, key: parsed.key || null, gs: parsed.prog && parsed.chordGroupSize === 4 ? 4 : 0, names: spell ? spell.names : null });
     } else {
       setFingerChart(null);
     }

@@ -3,7 +3,7 @@ import {
   NF, pcOf, getAC, playPianoNote, stopAllPianoNotes, playUi, haptic,
   stopPracticeListeners, startMicListener, _practiceStop, _sfxMuted,
   _ascNotes, chordNotesOf, identifyChord, interpretPlayed, rhythmReport,
-  transposeNotes, vmThinkCue, FINGERING_REF, THEORY_REF,
+  transposeNotes, vmThinkCue, FINGERING_REF, THEORY_REF, setDisplaySpelling,
 } from "./music-engine";
 import { L } from "./i18n";
 import {
@@ -981,7 +981,9 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     else if (s.type === "staff") { setVmStaff(s.notes); vmShowTargets(s.notes); }
     else if (s.type === "posture") { vmLaunch(() => openCamera()); }
     else if (s.type === "song") { const meta = SONGS.find(x => x.id === s.id); vmLaunch(() => { if (meta) chooseSong(meta); else { setPage("studio"); setStudioView("songs"); } }); }
-    else if (s.type === "practice") { lastSeq.current = { notes: s.notes.slice(), label: s.notes.map(pcOf).join(" "), mode: "seq", key: null }; vmLaunch(() => startPractice()); }
+    /* the tutor's own drill has no spelling of its own: the last lesson's names (One name for every note, 2026-12-13) are cleared, so
+       B C# D# is not drilled as C♭ D♭ E♭ after an E♭ minor lesson. It never goes through playSequence, which clears them for everything else. */
+    else if (s.type === "practice") { lastSeq.current = { notes: s.notes.slice(), label: s.notes.map(pcOf).join(" "), mode: "seq", key: null }; vmLaunch(() => { setDisplaySpelling(null); startPractice(); }); }
     else if (s.type === "ear") { await vmStartEar(s.kind); }
     else await vmPlayDemo(s.mode, s.notes);
   }

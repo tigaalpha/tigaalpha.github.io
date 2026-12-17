@@ -87,7 +87,7 @@ import {
   getAC, playPianoNote, stopAllPianoNotes, playUi, playClickAt, playMiss, playWhoosh, playBoom, haptic,
   playComboTone, startAmbient, stopAmbient, vmThinkCue, setSfxVol, setSfxMuted, getSfxVol, getSfxMuted,
   pcOf, centsFromPC, PITCH_TOL_CENTS, TUNE_OFFSET_CAP, _practiceStop,
-  progressionNotes, progressionChordLabels, PROG_FINGER_LH, PROG_FINGER_RH,
+  progressionNotes, progressionChordLabels, progressionSpelled, keyTonicName, spelledWithOctave, lessonSpelling, setDisplaySpelling, PROG_FINGER_LH, PROG_FINGER_RH,
   startMidiListener, startMicListener, stopPracticeListeners, laneHue, roundRect, rhythmReport,
   SONG_LEAD, SONG_HITWINDOW, SONG_PERFECT, SONG_DEBOUNCE_MS, SONG_ECHO_MS, SONG_MISSWINDOW,
   expandSong, songTechniqueProfile, estimateSongDifficulty, _ascNotes, noteTypeName,
@@ -12843,7 +12843,11 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     /* the keys stay dark: the sequence is handed over without playing it. The Teacher page's chart is set to the same scale, so its
        Practice button never starts one scale under another one's name afterwards. */
     const fk = seq.key ? getFingers(seq.key, seq.mode, hand) : seq.fingers;
-    setFingerChart(fk ? { label: seq.label, notes: seq.notes.map((n, i) => ({ note: n, finger: fk[i] != null ? fk[i] : null })), mode: seq.mode, key: seq.key || null, gs: 0 } : null);
+    /* this round is never played through playSequence, so it sets the scale's own names itself (the chart and Practice write E♭
+       in E♭ major), and no earlier lesson's names stay behind */
+    const spell = lessonSpelling(seq.notes, seq.spelled);
+    setDisplaySpelling(spell ? { map: spell.map } : null);
+    setFingerChart(fk ? { label: seq.label, notes: seq.notes.map((n, i) => ({ note: n, finger: fk[i] != null ? fk[i] : null })), mode: seq.mode, key: seq.key || null, gs: 0, names: spell ? spell.names : null } : null);
     setHasSeq(true);
     lastSeq.current = seq;
     startPractice();
@@ -13666,8 +13670,12 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (stage.demoMode === "prog" && chordType && chordType.romans) {
       const notes = progressionNotes(chordType.romans, keyId);
       const labels = progressionChordLabels(chordType.romans, keyId);
+      /* what the lesson prints for these notes: each chord's letters from the key's degrees (B♭ in F, never A♯), with the octave
+         each letter is written in, as this lesson's text always gave its notes ("F4 A4 C5 …"). Played and judged: `notes`. */
+      const spelled = progressionSpelled(chordType.romans, keyId).flat().map((nm, i) => spelledWithOctave(nm, notes[i]));
       return {
         notes,
+        spelled: spelled.length === notes.length ? spelled : null,
         mode: "prog",
         fingers: chordType.romans.map(() => (hand === "left" ? PROG_FINGER_LH : PROG_FINGER_RH).slice()).flat(),
         chordSizes: chordType.romans.map(() => 3),
@@ -13819,15 +13827,20 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     const quality = pc.cat === "chords-minor" ? "minor" : "major";
     const homePC = pc.cat === "chords-minor" ? "A" : "C"; // each door's home key
     const pi = keyName ? pcIdx(keyName) : -1;
-    const rootPC = pi >= 0 ? CHROMA[pi] : homePC;
-    const keyLabel = rootPC;
-    const chords = buildProgressionChords(rootPC, quality, len);
+    const rootPC = pi >= 0 ? CHROMA[pi] : homePC;   // the sharps table: what is played, and the id of the Play Along drill of the same chords
+    /* The key keeps the name it was picked by (2026-12-13): B♭ is "B♭" in the title, the text and every chord, never "A#". A minor
+       key on D♭ or A♭ is written C♯ / G♯ minor, as the minor scale lessons write it (keyTonicName). */
+    const keyId = pi >= 0 ? String(keyName).replace("♭", "b").replace("♯", "#") : homePC;
+    const keyLabel = keyTonicName(keyId, quality);
+    const chords = buildProgressionChords(keyId, quality, len);
     // One flat playable sequence: broken = each triad climbs root-3-5-octave
     // (exactly the voicing the Play Along drill grades); the block voicing is
     // the same notes struck together (playSequence's block branch) — so both
     // styles teach identical pitches.
     const notes = chords.flatMap(c => c.notes.concat([c.notes[0].replace(/4$/, "5")]));
-    const degList = chords.map(c => c.name + " (" + c.notes.join(" ") + ")").join(", ");
+    // the same notes as the key writes them (root-3-5-octave per chord), for the chart, Practice and the text below
+    const spelledNotes = chords.flatMap(c => c.spelled.concat([c.spelled[0]]));
+    const degList = chords.map(c => c.name + " (" + c.spelled.map((nm, i) => spelledWithOctave(nm, c.notes[i])).join(" ") + ")").join(", ");
     const styleLine = lang === "th"
       ? "สอน 2 แบบ: Broken = เล่นทีละโน้ต ไต่จากรากขึ้น 3-5 และคู่แปด / Block = กดโน้ตทั้งคอร์ดพร้อมกันทีละคอร์ด"
       : lang === "zh"
@@ -13864,7 +13877,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       : notes.map((_, i) => [1, 3, 5, 5][i % 4]);
     // doorId: which Pathway card this lesson is, so a passed practice can offer the next card; prog: the Play Along drill of the same
     // chords ("Play with the beat" on the Teacher page opens it)
-    const demoParsed = { notes, mode: "chord", fingers, label: title, key: null, stageId: null, chordGroupSize: notes.length / len, doorId: pc.id, prog: { quality, len, rootPC } };
+    const demoParsed = { notes, spelled: spelledNotes, mode: "chord", fingers, label: title, key: null, stageId: null, chordGroupSize: notes.length / len, doorId: pc.id, prog: { quality, len, rootPC } };
     playSequence(demoParsed); // sets lastSeq for BOTH the demo replay and startPractice below
     gainExp(EXP.lesson, { lesson: true, quest: true });
   }
@@ -14305,7 +14318,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: PROFILE ─── */}
-      {page === "profile" && <ProfileDashboardPanel lang={lang} profile={profile} plan={plan} chestAvail={chestAvail} chestLocked={!chestAvail && !chestClaimedToday()} schoolHW={schoolHW} setSchoolHW={setSchoolHW} homework={homework} setHomework={setHomework} setHomeworkLS={setHomeworkLS} mySchoolName={mySchoolName} coins={coins} gems={gems} session={session} onSignOut={onSignOut} setPage={setPage} setStudioView={setStudioView} setPricingOpen={setPricingOpen} setShopOpen={setShopOpen} onOpenStorage={() => { logUsage("nav", "storage"); setPage("storage"); }} onOpenPvp={() => { logUsage("nav", "pvp"); setPage("pvp"); }} onOpenPet={() => { logUsage("nav", "pet"); setPage("pet"); }} setHelpOpen={setHelpOpen} setFriendsOpen={setFriendsOpen} setAiModalType={setAiModalType} setAiModalText={setAiModalText} setAiModalLoading={setAiModalLoading} setAiModalOpen={setAiModalOpen} earnCoins={earnCoins} buyFreeze={buyFreeze} openChestNow={openChestNow} exchangeGems={exchangeGems} questToday={questToday} readStreak={readStreak} streakAtRisk={streakAtRisk} leaveSchool={leaveSchool} QUEST_GOAL={QUEST_GOAL} ClassQuestSection={ClassQuestSection} SchoolLeaderboardSection={SchoolLeaderboardSection} ProfilePage={ProfilePage} onAskStruggle={askAboutStruggle} onReplayDrill={replayDrill}
+      {page === "profile" && <ProfileDashboardPanel lang={lang} profile={profile} plan={plan} chestAvail={chestAvail} chestLocked={!chestAvail && !chestClaimedToday()} schoolHW={schoolHW} setSchoolHW={setSchoolHW} homework={homework} setHomework={setHomework} setHomeworkLS={setHomeworkLS} mySchoolName={mySchoolName} coins={coins} gems={gems} session={session} onSignOut={onSignOut} setPage={setPage} setStudioView={setStudioView} setPricingOpen={setPricingOpen} setShopOpen={setShopOpen} onOpenStorage={() => { logUsage("nav", "storage"); setPage("storage"); }} onOpenPvp={() => { logUsage("nav", "pvp"); setPage("pvp"); }} onOpenPet={() => { logUsage("nav", "pet"); setPage("pet"); }} setHelpOpen={setHelpOpen} setFriendsOpen={setFriendsOpen} setAiModalType={setAiModalType} setAiModalText={setAiModalText} setAiModalLoading={setAiModalLoading} setAiModalOpen={setAiModalOpen} earnCoins={earnCoins} buyFreeze={buyFreeze} openChestNow={openChestNow} exchangeGems={exchangeGems} questToday={questToday} readStreak={readStreak} streakAtRisk={streakAtRisk} leaveSchool={leaveSchool} QUEST_GOAL={QUEST_GOAL} ClassQuestSection={ClassQuestSection} SchoolLeaderboardSection={SchoolLeaderboardSection} ProfilePage={ProfilePage} onAskStruggle={askAboutStruggle} onReplayDrill={(d) => { setDisplaySpelling(null); replayDrill(d); }}
               charModel={charModel} charHat={charHat} charOutfit={charOutfit} charWeapon={charWeapon} charAccessory={charAccessory} owned={owned} />}
 
       {/* ─── PAGE: COACH (free preview + Max plan) ─── */}
@@ -14391,7 +14404,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: SENSEI (default) ─── */}
-      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} seqNotes={seqNotes} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
+      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} seqNotes={seqNotes} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); setDisplaySpelling(null); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}

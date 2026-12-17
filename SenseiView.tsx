@@ -1,7 +1,7 @@
 import { useState, useEffect } from "react";
 import { L, tr } from "./i18n";
 import { OctaveStage, OCTAVE_CSS, spellNames, TeacherStaff } from "./OctaveStage";
-import { Piano, playUi, playPianoNote, songKeyRange } from "./music-engine";
+import { Piano, playUi, playPianoNote, songKeyRange, spelledAcc } from "./music-engine";
 import { Msg, Typing, Input, ChatProgress, ChatHistoryButtons } from "./chat-ui";
 import { FingerHand } from "./PracticeOverlay";
 import { xl, by, pickT } from "./lang-extra";
@@ -27,6 +27,20 @@ import { logUsage } from "./shared-infra";
    (tg_teacher_tools_open), and never while a recording runs or a clip waits. With no lesson on the keys the page is the free keyboard
    and its tools stay out, as before. ── */
 const DEFAULT_SCALE = ["C4", "D4", "E4", "F4", "G4", "A4", "B4", "C5"].map((note, i) => ({ note, finger: [1, 2, 3, 1, 2, 3, 4, 5][i] }));
+/* One name for every note (2026-12-13): the chart prints the lesson's own names (fingerChart.names, set by playSequence from the
+   lesson's spelling: "C · D♭" for a minor 2nd from C, "E♭ · G♭ · B♭" for an E♭ minor triad), and only falls back to the scale
+   speller (a scale's names, else sharps) for a chart that came without them. lessonNameOf names one pitch class for the "missed
+   most this week" chips. Those misses are a week of every drill, not this lesson's, so only a BLACK key takes the lesson's name, and
+   only a plain one-flat / one-sharp name (C# under an E♭ lesson reads D♭): a white key keeps its own letter (F stays F under F♯
+   major, never E♯; B stays B, never C♭; A never B𝄫), and a pitch class the lesson does not have is left as it is. */
+export function chartNames(fc: any): string[] {
+  return fc && Array.isArray(fc.names) && fc.names.length === fc.notes.length ? fc.names : spellNames(fc.notes);
+}
+export function lessonNameOf(fc: any, pc: string): string {
+  if (!fc || !Array.isArray(fc.names) || fc.names.length !== fc.notes.length) return pc;
+  const i = fc.notes.findIndex((p: any) => String(p.note || "").replace(/-?\d+$/, "") === pc);
+  return i >= 0 && String(pc).length > 1 && Math.abs(spelledAcc(fc.names[i])) === 1 ? fc.names[i] : pc;
+}
 export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady = false, onPlayBeat = null, stopDemo = null, startOctavePractice = null, chatHistory = null, lang, activeStageId, setPage, onBack, recommendNext, pianoOct, setPianoOct, seqNotes = null, replayLast, seqIsChord, chordStyle, toggleChordStyle, litNote, litSet, fingerMap, handleMainKey, recording, toggleRecord, hasSeq, togglePlayPause, seqPlaying, hasClip, playingClip, playClip, critiqueRecording, fingerChart, hand, setHand, startPractice, msgs, activeSpk, setActiveSpk, playSequence, loading, slow, endRef, input, setInput, send, retryLast, setModal, chatStarters, onStarterTap, chatNote = null, chatNoteOut = false, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null, chatProg = null, todayPlan = null, todayTags = null, onTodayOpen = null, resumeCard = null, onResumeDrill = null, missCard = null, sessionDone = null}) {
   const lc = L[lang];
   const [octaves, setOctaves] = useState(1);
@@ -175,7 +189,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
               <span className="missbar-lbl">{TT.missed}</span>
               {missCard.map(m => (
                 <button key={m.pc} className="misschip" onClick={() => { playPianoNote(m.pc + "4", 0.4); }} title={TT.missed + ` · ${m.n}×`}>
-                  {m.pc}<em>{m.n}</em>
+                  {lessonNameOf(fingerChart, m.pc)}<em>{m.n}</em>
                 </button>
               ))}
             </div>
@@ -193,7 +207,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                 <button className={`chordstylebtn${chordStyle === "block" ? " on" : ""}`} onClick={() => chordStyle !== "block" && toggleChordStyle()}>{lc.chordBlock}</button>
               </div>
             )}
-            {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} />}
+            {fingerChart && fingerChart.notes && fingerChart.notes.length > 1 && !seqIsChord && <TeacherStaff notes={fingerChart.notes} litNote={litNote} names={fingerChart.names || null} />}
             <Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} baseOct={pianoOct} octs={pianoOcts > 2 ? pianoOcts : null} onNote={handleMainKey} hand={hand} />
             {/* Plan 28 · B3 — the finger table is a hand: the finger for the note that is lit (demo or key) is the one that glows,
                 the same drawing the practice screen uses; the note names stay as quiet text below. */}
@@ -207,7 +221,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                     <span className="fchart-key">{fingerChart.label}</span>
                   </div>
                   <FingerHand finger={cur && cur.finger != null ? cur.finger : 0} hand={hand} />
-                  <div className="fchart-notes"><span>{spellNames(fingerChart.notes).join(" · ")}</span><div className="octctl" title={lc.octaveHint}>
+                  <div className="fchart-notes"><span>{chartNames(fingerChart).join(" · ")}</span><div className="octctl" title={lc.octaveHint}>
                 <button className="octbtn" onClick={() => setPianoOct(o => Math.max(2, o - 1))} disabled={pianoOct <= 2} aria-label={xl(lang, "Octave down")}>◀</button>
                 <span className="octlbl">C{pianoOct}–B{pianoOct + pianoOcts - 1}</span>
                 <button className="octbtn" onClick={() => setPianoOct(o => Math.min(7 - pianoOcts, o + 1))} disabled={pianoOct >= 7 - pianoOcts} aria-label={xl(lang, "Octave up")}>▶</button>
@@ -218,7 +232,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
 
             <style>{OCTAVE_CSS + SCALE_CSS + ".sensei-scroll .sbrow{margin-bottom:-8px}.sensei-scroll .tstaff{margin:0 0 2px}.sensei-scroll .tcard{margin-top:-16px}.nowcard>.nowcard-act{margin:0 0 8px}.nowcard>.nowcard-s{display:block}.tcard .recbar{flex-wrap:wrap}.tcard .recrow2{flex:1 0 100%;display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .recrow2 .octctl{display:flex;align-items:center;gap:6px}.tcard .recrow2 .octbtn{width:36px;height:36px;min-height:0}.tcard .recbar>.replaybtn{min-height:38px;padding:0 14px;margin:0 0 0 auto}.tcard .recrow2{justify-content:center}.tcard .fchart-notes{display:flex;align-items:center;justify-content:space-between;gap:8px}.tcard .fchart-notes .octctl{display:flex;align-items:center;gap:4px;flex:0 0 auto}.tcard .fchart-notes .octbtn{width:34px;height:34px;min-height:0}.tcard .fchart-notes .octlbl{font-size:12px}.tcard{background:var(--card,#fff);border:1.5px solid var(--bd,rgba(0,0,0,.1));border-radius:22px;padding:10px 12px 12px;margin:8px 0;box-shadow:0 6px 18px rgba(0,0,0,.06);display:flex;flex-direction:column;gap:8px}.tcard .fchart{margin:0!important;border:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;display:grid;grid-template-columns:72px 1fr;grid-template-areas:'h hd' 'h n';align-items:center;column-gap:12px}.tcard .fchart>svg,.tcard .fchart .fingerhand{grid-area:h;width:72px;height:auto}.tcard .fchart-head{grid-area:hd;display:flex;justify-content:space-between;gap:8px}.tcard .fchart-notes{grid-area:n;text-align:left!important;font-size:13px;opacity:.85}.tcard .recbar{margin:0!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12));justify-content:flex-start;gap:8px}.tcard .nowcard{margin:0!important;border:0!important;box-shadow:none!important;background:transparent!important;padding:8px 0 0!important;border-top:1px dashed var(--bd,rgba(0,0,0,.12))!important}.octrow{display:flex;justify-content:center;margin:8px 0}.octsel{display:flex;align-items:center;gap:8px;font-weight:800;font-size:14px}.octsel select{min-height:44px;border-radius:999px;border:1.5px solid var(--bd3,rgba(0,0,0,.2));background:var(--card,#fff);color:var(--text);padding:0 14px;font-weight:800}"}</style>
             {octaves > 1 && (
-              <OctaveStage onPractice={(sq: any) => { setOctaves(1); startOctavePractice && startOctavePractice(sq); }} notes={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.notes : DEFAULT_SCALE} label={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.label : "C Major Scale"} octaves={octaves} setOctaves={setOctaves} hand={hand} setHand={setHand} lang={lang} onClose={() => setOctaves(1)} />
+              <OctaveStage onPractice={(sq: any) => { setOctaves(1); startOctavePractice && startOctavePractice(sq); }} notes={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.notes : DEFAULT_SCALE} label={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.label : "C Major Scale"} names={fingerChart && fingerChart.notes && fingerChart.notes.length > 1 ? fingerChart.names || null : null} octaves={octaves} setOctaves={setOctaves} hand={hand} setHand={setHand} lang={lang} onClose={() => setOctaves(1)} />
             )}
             {!toolsShown && (
               <button type="button" className="sj-toolsbtn" data-more-tools="1" aria-expanded="false" onClick={() => { playUi("click"); logUsage("scale", "tools"); rememberFold(TEACHER_TOOLS_KEY); setToolsOpen(true); }}>

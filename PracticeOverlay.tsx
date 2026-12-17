@@ -43,7 +43,10 @@ const SOLFEGE_X = {
   de: { C: "Do", D: "Re", E: "Mi", F: "Fa", G: "Sol", A: "La", B: "Si" },
   ar: { C: "دو", D: "ري", E: "مي", F: "فا", G: "صول", A: "لا", B: "سي" },
 };
-function solfegeOf(pc, lang) { const base = String(pc || "").charAt(0).toUpperCase(); const m = lang === "th" ? SOLFEGE_TH : SOLFEGE_X[lang] || SOLFEGE_EN; return (m[base] || "") + (String(pc || "").includes("♭") ? "♭" : String(pc || "").length > 1 ? "♯" : ""); }
+/* the accidental is COUNTED, not guessed from the name's length (2026-12-13): a lesson names a note the way it is written, double ones
+   included, so B𝄫 (the white A in a diminished 7th on C) is sung "ที𝄫" / "Ti𝄫" and F𝄪 "ฟา𝄪", never one semitone away as "ที♭" / "ฟา♯" */
+const SOL_ACC = { "#": 1, "♯": 1, "b": -1, "♭": -1, "\u{1d12a}": 2, "x": 2, "\u{1d12b}": -2 };
+export function solfegeOf(pc, lang) { const s = String(pc || ""), base = s.charAt(0).toUpperCase(); const m = lang === "th" ? SOLFEGE_TH : SOLFEGE_X[lang] || SOLFEGE_EN; let a = 0; for (const ch of s.slice(1)) a += SOL_ACC[ch] || 0; return (m[base] || "") + (a <= -2 ? "\u{1d12b}" : a === -1 ? "♭" : a >= 2 ? "\u{1d12a}" : a === 1 ? "♯" : ""); }
 // plan 27 · P1-3: a hand that points at the finger to use — a child sees "this one", not a number to decode.
 // A right hand seen from above has the thumb on the left; a left hand is its mirror image.
 export function FingerHand({ finger, hand }) {

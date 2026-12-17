@@ -270,13 +270,32 @@ export function progressionNotes(romans, keyId) {
   return out;
 }
 // chord NAMES of a progression in a key, e.g. ["I","vi","ii","V"] + C → "C · Am · Dm · G"
+// Each root is named with the letter of its scale degree in that key (progressionSpelled below), so F's IV is B♭ and E♭'s V
+// is B♭, never A♯: the same letters the lesson text, the finger chart and Practice print. Only the NAME changes; the pitches
+// (progressionNotes above) stay on the sharps table the synth and the judging use.
 export function progressionChordLabels(romans, keyId = "C") {
-  return romans.map(r => {
-    const deg = ROMAN_DEGREE[r];
-    if (deg == null) return "?";
+  const sp = progressionSpelled(romans, keyId);
+  return romans.map((r, i) => {
+    if (ROMAN_DEGREE[r] == null) return "?";
     const q = ROMAN_QUALITY[r] || "maj";
-    return CHROMA[(semisFromC(keyId) + deg) % 12] + CHORD_SUFFIX[q];
+    return (sp[i] && sp[i][0] ? sp[i][0] : "?") + CHORD_SUFFIX[q];
   }).join(" · ");
+}
+// degree NUMBER of each numeral (0 = the tonic's letter): what fixes the letter a chord's root is written with
+const ROMAN_STEP = { "I": 0, "ii": 1, "iii": 2, "IV": 3, "V": 4, "vi": 5, "vii": 6 };
+/* Every chord of a progression as the key writes it: the root takes the letter of its scale degree, the third and the fifth
+   the letters two and four above it, and each accidental is whatever makes that letter the pitch progressionNotes() plays.
+   ["I","V","vi","IV"] in F → [["F","A","C"], ["C","E","G"], ["D","F","A"], ["B♭","D","F"]]. One array per chord, in the
+   order progressionChordNotes() lays the notes out (root, third, fifth). */
+export function progressionSpelled(romans, keyId = "C") {
+  const t = splitTonic(keyId);
+  const li0 = SPELL_LETTERS.indexOf(t.letter);
+  const keyPc = LETTER_SEMI[t.letter] + t.acc;
+  return (romans || []).map(r => {
+    const deg = ROMAN_DEGREE[r], step = ROMAN_STEP[r];
+    if (deg == null || step == null) return [];
+    return TRIAD_SEMIS[ROMAN_QUALITY[r] || "maj"].map((s, j) => spellLetterPc(li0 + step + 2 * j, keyPc + deg + s));
+  });
 }
 
 // semitone distance from C to the chosen root
@@ -923,6 +942,67 @@ export function splitTonic(id) {
   return { letter: m[1].toUpperCase(), acc: m[2] === "#" ? 1 : m[2] === "b" ? -1 : 0 };
 }
 
+/* One note named by its LETTER first: letter index li (0 = C … 6 = B, wrapping) carrying pitch class pc. The accidental is
+   whatever closes the gap (−2..+2), so the letter a degree asks for is never traded for a nicer-looking one. */
+export function spellLetterPc(li, pc) {
+  const letter = SPELL_LETTERS[((li % 7) + 7) % 7];
+  let acc = ((pc - LETTER_SEMI[letter]) % 12 + 12) % 12;
+  if (acc > 6) acc -= 12;
+  return letter + accGlyph(acc);
+}
+
+/* The tonic of a key as it is written: "Bb" → "B♭". A MINOR key on D♭ or A♭ is written C♯ / G♯ minor (MINOR_TONIC_RESPELL),
+   the same rule the scale lessons follow; D♭ minor would need eight flats. */
+export function keyTonicName(keyId, quality) {
+  const id = String(keyId || "C").replace("♭", "b").replace("♯", "#");
+  const t = splitTonic(quality === "minor" ? (MINOR_TONIC_RESPELL[id] || id) : id);
+  return t.letter + accGlyph(t.acc);
+}
+
+/* ── One name for every note (2026-12-13) ──
+   A lesson PLAYS the sharps-only table (C#4, D#4: what the synth, the keys and the judging index) and PRINTS its own spelling
+   (D♭, E♭: the lesson text). lessonSpelling() pairs the two once, for everything else on screen that names a note of that
+   lesson: `names` for the finger chart (one per note, octave digits dropped) and `map` (sharps pitch class → name) for Practice
+   (dispPc). A name whose pitch is not the note's pitch is never printed: the whole spelling is refused (null) instead, and the
+   screens fall back to the sharps they showed before. The chart and Practice write the same glyphs, double ones included
+   (B𝄫 in a diminished 7th on C, F𝄪 in G♯ harmonic minor): Practice's sung name (solfegeOf in PracticeOverlay.tsx) counts the
+   accidentals of the name it is given (spelledAcc's rule), so B𝄫 is sung "Ti𝄫" / "ที𝄫", the pitch of the white A it judges. */
+const _ACC_OF = { "#": 1, "♯": 1, "b": -1, "♭": -1, "\u{1d12a}": 2, "\u{1d12b}": -2, "x": 2 };
+export function spelledAcc(name) {
+  let a = 0;
+  for (const ch of String(name == null ? "" : name).replace(/-?\d+$/, "").slice(1)) a += _ACC_OF[ch] || 0;
+  return a;
+}
+function _glyphName(nm) {
+  const s = String(nm).replace(/-?\d+$/, "");
+  return s.charAt(0).toUpperCase() + accGlyph(spelledAcc(s));
+}
+export function lessonSpelling(notes, spelled) {
+  if (!Array.isArray(notes) || !Array.isArray(spelled) || !notes.length || spelled.length !== notes.length) return null;
+  const names = [], map = {};
+  for (let i = 0; i < notes.length; i++) {
+    const pc = String(notes[i] == null ? "" : notes[i]).replace(/-?\d+$/, "");
+    const idx = CHROMA.indexOf(pc);
+    const raw = String(spelled[i] == null ? "" : spelled[i]).replace(/-?\d+$/, "");
+    const L = raw.charAt(0).toUpperCase();
+    if (idx < 0 || LETTER_SEMI[L] == null) return null;
+    if ((((LETTER_SEMI[L] + spelledAcc(raw)) % 12) + 12) % 12 !== idx) return null;
+    const nm = _glyphName(raw);
+    names.push(nm);
+    if (!map[pc]) map[pc] = nm;
+  }
+  return { names, map };
+}
+/* A spelled name with the octave the letter is written in: the octave belongs to the LETTER, so C♭ over B4 is "C♭5" and E♯
+   over F4 is "E♯4". `note` is the played (sharps) note. */
+export function spelledWithOctave(name, note) {
+  const m = /^([A-G]#?)(-?\d+)$/.exec(String(note == null ? "" : note));
+  const nm = _glyphName(name);
+  if (!m) return nm;
+  const midi = (parseInt(m[2], 10) + 1) * 12 + CHROMA.indexOf(m[1]);
+  return nm + (Math.floor((midi - spelledAcc(nm)) / 12) - 1);
+}
+
 /* Spell one scale as display text: ["E♭","F","G","A♭","B♭","C","D","E♭"].
    `pattern` is semitone offsets from the tonic (SCALE_TYPES[...].up/.down). */
 export function spellScale(tonicId, pattern, opts) {
@@ -1541,10 +1621,28 @@ export function freqToNoteName(freq) {
   return midiToNoteName(midi);
 }
 export function pcOf(note) { return note.replace(/-?\d+$/, ""); } // pitch class (drop octave)
-/* Display spelling for a scale the learner chose (flat keys with flats, sharp keys with sharps). Only the NAME SHOWN changes: pcOf above stays sharps-only because the judging compares pitch classes with it. The spelling belongs to one exact run of notes (`sig`, the first `n` target names), so a later practice of something else never inherits it. */
-let _disp = null;
-export function setDisplaySpelling(d) { _disp = d || null; }
-export function dispPc(note, target) { const pc = pcOf(String(note || "")); if (_disp && Array.isArray(target) && target.slice(0, _disp.n).join() === _disp.sig && _disp.map[pc]) return _disp.map[pc]; return pc; }
+/* Display spelling of the lesson on the keys (flat keys with flats, sharp keys with sharps, a chord's third with its third's
+   letter). Only the NAME SHOWN changes: pcOf above stays sharps-only because the judging compares pitch classes with it.
+   Lesson-scoped (2026-12-13): `map` is sharps pitch class → name. It is set by every lesson that starts (playSequence in
+   use-keyboard.ts, from the lesson's own `spelled`; the octave page sets its own) and replaced by the next one, so it never
+   outlives its lesson. It no longer asks for the exact run of notes it was made for (the old `sig`/`n`, still accepted and now
+   ignored): the left hand, a missed-notes drill cut from the round and a restart all keep the lesson's names. What keeps it
+   off a drill it does not belong to is the drill itself: a target holding a pitch class the lesson does not have is another
+   drill, and is shown in sharps as before. Every entry that sets lastSeq without playSequence decides for itself: the scale
+   check (runScaleStep) sets its scale's names, a Drill Deck replay and the Voice Tutor's own [practice:] drill clear them, and
+   the octave page sets its own only for a scale it spells (a chord, an interval or a 15-note melodic minor keeps the lesson's). */
+let _disp = null, _dispFor = null, _dispOk = false;
+export function setDisplaySpelling(d) { _disp = d && d.map && typeof d.map === "object" ? d : null; _dispFor = null; }
+export function displaySpelling() { return _disp; }
+export function dispPc(note, target) {
+  const pc = pcOf(String(note || ""));
+  if (!_disp || !_disp.map[pc]) return pc;
+  if (Array.isArray(target)) {
+    if (_dispFor !== target) { _dispFor = target; _dispOk = target.every(n => { const p = n == null ? "" : pcOf(String(n)); return !p || p === "R" || !!_disp.map[p]; }); }
+    if (!_dispOk) return pc;
+  }
+  return _disp.map[pc];
+}
 
 
 // V2 of autoCorrelate: identical algorithm + gates as the original above,
@@ -2550,13 +2648,22 @@ export const PROG_ROMANS = {
   major: ["I", "ii", "iii", "IV", "V", "vi", "vii\u00b0"],
   minor: ["i", "ii\u00b0", "III", "iv", "v", "VI", "VII"],
 };
+/* Each chord also says how the KEY writes it (2026-12-13): `spelled` is its notes' names in the order of `notes` (root, third,
+   fifth: degree d takes the d-th letter of the key, its third and fifth the letters two and four above) and `symbol` its name
+   ("B♭", "Cm"). The key is read from rootPC's own spelling ("Bb" is B♭ major, never A♯), and a minor key on D♭/A♭ is written
+   C♯/G♯ minor (keyTonicName). pcs and notes are unchanged: they are what is played and judged. */
+const PROG_SYMBOL_SUFFIX = { major: "", minor: "m", dim: "dim" };
 export function buildProgressionChords(rootPC, quality, len) {
   const degrees = PROG_PATTERNS[len][quality];
   const triads = PROG_DEGREE_TRIADS[quality];
+  const id = String(rootPC == null ? "C" : rootPC).replace("♭", "b").replace("♯", "#");
+  const tonic = splitTonic(keyTonicName(id, quality));
+  const li0 = SPELL_LETTERS.indexOf(tonic.letter), tonicPc = LETTER_SEMI[tonic.letter] + tonic.acc;
   return degrees.map(d => {
     const t = triads[d - 1];
-    const pcs = chordNotesOf(CHROMA[(pcIdx(rootPC) + t.deg) % 12], t.q);
-    return { name: PROG_ROMANS[quality][d - 1], quality: t.q, pcs, notes: _ascNotes(pcs, 4) };
+    const pcs = chordNotesOf(CHROMA[(pcIdx(id) + t.deg) % 12], t.q);
+    const spelled = (CHORD_DEF[t.q] || CHORD_DEF.major).map((s, j) => spellLetterPc(li0 + (d - 1) + 2 * j, tonicPc + t.deg + s));
+    return { name: PROG_ROMANS[quality][d - 1], quality: t.q, pcs, notes: _ascNotes(pcs, 4), spelled, symbol: spelled[0] + (PROG_SYMBOL_SUFFIX[t.q] || "") };
   });
 }
 
