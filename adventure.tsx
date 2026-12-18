@@ -13,7 +13,7 @@ import { energyHold, NoteBreak } from "./arena-training";
    and skill points only: nothing in this mode sells, pays coins or touches the shop. Phase 1: one playable
    planet (the other four are on the map, locked), three monsters, no boss yet. ── */
 import { orbPic } from "./planet-orb";
-import { playTime } from "./arena-rules";
+import { playTime, directionGesture } from "./arena-rules";
 import { PowerSheet, usePower, usePlayDrain } from "./game-power-ui";
 import { enterGame, COST as POWER_COST, POWER_MAX } from "./game-power";
 import { useEffect, useRef, useState, useMemo, memo, lazy, Suspense } from "react";
@@ -1964,7 +1964,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
         const tap=directionTap.current;
         const touchDash=performance.now()-tap.time<260 ? tap.dash : 0;
         tap.dash=0;
-        if (touchDash) pl.face=touchDash;
+        if (touchDash && pl.dashCd<=0) pl.face=touchDash;
         if ((kk.dash || touchDash) && pl.dashCd <= 0) { sfx.play("dash"); pl.dashCd = 1.2; pl.dashT = 0.18; pl.inv = Math.max(pl.inv, 0.3); for (let i = 0; i < (HI() ? 8 : 3); i++) addPart(pl.x, GROUND - pl.y - 30, -pl.face * (80 + Math.random() * 120), (Math.random() - 0.5) * 60, 0.3, "160,255,230", 2.5); }
         if (pl.dashT > 0) { pl.dashT -= dt; pl.x = Math.max(boss.active && !boss.dead ? ARENA : 40, Math.min(WORLD - 60, pl.x + pl.face * 560 * dt)); }
         { const hm = buff.haste > 0 ? 1.4 : 1; pl.dashCd -= dt * hm; pl.fireCd -= dt * hm; pl.rockCd -= dt * hm; pl.zapCd = (pl.zapCd || 0) - dt * hm; pl.kickCd -= dt * hm; } pl.comboT -= dt; if (pl.comboT <= 0) pl.combo = 0;
@@ -2439,9 +2439,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
     onPointerDown: (e) => {
       e.preventDefault();
       if(name==="l" || name==="r"){
-        const now=performance.now(), last=directionTap.current;
-        const twice=last.name===name && now-last.time<280;
-        directionTap.current={name:twice?"":name,time:now,dash:twice?(name==="r"?1:-1):0};
+        directionTap.current=directionGesture(directionTap.current,name,performance.now());
       }
       (keys.current as any)[name] = true;
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {}
