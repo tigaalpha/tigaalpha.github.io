@@ -1,9 +1,10 @@
-import React, { useState } from "react";
-import { Globe, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Play, Menu, Check } from "lucide-react";
-import { ALL_LANGS, LANG_META } from "./lang-extra";
+import React from "react";
+import { House as HomeIcon, Globe, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Play, Menu, Check } from "lucide-react";
+import { ALL_LANGS, LANG_META, pickT } from "./lang-extra";
 import dayArt from "./home-art/day.webp";
 import nightArt from "./home-art/night.webp";
 import "./academy.css";
+import "./aurora.css";
 
 const messages = {
   th: "ภาษา|ด่าน|เล่นต่อ|เส้นทาง|ฝึกซ้อม|เพลง|ท้าทาย|โปรไฟล์|ผู้ปกครอง|บทที่ผ่าน|สลับธีม|เมนู",
@@ -19,25 +20,20 @@ const messages = {
   de: "Sprachen|Stufe|Weiter|Lernweg|Üben|Lieder|Aufgaben|Profil|Eltern|Abgeschlossen|Design wechseln|Menü",
 };
 
-export function AcademyHome({lang, setLang, stage, title, subtitle, count, total, go, resume, parents, menu}) {
-  const [night, setNight] = useState(() => {
-    try { return localStorage.getItem("tiga-academy-theme") === "dark"; } catch { return false; }
-  });
+export const themeLabel = lang => (messages[lang] || messages.en).split("|")[10];
+
+export function AcademyHome({lang, setLang, stage, title, subtitle, count, total, go, resume, parents, menu, night, toggle}) {
   const [languages, level, play, path, practice, songs, challenges, profile, parent, completed, theme, more] =
     (messages[lang] || messages.en).split("|");
   const nav = [
     [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "studio"],
     [Trophy, challenges, "challenging"], [UserRound, profile, "profile"],
   ] as const;
-  function toggle() {
-    setNight(!night);
-    try { localStorage.setItem("tiga-academy-theme", night ? "light" : "dark"); } catch {}
-  }
   return <main className="academy" data-night={night} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
     <svg className="ac-art" aria-hidden="true" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice">
       {/* Both scenes share the exact face, in the original illustration coordinates. */}
       <defs><clipPath id="academy-face">
-        <path d="M520 402 Q520 365 570 361 Q614 292 690 321 L732 296 Q771 297 777 340 L799 377 Q837 397 815 443 Q799 474 754 483 L677 503 Q591 508 575 443 Q526 451 520 402Z"/>
+        <path d="M550 426 Q535 410 541 377 L562 332 L609 322 Q650 299 713 307 L733 301 L773 335 L808 381 Q842 409 804 448 Q763 490 684 492 L607 495 Q554 486 550 426Z"/>
       </clipPath></defs>
       <image href={night ? nightArt : dayArt} width="1536" height="1024"/>
       {night && <image href={dayArt} width="1536" height="1024" clipPath="url(#academy-face)"/>}
@@ -64,4 +60,45 @@ export function AcademyHome({lang, setLang, stage, title, subtitle, count, total
     </section>
     <nav>{nav.map(([Icon, name, page]) => <button key={page} onClick={() => go(page)}><Icon/>{name}</button>)}</nav>
   </main>;
+}
+
+// The same five destinations remain within reach from every learning room.
+export function AcademyDock({lang, page, studioView, go}) {
+  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
+  const active = page === "studio" && studioView === "songs" ? "songs"
+    : ["today","studio","eargym","reading","myclass"].includes(page) ? "today" : page;
+  return <nav className="room-dock">
+    {([[Route,path,"pathway"],[Piano,practice,"today"],[Music,songs,"songs"],
+      [Trophy,challenges,"challenging"],[UserRound,profile,"profile"]] as const).map(([Icon,name,target]) =>
+      <button key={target} type="button" aria-current={active === target ? "page" : undefined}
+        onClick={() => go(target)}><Icon size={22}/><span>{name}</span></button>)}
+  </nav>;
+}
+
+export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,home}) {
+  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
+  const names = {
+    pathway:lc.navPath || path, today:practice, studio:studioView === "songs" ? lc.studioPlayAlong : lc.studioTitle,
+    challenging:challenges,profile,coach:"AI Daily Mentor",blog:pickT(lang,"บล็อก","Blog","博客"),
+    reading:lc.studioSight,eargym:pickT(lang,"ฝึกหู","Ear training","听力训练"),
+    gamepage:pickT(lang,"เกมดนตรี","Music Games","音乐游戏"),
+    insights:pickT(lang,"ผลการฝึก","Insights","练习分析"),report:lc.pdTitle,
+    myclass:pickT(lang,"ห้องเรียน","My class","我的课堂"),school:"TIGA School",
+  };
+  const scene = page === "studio" && studioView === "songs" ? "songs"
+    : ["challenging","profile","insights","report","gamepage"].includes(page) ? "awards"
+    : ["studio","today","eargym","coach"].includes(page) ? "practice" : "learn";
+  return <aside className="room-hero" data-scene={scene}>
+    <div className="room-art" aria-hidden="true"/>
+    <div className="room-actions">
+      <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>
+      <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>{night ? <Sun size={18}/> : <Moon size={18}/>}</button>
+    </div>
+    <div className="room-caption">
+      <h1>{names[page] || "TIGA ALPHA"}</h1>
+      <div className="room-level"><Trophy size={15}/> Lv. {level}
+        {page === "pathway" && <><progress value={done} max={total} aria-label={path}/><b>{done} / {total}</b></>}
+      </div>
+    </div>
+  </aside>;
 }

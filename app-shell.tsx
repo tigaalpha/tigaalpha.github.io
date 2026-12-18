@@ -160,12 +160,12 @@ export class ErrorBoundary extends Component {
 /* ════ MEMBERSHIP GATE (required login) ════ */
 
 export function Splash() {
-  return (
-    <div className="tg" style={{ alignItems: "center", justifyContent: "center" }}>
-      <div className="scan" />
-      <div className="lockicon" style={{ fontSize: 44 }}>🎹</div>
-    </div>
-  );
+  return <div className="tiga-load" role="status">
+    <div className="portrait" aria-hidden="true" />
+    <div className="mark">TIGA ALPHA</div>
+    <div className="bar"><i /></div>
+    <div className="say">{typeof document !== "undefined" && document.documentElement.dataset.loadText}</div>
+  </div>;
 }
 
 export function BannedScreen({ onSignOut, profile }) {   // profile is optional: when the caller hands it in, its lang decides; otherwise the device's last language

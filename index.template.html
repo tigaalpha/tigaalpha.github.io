@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <script>/* the old addresses send visitors to the main domain, INCLUDING an OAuth return: sign-in always starts on www.tigaalpha.com (the code verifier lives in that origin's storage), so a "?code=" that Supabase sends back to the old Site URL only completes when forwarded here */try{var h=location;if(h.hostname==="tigaalpha.github.io"||h.hostname==="tigaalpha-github-io.vercel.app"){h.replace("https://www.tigaalpha.com"+h.pathname+h.search+h.hash)}}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#faf9f5" />
+    <meta name="theme-color" content="#f6faff" />
     <!-- Block Google Translate (and Chrome's built-in page translation).
          The app ships its own th/en/zh i18n, so machine translation is
          redundant — and worse, it is actively harmful: Google Translate
@@ -24,6 +24,20 @@
          mode will otherwise algorithmically darken it. The app's own CSS sets
          color-scheme per theme afterwards and overrides this. -->
     <meta name="color-scheme" content="light" />
+    <script>
+      try {
+        var oldMode = localStorage.getItem('tiga-academy-theme');
+        if (oldMode) {
+          localStorage.setItem('tg_mode', oldMode);
+          localStorage.removeItem('tiga-academy-theme');
+        }
+        document.documentElement.dataset.theme = localStorage.getItem('tg_mode') === 'dark' ? 'dark' : 'light';
+        if (document.documentElement.dataset.theme === 'dark') {
+          document.querySelector('meta[name="theme-color"]').content = '#080e22';
+          document.querySelector('meta[name="color-scheme"]').content = 'dark';
+        }
+      } catch(e) {}
+    </script>
     <meta name="description" content="TIGA ALPHA แอปสอนเปียโน AI ผลงานคนไทย เรียนเปียโนออนไลน์กับครู AI ได้ 11 ภาษา ไทย อังกฤษ จีนกลาง อาหรับ ญี่ปุ่น รัสเซีย และอีก 5 ภาษา ใช้แพ็กเกจพรีเมียมฟรี 7 วัน จากนั้นเดือนละ 799 บาท" />
     <link rel="canonical" href="https://www.tigaalpha.com/" />
     <meta property="og:type" content="website" />
@@ -67,41 +81,24 @@
          fades them out once React has actually rendered. Nothing here is
          interactive on purpose: showing a piano that cannot be played yet
          would be a worse lie than showing that we are getting ready. */
-      #boot {
-        position: fixed; inset: 0; z-index: 9999;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 22px; background: #faf9f5; color: #1a1a1a;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-        transition: opacity .28s ease;
-      }
-      #boot.gone { opacity: 0; pointer-events: none; }
-      #boot .mark {
-        font-size: 40px; font-weight: 700; letter-spacing: .22em;
-        padding-left: .22em; /* balance the trailing letter-space */
-      }
-      #boot .say { font-size: 14px; opacity: .62; letter-spacing: .01em; }
-      #boot .bar {
-        width: 152px; height: 3px; border-radius: 3px; overflow: hidden;
-        background: rgba(26,26,26,.1);
-      }
-      #boot .bar i {
-        display: block; height: 100%; width: 40%; border-radius: 3px;
-        background: #1a1a1a; animation: bootslide 1.15s ease-in-out infinite;
-      }
-      @keyframes bootslide {
-        0%   { transform: translateX(-105%) }
-        100% { transform: translateX(305%) }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #boot .bar i { animation: none; width: 100%; opacity: .35 }
-      }
-      @media (prefers-color-scheme: dark) {
-        html, body, #root, #boot { background: #14110f; }
-        #boot { color: #f5f0ed; }
-        #boot .bar { background: rgba(245,240,237,.14); }
-        #boot .bar i { background: #f5f0ed; }
-      }
-    </style>
+      html {--sky:#f6faff;--type:#102344;--aura:#78d7e980;--shine:#007779}
+      html[data-theme=dark]{--sky:#080e22;--type:#f8faff;--aura:#5240e080;--shine:#46fff7;color-scheme:dark}
+      html,body,#root {margin:0;background:var(--sky)}
+      .tiga-load {position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;
+        gap:clamp(10px,2.5vh,24px);font-family:system-ui,sans-serif;color:var(--type);
+        background:radial-gradient(ellipse at 50% 42%,var(--aura),transparent 65%),var(--sky);transition:opacity .28s}
+      #boot.gone {opacity:0;pointer-events:none}
+      .tiga-load .portrait {width:min(54vw,36vh,250px);aspect-ratio:1;border-radius:50%;border:3px solid #e6bd75;
+        box-shadow:0 0 0 7px #ffffff55,0 0 0 8px #eac57999,0 15px 60px var(--aura);
+        background:url('./home-art/day.webp') 44% 46% / 235% auto}
+      html[data-theme=dark] .tiga-load .portrait {background-image:url('./home-art/night.webp');border-color:var(--shine)}
+      .tiga-load .mark {font-size:clamp(22px,5vw,38px);font-weight:800;letter-spacing:.14em}
+      .tiga-load .say {font-size:14px;text-align:center;max-width:92vw}
+      .tiga-load .bar {width:min(52vw,220px);height:5px;overflow:hidden;border-radius:10px;background:#879ab83d}
+      .tiga-load .bar i {display:block;width:35%;height:100%;border-radius:inherit;background:var(--shine);animation:bootslide 1.2s ease-in-out infinite alternate}
+      @keyframes bootslide {to{transform:translateX(186%)}}
+      @media(prefers-reduced-motion:reduce){.tiga-load .bar i{animation:none;width:100%}}
+        </style>
       <!-- Google tag (gtag.js) — Consent Mode v2: analytics and ad storage denied until the visitor chooses in the banner (public/ga.js); measured only on the real domain -->
     <!-- verification: google-site-verification, msvalidate.01, baidu-site-verification — add the real code when it exists; do not invent one -->
     <script defer src="https://www.googletagmanager.com/gtag/js?id=G-5JW3ZGS88V"></script>
@@ -119,11 +116,21 @@
     <script src="/ga.js" defer></script>
 </head>
   <body>
-    <div id="boot">
-      <div class="mark">TIGA</div>
+    <div id="boot" class="tiga-load" role="status">
+      <div class="portrait" aria-hidden="true"></div>
+      <div class="mark">TIGA ALPHA</div>
       <div class="bar"><i></i></div>
       <div class="say">กำลังเตรียมเปียโนให้คุณ</div>
     </div>
+    <script>
+      (function(){
+        var lang = navigator.language.split('-')[0];
+        try { lang = localStorage.getItem('tg_lang_hint') || lang; } catch(e) {}
+        var words = {th:'กำลังเตรียมเปียโนให้คุณ',en:'Preparing your piano',zh:'正在准备钢琴',ja:'ピアノを準備中',ko:'피아노 준비 중',ru:'Готовим пианино',hi:'पियानो तैयार हो रहा है',es:'Preparando tu piano',fr:'Préparation du piano',ar:'جارٍ تجهيز البيانو',de:'Klavier wird vorbereitet'};
+        document.documentElement.dataset.loadText = words[lang] || words.en;
+        document.querySelector('#boot .say').textContent = document.documentElement.dataset.loadText;
+      })();
+    </script>
     <div id="root"></div>
 
     <noscript>

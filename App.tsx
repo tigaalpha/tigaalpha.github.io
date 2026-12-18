@@ -1165,7 +1165,6 @@ const ChallengingPage = memo(function ChallengingPage({ lang, onBoss, gainExp, e
     <div className="pathpage">
       <div className="pathhero">
         <div className="pathhero-glow" />
-        <div className="pathbadge">◈ {lc.challengingTitle} ◈</div>
         <div style={{ textAlign: "center", fontSize: "11px", color: "var(--muted)", fontFamily: "var(--f-app, sans-serif)", padding: "0 22px", lineHeight: 1.5 }}>{lc.challengingSub}</div>
       </div>
 
@@ -3052,7 +3051,7 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
                     <div className="songcard-nm">{lang === "th" ? s.th : lang === "zh" ? s.zh : xl(lang, s.en)}</div>
                     <div className="songcard-meta"><span>{"★".repeat(s.diff)}{"☆".repeat(3 - s.diff)}</span><span>{s.bpm} BPM</span><span>{s.seq.length} {T("โน้ต", "notes", "音符")}</span></div>
                   </div>
-                  <span className="songcard-go">▶</span>
+                  <span className="songcard-go"><Chev /></span>
                 </button>
               ))}
             </div>
@@ -4444,7 +4443,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
             <span>{s.bpm} BPM</span><span>{nNotes} {lang === "th" ? "โน้ต" : lang === "zh" ? "音符" : xl(lang, "notes")}</span>
           </div>
         </div>
-        <span className="songcard-go">▶</span>
+        <span className="songcard-go"><Chev /></span>
       </button>
     );
   };
@@ -6028,6 +6027,10 @@ export function writeWeekly(w) { try { localStorage.setItem("tg_weekly", JSON.st
    knowledge-only stages are the one legitimate exception: there's no skill
    to demonstrate for those, reading IS the whole activity). ── */
 export function pathDoneSet() { try { return new Set(JSON.parse(localStorage.getItem("tg_path_done") || "[]")); } catch (e) { return new Set(); } }
+function countCompletedStages() {
+  const done = pathDoneSet();
+  return PATHWAY.filter(st => done.has(st.id)).length;
+}
 export function markPathDone(id) { try { const s = pathDoneSet(); s.add(id); localStorage.setItem("tg_path_done", JSON.stringify([...s])); } catch (e) {} }
 // Minimum practice accuracy for a stage to count as done at all.
 export const PATH_PASS_ACCURACY = 50;
@@ -11002,7 +11005,8 @@ function holdReload() {
   return !!(document.querySelector(".pvppage.fight") || document.querySelector(".admstu") || document.querySelector(".adminpay"));
 }
 
-import { AcademyHome } from "./AcademyHome";
+import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon } from "lucide-react";
+import { AcademyHome, AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
 
 export default function App() {
   useInjectCSS();
@@ -13414,9 +13418,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   useEffect(() => {
     document.body.dataset.skin = skin; document.body.dataset.theme = theme; document.body.dataset.frame = frame;
     document.documentElement.dataset.theme = mode;
+    document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", mode);
     const tc = document.querySelector('meta[name="theme-color"]');
-    if (tc) tc.setAttribute("content", mode === "dark" ? "#0d0d0c" : "#faf9f5");
+    if (tc) tc.setAttribute("content", mode === "dark" ? "#080e22" : "#f6faff");
   }, [skin, theme, frame, mode]);
+  function toggleAppearance() {
+    const next = mode === "dark" ? "light" : "dark";
+    setMode(next);
+    setEquipLS("mode", next);
+  }
   // ── chassis selection ──
   // the first model is a grant, so it is written into `owned` like a purchase
   function commitModel(id) {
@@ -14054,9 +14064,22 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     askDirect(q);
   }
 
+  const inRoom = ["pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
+  function roomGo(target) {
+    const songs = target === "songs";
+    const dest = songs ? "studio" : target;
+    if (dest === page && (!songs || studioView === "songs")) {
+      document.querySelector(".tg > :is(.pathpage,.profscroll)")?.scrollTo({top:0});
+      return;
+    }
+    stopPracticeListeners();
+    playUi("click");
+    if (songs) { setSongsFromPath(false); setStudioView("songs"); }
+    setPage(dest);
+  }
   return (
-    <UxCtx.Provider value={uxOn}>
-    <div className={"tg" + (uxOn ? " ux2" : "") + (kidOn ? " kid" : "") + (detailOn ? " detail" : "")} style={{ opacity: cssReady ? 1 : 0, transition: "opacity .15s" }}>
+    <UxCtx.Provider value>
+    <div data-screen={page} data-room={inRoom || undefined} className={"tg" + (uxOn ? " ux2" : "") + (kidOn ? " kid" : "") + (detailOn ? " detail" : "")} style={{ opacity: cssReady ? 1 : 0, transition: "opacity .15s" }}>
       <div className="scan" />
 
       {guestGateReason === "wall" && (
@@ -14214,13 +14237,17 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           : <LockScreen lang={lang} tier={adminTier} checkCode={checkAdminCode} onUnlocked={openAdmin} />
       )}
 
+      {inRoom && <RoomHero lang={lang} lc={lc} page={page} studioView={studioView}
+        night={mode === "dark"} toggle={toggleAppearance} home={() => roomGo("academy")}
+        level={levelInfo(profile?.exp || 0).level} total={PATHWAY.length}
+        done={page === "pathway" ? countCompletedStages() : 0}/>}
       {/* ─── PAGE: HOME (new landing page — UX refactor) ─── */}
       {/* ─── PAGE: PATHWAY ─── */}
       {page === "academy" && (() => {
         const done = pathDoneSet();
         const index = PATHWAY.findIndex(st => !done.has(st.id));
         const next = PATHWAY[index];
-        return <AcademyHome lang={lang} setLang={setLang}
+        return <AcademyHome night={mode === "dark"} toggle={toggleAppearance} lang={lang} setLang={setLang}
           stage={index + 1} title={next ? tr(next.title, lang) : lc.navPath}
           subtitle={next?.subtitle ? tr(next.subtitle, lang) : ""}
           count={PATHWAY.filter(st => done.has(st.id)).length} total={PATHWAY.length}
@@ -14427,24 +14454,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
-      {uxOn && page !== "academy" && page !== "videos" && page !== "admin" && page !== "pvp" && (
+      {inRoom && <AcademyDock lang={lang} page={page} studioView={studioView} go={roomGo}/>}
+      {!inRoom && uxOn && page !== "academy" && page !== "videos" && page !== "admin" && page !== "pvp" && (
         <TabBar page={page} lang={lang} onGo={tabGo} />
       )}
 
       {/* ─── SIDE DRAWER NAV (hamburger) ─── */}
       {navOpen && <div className="drawer-scrim" onClick={() => setNavOpen(false)} />}
       <nav className={`drawer${navOpen ? " open" : ""}`} aria-hidden={!navOpen}>
-        <div className="drawer-brand" style={{ cursor: "pointer" }}
-          onClick={() => { playUi("click"); stopPracticeListeners(); setPage("academy"); setNavOpen(false); }}
-          title="TIGA ALPHA">
-          <div className="lbox">TG</div>
-          <div>
-            <div className="lname">TIGA ALPHA</div>
-            <div className="lsub">v{APP_VER}</div>
-          </div>
+        <div className="drawer-tools">
+          <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("academy"); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
+          <button aria-label={themeLabel(lang)} aria-pressed={mode === "dark"} onClick={toggleAppearance}>{mode === "dark" ? <DayIcon size={21}/> : <NightIcon size={21}/>}</button>
         </div>
         {[
-          { p: "academy", ic: "⌂", c: "#d97757", t: "TIGA ALPHA" },
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
           // TIGA CHAT opens the full-screen chat (.mov modal) directly — owner request
           // 2026-09-22: landing on SenseiView first made the nav item feel broken
