@@ -11969,6 +11969,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   useEffect(() => { if (page !== "sensei") { clearSeq(); try { stopClip(); } catch (e) {} try { stopSpeaking(); } catch (e) {} try { stopCloudTTS(); } catch (e) {} try { stopAllPianoNotes(); } catch (e) {} } }, [page]); // stop every Teacher-page sound (demo, recording playback, speech, ringing notes) the instant the learner navigates away
   // remember the most recent non-Sensei page so the Sensei chat's ← button can
   // take the learner back where they came from (pathway lesson, studio, etc.)
+  const arenaReturnPage = useRef("pathway");
   const pageTrackRef = useRef("pathway");
   useEffect(() => { if (page !== "sensei") pageTrackRef.current = page; }, [page]);
   // Which group card the Challenging page should scroll to on arrival — set
@@ -14067,10 +14068,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const inRoom = ["pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
   const gamesLocked = !premium && !profile?.is_admin;
   function roomGo(target) {
-    if (target === "gamepage" && gamesLocked) {
-      playUi("click");
-      setPricingOpen(true);
-      return;
+    if (target === "pvp") {
+      arenaReturnPage.current = page;
+      logUsage("nav", "pvp-dock");
     }
     const songs = target === "songs";
     const dest = songs ? "studio" : target;
@@ -14415,7 +14415,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             if (n !== charModel && owned.includes(MODEL_ITEM[n])) { setCharModelState(n); setEquipLS("charModel", n); playUi("click"); }
           }}
           onOpenShop={() => { playUi("click"); setShopTab("battle"); setShopSubTab("charModel"); setShopOpen(true); }}
-          onBack={() => { setPage("pathway"); playUi("click"); }}
+          onBack={() => { setPage(arenaReturnPage.current); arenaReturnPage.current = "pathway"; playUi("click"); }}
           playUi={playUi}
           onApplyLoadout={applyLoadout}
           onPracticeWeakness={() => { setPage("pathway"); playUi("click"); }}

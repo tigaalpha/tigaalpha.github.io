@@ -31,7 +31,7 @@ function destinations(lang) {
   const [, , , path, practice, songs, , profile] = (messages[lang] || messages.en).split("|");
   return [
     [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "songs"],
-    [Gamepad2, gameLabels[lang] || gameLabels.en, "gamepage"], [UserRound, profile, "profile"],
+    [Gamepad2, gameLabels[lang] || gameLabels.en, "pvp"], [UserRound, profile, "profile"],
   ] as const;
 }
 

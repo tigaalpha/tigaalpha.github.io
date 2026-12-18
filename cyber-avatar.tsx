@@ -33,11 +33,7 @@
    Two looks were asked for by name, so the details that make each recognisable
    were looked up rather than guessed.
 
-   T-800 endoskeleton (The Terminator): a skull in polished, worn chrome; deep
-   recessed sockets holding red optics with a real iris and lens; and above all
-   the exposed dental grille — individually set teeth, an infiltration unit's
-   deliberately imperfect human mouth. Sharp zygomatic arches, hollow temples,
-   a visible jaw hinge, hydraulic rods in the neck. → VANGUARD.
+   VANGUARD: split optic, ceramic brow, recessed graphite face shield. → VANGUARD.
 
    CyberLife android (Detroit: Become Human): essentially a human face, marked
    only by the LED ring high on the android's right temple, set level with the
@@ -967,32 +963,6 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
     <g key={key} transform={`translate(${cxs.toFixed(2)} 0) scale(${k.toFixed(3)} 1) translate(-60 0)`}>{node}</g>
   );
 
-  /* ── the T-800 dental grille ──
-     The most recognisable thing about the skull, so it is built tooth by tooth
-     rather than faked with a hatched rectangle: an upper and a lower row, each
-     tooth its own shape, widths slightly uneven because the original prop's
-     teeth were individually mounted to look imperfectly human. Every tooth is
-     projected on its own, so the grille curves round the jaw as the head turns
-     instead of shearing flat. */
-  const teeth = () => {
-    const upper = [45.5, 50, 54.5, 59, 63.5, 68, 72.5];
-    const lower = [46.5, 51, 55.5, 60, 64.5, 69];
-    return (
-      <g className="ca-teeth">
-        {face(60, <path d="M42 53 Q60 49 78 53 L76 65 Q60 70 44 65 Z" fill="#0a0d14" />, "tg")}
-        {upper.map((x, i) => face(x, (
-          <rect x={x - 2} y="53.4" width={i % 3 === 1 ? 4.2 : 3.6} height="5.4" rx="1.1"
-            fill={`url(#${id}-chrome)`} stroke="#e8f0ff" strokeWidth=".28" opacity=".97" />
-        ), "u" + i))}
-        {lower.map((x, i) => face(x, (
-          <rect x={x - 2} y="60.2" width={i % 2 ? 4 : 3.4} height="4.6" rx="1"
-            fill={`url(#${id}-chrome)`} stroke="#e8f0ff" strokeWidth=".28" opacity=".93" />
-        ), "l" + i))}
-        {face(60, <path d="M43 59.4 Q60 62 77 59.4" fill="none" stroke="#05070c" strokeWidth="1.1" />, "tl")}
-      </g>
-    );
-  };
-
   /* ── the CyberLife LED ring ──
      High on the android's right temple — which, facing us, is the viewer's
      LEFT — set in a shallow indent level with the skin, cycling blue → yellow
@@ -1020,24 +990,11 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
     </g>
   );
 
-  // the T-800 optic: recessed socket, iris ring, glass lens, hard red core
-  const optic = (cx, cy) => (
-    <g>
-      <path d={`M${cx - 9} ${cy - 3} Q${cx} ${cy - 9} ${cx + 9} ${cy - 3} Q${cx + 8} ${cy + 8} ${cx} ${cy + 9} Q${cx - 8} ${cy + 8} ${cx - 9} ${cy - 3} Z`} fill="#05070c" />
-      <circle cx={cx} cy={cy} r="5.4" fill="#1a0206" />
-      <circle cx={cx} cy={cy} r="4.6" fill={`url(#${id}-red)`} className="ca-optic" />
-      <circle cx={cx} cy={cy} r="4.6" fill="none" stroke="#ff4d5e" strokeWidth=".6" opacity=".8" />
-      <circle cx={cx} cy={cy} r="1.7" fill="#fff1f2" opacity=".95" />
-      <circle cx={cx - 1.6} cy={cy - 1.8} r=".9" fill="#fff" opacity=".8" />
-    </g>
-  );
-
   /* Three side silhouettes, all facing right and mirrored when the model turns
      the other way. They are drawn, not derived — a brow, a nose, the step down
      to the lip and the line of the jaw are what a head is read by in profile,
      and none of that survives being computed from a front view. */
   const SIDE_ORGANIC = "M60 5 C74 5 84 15 84 28 L82 32 L79.5 36 Q85.5 39.5 85.8 42.4 Q85.4 44.4 79 45 L81.5 49 L78 52 L81 56 L77.5 60 Q80.6 62.6 79.6 65.4 C75 72 65 74 56 71 C44 68 36.5 58 36 44 C35.5 28 42 5 60 5 Z";
-  const SIDE_SKULL = "M60 3 C74 3 84 12 84 26 L81 30 L77.5 34 Q84.6 37.6 85 41 Q84.4 43.2 77 44 L80 48 L73.5 51 L78 56 L72 61 L76 67 C71 72 61 73 54 69 C43 64 37 55 37 42 C36.5 26 43 3 60 3 Z";
   const SIDE_HELM = "M60 3 L74 6 L84 16 L85 29 L82.5 34 L85.8 41 L83.6 47 L79 51 L80.5 59 L74 67 L63 72 L53 70 L43 63 L36.5 51 L35 35 L38 19 L46 8 Z";
   // the audio/servo port that only exists in profile
   const sideEar = (fill, ln) => (
@@ -1047,51 +1004,37 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
     </g>
   );
 
+  const bTrim = `url(#${id}-trim)`;
   const HEAD = {
-    /* ── VANGUARD · T-800 endoskeleton ── */
+    /* ── VANGUARD · split visor ── */
     vanguard: {
-      skull: "M60 3 C74 3 84 13 84 27 C84 36 81 42 78 47 C75 56 68 66 60 72 C52 66 45 56 42 47 C39 42 36 36 36 27 C36 13 46 3 60 3 Z",
-      fill: "chrome", line: "#e6eeff",
-      side: SIDE_SKULL,
+      skull: "M60 3 L75 7 L84 19 L85 38 L79 54 L68 67 L60 71 L52 67 L41 54 L35 38 L36 19 L45 7 Z",
+      fill: "chrome", line: "#b4d0ec",
+      side: SIDE_HELM,
       sideArt: <>
-        {/* sunken socket with the optic burning inside it, seen edge-on */}
-        <path d="M70 28 Q80 26 82 33 Q80 39 71 38 Q67 33 70 28 Z" fill="#05070c" />
-        <ellipse cx="76" cy="33" rx="3" ry="4.4" fill={`url(#${id}-red)`} className="ca-optic" />
-        <ellipse cx="75.4" cy="31.6" rx="1" ry="1.5" fill="#fff1f2" opacity=".9" />
-        {/* zygomatic arch running back to the jaw hinge */}
-        <path d="M58 38 Q66 42 71 47" fill="none" stroke="#dbe6fb" strokeWidth="2" strokeLinecap="round" opacity=".9" />
-        <circle cx="55" cy="43" r="3.4" fill={`url(#${id}-chrome)`} stroke="#9fb4d8" strokeWidth=".6" />
-        <circle cx="55" cy="43" r="1.2" fill="#05070c" opacity=".7" />
-        {/* the dental grille in profile */}
-        <path d="M60 49 L79 51 L78.5 57 L60 57 Z" fill="#0a0d14" />
-        {[62.5, 66, 69.5, 73, 76.5].map((x, i) => (
-          <g key={i}>
-            <rect x={x} y="49.6" width="3" height="4.2" rx=".9" fill={`url(#${id}-chrome)`} stroke="#e8f0ff" strokeWidth=".25" />
-            <rect x={x + .4} y="54.4" width="2.6" height="3.4" rx=".8" fill={`url(#${id}-chrome)`} stroke="#e8f0ff" strokeWidth=".25" opacity=".92" />
-          </g>
-        ))}
-        <path d="M38 18 Q35 36 42 52 L50 50 Q45 36 47 20 Z" fill="#06101c" opacity=".38" />
-        <path d="M47 20 Q45 36 50 50" fill="none" stroke="#e6eeff" strokeWidth=".9" opacity=".55" />
-        <path d="M48 14 Q60 8 74 12" fill="none" stroke="#c9d8f2" strokeWidth=".8" opacity=".5" />
-        <circle cx="52" cy="35" r="5" fill="none" stroke="#8fa6c8" strokeWidth="1.2" opacity=".7" />
+        <path d="M51 12 L74 10 L83 22 L61 25Z" fill={bTrim} />
+        <path d="M55 24 L85 21 L82 42 L73 51 L59 39Z" fill="#07152d" />
+        <path d="M63 29 L84 27 L81 34 L68 35Z" fill={glow} className="ca-optic"/>
+        <path d="M63 43 L81 48 L76 60 L68 63Z" fill={bTrim} stroke="#aecde6"/>
+        <path d="M65 47 L76 51 M66 51 L74 54" stroke={accent} strokeWidth="1.7"/>
       </>,
       prof: { brow: 22, nose: 34, lip: 54, chin: 68 },
       shellArt: <>
-        <path d="M60 4 L60 24" stroke="#c9d8f2" strokeWidth=".7" opacity=".55" />
-        <path d="M40 20 Q60 14 80 20" fill="none" stroke="#c9d8f2" strokeWidth=".7" opacity=".45" />
+        <path d="M45 9 L60 4 L75 9 L69 17 L60 25 L51 17Z" fill="#152840" stroke="#d0eaff"/>
+        <path d="M55 9 L65 9 L60 20Z" fill={glow}/>
       </>,
       art: <>
-        {face(41.5, <path d="M38 26 Q42 24 45 27 L44 36 Q39 34 38 30 Z" fill="#151b26" opacity=".75" />, "t1")}
-        {face(78.5, <path d="M82 26 Q78 24 75 27 L76 36 Q81 34 82 30 Z" fill="#151b26" opacity=".75" />, "t2")}
-        {face(49, optic(49, 33), "o1")}
-        {face(71, optic(71, 33), "o2")}
-        {face(60, <path d="M60 39 L64.5 48 L60 50 L55.5 48 Z" fill="#05070c" />, "nas")}
-        {/* zygomatic arches — the struts that give the skull its width */}
-        {face(42, <path d="M38 38 Q44 44 47 50" fill="none" stroke="#dbe6fb" strokeWidth="2.1" strokeLinecap="round" opacity=".9" />, "z1")}
-        {face(78, <path d="M82 38 Q76 44 73 50" fill="none" stroke="#dbe6fb" strokeWidth="2.1" strokeLinecap="round" opacity=".9" />, "z2")}
-        {teeth()}
-        {face(38.5, <circle cx="38.5" cy="50" r="2.6" fill={`url(#${id}-chrome)`} stroke="#9fb4d8" strokeWidth=".5" />, "h1")}
-        {face(81.5, <circle cx="81.5" cy="50" r="2.6" fill={`url(#${id}-chrome)`} stroke="#9fb4d8" strokeWidth=".5" />, "h2")}
+        {face(60, <g strokeLinejoin="round">
+          <path d="M37 21 L51 23 L60 28 L69 23 L83 21 L81 41 L70 54 L60 61 L50 54 L39 41Z" fill="#071325" stroke="#789fc7" strokeWidth="1.4"/>
+          {[0,1].map(side => <g key={side} transform={side ? "translate(120 0) scale(-1 1)" : undefined}>
+            <path d="M39 25 L57 31 L59 39 L43 36Z" fill={glow} className="ca-optic"/>
+            <path d="M42 28 L56 33 L57 35 L44 32Z" fill="#edffff"/>
+            <path d="M39 38 L50 41 L57 54 L55 62 L44 51Z" fill={bTrim} stroke="#b2d6f0"/>
+            <path d="M44 43 L50 46 M46 47 L52 50" stroke={accent} strokeWidth="2"/>
+          </g>)}
+          <path d="M60 41 L70 54 L66 63 L60 67 L54 63 L50 54Z" fill="#12233c" stroke="#c4e3ff"/>
+          <path d="M56 53 L60 50 L64 53 M57 58 L63 58" fill="none" stroke={glow} strokeWidth="2"/>
+        </g>, "visor")}
       </>,
       rear: <>
         <path d="M44 16 Q60 10 76 16 L74 46 Q60 54 46 46 Z" fill={`url(#${id}-chrome)`} stroke="#9fb4d8" strokeWidth=".8" strokeLinejoin="round" />
@@ -3161,7 +3104,6 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   // the chassis takes the model's own material; the outfit's swatch re-plates the trim
   const bodyKey = "plate";
   const bPlate = `url(#${id}-${bodyKey})`;
-  const bTrim = `url(#${id}-trim)`;
   const bLine = HEAD.bodyLine || HEAD.line;
   /* Every armour plate goes through here: fill, form shadow, key highlight,
      grazing rim, outline. Five passes over one path is what separates a plate
@@ -4553,6 +4495,14 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {groove("M38 100 L50 98 M38 105 L50 103 M38 110 L50 108", .9, .4)}
                 {groove("M82 100 L70 98 M82 105 L70 103 M82 110 L70 108", .9, .4)}
                 {groove("M29 164 L91 164 M32 181 L88 181", 1.1, .45)}
+                {term && [0, 1].map(side => (
+                  <g key={side} transform={side ? "translate(120 0) scale(-1 1)" : undefined}>
+                    {plate("M26 100 L49 103 L58 112 L48 123 L26 114Z", {fill:bTrim, lw:1})}
+                    <path d="M29 104 L46 108 L51 114 L31 110Z" fill={glow}/>
+                    <path d="M29 122 L41 128 L48 148 L33 143Z" fill="#0b1c35" stroke="#a5c9e8"/>
+                    <path d="M32 130 L40 134 M34 136 L42 140" stroke={accent} strokeWidth="2.5"/>
+                  </g>
+                ))}
                 {/* power routed from the core out to the shoulders and down
                     the flanks — the chassis reads as wired, not moulded */}
                 {vein("M60 113 L60 96 M60 149 L60 172", 1.3)}
