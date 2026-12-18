@@ -11002,6 +11002,8 @@ function holdReload() {
   return !!(document.querySelector(".pvppage.fight") || document.querySelector(".admstu") || document.querySelector(".adminpay"));
 }
 
+import { AcademyHome } from "./AcademyHome";
+
 export default function App() {
   useInjectCSS();
   const [session, setSession] = useState(null);
@@ -11883,7 +11885,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
    // and the admin unlock for the tab session only (a new tab or an explicit
    // sign-out still starts clean).
   const [page, setPage] = useState(() => {
-    try { const p = sessionStorage.getItem("tiga_page"); return p && p !== "myclass" ? p : "pathway"; } catch (e) { return "pathway"; }
+    try { const p = sessionStorage.getItem("tiga_page"); return p && p !== "myclass" && p !== "pathway" ? p : "academy"; } catch (e) { return "academy"; }
   });
   useEffect(() => { if (page !== "studio") setSongsFromPath(false); }, [page]);   // (declared after `page`: a dependency array is read during render)
   /* The premium interface (ux2.ts): the tab bar, one icon language, motion, large titles. Behind one switch — on for the admin
@@ -14114,7 +14116,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       })()}
 
       {/* HEADER — hidden on the video feed so it plays truly full-screen (a floating ☰ replaces it there) */}
-      {page !== "videos" && page !== "pvp" && <div className="hdr">
+      {page !== "academy" && page !== "videos" && page !== "pvp" && <div className="hdr">
         <div className="logo">
           <button className="hamb" onClick={() => { playUi("click"); setNavOpen(true); }} aria-label={xl(lang, "Menu")}>
             <span /><span /><span />
@@ -14214,6 +14216,23 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── PAGE: HOME (new landing page — UX refactor) ─── */}
       {/* ─── PAGE: PATHWAY ─── */}
+      {page === "academy" && (() => {
+        const done = pathDoneSet();
+        const index = PATHWAY.findIndex(st => !done.has(st.id));
+        const next = PATHWAY[index];
+        return <AcademyHome lang={lang} setLang={setLang}
+          stage={index + 1} title={next ? tr(next.title, lang) : lc.navPath}
+          subtitle={next?.subtitle ? tr(next.subtitle, lang) : ""}
+          count={PATHWAY.filter(st => done.has(st.id)).length} total={PATHWAY.length}
+          menu={() => setNavOpen(true)}
+          parents={() => premium ? setParentOpen(true) : setPricingOpen(true)}
+          resume={openNextLesson}
+          go={target => {
+            playUi("click");
+            if (target === "studio") setStudioView("songs");
+            setPage(target);
+          }} />;
+      })()}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
@@ -14408,7 +14427,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
-      {uxOn && page !== "videos" && page !== "admin" && page !== "pvp" && (
+      {uxOn && page !== "academy" && page !== "videos" && page !== "admin" && page !== "pvp" && (
         <TabBar page={page} lang={lang} onGo={tabGo} />
       )}
 
@@ -14416,8 +14435,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {navOpen && <div className="drawer-scrim" onClick={() => setNavOpen(false)} />}
       <nav className={`drawer${navOpen ? " open" : ""}`} aria-hidden={!navOpen}>
         <div className="drawer-brand" style={{ cursor: "pointer" }}
-          onClick={() => { playUi("click"); stopPracticeListeners(); setPage("pathway"); setNavOpen(false); }}
-          title={lang === "th" ? "กลับไปหน้า Pathway" : lang === "zh" ? "返回学习路径" : xl(lang, "Back to Pathway")}>
+          onClick={() => { playUi("click"); stopPracticeListeners(); setPage("academy"); setNavOpen(false); }}
+          title="TIGA ALPHA">
           <div className="lbox">TG</div>
           <div>
             <div className="lname">TIGA ALPHA</div>
@@ -14425,6 +14444,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </div>
         </div>
         {[
+          { p: "academy", ic: "⌂", c: "#d97757", t: "TIGA ALPHA" },
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
           // TIGA CHAT opens the full-screen chat (.mov modal) directly — owner request
           // 2026-09-22: landing on SenseiView first made the nav item feel broken
