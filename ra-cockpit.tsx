@@ -1,3 +1,4 @@
+import { PersonalBest } from "./personal-best";
 /* Robot Adventure 3D cockpit (plan 39 P4): the Adventure's ship episodes flown in first person. The rules are ra-ship.ts; this is the picture, the controls and the music-question card
    (a gate, ring or ♪ relay that counts asks ONE question; the flight freezes while it is answered, like the tune-up on foot). */
 import { useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ const addCrystals = (n: number) => { try { localStorage.setItem("tg_adv_crystals
 type Quiz = { q: Question; phase: "gate" | "ask" | "done"; ok: boolean | null; sel: number[]; armed: boolean; lit: number };
 const parseNote = (n: string) => { const m = /^([A-G])([#b♯♭]?)(-?\d)/.exec(n); if (!m) return -1; const pc = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as any)[m[1]] + (m[2] === "#" || m[2] === "♯" ? 1 : m[2] ? -1 : 0); return ((pc % 12) + 12) % 12; };
 
-export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = null }: { lang: string; me: string; adminTier?: number; def: ShipDef; onWin: () => void; onBack: () => void; net?: any }) {
+export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWin, onBack, net = null }: { learner?:string; lang: string; me: string; adminTier?: number; def: ShipDef; onWin: () => void; onBack: () => void; net?: any }) {
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const host = useRef<HTMLDivElement>(null), S = useRef<Ship>(newShip(def.kind, def.P.hard || 2, (Date.now() & 0xffff) | 1)), inp = useRef<SInput>({ sx: 0, sy: 0, fire: false, boost: false });
   const [hud, setHud] = useState<any>({}), [quiz, setQuiz] = useState<Quiz | null>(null), [res, setRes] = useState<any>(null), [paused, setPaused] = useState(false), [powerNeed, setPowerNeed] = useState<number | null>(null), [banner, setBanner] = useState("");
@@ -40,9 +41,24 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
     const cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.5, 4000); const rd = new THREE.WebGLRenderer({ antialias: high, powerPreference: "high-performance" }); rd.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1)); el.appendChild(rd.domElement); rd.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
     const hifx = high ? createHiFx(rd, scene, () => cam, { bloom: 0.7, radius: 0.6, threshold: 0.75 }) : null; const fit = () => { const w = el.clientWidth || 640, h = el.clientHeight || 360; rd.setSize(w, h, false); if (hifx) hifx.setSize(w, h, Math.min(window.devicePixelRatio || 1, 2)); cam.aspect = w / h; cam.updateProjectionMatrix(); }; fit(); const ro = new ResizeObserver(fit); ro.observe(el);
     const hemi = new THREE.HemisphereLight(0xaac8ff, 0x20243a, 1.1); scene.add(hemi); const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-200, 120, 80); scene.add(sun);
+    // A single baked backdrop keeps the flight horizon readable on Lite devices.
+    const sky=document.createElement("canvas"); sky.width=1024; sky.height=512;
+    const paint=sky.getContext("2d")!;
+    const horizon=paint.createLinearGradient(0,0,256,512);
+    horizon.addColorStop(0,"#05091f"); horizon.addColorStop(.48,"#15305c");
+    horizon.addColorStop(.63,"#30205c"); horizon.addColorStop(1,"#03061a");
+    paint.fillStyle=horizon; paint.fillRect(0,0,1024,512);
+    for(let i=0;i<52;i++){
+      const x=(i*137)%1024,y=200+.16*x+55*Math.sin(i*3.4);
+      const neb=paint.createRadialGradient(x,y,0,x,y,46+i%9*10);
+      neb.addColorStop(0,i%2?"#60cfff25":"#e2a0ff22");neb.addColorStop(1,"#7687ff00");
+      paint.fillStyle=neb;paint.fillRect(x-140,y-140,280,280);
+    }
+    const backdrop=new THREE.CanvasTexture(sky);backdrop.colorSpace=THREE.SRGBColorSpace;
+    scene.background=backdrop;
     // stars: a shell that rides with the camera, so there is always depth to fly through
     const sp = new Float32Array(1400 * 3); for (let i = 0; i < 1400; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), r = 1500 + Math.random() * 400; sp[i * 3] = Math.sin(b) * Math.cos(a) * r; sp[i * 3 + 1] = Math.cos(b) * r; sp[i * 3 + 2] = Math.sin(b) * Math.sin(a) * r; }
-    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 3.2, sizeAttenuation: false, fog: false })); scene.add(stars);
+    const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, fog: false })); scene.add(stars);
     const planet = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.MeshStandardMaterial({ color: tint[1], roughness: 0.9, emissive: tint[0], emissiveIntensity: 0.25 })); planet.position.set(-900, -200, -2200); scene.add(planet);
     const ring = new THREE.Mesh(new THREE.RingGeometry(380, 520, 64), new THREE.MeshBasicMaterial({ color: tint[2], transparent: true, opacity: 0.3, side: THREE.DoubleSide, fog: false })); ring.position.copy(planet.position); ring.rotation.x = 1.2; scene.add(ring);
     // High only (plan 40 C): atmosphere rim on the planet, far nebula clouds, speed-streak dust; Lite keeps none of it
@@ -61,6 +77,25 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
     const M = (c: number, e = 0.5) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.4, metalness: 0.3 });
     const gGate = new THREE.TorusGeometry(15, 0.9, 10, 40), gFoe = new THREE.ConeGeometry(2.2, 6, 5), gBolt = new THREE.SphereGeometry(0.55, 6, 6), gPick = new THREE.OctahedronGeometry(1.8), gRelay = new THREE.TorusGeometry(16, 1.1, 8, 32), gRing = new THREE.TorusGeometry(1, 0.06, 8, 40);
     const mGate = M(0x5affc8, 0.9), mGateDone = M(0x335544, 0.1), mRock = new THREE.MeshStandardMaterial({ color: 0x6a625a, roughness: 1, flatShading: true }), mFoe = M(0xff4466, 0.7), mBoss = M(0xff2288, 0.8), mBolt = M(0xffee88, 2), mEBolt = M(0xff5533, 2), mOre = M(0xffc84a, 0.9), mSol = M(0x66ccff, 0.9), mRelay = M(0xb06aff, 1.2), mRing = M(0x66ffcc, 0.8);
+    // Share geometry across gates and interceptors, including the low quality path.
+    const rim = new THREE.TorusGeometry(17,.38,6,48);
+    const chevron = new THREE.ConeGeometry(1.25,3.3,4);
+    const wing = new THREE.OctahedronGeometry(1);
+    const armor = new THREE.MeshStandardMaterial({color:0x6e9cce,metalness:.55,roughness:.3});
+    const beacon = M(0xffcb66,1.35);
+    const makeGate = () => {
+      const ring = new THREE.Mesh(gGate,mGate);
+      const guide = new THREE.Mesh(rim,armor);
+      ring.add(guide);
+      for (let j=0;j<4;j++) {
+        const arrow=new THREE.Mesh(chevron,beacon);
+        const a=j*Math.PI/2;
+        arrow.position.set(Math.cos(a)*17,Math.sin(a)*17,0);
+        arrow.rotation.z=a+Math.PI/2;
+        guide.add(arrow);
+      }
+      return ring;
+    };
     const ents = new Map<any, THREE.Object3D>(); const grp = new THREE.Group(); scene.add(grp);
     const sync = <T,>(list: T[], make: (o: T) => THREE.Object3D, upd: (m: THREE.Object3D, o: T) => void) => { const seen = new Set<any>(); for (const o of list) { seen.add(o); let m = ents.get(o); if (!m) { m = make(o); ents.set(o, m); grp.add(m); } upd(m, o); } };
     let bh: THREE.Group | null = null; if (S.current.bh) { bh = new THREE.Group(); const core = new THREE.Mesh(new THREE.SphereGeometry(32, 24, 16), new THREE.MeshBasicMaterial({ color: 0x000000 })); const disc = new THREE.Mesh(new THREE.RingGeometry(40, 110, 64), new THREE.MeshBasicMaterial({ color: 0xffa040, transparent: true, opacity: 0.7, side: THREE.DoubleSide })); disc.rotation.x = 1.25; bh.add(core, disc); bh.position.set(S.current.bh.x, S.current.bh.y, S.current.bh.z); scene.add(bh); }
@@ -84,9 +119,17 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
       if (hi) { try { hi.update(dt, now / 1000, cam, p.speed || 0); hi.perf(rawMs); } catch (e) { try { hi.dispose(); } catch (e2) {} hi = null; } }
       grp.children.forEach(c => ((c as any).__keep = false));
       const live = new Set<any>();
-      sync(s.gates, g => new THREE.Mesh(gGate, mGate), (m, g) => { live.add(g); m.position.set(g.x, g.y, g.z); m.lookAt(g.x + g.nx, g.y + g.ny, g.z + g.nz); (m as THREE.Mesh).material = g.done ? mGateDone : mGate; m.visible = !g.done || Math.hypot(g.x - p.x, g.z - p.z) < 200; m.scale.setScalar(g.cd > 0 ? 0.6 : 1); });
+      sync(s.gates, makeGate, (m, g) => { live.add(g);
+        m.children[0].visible=!g.done;
+        m.children[0].rotation.z=s.t*.32;
+        m.position.set(g.x, g.y, g.z); m.lookAt(g.x + g.nx, g.y + g.ny, g.z + g.nz); (m as THREE.Mesh).material = g.done ? mGateDone : mGate; m.visible = !g.done || Math.hypot(g.x - p.x, g.z - p.z) < 200; m.scale.setScalar(g.cd > 0 ? 0.6 : 1); });
       sync(s.rocks.filter(r => !r.dead), r => { const m = new THREE.Mesh(gRock, mRock); m.userData.rock = nRock++; if (hi) { const g = hi.rockGeo(m.userData.rock); if (g) { m.geometry = g; m.material = hi.rockMat(); } } return m; }, (m, r) => { live.add(r); m.position.set(r.x, r.y, r.z); m.scale.setScalar(r.r); m.rotation.x += dt * 0.2; m.rotation.y += dt * 0.15; });
-      sync(s.foes.filter(f => !f.dead), f => { const m = new THREE.Mesh(gFoe, f.boss ? mBoss : mFoe); m.scale.setScalar(f.boss ? 5 : 1); return m; }, (m, f) => { live.add(f); m.position.set(f.x, f.y, f.z); m.lookAt(p.x, p.y, p.z); m.rotateX(Math.PI / 2); });
+      sync(s.foes.filter(f => !f.dead), f => { const m = new THREE.Mesh(gFoe, f.boss ? mBoss : mFoe); for(const side of [-1,1]){
+          const fin=new THREE.Mesh(wing,armor);
+          fin.scale.set(2.9,1.7,.55); fin.rotation.z=side*.42;
+          fin.position.set(side*2,-.8,0); m.add(fin);
+        }
+        m.scale.setScalar(f.boss ? 5 : 1); return m; }, (m, f) => { live.add(f); m.position.set(f.x, f.y, f.z); m.lookAt(p.x, p.y, p.z); m.rotateX(Math.PI / 2); });
       sync(s.bolts, b => new THREE.Mesh(gBolt, mBolt), (m, b) => { live.add(b); m.position.set(b.x, b.y, b.z); });
       sync(s.ebolts, b => new THREE.Mesh(gBolt, mEBolt), (m, b) => { live.add(b); m.position.set(b.x, b.y, b.z); m.scale.setScalar(1.6); });
       sync(s.items.filter(q => !q.got), q => new THREE.Mesh(gPick, M(q.kind === "cell" ? 0xffd24a : q.kind === "h2" ? 0x4ad0ff : 0x7dff4a, 1)), (m, q) => { live.add(q); m.position.set(q.x, q.y, q.z); m.scale.setScalar(2); m.rotation.y += dt * 3; });
@@ -99,12 +142,12 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
       for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t += dt; f.m.scale.setScalar(1 + f.t * 3); (f.m.material as any).opacity = Math.max(0, 0.9 - f.t * 1.6); if (f.t > 0.6) { scene.remove(f.m); flashes.splice(i, 1); } }
       if (hifx && hifx.ok()) hifx.render(dt); else rd.render(scene, cam);
       if (bn > 0) { bn -= dt; if (bn <= 0) setBanner(""); }
-      if ((frame as any)._h = ((frame as any)._h || 0) + dt, (frame as any)._h > 0.1) { (frame as any)._h = 0; setHud({ hp: Math.round(p.hp), max: p.max, sh: Math.round(p.shield), prog: s.prog, goal: s.goal || s.secs, t: s.t, kills: s.kills, ore: s.ore, ans: s.answers, need: s.needAnswers, boss: s.foes.find(f => f.boss && !f.dead), boost: p.boost, pw: { ...s.pw }, form: s.form ? s.form.kind : "", auto: s.auto, kind: s.kind, secs: s.secs }); }
+      if ((frame as any)._h = ((frame as any)._h || 0) + dt, (frame as any)._h > 0.1) { (frame as any)._h = 0; setHud({ speed: Math.round(p.speed || 0), hp: Math.round(p.hp), max: p.max, sh: Math.round(p.shield), prog: s.prog, goal: s.goal || s.secs, t: s.t, kills: s.kills, ore: s.ore, ans: s.answers, need: s.needAnswers, boss: s.foes.find(f => f.boss && !f.dead), boost: p.boost, pw: { ...s.pw }, form: s.form ? s.form.kind : "", auto: s.auto, kind: s.kind, secs: s.secs }); }
       if (s.done && !doneRef.current) { doneRef.current = true; AU.setDucked(false); const st = shipStats(s); const cry = s.won ? 8 + Math.round((def.P.hard || 2) * 4) : 0; if (s.won) { addCrystals(cry); try { onWin(); } catch (e) {} } try { logUsage("ra", `ship:${def.id}:${s.won ? "win" : "lose"}:${Math.round(s.t)}s`); } catch (e) {} setRes({ ...st, won: s.won, cry, per: log.current.reduce((a: any, x) => { a[x.topic] = a[x.topic] || [0, 0]; a[x.topic][1]++; if (x.ok) a[x.topic][0]++; return a; }, {}) }); }
     };
     raf = requestAnimationFrame(frame);
     (window as any).__raShip = { hi: () => hi, scene: () => scene, planet: () => planet, S: () => S.current, quiz: () => quizRef.current, setBot: (v: boolean) => { S.current.auto = v; }, step: (sec: number) => { for (let i = 0; i < sec * 30 && !S.current.frozen && !S.current.done; i++) { S.current.p.hp = Math.max(S.current.p.hp, 60); stepShip(S.current, 1 / 30, inp.current); } } };
-    return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); try { if (hi) hi.dispose(); } catch (e) {} hi = null; window.removeEventListener("resize", onR); try { AU.musicStop(); AU.setDucked(false); } catch (e) {} rd.dispose(); if (rd.domElement.parentNode) rd.domElement.parentNode.removeChild(rd.domElement); delete (window as any).__raShip; };
+    return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); try { if (hi) hi.dispose(); } catch (e) {} hi = null; window.removeEventListener("resize", onR); try { AU.musicStop(); AU.setDucked(false); } catch (e) {} backdrop.dispose(); rim.dispose(); chevron.dispose(); wing.dispose(); armor.dispose(); beacon.dispose(); rd.dispose(); if (rd.domElement.parentNode) rd.domElement.parentNode.removeChild(rd.domElement); delete (window as any).__raShip; };
   }, []);
 
   // keyboard: arrows / WASD steer, space fires, shift boosts
@@ -132,6 +175,10 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
       {powerNeed != null && <NoteBreak lang={lang} onResume={()=>setPowerNeed(null)} onExit={onBack}/>}
       <div className="rs-host" ref={host} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} />
       <div className="rs-cockpit" aria-hidden="true"><i className="l" /><i className="r" /><i className="b" /></div>
+      <div className="flight-meter" aria-hidden="true">
+        <span>SPD {hud.speed || 0}</span>
+        <i style={{width:Math.min(100,Math.abs(hud.speed||0))+"%"}}/>
+      </div>
       <div className="rs-hud">
         <div className="rs-bars"><span className="hp"><i style={{ width: Math.max(0, (hud.hp || 0) / (hud.max || 100) * 100) + "%" }} /><b>{t("ตัวยาน", "HULL", "船体")} {hud.hp ?? 100}</b></span>{hud.sh > 0 && <span className="sh"><i style={{ width: Math.min(100, hud.sh * 2) + "%" }} /><b>{t("โล่", "SHIELD", "护盾")}</b></span>}</div>
         <div className="rs-obj" data-rs-obj="1">{objective()}{hud.need > 0 && def.kind !== "launch" && <em> · ♪ {hud.ans || 0}/{hud.need}</em>}</div>
@@ -167,6 +214,7 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
       )}
       {res && (
         <div className="rs-quiz" data-result="1"><div className="rs-card"><em>{res.won ? t("ภารกิจสำเร็จ", "MISSION COMPLETE", "任务完成") : t("ภารกิจล้มเหลว", "MISSION FAILED", "任务失败")}</em><h2>{"★".repeat(res.stars)}{"☆".repeat(3 - res.stars)}</h2>
+          <PersonalBest lang={lang} learner={learner} track={"flight:"+def.id} score={res.score}/>
           <div className="rs-stats"><span><b>{res.right}/{res.tunes}</b>{t("ตอบถูก", "answers right", "答对")}</span><span><b>{res.kills}</b>{t("ศัตรู", "enemies", "击杀")}</span><span><b>{res.ore}</b>{t("แร่", "ore", "矿石")}</span><span><b>{res.score}</b>{t("คะแนน", "score", "得分")}</span></div>
           <p>+{res.cry} ◆</p>{res.won && <p data-radio="1">📡 {T3(lang, ...(def.win as [string, string, string]))}</p>}
           <button className="rs-go" data-ra-map="1" onClick={onBack}>{t("กลับแผนที่", "Back to the map", "回到地图")}</button></div></div>
@@ -180,6 +228,11 @@ const CSS = `
 .rs-root{position:fixed;inset:0;z-index:2460;background:#02040a;color:#eaf6ff;font-family:system-ui,-apple-system,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 .rs-root.rot{inset:auto;top:0;left:100%;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
 .rs-host{position:absolute;inset:0}
+.flight-meter{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);background:#011b32da;border:1px solid #73fff5aa;pointer-events:none;width:min(24vw,180px);text-align:center;letter-spacing:2px;font:700 12px monospace;color:#aafff5;padding:5px 8px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%)}
+.flight-meter i{display:block;height:5px;background:repeating-linear-gradient(90deg,#61ffee 0 6px,transparent 6px 8px);transition:width .12s}
+.rs-cockpit i.l,.rs-cockpit i.r{background:linear-gradient(115deg,#334464,#070d1e 44%,#40658b 70%,#142741)}
+.rs-cockpit i:before{content:"";position:absolute;inset:6% 38%;background:repeating-linear-gradient(0deg,#74fcff 0 2px,transparent 2px 14px);opacity:.65}
+.rs-cockpit i.b:before{inset:15% 12%;background:linear-gradient(90deg,#3affff,transparent 28% 72%,#3affff);height:3px}
 .rs-cockpit{position:absolute;inset:0;pointer-events:none}
 .rs-cockpit i{position:absolute;background:linear-gradient(#0b1220,#05080f);box-shadow:0 0 24px #000}
 .rs-cockpit .l{left:-3%;top:0;bottom:0;width:11%;clip-path:polygon(0 0,70% 0,100% 100%,0 100%);opacity:.92}
@@ -189,7 +242,7 @@ const CSS = `
 .rs-bars{display:flex;gap:8px;flex-direction:column;width:190px}.rs-bars span{position:relative;height:14px;border-radius:7px;background:#0007;border:1px solid #ffffff33;overflow:hidden}.rs-bars i{position:absolute;inset:0 auto 0 0;background:linear-gradient(90deg,#ff5577,#ffcc55)}.rs-bars .sh i{background:linear-gradient(90deg,#46b6ff,#9be8ff)}.rs-bars b{position:relative;font-size:10px;padding-left:8px;line-height:14px}
 .rs-obj{position:absolute;left:50%;top:8px;transform:translateX(-50%);background:#06121ccc;border:1px solid #5affc855;border-radius:16px;padding:5px 14px;font-weight:800;font-size:13px;text-align:center;max-width:60%}.rs-obj em{font-style:normal;color:#c79bff}
 .rs-boss{position:absolute;left:30%;right:30%;top:44px;height:10px;border-radius:5px;background:#0008;border:1px solid #ff5599;overflow:hidden}.rs-boss i{display:block;height:100%;background:linear-gradient(90deg,#ff2288,#ffaa66)}
-.rs-banner{position:absolute;left:50%;top:38%;transform:translateX(-50%);max-width:70%;text-align:center;background:#000a;border-radius:14px;padding:10px 16px;font-size:14px;font-weight:700}
+.rs-banner{position:fixed;left:50%;bottom:21%;width:max-content;transform:translateX(-50%);max-width:min(46vw,480px);text-align:center;background:#061633dc;border-radius:14px;padding:10px 16px;font-size:14px;font-weight:700}
 .rs-x{position:absolute;right:10px;top:8px;width:38px;height:38px;border-radius:50%;border:1px solid #ffffff44;background:#0b1a24cc;color:#fff;font-size:18px;cursor:pointer;z-index:3}
 .rs-pad{position:absolute;right:16px;bottom:16px;display:flex;gap:12px;align-items:flex-end;z-index:3}
 .rs-pad button{border-radius:50%;border:2px solid #ffffff55;background:#0b1a24bb;color:#fff;font-weight:900;cursor:pointer}.rs-pad .fire{width:84px;height:84px;background:#d0224488;font-size:14px}.rs-pad .boost{width:56px;height:56px;font-size:20px;background:#2266dd88}

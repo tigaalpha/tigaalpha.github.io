@@ -85,3 +85,8 @@
 #root .pvplobby3 .pvphero .gpbar .gpbar-v{white-space:nowrap}
 }
 #root .pvplobby3 .pvphero .arena-learn:focus-visible,#root .note-panel button:focus-visible{outline:3px solid #efb545}
+
+#root .pvppage.fight .pvpann b{color:#fff!important;-webkit-text-fill-color:#fff!important;text-shadow:0 2px 4px #001637,0 0 15px #006f89;-webkit-text-stroke:1px #09415f}
+#root .pvppage.fight .pvpcombo b{color:#fff8db!important;text-shadow:0 2px 4px #431409,0 0 10px #f07622}
+#root .pvppage.fight .pvpcombo i{font-weight:800;padding:3px 8px;background:#151b33dc;border-radius:12px;color:#fff}
+#root .pvppage.fight .pvptell{background:#9e3022;color:#fff;border-radius:50%}

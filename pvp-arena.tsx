@@ -1,3 +1,4 @@
+import { PersonalBest } from "./personal-best";
 /* ── pvp-arena.tsx ──
    The duel the twenty chassis were built for.
 
@@ -1628,7 +1629,7 @@ export const PvpPage = memo(function PvpPage({
   if (phase === "lobby" && advOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2400, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>🪐 Adventure…</div>}>
-        <AdventurePage lang={lang} me={me} colorway={colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={() => setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
+        <AdventurePage learner={learner} lang={lang} me={me} colorway={colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={() => setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
       </Suspense>
     );
   }
@@ -2146,6 +2147,8 @@ export const PvpPage = memo(function PvpPage({
               )}
             </div>
             <div className="pvpres-score">{result.score}</div>
+            <PersonalBest lang={lang} learner={learner} track={"arena:"+result.oppKind+":"+result.tier?.key+":"+(result.practice?"practice":"match")} score={result.score}/>
+            {(result.practice || result.timedGuards>0) && <div className="pvpres-sub">🛡 {T("กันตรงจังหวะ","Perfect blocks","完美格挡")} ×{result.timedGuards}</div>}
             {result.win && CLASS_WIN_LINES[myCls] && (
               <div className="pvpres-line">"{tr3(myRank >= 6 ? CLASS_WIN_LINES[myCls].ult : CLASS_WIN_LINES[myCls].line, lang)}"</div>
             )}
@@ -3023,6 +3026,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   },[resting]);
   const doneRef = useRef(false);
   const hpRef = useRef({ me: MY_MAX * Math.max(0.001, Math.min(1, initHpFrac)), op: OP_MAX });
+  const timedGuards = useRef(0), lastGuard = useRef(0);
   const guardUntil = useRef(0), guardCd = useRef(0);
   const cdRef = useRef({ punch: 0, fire: 0, rocket: 0, jump: 0 });
   const jumpGateRef = useRef(0);   // when jump() is next allowed — separate from cdRef.jump's arc-timing role
@@ -3454,7 +3458,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       + rw.me * 250;
     later(() => onDone({
       win, score: final, correct: correctRef.current, asked: askedRef.current,
-      bestCombo: Math.max(bestCombo, comboRef.current),
+      timedGuards: timedGuards.current, bestCombo: Math.max(bestCombo, comboRef.current),
       myHp: mHp, myMax: MY_MAX, opHp: oHp, opMax: OP_MAX, tier, seconds: Math.round((Date.now() - startedRef.current) / 1000),
       ko, flawless, suddenDeath: suddenDeathRef.current, oppKind, oppName, oppModel, myCls, oppCls,
       rounds: { me: rw.me, op: rw.op },
@@ -3658,7 +3662,12 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       if (now < guardUntil.current && staggerRef.current <= now) {
         audioRef.current.sfx("block"); G.burst("me", .8, "#5ce1ff"); G.shield("me", "#5ce1ff");
         // chip damage, so turtling forever is not a strategy
-        const chip = Math.max(1, Math.round(dmg * 0.12));
+        const timed = now-lastGuard.current <= 220;
+        if(timed) {
+          timedGuards.current++; lastGuard.current=0;
+          G.burst("me",1.35,"#ffdb78");
+        }
+        const chip = practice && timed ? 0 : Math.max(1, Math.round(dmg * 0.12));
         const cHp = Math.max(1, hpRef.current.me - chip);
         hpRef.current.me = cHp; setMyHp(cHp);
         posRef.current.me = Math.max(X_MIN, posRef.current.me - KNOCKBACK * 0.6);
@@ -3668,7 +3677,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
            Every blocked hit spends a quarter of it, and emptying it snaps the
            guard open and leaves you staggered, which is the moment the other
            side has been pressuring you for. */
-        const gm = Math.max(0, guardMtrRef.current - GUARD_HIT_COST);
+        const gm = Math.max(0, guardMtrRef.current - GUARD_HIT_COST*(practice && timed ? .5 : 1));
         guardMtrRef.current = gm; setGuardMtr(gm);
         if (gm <= 0) {
           guardUntil.current = 0; setGuarding(false);
@@ -3678,7 +3687,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           practiceTip("guardbreak", T("กันมากไปการ์ดแตก — สลับถอยหรือสวนกลับบ้าง",
             "Blocking everything breaks your guard — mix in walking back or hitting first",
             "一味格挡会破防 — 试着后退或抢先出手"));
-        } else say("me", T("กัน!", "GUARD", "格挡"), "block");
+        } else say("me", timed ? T("ตรงจังหวะ!", "PERFECT!", "完美！") : T("กัน!", "GUARD", "格挡"), "block");
         return;
       }
       if (airRef.current.me > 0) { audioRef.current.sfx("miss"); say("me", T("หลบ!", "AIRBORNE", "腾空"), "block"); return; }
@@ -4021,6 +4030,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       return;
     }
     if (now < guardCd.current) return;
+    lastGuard.current = now;
     guardUntil.current = now + GUARD_MS; guardCd.current = now + GUARD_CD;
     usedRef.current.guard += 1;
     roundGuardRef.current += 1;
@@ -4860,7 +4870,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}
           {/* the wind-up has to be READABLE or blocking is a coin flip */}
-          {botTell && <span className="pvptell">!</span>}
+          {botTell && <span className="pvptell" style={{border:"2px solid #ffdf8b",boxShadow:"0 0 12px #ff9557"}}>!</span>}
           {botGuard && <span className="pvpguardic">🛡</span>}
           {dizzy.op && <span className="pvpdizzy">✦✦✦</span>}
           </div>
@@ -5015,7 +5025,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 onPointerLeave={() => { setDir(0); }} onPointerCancel={() => { setDir(0); }}>◀</button>
               {/* the guard button wears its own meter: a resource you can see
                   running out is a decision, an invisible one is a surprise */}
-              <button className={`pvpdir grd${guarding ? " on" : ""}${guardMtr < GUARD_HIT_COST ? " spent" : ""}`}
+              <button style={botTell && guardMtr>=GUARD_HIT_COST ? {boxShadow:"0 0 0 3px #ffcf62,0 0 16px #ff945b"} : undefined} className={`pvpdir grd${guarding ? " on" : ""}${guardMtr < GUARD_HIT_COST ? " spent" : ""}`}
                 aria-label={T("การ์ด", "Guard", "防御")} onPointerDown={guard}>
                 <span>🛡</span>
                 <span className="pvpgmtr"><i style={{ width: `${Math.max(0, (guardMtr / GUARD_MAX) * 100)}%` }} /></span>

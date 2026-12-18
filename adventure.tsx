@@ -1,3 +1,4 @@
+import { PersonalBest } from "./personal-best";
 import { energyHold, NoteBreak } from "./arena-training";
 /* ── adventure.tsx · ADVENTURE MODE (owner, 2026-10-12) ──
    A robot (and its pet) runs through a planet, fights the alien monsters it meets, and levels up.
@@ -938,7 +939,7 @@ function defaultGfx(): Gfx { try { const v = localStorage.getItem("tg_adv_gfx");
 const T3 = (lang, th, en, zh) => pickT(lang, th, en, zh);
 
 /** The page: a planet menu, then the run itself. */
-export const AdventurePage = memo(function AdventurePage({ onReward = null, lang, me, colorway, held = null, hat = null, acc = null, petNow = null, onBack, playUi = null, online = false, adminTier = 0, coinApi = null, shopMul = 1 }: any) {
+export const AdventurePage = memo(function AdventurePage({ learner="guest", onReward = null, lang, me, colorway, held = null, hat = null, acc = null, petNow = null, onBack, playUi = null, online = false, adminTier = 0, coinApi = null, shopMul = 1 }: any) {
   SHOP_MUL = shopMul > 0 ? shopMul : 1;
   const [planet, setPlanet] = useState(null);
   // Adventure Online: a room of up to 4 pilots over a Realtime channel (adv-online.ts); the host picks the map for everybody
@@ -1246,7 +1247,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
         ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole"].includes(planet.mission) ? <Suspense fallback={<div className="adv-cine" />}><AdventureShip key={planet.id} ctl={shipCtl} P={planet} lang={lang} ups={shipUps.current} upgrade={(close: any) => <UpgradePanel me={me} petNow={petNow} lang={lang} playUi={playUi} shopOnly onStats={() => { Object.assign(shipUps.current, readUps()); }} onClose={close} />} glow={colorway && colorway.glow ? colorway.glow : "127,232,255"} onExit={() => { settleShip(null, planet, onReward); setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
-        <Run key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
+        <Run learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
           getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setCined(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
         }</AdvGuard>
       )}
@@ -1467,7 +1468,7 @@ function StrikePhase({ P, lang, playUi, onDone, onBack }: any) {
 }
 
 /** One run on one planet. The game state lives in refs and a canvas: React only draws the HUD (a few times a second). */
-const Run = memo(function Run({ net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
+const Run = memo(function Run({ learner, net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
   const high = gfx === "high"; const highRef = useRef(high); highRef.current = high;
   const statRef = useRef<any>(null);
   useEffect(() => { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, [gfx]);
@@ -1604,7 +1605,7 @@ const Run = memo(function Run({ net = null, onReward = null, getNext = null, onN
     };
     let warped = false;
     const showClear = (delay = 2000) => setTimeout(() => { if (ended || warped) return; const sale = settle(1); if (sfxRef.current) sfxRef.current.play("win"); for (let a = 0; a < (HI() ? 60 : 24); a++) addPart(pl.x + (Math.random() - 0.5) * 300, GROUND - 160 - Math.random() * 100, (Math.random() - 0.5) * 300, -Math.random() * 200, 1.3, ["255,210,80", "120,255,200", "255,120,200", "130,190,255"][a % 4], 3.5); const nx = getNext ? getNext() : null; setAuto(9); let raid = 0; if (net) { try { const wk = Math.floor(Date.now() / 604800000), r = JSON.parse(localStorage.getItem("tg_adv_raid") || "{}"); const k = (r.w === wk ? r.k : 0) + kills; localStorage.setItem("tg_adv_raid", JSON.stringify({ w: wk, k })); raid = k; } catch (e) {} }   // weekly raid: room kills add up for the week, resets every 7 days (local only)
-      setClear({ next: nx, kills, cry: crystals, coins: sale.coins, capped: sale.capped, team: net ? { n: net.peers.size + 1, goal: teamDone, raid, world: null } : null });
+      setClear({ next: nx, streakMax, kills, cry: crystals, coins: sale.coins, capped: sale.capped, team: net ? { n: net.peers.size + 1, goal: teamDone, raid, world: null } : null });
       if (net) raidAdd(kills, net.code, P.id, RUN_T0 > 0 ? (Date.now() - RUN_T0) / 1000 : 0).then(tot => { return tot === null ? raidGet() : tot; }).then(tot => { if (tot !== null && tot !== undefined) setClear((c: any) => (c && c.team ? { ...c, team: { ...c.team, world: tot } } : c)); }); }, delay);
     const surv = { t: 0, wave: 0, next: 2, done: false }, SURV_T = 90;   // gas-giant stage: hold out 90 s while the energy fills
     const MINE = P.mission === "mine", CAPM = P.mission === "capture", DYS = P.mission === "dyson", DIG = MINE || DYS, NOBOSS = !!P.survival || MINE || CAPM || DYS;
@@ -1647,7 +1648,13 @@ const Run = memo(function Run({ net = null, onReward = null, getNext = null, onN
     const dmgOf = (mult = 1) => { const base = (9 + info.lv * 1.5) * mods.dmg * mult * wpnBoost * (1 + 0.05 * UPS.atk) * (1 + PASS.atk); const crit = Math.random() < 0.08 + mods.crit + PASS.crit; return { v: Math.round(base * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)), crit }; };
     let spellG = 0;
     let streak = 0, streakT = 0, streakMax = 0; const synergy = () => (net ? synergyOf(roleOf(classKeyOf(me)), [...net.peers.values()].map((q: any) => q.role)) : 0); const streakBonus = () => Math.min(0.15, Math.floor(streak / 5) * 0.025) + synergy();   // hit streak (owner-approved): every hit within 2.5 s keeps it alive; +2.5 % damage per 5 hits, capped at +15 %
-    const hitStreak = () => { streak++; streakT = 2.5; streakMax = Math.max(streakMax, streak); };
+    const hitStreak = () => {
+      streak++; streakT = 2.5; streakMax = Math.max(streakMax, streak);
+      if (!net && streak%10===0) {
+        shieldT=Math.max(shieldT,1.25); pl.inv=Math.max(pl.inv,1.25);
+        pop(pl.x,GROUND-pl.y-105,"◆ "+streak,"#80fff5");
+      }
+    };
     const hurtMon = (m, v, crit, kx, remote = false) => { v = Math.max(1, Math.round(v * (1 + streakBonus()))); if (!remote) hitStreak();
       spellG = Math.min(100, spellG + 5); if (net && !remote && m.i !== undefined) net.sendHit(m.i, v);
       sfx.play("hit"); if (PASS.steal > 0) pl.hp = Math.min(hpMaxOf(info.lv), pl.hp + v * PASS.steal); m.hp -= v; m.hurt = 0.12; m.vx = kx; if (HI()) hitStop = 0.035; shake = Math.max(shake, crit ? 5 : 2);
@@ -2299,6 +2306,17 @@ const Run = memo(function Run({ net = null, onReward = null, getNext = null, onN
       ctx.textAlign = "center"; ctx.font = "800 15px system-ui,sans-serif";
       for (const p of pops) { ctx.globalAlpha = Math.min(1, p.life * 2); ctx.fillStyle = "#000"; ctx.fillText(p.txt, p.x + 1, p.y + 1); ctx.fillStyle = p.col; ctx.fillText(p.txt, p.x, p.y); }
       ctx.globalAlpha = 1;
+      if(pl.dashT>0) {
+        ctx.save();ctx.translate(pl.x,GROUND-pl.y-44);ctx.scale(pl.face,1);
+        const stream=ctx.createLinearGradient(-130,0,8,0);
+        stream.addColorStop(0,"#27afe000");stream.addColorStop(.74,"#35e8ff99");stream.addColorStop(1,"#e5ffff");
+        ctx.fillStyle=stream;
+        for(let j=-2;j<=2;j++){
+          const y=j*13;ctx.beginPath();ctx.moveTo(-136+Math.abs(j)*22,y);
+          ctx.lineTo(0,y-5);ctx.lineTo(12,y);ctx.lineTo(0,y+5);ctx.fill();
+        }
+        ctx.restore();
+      }
       // the shadow under the robot
       if (!hxDone) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(pl.x, GROUND + 3, 26 - Math.min(10, pl.y * 0.05), 5, 0, 0, 7); ctx.fill(); }
       for (const b of beacons) { if (b.x < camX - 40 || b.x > camX + vw + 40) continue; if (P.id === "kindred" || P.id === "darkforge") { paintKindred(ctx, b.x, GROUND, tm, b.used); continue; } const a = b.used ? 0.25 : 0.55 + 0.25 * Math.sin(tm * 3);
@@ -2450,6 +2468,7 @@ const Run = memo(function Run({ net = null, onReward = null, getNext = null, onN
       {banner && <div key={banner.k} className="adv-banner"><b>{banner.a}</b><span>{banner.b}</span></div>}
       {clear && <div className="adv-clear" role="dialog" aria-label="map clear">
         <b>✓ {t("ผ่านแมปแล้ว!", "MAP CLEAR!", "地图通关！")}</b>
+        <PersonalBest lang={lang} learner={learner} track={"adventure:"+P.id} score={clear.streakMax} chain/>
         <div className="ac-stats">
           <span><em>☠</em><b>{clear.kills}</b><small>{t("มอนสเตอร์ที่ล้ม", "Monsters beaten", "击败怪物")}</small></span>
           <span><em>◆</em><b>{clear.cry}</b><small>{t("คริสตัลที่ได้", "Crystals earned", "获得水晶")}</small></span>

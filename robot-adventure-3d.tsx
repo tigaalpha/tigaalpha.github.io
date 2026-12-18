@@ -109,7 +109,7 @@ export function RobotAdventure3DPage({ learner="guest", lang, me, adminTier = 0,
   );
   if (screen === "play" && dfn && dfn.kind === "ship") return (
     <Suspense fallback={<div className="ra-load"><style>{CSS}</style>…</div>}>
-      <RaShipPage net={net} lang={lang} me={me} adminTier={adminTier} def={dfn.data} onWin={() => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }} onBack={() => { setDone(readDone()); setScreen("hub"); }} />
+      <RaShipPage learner={learner} net={net} lang={lang} me={me} adminTier={adminTier} def={dfn.data} onWin={() => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }} onBack={() => { setDone(readDone()); setScreen("hub"); }} />
     </Suspense>
   );
   if (screen === "play" && dfn && dfn.kind === "foot") return (

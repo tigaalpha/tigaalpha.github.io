@@ -1837,6 +1837,23 @@ function buildGun(id: string): THREE.Group {
     box(0.2, 0.17, 0.4, steel, 0, 0, -0.2); for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) { const x = (c - 1) * 0.062, y = (r - 0.5) * 0.07; cyl(0.026, 0.026, 0.48, dark, x, y, -0.36); cyl(0.02, 0.02, 0.06, GLOW(0xffd24a), x, y, -0.58); cone(0.02, 0.05, GLOW(0xff6a2a), x, y, -0.62); }
     box(0.22, 0.02, 0.4, white, 0, 0.095, -0.2); box(0.02, 0.1, 0.34, GLOW(0xffd24a), 0.105, 0.0, -0.2); box(0.02, 0.1, 0.34, GLOW(0xffd24a), -0.105, 0.0, -0.2); handle(0.0, 0.16); box(0.04, 0.1, 0.06, grip, 0, -0.14, -0.3, -0.1); box(0.05, 0.06, 0.1, dark, 0, 0.12, -0.15); sph(0.018, GLOW(0xff3a3a), 0, 0.15, -0.15);
   }
+  if (["pistol","rifle","laser"].includes(id)) {
+    const pulse=GLOW(id==="laser"?0xff5777:0x53edff);
+    const trim=MAT(0xf7bf64,{metalness:.42,roughness:.24});
+    const h=id==="pistol" ? .06 : .078;
+    for (const side of [-1,1]) {
+      const plate=box(.023,.078,.237,white,.041*side,.015,-.108);
+      plate.rotation.z=-side*.18;
+      box(.008,.022,.17,steel,.055*side,.019,-.092);
+      box(.009,.007,.12,pulse,.056*side,.019,-.092);
+      box(.012,.023,.19,trim,.031*side,h-.017,-.09);
+    }
+    tor(.035,.007,steel,0,h+.032,-.10);
+    tor(.029,.002,pulse,0,h+.032,-.10);
+    sph(.004,pulse,0,h+.032,-.10);
+    box(.061,.054,.02,carbon,0,.016,.037);
+    for(let j=-1;j<=1;j++)box(.009,.022,.004,pulse,j*.015,.016,.049);
+  }
   g.traverse(o => { (o as any).frustumCulled = false; });
   return g;
 }
@@ -1880,14 +1897,49 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   const flash = new THREE.PointLight(0xffd080, 0, 14); scene.add(flash);
 
   /* ground and the level kit */
-  const asphalt = canvasTex(256, 256, g => { g.fillStyle = "#3b3640"; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 1800, 0.2); g.strokeStyle = "rgba(230,200,90,.55)"; g.lineWidth = 3; g.setLineDash([22, 18]); g.beginPath(); g.moveTo(128, 0); g.lineTo(128, 256); g.stroke(); }, 22);
+  // Bake all panel seams and running lights into the existing texture passes.
+  const light = "#" + (LV?.tint ?? 0x56edff).toString(16).padStart(6,"0");
+  const asphalt = canvasTex(512,512,g=>{
+    const steel=g.createLinearGradient(0,0,390,512);
+    steel.addColorStop(0,"#506784"); steel.addColorStop(.52,"#31445f"); steel.addColorStop(1,"#22334a");
+    g.fillStyle=steel; g.fillRect(0,0,512,512);
+    noise(g,512,512,5600,.16);
+    for(let y=0;y<512;y+=256) for(let x=0;x<512;x+=256){
+      g.strokeStyle="#091526";g.lineWidth=6;g.strokeRect(x+2,y+2,252,252);
+      g.strokeStyle="#859fb6";g.lineWidth=2;g.strokeRect(x+6,y+6,244,244);
+      for(let i=0;i<4;i++){
+        g.fillStyle="#142237";g.fillRect(x+25+i*14,y+24,7,30);
+        g.fillStyle=light;g.fillRect(x+24+i*14,y+230,10,4);
+      }
+      g.fillStyle="#9fbaca";g.fillRect(x+215,y+218,18,7);
+    }
+  },10);
   const moss = canvasTex(256, 256, g => { g.fillStyle = "#1d3a2c"; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 2600, 0.3); for (let i = 0; i < 90; i++) { g.fillStyle = "rgba(" + (60 + (i % 5) * 30) + ",255," + (150 + (i % 3) * 40) + ",.16)"; g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 5, 0, 7); g.fill(); } }, 14);
   const hx = (n: number) => "#" + n.toString(16).padStart(6, "0"), AUTO = LV && LV.auto ? LV.auto : null;
   const KITC: Record<string, string> = { auto: hx(TH ? TH.ground : 0x666666), desert: "#7a5030", ice: "#6f90b0", lava: "#2c1a16", ruins: "#3c3a4c", gas: "#6a4a7a", belt: "#4a5a6a", sun: "#8a5a20" }, KITW: Record<string, number> = { auto: TH ? TH.wall : 0x333344, jungle: 0x0c2a1c, desert: 0x4a2a14, ice: 0x2a4a68, lava: 0x1a0c08, ruins: 0x1c1830, gas: 0x2a1a4a, belt: 0x1a2a3c, sun: 0x4a2008 };
   const kitTex = canvasTex(256, 256, g => { g.fillStyle = KITC[KIT] || "#444"; g.fillRect(0, 0, 256, 256); noise(g, 256, 256, 2400, 0.32); for (let i = 0; i < 60; i++) { g.fillStyle = KIT === "lava" ? "rgba(255," + (80 + (i % 4) * 30) + ",20,.18)" : "rgba(255,255,255,.07)"; g.beginPath(); g.arc(Math.random() * 256, Math.random() * 256, 2 + Math.random() * 6, 0, 7); g.fill(); } }, 14);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2 + 4, ARENA * 2 + 4), new THREE.MeshStandardMaterial({ map: KIT ? (JUNGLE ? moss : kitTex) : asphalt, color: TH ? TH.ground : 0xffffff, roughness: 0.92, metalness: 0.05 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(ARENA * 2 + 4, ARENA * 2 + 4), new THREE.MeshStandardMaterial({ map: KIT ? (JUNGLE ? moss : kitTex) : asphalt, color: KIT && TH ? TH.ground : 0xffffff, roughness: KIT ? .92 : .63, metalness: 0.05 })); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
   const crateTex = canvasTex(128, 128, g => { g.fillStyle = "#5a5648"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 500, 0.25); g.fillStyle = "#d4a93a"; for (let i = -2; i < 8; i++) { g.save(); g.translate(i * 24, 0); g.rotate(-0.6); g.fillRect(0, -10, 10, 220); g.restore(); } g.fillStyle = "rgba(20,20,24,.5)"; g.fillRect(0, 0, 128, 16); }, 1);
-  const wallTex = canvasTex(256, 128, g => { g.fillStyle = "#33303a"; g.fillRect(0, 0, 256, 128); noise(g, 256, 128, 900, 0.18); g.fillStyle = "rgba(255,170,80,.7)"; for (let i = 0; i < 18; i++) g.fillRect(8 + (i % 6) * 40, 14 + Math.floor(i / 6) * 34, 16, 20); }, 1);
+  const wallTex = canvasTex(1024,512,g=>{
+    const cladding=g.createLinearGradient(0,0,0,512);
+    for(const [at,col] of [[0,"#08162b"],[.12,"#415779"],[.18,"#0c1828"],[.72,"#304366"],[1,"#111928"]] as const) cladding.addColorStop(at,col);
+    g.fillStyle=cladding;g.fillRect(0,0,1024,512);
+    for(let x=0;x<1024;x+=256){
+      g.fillStyle="#091426";g.fillRect(x,0,32,512);
+      g.fillRect(x+42,111,200,134);
+      for(let i=0;i<5;i++){
+        g.fillStyle=i===3?"#ffd79b":"#699abc";
+        g.fillRect(x+51+i*37,126,30,73);
+        g.fillStyle="#35526b";g.fillRect(x+51+i*37,205,30,25);
+      }
+      g.fillStyle=light;g.shadowColor=light;g.shadowBlur=18;
+      g.fillRect(x+10,18,7,356);g.fillRect(x+45,265,195,6);g.fillRect(x+45,45,195,9);
+      g.shadowBlur=0;g.fillStyle="#9daec5";g.font="bold 48px monospace";g.fillText("0"+(1+x/256),x+52,373);
+      g.fillStyle="#0d1a2d";for(let i=0;i<6;i++)g.fillRect(x+145,318+i*11,88,7);
+      g.fillStyle="#e0aa55";g.fillRect(x+35,460,206,10);
+    }
+  });
+  wallTex.repeat.x=3;
   const rockTex = canvasTex(128, 128, g => { g.fillStyle = "#3a4a40"; g.fillRect(0, 0, 128, 128); noise(g, 128, 128, 900, 0.3); g.fillStyle = "rgba(90,255,190,.25)"; for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(Math.random() * 128, Math.random() * 128, 2 + Math.random() * 4, 0, 7); g.fill(); } }, 1);
   const boxMat = new THREE.MeshStandardMaterial({ map: KIT ? (JUNGLE ? rockTex : kitTex) : crateTex, roughness: 0.8, metalness: 0.2 });
   const levelGroup = new THREE.Group(); scene.add(levelGroup);
@@ -1902,7 +1954,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
     hzMesh.length = 0;
     while (levelGroup.children.length) levelGroup.remove(levelGroup.children[0]);
     for (const b of boxes) { const m = new THREE.Mesh(new THREE.BoxGeometry(b.w, b.h, b.d), boxMat); m.position.set(b.x, b.h / 2, b.z); m.castShadow = true; m.receiveShadow = true; levelGroup.add(m); }
-    const wm = new THREE.MeshStandardMaterial({ map: wallTex, color: TH ? TH.wall : 0xffffff, roughness: 0.85 }); const H = 9, L = ARENA + 1;
+    const wm = new THREE.MeshStandardMaterial({ map: wallTex, color: 0xffffff, emissiveMap:wallTex, emissive:0x546476, roughness: 0.62 }); const H = 9, L = ARENA + 1;
     for (const [x, z, w, d] of [[0, -L, L * 2, 1], [0, L, L * 2, 1], [-L, 0, 1, L * 2], [L, 0, 1, L * 2]] as number[][]) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, H, d), wm); m.position.set(x, H / 2, z); m.receiveShadow = true; levelGroup.add(m); }
     for (let i = 0; i < 8; i++) { const a = i / 8 * Math.PI * 2, lp = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.12, 6, 6), MAT(0x222226)); lp.position.set(Math.cos(a) * 27, 3, Math.sin(a) * 27); levelGroup.add(lp); const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.3, 8, 6), GLOW(0xffd080)); bulb.position.set(Math.cos(a) * 27, 6.1, Math.sin(a) * 27); levelGroup.add(bulb); }
     for (const h of hz) { const m = new THREE.Mesh(new THREE.CircleGeometry(h.r, 28), new THREE.MeshBasicMaterial({ color: h.col, transparent: true, opacity: 0.2, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); m.rotation.x = -Math.PI / 2; m.position.set(h.x, 0.04, h.z); levelGroup.add(m); hzMesh.push({ m, h }); }

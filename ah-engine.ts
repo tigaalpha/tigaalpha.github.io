@@ -164,6 +164,26 @@ export const noInput = (): Input => ({ mx: 0, mz: 0, lookX: 0, lookY: 0, fire: f
 
 export const WORDER: WeaponId[] = ["pistol", "rifle", "laser", "shotgun", "arc", "beam", "pulsar", "storm", "cryo", "nova", "rail", "launcher", "salvo", "rpg"];
 const rushingNow = (e: Enemy) => behOf(e.kind) === "charger" && (e.rush || 0) > 0;
+// Both direct and splash hits advance the same chain. No wallet rewards.
+export function registerChain(s: State) {
+  s.streak++;
+  s.best = Math.max(s.best,s.streak);
+  if (s.streak % 5 === 0) s.p.shield = Math.min(50,s.p.shield+10);
+}
+
+export function threatBearing(s: State) {
+  let nearest = 22, angle:number|null = null;
+  for(const e of s.enemies) {
+    if(e.dead || e.hp<=0) continue;
+    const dx=e.x-s.p.x,dz=e.z-s.p.z,d=Math.hypot(dx,dz);
+    if(d>=nearest) continue;
+    const a=Math.atan2(dx,-dz)+s.p.yaw;
+    if(Math.cos(a)>.76) continue;
+    nearest=d; angle=Math.round(Math.atan2(Math.sin(a),Math.cos(a))*180/Math.PI);
+  }
+  return angle;
+}
+
 export function setWeapon(s: State, w: WeaponId) { if (s.weapon === w || !s.owned[w]) return; s.weapon = w; s.reload = 0; s.cd = 0.25; s.ev.push({ k: "swap", w }); }
 function startReload(s: State) { const a = s.ammo[s.weapon], W = WEAPONS[s.weapon]; if (s.reload > 0 || a.mag >= W.mag || a.res <= 0) return; s.reload = W.reload; s.ev.push({ k: "reload" }); }
 export function fullReload(s: State) { for (const k of Object.keys(WEAPONS) as WeaponId[]) { s.ammo[k].mag = WEAPONS[k].mag; s.ammo[k].res = Math.max(s.ammo[k].res, WEAPONS[k].mag * 2); } s.reload = 0; }
@@ -186,7 +206,7 @@ function explode(s: State, x: number, y: number, z: number, R = BOOM_R, D = 130,
   for (const e of s.enemies) {
     if (e.dead !== 0) continue; const d = Math.hypot(e.x - x, e.z - z); if (d > R + ALIENS[e.kind].r) continue;
     const dmg = D * mul * Math.max(0.25, 1 - d / (R + 1)) * (1 + s.boost); e.hp -= dmg; e.flash = 0.15; any = true; s.ev.push({ k: "hit", x: e.x, y: 1, z: e.z, n: dmg, a: e.kind });
-    if (e.hp <= 0) { e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); s.streak++; s.best = Math.max(s.best, s.streak); s.score += Math.round(ALIENS[e.kind].score * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: "kill", x: e.x, z: e.z, w: e.kind }); }
+    if (e.hp <= 0) { e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); registerChain(s); s.score += Math.round(ALIENS[e.kind].score * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: "kill", x: e.x, z: e.z, w: e.kind }); }
   }
   if (any) s.hitsLanded++;
   const dp = Math.hypot(s.p.x - x, s.p.z - z); if (dp < R * 0.7) hurtPlayer(s, (18 * (1 - dp / (R * 0.7)) + 4) * (R > BOOM_R ? 1.2 : D < 100 ? 0.5 : 1), x, z);
@@ -211,7 +231,7 @@ const unowned = (s: State) => s.gunPool.filter(w => !s.owned[w]);
 function hurtAlien(s: State, e: Enemy, dmg: number, head: boolean, hy?: number) {
   const A = ALIENS[e.kind]; e.hp -= dmg; e.flash = 0.12; s.ev.push({ k: "hit", x: e.x, y: hy !== undefined ? hy : bodyY(e.kind), z: e.z, n: dmg, w: s.weapon, a: e.kind });
   if (e.hp <= 0 && e.dead === 0) {
-    e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); s.streak++; s.best = Math.max(s.best, s.streak); if (head) s.heads++;
+    e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); registerChain(s); if (head) s.heads++;
     s.score += Math.round(A.score * (head ? 1.5 : 1) * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: head ? "head" : "kill", x: e.x, z: e.z, w: e.kind });
     const r = rnd(s), un = unowned(s);
     if (un.length && r < 0.2) spawnPickup(s, un[0], e.x, e.z); else if (r < 0.32) spawnPickup(s, "ammo", e.x, e.z);
