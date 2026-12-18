@@ -1645,62 +1645,51 @@ export function dispPc(note, target) {
 }
 
 
-// V2 of autoCorrelate: identical algorithm + gates as the original above,
-// but ALSO returns the CLARITY ratio (autocorrelation peak vs lag-0 energy,
-// 0..1) so the caller can run piano-guard (isPianoLike) without a second
-// pass. f<0 means "no pitch", exactly like the original; clarity is null then.
+// Normalized square difference (McLeod). Compare only overlapping samples:
+// dividing by the energy of the full frame penalizes longer bass periods.
 export function autoCorrelateV2(buf, sampleRate) {
-  let SIZE = buf.length, rms = 0;
-  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
-  rms = Math.sqrt(rms / SIZE);
-  if (rms < 0.006) return { f: -1, clarity: null };
-  let r1 = 0, r2 = SIZE - 1; const thres = 0.2;
-  for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
-  for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
-  const b = buf.slice(r1, r2); SIZE = b.length;
-  if (SIZE < 8) return { f: -1, clarity: null };
-  const c = new Array(SIZE).fill(0);
-  for (let i = 0; i < SIZE; i++) for (let j = 0; j < SIZE - i; j++) c[i] += b[j] * b[j + i];
-  let d = 0; while (d < SIZE - 1 && c[d] > c[d + 1]) d++;
-  let maxval = -1, maxpos = -1;
-  for (let i = d; i < SIZE; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-  let T0 = maxpos;
-  if (T0 <= 0) return { f: -1, clarity: null };
-  const clarity = c[0] > 0 ? maxval / c[0] : 0;
-  if (clarity < 0.78) return { f: -1, clarity };   // same gate as the original
-  const x1 = c[T0 - 1] || 0, x2 = c[T0] || 0, x3 = c[T0 + 1] || 0;
-  const a = (x1 + x3 - 2 * x2) / 2, bb = (x3 - x1) / 2;
-  if (a) T0 = T0 - bb / (2 * a);
-  return { f: T0 ? sampleRate / T0 : -1, clarity };
+  const n = buf.length;
+  let energy = 0, sum = 0;
+  for (let i = 0; i < n; i++) {
+    sum += buf[i];
+    energy += buf[i] * buf[i];
+  }
+  const mean = sum / n;
+  energy -= sum * mean;
+  if (n < 8 || !(energy >= n * 0.006 ** 2)) return { f: -1, clarity: null };
+
+  // Discard the zero-lag lobe. A local maximum must have a sample on
+  // either side, and at least half a frame must still overlap.
+  const limit = Math.min(Math.floor(n / 2), Math.ceil(sampleRate / 27) + 1);
+  let overlap = 2 * energy, left = 1, mid = 1, crossed = false;
+  let period = 0, clarity = 0;
+  for (let lag = 1; lag <= limit; lag++) {
+    overlap -= (buf[lag - 1] - mean) ** 2 + (buf[n - lag] - mean) ** 2;
+    let diff = 0;
+    for (let i = lag; i < n; i++) {
+      const delta = buf[i] - buf[i - lag];
+      diff += delta * delta;
+    }
+    const right = overlap > 0 ? 1 - diff / overlap : 0;
+    if (mid < 0) crossed = true;
+    if (crossed && mid > left && mid >= right && mid > 0) {
+      const offset = (right - left) / (2 * (2 * mid - left - right));
+      const peak = Math.min(1, mid + (right - left) * offset / 4);
+      // Prefer the first comparable peak over later multiples of the period.
+      if (peak > clarity + 0.015 || (clarity < 0.78 && peak > clarity)) {
+        clarity = peak;
+        period = lag - 1 + offset;
+        if (clarity >= 0.985) break;
+      }
+    }
+    left = mid;
+    mid = right;
+  }
+  return { f: clarity >= 0.78 ? sampleRate / period : -1, clarity };
 }
 
 export function autoCorrelate(buf, sampleRate) {
-  let SIZE = buf.length, rms = 0;
-  for (let i = 0; i < SIZE; i++) rms += buf[i] * buf[i];
-  rms = Math.sqrt(rms / SIZE);
-  if (rms < 0.006) return -1; // sensitivity: lower gate so soft/light key presses still register
-  let r1 = 0, r2 = SIZE - 1; const thres = 0.2;
-  for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]) < thres) { r1 = i; break; }
-  for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]) < thres) { r2 = SIZE - i; break; }
-  const b = buf.slice(r1, r2); SIZE = b.length;
-  if (SIZE < 8) return -1;
-  const c = new Array(SIZE).fill(0);
-  for (let i = 0; i < SIZE; i++) for (let j = 0; j < SIZE - i; j++) c[i] += b[j] * b[j + i];
-  let d = 0; while (d < SIZE - 1 && c[d] > c[d + 1]) d++;
-  let maxval = -1, maxpos = -1;
-  for (let i = d; i < SIZE; i++) if (c[i] > maxval) { maxval = c[i]; maxpos = i; }
-  let T0 = maxpos;
-  if (T0 <= 0) return -1;
-  // CLARITY GATE: how strongly the signal repeats at its own best period, normalized
-  // by its energy at lag 0. A clean piano note self-correlates near 1.0; unpitched
-  // sound (room noise, speech, a cough) has no stable period and scores much lower.
-  // This is what actually stops the detector from "hearing" a note in silence/noise —
-  // the RMS gate above only checks loudness, not whether the sound is tonal at all.
-  if (c[0] <= 0 || maxval / c[0] < 0.78) return -1; // loosened further so light/soft presses still clear this gate
-  const x1 = c[T0 - 1] || 0, x2 = c[T0] || 0, x3 = c[T0 + 1] || 0;
-  const a = (x1 + x3 - 2 * x2) / 2, bb = (x3 - x1) / 2;
-  if (a) T0 = T0 - bb / (2 * a);
-  return T0 ? sampleRate / T0 : -1;
+  return autoCorrelateV2(buf, sampleRate).f;
 }
 
 export function hasFormantSpike(db, sampleRate, fftSize, f0) {
@@ -1808,8 +1797,12 @@ export function detectPolyNotes(mag, sampleRate, fftSize) {
   //     But if its OWN fundamental bin is clearly present, it's a real (often octave-doubled) note
   //     that just happens to sit on a ghost interval — keep it, mirroring the fundamental-strength
   //     check filter (b) already uses below, instead of discarding it on salience alone.
+  // An octave shares the lower note’s second partial. Require both weak
+  // salience and weak fundamental before treating it as an overtone.
   let kept = cands.filter(c => !cands.some(o =>
-    o.m < c.m && o.s > c.s * 1.6 && GHOST.includes(c.m - o.m) && (fund[c.m] || 0) < 0.45 * (fund[o.m] || 0)));
+    o.m < c.m && GHOST.includes(c.m - o.m) &&
+    o.s > c.s * (c.m - o.m === 12 ? 1.35 : 1.6) &&
+    fund[c.m] < (c.m - o.m === 12 ? 0.68 : 0.45) * fund[o.m]));
   // (b) subharmonic ghost: a LOWER candidate whose own fundamental is barely there, sitting a
   //     harmonic interval below a real note (it's that note's even-harmonic echo) → drop it.
   //     A genuinely-played bass note keeps a strong fundamental, so it survives.
