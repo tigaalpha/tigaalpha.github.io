@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <script>/* the old addresses send visitors to the main domain, INCLUDING an OAuth return: sign-in always starts on www.tigaalpha.com (the code verifier lives in that origin's storage), so a "?code=" that Supabase sends back to the old Site URL only completes when forwarded here */try{var h=location;if(h.hostname==="tigaalpha.github.io"||h.hostname==="tigaalpha-github-io.vercel.app"){h.replace("https://www.tigaalpha.com"+h.pathname+h.search+h.hash)}}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#faf9f5" />
+    <meta name="theme-color" content="#f6faff" />
     <!-- Block Google Translate (and Chrome's built-in page translation).
          The app ships its own th/en/zh i18n, so machine translation is
          redundant — and worse, it is actively harmful: Google Translate
@@ -24,6 +24,20 @@
          mode will otherwise algorithmically darken it. The app's own CSS sets
          color-scheme per theme afterwards and overrides this. -->
     <meta name="color-scheme" content="light" />
+    <script>
+      try {
+        var oldMode = localStorage.getItem('tiga-academy-theme');
+        if (oldMode) {
+          localStorage.setItem('tg_mode', oldMode);
+          localStorage.removeItem('tiga-academy-theme');
+        }
+        document.documentElement.dataset.theme = localStorage.getItem('tg_mode') === 'dark' ? 'dark' : 'light';
+        if (document.documentElement.dataset.theme === 'dark') {
+          document.querySelector('meta[name="theme-color"]').content = '#080e22';
+          document.querySelector('meta[name="color-scheme"]').content = 'dark';
+        }
+      } catch(e) {}
+    </script>
     <meta name="description" content="TIGA ALPHA แอปสอนเปียโน AI ผลงานคนไทย เรียนเปียโนออนไลน์กับครู AI ได้ 11 ภาษา ไทย อังกฤษ จีนกลาง อาหรับ ญี่ปุ่น รัสเซีย และอีก 5 ภาษา ใช้แพ็กเกจพรีเมียมฟรี 7 วัน จากนั้นเดือนละ 799 บาท" />
     <link rel="canonical" href="https://www.tigaalpha.com/" />
     <meta property="og:type" content="website" />
@@ -67,41 +81,24 @@
          fades them out once React has actually rendered. Nothing here is
          interactive on purpose: showing a piano that cannot be played yet
          would be a worse lie than showing that we are getting ready. */
-      #boot {
-        position: fixed; inset: 0; z-index: 9999;
-        display: flex; flex-direction: column; align-items: center; justify-content: center;
-        gap: 22px; background: #faf9f5; color: #1a1a1a;
-        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
-        transition: opacity .28s ease;
-      }
-      #boot.gone { opacity: 0; pointer-events: none; }
-      #boot .mark {
-        font-size: 40px; font-weight: 700; letter-spacing: .22em;
-        padding-left: .22em; /* balance the trailing letter-space */
-      }
-      #boot .say { font-size: 14px; opacity: .62; letter-spacing: .01em; }
-      #boot .bar {
-        width: 152px; height: 3px; border-radius: 3px; overflow: hidden;
-        background: rgba(26,26,26,.1);
-      }
-      #boot .bar i {
-        display: block; height: 100%; width: 40%; border-radius: 3px;
-        background: #1a1a1a; animation: bootslide 1.15s ease-in-out infinite;
-      }
-      @keyframes bootslide {
-        0%   { transform: translateX(-105%) }
-        100% { transform: translateX(305%) }
-      }
-      @media (prefers-reduced-motion: reduce) {
-        #boot .bar i { animation: none; width: 100%; opacity: .35 }
-      }
-      @media (prefers-color-scheme: dark) {
-        html, body, #root, #boot { background: #14110f; }
-        #boot { color: #f5f0ed; }
-        #boot .bar { background: rgba(245,240,237,.14); }
-        #boot .bar i { background: #f5f0ed; }
-      }
-    </style>
+      html {--sky:#f6faff;--type:#102344;--aura:#78d7e980;--shine:#007779}
+      html[data-theme=dark]{--sky:#080e22;--type:#f8faff;--aura:#5240e080;--shine:#46fff7;color-scheme:dark}
+      html,body,#root {margin:0;background:var(--sky)}
+      .tiga-load {position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;
+        gap:clamp(10px,2.5vh,24px);font-family:system-ui,sans-serif;color:var(--type);
+        background:radial-gradient(ellipse at 50% 42%,var(--aura),transparent 65%),var(--sky);transition:opacity .28s}
+      #boot.gone {opacity:0;pointer-events:none}
+      .tiga-load .portrait {width:min(54vw,36vh,250px);aspect-ratio:1;border-radius:50%;border:3px solid #e6bd75;
+        box-shadow:0 0 0 7px #ffffff55,0 0 0 8px #eac57999,0 15px 60px var(--aura);
+        background:url('./bundle/day-CcA_cIu_.webp') 44% 46% / 235% auto}
+      html[data-theme=dark] .tiga-load .portrait {background-image:url('./bundle/night-PmkFPtWV.webp');border-color:var(--shine)}
+      .tiga-load .mark {font-size:clamp(22px,5vw,38px);font-weight:800;letter-spacing:.14em}
+      .tiga-load .say {font-size:14px;text-align:center;max-width:92vw}
+      .tiga-load .bar {width:min(52vw,220px);height:5px;overflow:hidden;border-radius:10px;background:#879ab83d}
+      .tiga-load .bar i {display:block;width:35%;height:100%;border-radius:inherit;background:var(--shine);animation:bootslide 1.2s ease-in-out infinite alternate}
+      @keyframes bootslide {to{transform:translateX(186%)}}
+      @media(prefers-reduced-motion:reduce){.tiga-load .bar i{animation:none;width:100%}}
+        </style>
       <!-- Google tag (gtag.js) — Consent Mode v2: analytics and ad storage denied until the visitor chooses in the banner (public/ga.js); measured only on the real domain -->
     <!-- verification: google-site-verification, msvalidate.01, baidu-site-verification — add the real code when it exists; do not invent one -->
     <script defer src="https://www.googletagmanager.com/gtag/js?id=G-5JW3ZGS88V"></script>
@@ -117,15 +114,25 @@
     </script>
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.tigaalpha.com/#org","name":"TIGA ALPHA","url":"https://www.tigaalpha.com/","logo":{"@type":"ImageObject","url":"https://www.tigaalpha.com/og-card.png"},"image":"https://www.tigaalpha.com/og-card.png","description":"TIGA ALPHA is a Thai high-tech AI education company that makes an AI piano teaching app teaching in 11 languages: Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more.","foundingLocation":{"@type":"Place","name":"Thailand"},"areaServed":"Worldwide","knowsLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"founder":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"sameAs":["https://www.tigastudio.net/","https://www.tigaalpha.com/"]},{"@type":"WebSite","@id":"https://www.tigaalpha.com/#site","url":"https://www.tigaalpha.com/","name":"TIGA ALPHA","inLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"publisher":{"@id":"https://www.tigaalpha.com/#org"}},{"@type":["SoftwareApplication","WebApplication"],"@id":"https://www.tigaalpha.com/#app","name":"TIGA ALPHA","applicationCategory":"EducationalApplication","applicationSubCategory":"AI piano teaching app","operatingSystem":"Web browser (Android, iOS, Windows, macOS)","browserRequirements":"Requires a modern web browser with JavaScript","url":"https://www.tigaalpha.com/","image":"https://www.tigaalpha.com/og-card.png","inLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"countryOfOrigin":{"@type":"Country","name":"Thailand"},"description":"TIGA ALPHA is an AI piano teaching app made in Thailand: learn piano online with an AI teacher in 11 languages (Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more). Founded by Teacher Aum, a piano teacher with 20 years of experience.","keywords":"piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course","featureList":["AI piano teacher that explains and plays the answer on the keyboard","Teaches in 11 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German","Play-along songs, scales, chords and a learning pathway","Sight-reading and ear training","Works with on-screen keys, a real piano via microphone, or a MIDI piano"],"creator":{"@id":"https://www.tigaalpha.com/#org"},"publisher":{"@id":"https://www.tigaalpha.com/#org"},"author":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"offers":[{"@type":"Offer","name":"Premium (7-day free trial)","price":"0","priceCurrency":"THB","eligibleDuration":{"@type":"QuantitativeValue","value":7,"unitCode":"DAY"},"description":"Premium free for 7 days, then US$24.99 per month (799 THB in the Thai app, 176 CNY in the Chinese app)","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"Premium (Thai app)","price":"799","priceCurrency":"THB","description":"Premium free for 7 days, then 799 THB per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"799","priceCurrency":"THB","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}},{"@type":"Offer","name":"Premium (English and every other app language)","price":"24.99","priceCurrency":"USD","description":"Premium free for 7 days, then US$24.99 per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"24.99","priceCurrency":"USD","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}},{"@type":"Offer","name":"Premium (Chinese app)","price":"176","priceCurrency":"CNY","description":"Premium free for 7 days, then 176 CNY per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"176","priceCurrency":"CNY","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}}]},{"@type":"Person","@id":"https://www.tigaalpha.com/#teacher-aum","name":"Teacher Aum","alternateName":["ครูอั้ม","Aum 老师"],"jobTitle":"Founder & CEO, TIGA ALPHA","description":"Founder and CEO of TIGA ALPHA. Piano teacher with 20 years of experience.","worksFor":{"@id":"https://www.tigaalpha.com/#org"},"affiliation":{"@id":"https://www.tigastudio.net/#organization"},"knowsAbout":["Piano teaching","Music education","AI piano teaching"],"knowsLanguage":["th","en","zh"],"nationality":{"@type":"Country","name":"Thailand"}},{"@type":["EducationalOrganization","LocalBusiness"],"@id":"https://www.tigastudio.net/#organization","name":"TIGA Studio","url":"https://www.tigastudio.net/","telephone":"+66-84-111-9531","address":{"@type":"PostalAddress","streetAddress":"หมู่บ้านเมืองเอกรังสิต โครงการ 4","addressLocality":"Rangsit","addressRegion":"Pathum Thani","addressCountry":"TH"},"founder":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"sameAs":["https://www.tiktok.com/@tiga.piano_studio","https://www.youtube.com/@tiga.studio"]},{"@type":"WebPage","@id":"https://www.tigaalpha.com/#webpage","url":"https://www.tigaalpha.com/","name":"TIGA ALPHA — แอปสอนเปียโน AI เรียนเปียโนออนไลน์ 11 ภาษา","inLanguage":"th","isPartOf":{"@id":"https://www.tigaalpha.com/#site"},"about":{"@id":"https://www.tigaalpha.com/#app"},"publisher":{"@id":"https://www.tigaalpha.com/#org"},"primaryImageOfPage":"https://www.tigaalpha.com/og-card.png"}]}</script>
     <script src="./ga.js" defer></script>
-  <script type="module" crossorigin src="./bundle/index.template-BoO51rP-.js"></script>
-  <link rel="stylesheet" crossorigin href="./bundle/index-D7mCMFyK.css">
+  <script type="module" crossorigin src="./bundle/index.template-PKroy33Z.js"></script>
+  <link rel="stylesheet" crossorigin href="./bundle/index-TBwgRB-O.css">
 </head>
   <body>
-    <div id="boot">
-      <div class="mark">TIGA</div>
+    <div id="boot" class="tiga-load" role="status">
+      <div class="portrait" aria-hidden="true"></div>
+      <div class="mark">TIGA ALPHA</div>
       <div class="bar"><i></i></div>
       <div class="say">กำลังเตรียมเปียโนให้คุณ</div>
     </div>
+    <script>
+      (function(){
+        var lang = navigator.language.split('-')[0];
+        try { lang = localStorage.getItem('tg_lang_hint') || lang; } catch(e) {}
+        var words = {th:'กำลังเตรียมเปียโนให้คุณ',en:'Preparing your piano',zh:'正在准备钢琴',ja:'ピアノを準備中',ko:'피아노 준비 중',ru:'Готовим пианино',hi:'पियानो तैयार हो रहा है',es:'Preparando tu piano',fr:'Préparation du piano',ar:'جارٍ تجهيز البيانو',de:'Klavier wird vorbereitet'};
+        document.documentElement.dataset.loadText = words[lang] || words.en;
+        document.querySelector('#boot .say').textContent = document.documentElement.dataset.loadText;
+      })();
+    </script>
     <div id="root"></div>
 
     <noscript>
