@@ -68,6 +68,8 @@ const opKey = (model, pose, yaw) => `${ART_KEY}|op|${model}|${pose}|${yaw}`;
 const petKey = (species, lv, sad) => `${ART_KEY}|pet|${species}|${lv}|${sad ? 1 : 0}`;
 import { AnswerReveal } from "./note-reveal";
 import { FpvVisor, FpvFightHands } from "./fpv";
+import { NoteBreak } from "./arena-training";
+import { nextForm, recommendTier } from "./arena-rules";
 import { GamePowerBar, PowerSheet, usePlayDrain } from "./game-power-ui";
 import { enterGame, COST as POWER_COST } from "./game-power";
 import { learnedTopics, readDone } from "./quiz-quest";
@@ -1228,7 +1230,7 @@ function LiveLazyHead({ model, rootRef }) {
 }
 
 export const PvpPage = memo(function PvpPage({
-  lang, charModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null,
+  learner = "guest", lang, charModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null,
   ownedModels = null, onPickModel = null, onOpenShop = null, modelCost = null, adminTier = 0,
 }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -1300,6 +1302,11 @@ export const PvpPage = memo(function PvpPage({
   }, [phase, ahOpen, advOpen, raOpen]);
   const [rpgTick, setRpgTick] = useState(0);   // re-reads the robot's level after a fight or a point spent
   const [tierIdx, setTierIdx] = useState(() => { try { const v = parseInt(localStorage.getItem("tg_pvp_tier") || "3", 10); return v >= 0 && v < BOT_TIERS.length ? v : 3; } catch (e) { return 3; } });
+  const [lesson,setLesson] = useState(false);
+  const [rest,setRest] = useState(false);
+  const formKey = "tg_arena_form_" + learner;
+  const [trained,setTrained] = useState(() => { try { return !!localStorage.getItem(formKey+"_trained"); } catch { return false; } });
+  const closeLesson = () => { setLesson(false); setTrained(true); try { localStorage.setItem(formKey+"_trained","1"); } catch {} };
   const pickTier = (i) => { setTierIdx(i); try { localStorage.setItem("tg_pvp_tier", String(i)); } catch (e) {} };
   // the lobby's own throwaway timers, cleared if the page goes away under them
   const lobbyTimers = useRef([]);
@@ -1378,7 +1385,7 @@ export const PvpPage = memo(function PvpPage({
   // GAME POWER: a fight costs power, which only learning earns (game-power.ts). blockedFight() is the check that runs BEFORE the screen goes full size.
   const [powerSheet, setPowerSheet] = useState<any>(null);
   const blockedFight = () => { if (enterGame(POWER_COST.fight, adminTier)) return false; setPowerSheet({ need: POWER_COST.fight }); return true; };
-  usePlayDrain(phase === "fight", adminTier, () => { setPhase("lobby"); setPowerSheet({ need: 1 }); });   // power is play time: it runs out mid-fight, the fight ends and the learn pop-up opens
+  usePlayDrain(phase === "fight" && !rest, adminTier, () => setRest(true));
   const startFight = (kind, t, name, friend) => {
     if (!enterGame(POWER_COST.fight, adminTier)) { setPowerSheet({ need: POWER_COST.fight }); return; }
     enterFs();
@@ -1532,6 +1539,17 @@ export const PvpPage = memo(function PvpPage({
       return;
     }
 
+    if (!wasWeekly && !wasGhost && !wasRival && res.oppKind === "bot") {
+      const index = BOT_TIERS.findIndex(t => t.key === res.tier?.key);
+      if (index >= 0) {
+        let prior = null;
+        try { prior = JSON.parse(localStorage.getItem(formKey) || "null"); } catch {}
+        const form = nextForm(prior,index,res.win,res.correct,res.asked);
+        res.suggest = recommendTier(form,BOT_TIERS.length);
+        res.easier = res.suggest != null && res.suggest < index;
+        try { localStorage.setItem(formKey,JSON.stringify(form)); } catch {}
+      }
+    }
     res.weeklyWin = wasWeekly && res.win;
     if (wasRival) res.rivalMatch = true;
     res.newDailyBest = bumpDailyBest(res.score);
@@ -1590,20 +1608,20 @@ export const PvpPage = memo(function PvpPage({
     if (onReward) onReward(xp, coins, res);
     res.spGained = gained;
     if (playUi) playUi(won ? "reward" : "click");
-  }, [myCls, me, squadUsed, onReward, playUi, gauntlet, isWeekly, weekly, isRival, rival, practiceMode, lang, isGhost, objectives]);
+  }, [formKey, myCls, me, squadUsed, onReward, playUi, gauntlet, isWeekly, weekly, isRival, rival, practiceMode, lang, isGhost, objectives]);
 
   /* ── lobby ── */
   if (phase === "lobby" && raOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>Robot Adventure 3D…</div>}>
-        <RobotAdventure3DPage lang={lang} me={me} adminTier={adminTier} onBack={() => setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <RobotAdventure3DPage learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
   if (phase === "lobby" && ahOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#07060c", color: "#ffb06a", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>👾 Alien Hunt…</div>}>
-        <AlienHuntPage lang={lang} me={me} adminTier={adminTier} onBack={() => setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <AlienHuntPage learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
@@ -1618,6 +1636,7 @@ export const PvpPage = memo(function PvpPage({
     const openDuels = (duels || []).filter(d => d.song_id === "arena");
     return (
       <div className="pvppage x3 pvplobby3" ref={lobbyRoot}>
+        {lesson && <NoteBreak lang={lang} robot={<CyberAvatar model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
         <div className="pvphdr">
           <button className="stgback" onClick={onBack} aria-label="back">←</button>
@@ -1645,7 +1664,17 @@ export const PvpPage = memo(function PvpPage({
         {/* ── the hero ── the robot, on its plinth in the room, and the few
             numbers that say who it is. Everything else scrolls up over it. */}
         <section className="pvphero">
+          <button className={"arena-learn"+(trained?" played":"")} onClick={()=>setLesson(true)}>♫ {T("ลองสู้ 60 วิ","60s training","60 秒训练")}</button>
           <SpaceStage variant="lobby" anchor={heroFig} scroller={lobbyRoot} gfx={gfx} />
+          <div className="arena-deck" aria-hidden="true">
+            <svg viewBox="0 0 500 500" fill="none" stroke="currentColor">
+              <circle cx="250" cy="250" r="172" strokeDasharray="1 6" strokeWidth="12"/>
+              <circle cx="250" cy="250" r="186"/>
+              <circle cx="250" cy="250" r="198" strokeDasharray="170 12 8 10 90 21" strokeWidth="5"/>
+              <circle cx="250" cy="250" r="212" strokeDasharray="14 32" strokeWidth="2"/>
+              <path d="M22 220V120L120 22H220M478 220V120L380 22H280M217 56L233 72H267L283 56Z" strokeWidth="2"/>
+            </svg>
+          </div>
           <div className={`pvphero-fig${squadUsed === "pet" ? " petonly" : ""}`} ref={heroFig} data-foot="0.018">
           <div className="pvptabs pvptabs-hero" role="tablist">
             {[["fight", T("สู้", "Fight", "对战")], ["friends", T("เพื่อน", "Friends", "好友")], ["me", T("หุ่นของฉัน", "My Robot", "我的机器人")]].filter(([k]) => k !== "friends" || PVP_FRIENDS_TAB).map(([k, lb]) => (
@@ -2071,6 +2100,12 @@ export const PvpPage = memo(function PvpPage({
             <div className="pvpres-sub">
               {T("ด่านที่ผ่าน", "Tiers cleared", "已通过关卡")}: {gs.cleared.length ? gs.cleared.map(k => tr3(BOT_TIERS.find(t => t.key === k) || {}, lang)).join(" → ") : "—"}
             </div>
+            {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={()=>setPowerSheet(null)}/>}
+            {!gs.complete && <button className="pvpghost" onClick={()=>{
+              if(blockedFight()) return;
+              setGauntletSummary(null); setPracticeMode(true);
+              startFight("bot",BOT_TIERS[gs.cleared.length],T("ซ้อมแก้มือ","Practice","练习"));
+            }}>{T("ซ้อมด่านที่แพ้ · ไม่คิดอันดับ","Retry unranked","练习本关")}</button>}
             {gs.complete && <div className="pvpres-flawless">🏆 {T("รวมโบนัสพิชิตครบแล้ว", "Full-clear bonus included", "已包含全通奖励")}</div>}
             <div className="pvpres-rew">
               <span>🪙 {gs.totals.coins}</span>
@@ -2114,6 +2149,9 @@ export const PvpPage = memo(function PvpPage({
             {result.win && CLASS_WIN_LINES[myCls] && (
               <div className="pvpres-line">"{tr3(myRank >= 6 ? CLASS_WIN_LINES[myCls].ult : CLASS_WIN_LINES[myCls].line, lang)}"</div>
             )}
+            {result.suggest != null && <button className="pvpghost" onClick={()=>{
+              pickTier(result.suggest); setPhase("lobby");
+            }}>{result.easier ? T("แพ้ติดกัน 2 รอบ · ลองระดับ","Two losses · Try tier","连续失利 · 尝试等级") : T("แม่นเกิน 85% สองรอบ · ลองระดับ","Over 85% twice · Try tier","连续两轮超过85% · 尝试等级")} {result.suggest+1}</button>}
             {result.rounds && (
               <div className="pvpres-rounds">
                 <span className={result.rounds.me > result.rounds.op ? "on" : ""}>{result.rounds.me}</span>
@@ -2203,7 +2241,7 @@ export const PvpPage = memo(function PvpPage({
           )}
           <div className="pvpres-btns">
             <button className="pvpghost" onClick={() => setPhase("lobby")}>{T("กลับสนาม", "Back to arena", "返回竞技场")}</button>
-            <button className="pvpghost" onClick={() => { if (!enterGame(POWER_COST.fight, adminTier)) { setPowerSheet({ need: POWER_COST.fight }); return; } enterFs(); setPhase("fight"); }}>{T("สู้อีกครั้ง", "Rematch", "再战")}</button>
+            <button className="pvpghost" onClick={() => { if (!enterGame(POWER_COST.fight, adminTier)) { setPowerSheet({ need: POWER_COST.fight }); return; } enterFs(); setPracticeMode(!!result.practice); setPhase("fight"); }}>{T("สู้อีกครั้ง", "Rematch", "再战")}</button>
           </div>
           {onShare && (
             <button className="pvpghost pvpshare" onClick={() => onShare(result)}>📤 {T("แชร์ผลการต่อสู้", "Share this fight", "分享战绩")}</button>
@@ -2215,13 +2253,15 @@ export const PvpPage = memo(function PvpPage({
 
   /* ── fight ── */
   return (
-    <ArenaFight
+    <>
+    {rest && <NoteBreak lang={lang} onResume={()=>setRest(false)} onExit={()=>{setRest(false); setGauntlet(null); setPracticeMode(false); setIsGhost(false); setIsRival(false); setIsWeekly(false); setPhase("lobby");}}/>}
+    <ArenaFight resting={rest}
       key={`${oppKind}-${tier.key}-${phase}-${gauntlet ? "g" + gauntlet.ix : "x"}`}
       lang={lang} me={me} gear={gear} myRank={myRank} tier={tier} sp={sp} squad={squadUsed}
       initHpFrac={gauntlet ? gauntlet.hpFrac : 1} colorway={colorway} practice={practiceMode}
       objectives={objectives}
       oppKind={oppKind} oppName={oppName} onDone={finish} onBack={() => setPhase("lobby")} playUi={playUi}
-    />
+    /></>
   );
 });
 
@@ -2642,7 +2682,7 @@ const X_MIN = 0.08, X_MAX = 0.92, GAP_MIN = 0.16;
 // budget; they only actually change when a pose or an angle does
 const Bot = memo(CyberAvatar);
 
-const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: myRankIn, tier, oppKind, oppName, onDone, onBack, playUi, initHpFrac = 1, sp = null, colorway = null, practice = false, objectives = [], squad = "both" }) {
+const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, myRank: myRankIn, tier, oppKind, oppName, onDone, onBack, playUi, initHpFrac = 1, sp = null, colorway = null, practice = false, objectives = [], squad = "both" }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
   /* the PvP graphics level (pvp-gfx.ts, the gear in the header) turns into the
      switches this fight runs on; a change applies live, with the clock held
@@ -2651,6 +2691,7 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
   const gfxPlan = useMemo(() => resolveGfx(gfx), [gfx]);
   const LITE_FIGHT = gfxPlan.liteFight;
   const PICS = LITE_FIGHT && FIGURES_OK;
+  const restRef = useRef(false); restRef.current = resting;
   const gfxHoldRef = useRef(false);                  // true while the graphics card is open: the fight's clock and the bot stand still
   /* ── who is fighting ──
      squad: "bot" the robot alone (no pet at all) · "pet" the pet alone, in the
@@ -2975,6 +3016,11 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
   const [freeSpecial, setFreeSpecial] = useState(false);
 
   const startedRef = useRef(Date.now());
+  useEffect(()=>{
+    if (!resting) return;
+    const since=Date.now();
+    return ()=>{startedRef.current+=Date.now()-since};
+  },[resting]);
   const doneRef = useRef(false);
   const hpRef = useRef({ me: MY_MAX * Math.max(0.001, Math.min(1, initHpFrac)), op: OP_MAX });
   const guardUntil = useRef(0), guardCd = useRef(0);
@@ -3000,7 +3046,13 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
   // answer of a fight never makes it on to the scoreboard
   const askedRef = useRef(0), correctRef = useRef(0);
   const timers = useRef([]);
-  const later = (fn, ms) => { const t = setTimeout(fn, ms); timers.current.push(t); return t; };
+  const later = (fn, ms) => {
+    const run = () => {
+      if (restRef.current) { timers.current.push(setTimeout(run, 200)); return; }
+      fn();
+    };
+    const t = setTimeout(run, ms); timers.current.push(t); return t;
+  };
   useEffect(() => () => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
   useEffect(() => { buffRef.current = buffs; }, [buffs]);
   useEffect(() => { graceRef.current = graceLeft; }, [graceLeft]);
@@ -3039,7 +3091,7 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
     const loop = (t) => {
       raf = requestAnimationFrame(loop);
       const dt = last ? t - last : 0; last = t;
-      if (dt <= 0 || dt > 250 || !liveRef.current || gfxHoldRef.current || hitstopRef.current > Date.now()) return;
+      if (dt <= 0 || dt > 250 || !liveRef.current || restRef.current || gfxHoldRef.current || hitstopRef.current > Date.now()) return;
       n++; sum += dt;
       if (n >= 90) {
         bad = sum / n > 31 ? bad + 1 : 0; n = 0; sum = 0;
@@ -3847,6 +3899,7 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
      you are open. That tail is what makes whiffing cost something, and it is
      the difference between a fight and a tapping contest. */
   function attack(act) {
+    if(restRef.current) return;
     attackRef.current = attack;
     if (phase !== "action" || doneRef.current || !liveRef.current) return;
     const A2 = actFor(act); if (!A2) return;
@@ -3996,7 +4049,7 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
       const now0 = Date.now();
       // HITSTOP: the frame a blow connects, nothing moves — not the fighters,
       // not the bot's brain, not the round clock. Everything resumes together.
-      if (hitstopRef.current > now0 || gfxHoldRef.current) return;
+      if (hitstopRef.current > now0 || restRef.current || gfxHoldRef.current) return;
       const dt = 0.06;
       /* The pet trails the robot at a fixed heel-distance, springing rather
          than snapping — a companion that matched position exactly would look
@@ -4295,7 +4348,7 @@ const ArenaFight = memo(function ArenaFight({ lang, me, gear: gearIn, myRank: my
     let el = 0;
     const id = setInterval(() => {
       if (doneRef.current) return;
-      if (!liveRef.current || gfxHoldRef.current) return;
+      if (!liveRef.current || restRef.current || gfxHoldRef.current) return;
       el += 100;
       /* the bar moves every 100ms but React only hears about whole seconds:
          this alone was 10 re-renders of the fight a second */

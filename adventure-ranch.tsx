@@ -1,3 +1,4 @@
+import { energyHold } from "./arena-training";
 /* Adventure: the Space Ranch (owner, 2026-10-13: "make the farming and animal level look like a farm game such as FarmVille, cartoon CG with cows and chickens, as its own separate level").
    A cheerful cartoon farm under a glass dome on a colony world: eight plots to plant, water and harvest, four pens of animals (cow, chicken, pig, sheep) that have to be fed
    and then give milk, eggs, bacon and wool, a barn that counts the food, and a delivery rocket that carries it to the hungry colony. Everything is drawn from code on one canvas
@@ -127,7 +128,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
       S.fact = Math.floor(S.t / 25) % FACTS.length;
       if (S.delivered >= S.quota && !S.won) { S.won = true; S.ended = true; sfx.play("win"); const stars = S.t <= 200 ? 3 : S.t <= 300 ? 2 : 1; setTimeout(() => onWin({ ranch: { delivered: Math.round(S.delivered), target: S.quota, secs: Math.round(S.t), stars }, kills: 0, cry: 8 + 4 * stars, loot: {}, mode: "ranch" }), 2000); }
     };
-    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
+    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
     (window as any).__advRanch = { state: () => ({ t: S.t, stock: S.stock, delivered: S.delivered, plots: S.plots.map((c: any) => ({ crop: c.crop, p: c.p, locked: !!c.locked })), dug: S.dug, cam: { ...camRef.current }, animals: S.animals.map((a: any) => ({ fed: a.fed, prog: a.prog })), houses: S.houses.map((h: any) => ({ b: h.b, own: h.own })), helpers: S.helpers.map((h: any) => ({ kind: h.kind, job: h.job })), won: S.won, target: S.quota }), tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) step(0.1); }, give: (n: number) => { S.stock += n; }, buyHelper: (k: HKind) => buyHelper(k), setCam: (x: number, y: number, z: number) => { camRef.current = { x, y, z }; clampCam(); } };
     return () => { alive = false; clearInterval(gfxT); setUse3DR(false); try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); clearInterval(id); if (mus) mus.stop(); sfx.close(); try { delete (window as any).__advRanch; } catch (e) {} };
   }, []);

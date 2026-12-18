@@ -7493,7 +7493,7 @@ function ChestIcon({ size = 16, className = "" }) {
    so an arena duel is stored, listed and resolved exactly like a song duel,
    with no backend change at all. `song_id` is unconstrained text server-side,
    which is what makes "arena" a legal subject. */
-const PvpArenaMount = memo(function PvpArenaMount({ lang, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
+const PvpArenaMount = memo(function PvpArenaMount({ learner, lang, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
   const [friends, setFriends] = useState(null);
   const [duels, setDuels] = useState(null);
   const load = useCallback(() => {
@@ -7503,7 +7503,7 @@ const PvpArenaMount = memo(function PvpArenaMount({ lang, charModel, gear, onBac
   useEffect(() => { load(); }, [load]);
   return (
     <Suspense fallback={<LazyBits tall />}>
-    <PvpPage lang={lang} charModel={charModel} gear={gear} onBack={onBack} onReward={onReward} coinApi={coinApi} playUi={playUi} onPracticeWeakness={onPracticeWeakness}
+    <PvpPage learner={learner} lang={lang} charModel={charModel} gear={gear} onBack={onBack} onReward={onReward} coinApi={coinApi} playUi={playUi} onPracticeWeakness={onPracticeWeakness}
       friends={friends} duels={duels} onApplyLoadout={onApplyLoadout}
       ownedModels={ownedModels} onPickModel={onPickModel} onOpenShop={onOpenShop} modelCost={MODEL_COST} adminTier={adminTier}
       onChallenge={async (friend, score) => {
@@ -14401,7 +14401,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           the arena so the page never owns a network call of its own: it is
           handed data and two callbacks, exactly like every other page. */}
       {page === "pvp" && (
-        <PvpArenaMount lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
+        <PvpArenaMount learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
           gear={equippedGear}
           coinApi={{
             // the one wallet: same tg_coins store and profiles.coins write the shop uses, so a farm purchase shows everywhere at once

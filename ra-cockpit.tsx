@@ -7,7 +7,8 @@ import { newShip, stepShip, shipAnswerAny, shipStats, type Ship, type SInput } f
 import type { ShipDef } from "./ra-factory";
 import { nextQuestion, judgeKeys, recordAnswer, readDone, type Question } from "./quiz-quest";
 import * as AU from "./ah-audio";
-import { usePlayDrain, PowerSheet } from "./game-power-ui";
+import { NoteBreak } from "./arena-training";
+import { usePlayDrain } from "./game-power-ui";
 import { gfxHigh } from "./adv-gfx";
 import { addRpgExp } from "./pvp-rpg";
 import { logUsage } from "./shared-infra";
@@ -26,10 +27,10 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const host = useRef<HTMLDivElement>(null), S = useRef<Ship>(newShip(def.kind, def.P.hard || 2, (Date.now() & 0xffff) | 1)), inp = useRef<SInput>({ sx: 0, sy: 0, fire: false, boost: false });
   const [hud, setHud] = useState<any>({}), [quiz, setQuiz] = useState<Quiz | null>(null), [res, setRes] = useState<any>(null), [paused, setPaused] = useState(false), [powerNeed, setPowerNeed] = useState<number | null>(null), [banner, setBanner] = useState("");
-  const quizRef = useRef<Quiz | null>(null); quizRef.current = quiz; const pausedRef = useRef(false); pausedRef.current = paused; const log = useRef<{ topic: string; ok: boolean }[]>([]);
+  const quizRef = useRef<Quiz | null>(null); quizRef.current = quiz; const pausedRef = useRef(false); pausedRef.current = paused || !!powerNeed; const log = useRef<{ topic: string; ok: boolean }[]>([]);
   if (!(S.current as any)._m) { (S.current as any)._m = 1; S.current.auto = false; }   // autopilot starts OFF; the AUTOPILOT button turns it on
   const stick = useRef({ id: -1, x0: 0, y0: 0 }); const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth); const doneRef = useRef(false);
-  usePlayDrain(!res && !paused, adminTier, () => { if (!doneRef.current) { S.current.done = true; setPowerNeed(1); } });
+  usePlayDrain(!res && !paused && !powerNeed && !quiz, adminTier, () => { if (!doneRef.current) { pausedRef.current = true; setPowerNeed(1); } });
 
   useEffect(() => {
     const onR = () => setPortrait(window.innerHeight > window.innerWidth); window.addEventListener("resize", onR);
@@ -128,7 +129,7 @@ export function RaShipPage({ lang, me, adminTier = 0, def, onWin, onBack, net = 
   return (
     <div className={"rs-root" + (portrait ? " rot" : "")} data-rs={def.kind} data-rs-id={def.id}>
       <style>{CSS}</style>
-      {powerNeed != null && <PowerSheet lang={lang} need={powerNeed} onClose={() => { setPowerNeed(null); onBack(); }} />}
+      {powerNeed != null && <NoteBreak lang={lang} onResume={()=>setPowerNeed(null)} onExit={onBack}/>}
       <div className="rs-host" ref={host} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} />
       <div className="rs-cockpit" aria-hidden="true"><i className="l" /><i className="r" /><i className="b" /></div>
       <div className="rs-hud">

@@ -1,0 +1,87 @@
+#root .note-shade{position:fixed;inset:0;z-index:2147483600;background:#031225cc;display:grid;place-items:center;overflow:auto;pointer-events:auto;padding:10px;box-sizing:border-box;touch-action:pan-y}
+.note-panel{width:min(390px,89vw);box-sizing:border-box;padding:18px 24px 24px;background:radial-gradient(ellipse at top,#174765,#0b162c 78%);border:1px solid #7debea88;box-shadow:0 24px 80px #03081daa,inset 0 1px #ffffff55;color:white;border-radius:28px;text-align:center;font:600 16px system-ui}
+.note-panel button,.arena-learn{font:inherit;cursor:pointer;color:inherit;min-height:44px;padding:6px 16px;border-radius:22px;border:1px solid #9cf7ff66;background:#ffffff12}
+.note-panel h2,.note-panel p{margin:8px 0;font-size:18px;color:white}
+.note-head,.note-duel,.note-keys{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.note-head,.note-panel .note-go,.arena-learn{color:#75ffed}
+.note-duel svg.ca{height:clamp(60px,18vh,158px);width:32%}
+.note-duel span{color:#ffbe69;font-size:22px;min-width:72px}
+.note-duel.hit i{height:5px;background:white;box-shadow:0 0 14px 5px cyan;flex:1}
+.note-keys button{position:relative;flex:1;height:clamp(62px,14vh,114px);background:linear-gradient(white,#ddeafa);color:#102443;border-radius:7px;box-shadow:0 5px #95b0c9;display:flex;align-items:flex-end;justify-content:center}
+.note-keys button+button:before{content:"";position:absolute;left:-13%;top:0;width:25%;height:54%;background:#102339;border-radius:0 0 6px 6px}
+.note-keys .lit{background:#69ffe6;box-shadow:0 4px 18px #44eddaaa}
+#root .pvplobby3 .pvphero{background:radial-gradient(ellipse at 50% 65%,#51daee38,transparent 46%),linear-gradient(115deg,#adc6da24,transparent 70%,#8191ff21)}
+#root .pvplobby3 .pvphero-fig svg.ca{height:100%!important;filter:contrast(1.13) saturate(1.17) drop-shadow(0 9px 7px #02133840) drop-shadow(0 0 6px #30eaff66)}
+#root .pvplobby3 .pvphero-fig:after{content:"";position:absolute;pointer-events:none;width:130%;height:10%;bottom:-3%;left:-15%;border:2px solid #5ce6ea;border-radius:50%;box-shadow:0 2px 0 3px #10335e80,0 0 20px #52fbff99,inset 0 0 12px #35cfdf99;z-index:-1}
+#root .pvplobby3 .arena-learn{position:absolute;bottom:12px;left:14px;z-index:34;pointer-events:auto;background:linear-gradient(115deg,#006e77,#134278);color:white;font:700 14px system-ui;box-shadow:0 5px 14px #00859444}
+#root .pvplobby3 .arena-learn.played{background:#183553}
+#root .pvphero .pvpadv[data-robot3d]{display:grid!important}
+#root .pvplobby3 .pvpadv,#root .pvplobby3 .pvpgo{border-radius:16px!important;box-shadow:inset 0 1px 1px #ffffff77,0 5px 14px #081e4126}
+#root .pvplobby3 .pvpgo{background:linear-gradient(130deg,#008789,#005869);color:white}
+@media(orientation:landscape) and (max-height:560px){
+#root .pvplobby3 .pvphero{--row:clamp(36px,11.6vh,49px);min-height:245px!important}
+#root .pvplobby3 .pvpadv,#root .pvplobby3 .pvpgo-hero{height:calc(var(--row) - 3px)!important;min-height:0!important;width:min(30vw,195px)!important;right:8px}
+#root .pvplobby3 .pvpadv.alien{top:3px!important}
+#root .pvplobby3 .pvpadv.online{top:calc(3px + var(--row))!important}
+#root .pvplobby3 .pvpadv:not(.online):not(.alien){top:calc(3px + 2 * var(--row))!important}
+#root .pvplobby3 .pvpgo-hero{top:calc(3px + 3 * var(--row))!important}
+#root .pvplobby3 .pvplvl-hero{top:calc(3px + 4 * var(--row))!important;width:min(30vw,195px)!important;right:8px}
+#root .pvplobby3 .pvphero-fig{margin-bottom:62px!important;height:76%}
+#root .pvplobby3 .pvppick-hero{width:38vw!important;max-width:38vw;overflow:auto}
+#root .pvplobby3 .pvphero-hud{top:4px;left:12px;gap:0}
+#root .pvplobby3 .hx-n{font-size:clamp(18px,5vh,28px)}
+#root .pvplobby3 .arena-learn{bottom:2px;left:10px;min-height:37px}
+}
+@media(max-height:365px){.note-panel{padding:6px 18px 12px}.note-panel h2,.note-panel p{margin:2px;font-size:16px}#root .pvplobby3 .pvpadv i{display:none}}
+#root .pvplobby3 .pvphero{isolation:isolate;--ring:#00748c;--sky:#e5f6ff;--shade:#9bbed9;--text-hero:#102c4a}
+[data-theme=dark] #root .pvplobby3 .pvphero{--ring:#53f6ff;--sky:#091d39;--shade:#252064;--text-hero:#e6faff}
+#root .pvplobby3 .pvphero .pvphero-hud,#root .pvplobby3 .pvphero .pvphero-hud *{color:var(--text-hero)!important}
+#root .pvplobby3 .pvphero .hx-n{font-weight:800;letter-spacing:-.03em}
+#root .pvplobby3 .pvphero .hx-l{background:linear-gradient(90deg,var(--ring),transparent)}
+#root .pvplobby3 .arena-deck{position:absolute;inset:0;pointer-events:none;z-index:1;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,transparent 12%,var(--sky) 91%),linear-gradient(165deg,var(--sky),var(--shade) 65%,var(--sky) 66%);opacity:.93}
+#root .pvplobby3 .sp3.ready~.arena-deck{opacity:.28}
+.arena-deck:after{content:"";position:absolute;inset:57% -45% -100%;transform:perspective(220px) rotateX(61deg);transform-origin:top;background:linear-gradient(90deg,var(--ring) 1px,transparent 1px),linear-gradient(var(--ring) 1px,transparent 1px);background-size:40px 30px;opacity:.22}
+.arena-deck svg{position:absolute;left:50%;top:43%;transform:translate(-50%,-50%);height:120%;color:var(--ring);opacity:.46}
+#root .pvplobby3 .pvphero-fig:after{background:radial-gradient(ellipse,#d4faff 24%,#6c9ec0 47%,#0a284c 51%,#6ddbea 56%,#f2ffff 60%,#355677 63%);box-shadow:0 5px #263e5d,0 7px #62f7ff,0 10px #1d4465,0 14px 14px #154d77aa}
+#root .pvplobby3 .pvphero-fig>svg.ca{transform-origin:bottom center}
+#root .pvplobby3 .pvphero .pvphero-pet:not(.solo){left:-51%}
+#root .pvplobby3 .pvphero .pvpadv b{line-height:1.08}
+#root .pvplobby3 .pvphero .pvpadv i{line-height:1.15}
+.note-guide{display:inline-block;vertical-align:middle;border-radius:50%;height:44px;width:44px;margin-right:7px;background:center/465% url("./home-art/rooms-day.webp");background-position:9% 9%;border:1px solid #ffdf84}
+@media(orientation:portrait){
+#root .pvplobby3 .pvphero .pvphero-fig{position:absolute;top:22%;height:56%;width:24%!important;left:24%;transform:translateX(-50%);margin:0!important}
+#root .pvplobby3 .pvphero .pvphero-fig:after{width:155%;left:-27.5%}
+#root .pvplobby3 .arena-deck svg{left:24%;top:49%;height:87%}
+#root .pvplobby3 .pvphero-hud{top:8px;left:12px;gap:0}
+#root .pvplobby3 .pvphero .hx-n{font-size:clamp(18px,5vw,30px)}
+#root .pvplobby3 .pvphero .hx-m,#root .pvplobby3 .pvphero .hx-l{display:none}
+#root .pvplobby3 .pvphero .pvpadv,#root .pvplobby3 .pvpbody-top{width:min(49vw,240px)!important;right:6px}
+#root .pvplobby3 .pvphero .pvpadv{padding:5px 9px!important;height:50px!important;column-gap:4px}
+#root .pvplobby3 .pvphero .pvpadv span{font-size:18px}
+#root .pvplobby3 .pvphero .pvpadv b{font-size:12px}
+#root .pvplobby3 .pvphero .pvpadv i{font-size:10px}
+#root .pvplobby3 .pvphero .pvpadv.alien{bottom:calc(9% + 108px)!important}
+#root .pvplobby3 .pvphero .arena-learn{left:24%;bottom:9%;transform:translateX(-50%);white-space:nowrap;font-size:13px;padding:6px 12px}
+#root .pvplobby3 .pvpbody-top .pvpgo{width:100%}
+#root .pvplobby3 .pvphero .gpbar{max-width:48vw;right:6px}
+}
+@media(max-width:700px) and (orientation:landscape){
+#root .pvplobby3 .pvphero .pvpadv i,#root .pvplobby3 .hx-m:last-child{display:none}
+#root .pvplobby3 .pvphero .pvpadv b{font-size:11px}
+#root .pvplobby3 .pvphero .pvpadv{padding-inline:7px!important}
+}
+@media (max-width:700px) and (orientation:landscape){
+#root .pvplobby3 .pvphdr{gap:4px;padding-inline:6px}
+#root .pvplobby3 .pvphdr .mdv-cls{display:none}
+#root .pvplobby3 .pvphdr .pvphdr-t{font-size:13px}
+#root .pvplobby3 .pvphdr .gpbar-hdr{margin-right:0}
+#root .pvplobby3 .pvphdr .pvpshop-hdr{padding-inline:9px}
+}
+@media(max-width:365px) and (orientation:portrait){
+#root .pvplobby3 .pvphero .pvpadv i,#root .pvplobby3 .pvphero .gpbar .gpbar-k{display:none}
+#root .pvplobby3 .pvphero .pvpadv b{align-self:center}
+#root .pvplobby3 .pvphero .gpbar{max-width:47vw;padding:6px}
+#root .pvplobby3 .pvphero .gpbar .gpbar-ic{display:none}
+#root .pvplobby3 .pvphero .gpbar .gpbar-v{white-space:nowrap}
+}
+#root .pvplobby3 .pvphero .arena-learn:focus-visible,#root .note-panel button:focus-visible{outline:3px solid #efb545}

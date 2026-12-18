@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import {buildSync} from "esbuild";
+const {outputFiles} = buildSync({entryPoints:["arena-rules.ts"],bundle:true,format:"esm",write:false});
+const {nextForm,recommendTier,playTime}=await import("data:text/javascript;base64,"+Buffer.from(outputFiles[0].contents).toString("base64"));
+assert.equal(playTime(5),"0:45");
+assert.equal(playTime(100),"15:00");
+const loss = nextForm(null,4,false,1,2);
+const win = nextForm(null,4,true,6,7);
+assert.equal(recommendTier(loss,10),null);
+assert.equal(recommendTier(nextForm(loss,4,false,0,1),10),3);
+assert.equal(recommendTier(nextForm(win,4,true,7,8),10),5);
+assert.equal(recommendTier(nextForm(win,4,true,17,20),10),null);
+assert.equal(recommendTier(nextForm(win,4,true,0,0),10),null);
+assert.equal(recommendTier(nextForm(win,5,true,7,7),10),null);
+assert.equal(recommendTier({tier:0,losses:3,clean:0},10),null);
+assert.equal(recommendTier({tier:9,losses:0,clean:2},10),null);
+console.log("Arena power and recommendations passed");

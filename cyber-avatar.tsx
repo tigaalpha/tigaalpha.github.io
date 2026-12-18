@@ -449,7 +449,7 @@ const HELD_ARM = {
    now genuinely broad and short next to a slim negotiator without a single
    path being redrawn. */
 export const MODEL_RIG = {
-  vanguard: { hs: 1.15, bw: 1.02, bh: 1.01 },
+  vanguard: { hs: 1.19, bw: 1.14, bh: 1.01 },
   sentinel: { hs: 1.15, bw: 1.11, bh: 1.02 },
   reaper:   { hs: 1.15, bw: 1.07, bh: 1.05 },
   ronin:    { hs: 1.15, bw: 1.04, bh: 1.0 },
@@ -3394,6 +3394,14 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
     const sg = i === 0 ? 1 : -1, sp = F.splay[i], kn = F.knee[i];
     return { hip: sg * (sp + kn / 2), knee: -sg * kn, ankle: -sg * (sp - kn / 2) };
   };
+  const greave = (right:boolean) => (
+    <g transform={right ? "translate(120 0) scale(-1 1)" : undefined}>
+      {plate("M31 310 L43 299 L57 305 L55 326 L49 357 L36 353 L27 324Z",{lw:1.3})}
+      <path d="M31 311 L41 306 L39 335 L47 354 L36 349 L29 323Z" fill={bTrim}/>
+      <path d="M31 318 L38 313 L37 329 L41 342 L35 338Z" fill={glow} className="ca-optic"/>
+      <path d="M43 307 L53 311 L49 321 L43 318Z" fill="#061a33" stroke="#91cde9"/>
+    </g>
+  );
   const leg = (side, thigh, shin, foot) => {
     const hx = side < 0 ? 46 : 74;
     const hip = side < 0 ? PZ.legL : -PZ.legR;
@@ -4378,6 +4386,14 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                     {plate(P.main, { lw: 1.2 })}
                     {plate(P.lame, { fill: bTrim, line: glow, lw: 1 })}
                     {groove(P.gr, 1.2, .5)}
+                    {v==="vanguard" && <>
+                      {plate("M33 88 L8 65 L-6 62 L-19 96 L-10 121 L-4 96 L12 88 Z",{fill:bTrim,lw:1})}
+                      <path d="M-12 94 L-3 67 L4 70 L-3 91Z" fill={glow} className="ca-optic"/>
+                      <path d="M-9 104 L12 92 L34 94 L31 116 L9 131 L-8 125Z" fill="#091b33" stroke="#d2e9ff" strokeWidth="1.4"/>
+                      <path d="M-7 105 L11 96 L31 97 L28 102 L10 103 L-6 112Z" fill={glow}/>
+                      <path d="M-3 117 L10 109 L25 108 M-1 122 L11 115 L21 114" stroke="#b7d7ec" strokeWidth="2"/>
+                    </>}
+                    {P.vent && <circle cx={P.vent[0]} cy={P.vent[1]} r={P.vent[2]+1} stroke={glow} fill="none" strokeWidth="1.5" strokeDasharray="5 2"/>}
                     {P.vent && <>
                       <circle cx={P.vent[0]} cy={P.vent[1]} r={P.vent[2]} fill="#00060f" opacity=".7" />
                       <circle cx={P.vent[0]} cy={P.vent[1]} r={P.vent[2]} fill="none" stroke={bLine} strokeWidth="1.1" opacity=".7" />
@@ -4459,6 +4475,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {groove("M40 330 L49 330 M40 344 L49 344", .9, .3)}
                 {plate("M38 352 L55 352 L54 362 L37 362 Z", { fill: bTrim, lw: .8, deep: .8 })}
                 {pivot(46, 357, 4)}
+                {!F.claw && greave(false)}
               </>, F.claw ? clawFoot(46, -1) : <>
                 {plate("M36 360 L55 360 L60 379 L60 392 L29 392 L29 377 Z", { fill: bTrim })}
                 {/* the toe cap, and the split that says the sole is a sole */}
@@ -4481,6 +4498,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {groove("M71 330 L80 330 M71 344 L80 344", .9, .3)}
                 {plate("M82 352 L65 352 L66 362 L83 362 Z", { fill: bTrim, lw: .8, deep: .8 })}
                 {pivot(74, 357, 4)}
+                {!F.claw && greave(true)}
               </>, F.claw ? clawFoot(74, 1) : <>
                 {plate("M84 360 L65 360 L60 379 L60 392 L91 392 L91 377 Z", { fill: bTrim })}
                 {plate("M91 377 L60 379 L60 386 L91 384 Z", { lw: .8, deep: .8 })}

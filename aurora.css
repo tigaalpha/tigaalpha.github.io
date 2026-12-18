@@ -174,7 +174,7 @@ html:root[data-theme=dark] {--rooms:url("./home-art/rooms-night.webp")}
   #root .tg .room-hero {display:none}
   #root .tg .room-dock button {flex-direction:row;min-height:39px}
 }
-@media(max-height:390px){#root .tg .room-dock {display:none}}
+@media(max-height:390px){#root .tg .room-dock {display:flex;position:fixed;bottom:6px;left:auto;right:8px;transform:none;width:auto;padding:3px;border-radius:22px}#root .room-dock button:not(:nth-child(4)){display:none}#root .room-dock button:nth-child(4){width:60px;min-height:44px}}
 
 /* Maintain quiet contrast near the keyboard and sight-reading staff. */
 #root .tg :is(.practicehtitle,.songhtitle,.nowcard-t,.practicenow-lbl,.sethdr) {color:var(--text)}

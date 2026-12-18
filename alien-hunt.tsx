@@ -7,6 +7,8 @@ import { createRender, type Render } from "./ah-render";
 import { orbPic } from "./planet-orb";
 import { nextQuestion, judgeKeys, recordAnswer, readLadder, learnedTopics, readDone, type Question } from "./quiz-quest";
 import * as AU from "./ah-audio";
+import { NoteBreak } from "./arena-training";
+import { playTime } from "./arena-rules";
 import { usePlayDrain, PowerSheet } from "./game-power-ui";
 import { enterGame, COST as POWER_COST } from "./game-power";
 import { gfxHigh } from "./adv-gfx";
@@ -84,7 +86,7 @@ export const AH_COIN_DAY_CAP = 600;
 const ahDayKey = () => new Date().toISOString().slice(0, 10);
 const readAhDayCoins = () => { try { const v = JSON.parse(localStorage.getItem("tg_ah_coin_day") || "null"); return v && v.d === ahDayKey() ? Number(v.n) || 0 : 0; } catch (e) { return 0; } };
 const addAhDayCoins = (n: number) => { try { localStorage.setItem("tg_ah_coin_day", JSON.stringify({ d: ahDayKey(), n: readAhDayCoins() + n })); } catch (e) {} };
-export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null, ra = null }: { lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null; ra?: { data: RaLevel; hasNext?: () => boolean; onNext?: () => void; onWin: () => void; onBack: () => void; net?: any } | null }) {   // ra: Robot Adventure 3D plays this engine on one of its own levels (plan 39)
+export function AlienHuntPage({ learner="guest", lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null, ra = null }: { learner?:string; lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null; ra?: { data: RaLevel; hasNext?: () => boolean; onNext?: () => void; onWin: () => void; onBack: () => void; net?: any } | null }) {   // ra: Robot Adventure 3D plays this engine on one of its own levels (plan 39)
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const host = useRef<HTMLDivElement>(null), rdr = useRef<Render | null>(null), S = useRef<State>(newState(Date.now() & 0xffff, readTune()));
   const inp = useRef<Input>(noInput()), look = useRef({ x: 0, y: 0 }), keys = useRef<Record<string, boolean>>({}), stick = useRef({ id: -1, x0: 0, y0: 0, mx: 0, mz: 0 }), lookId = useRef(-1);
@@ -92,18 +94,37 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
   const [phase, setPhase] = useState<"ready" | "play" | "result">("ready"), [paused, setPaused] = useState(false), [quiz, setQuiz] = useState<Quiz | null>(null);
   const [hud, setHud] = useState<any>({}), [high, setHigh] = useState(() => gfxHigh()), [powerNeed, setPowerNeed] = useState<number | null>(null), [res, setRes] = useState<any>(null);
   const [learned, setLearned] = useState<string[]>(() => learnedTopics(readDone())), [snd, setSnd] = useState(() => AU.soundOn()), tuneLog = useRef<{ topic: string; ok: boolean }[]>([]);
+  const [swap,setSwap] = useState(()=>{try{return localStorage.getItem("tg_ah_swap")==="1"}catch{return false}});
+  const saveKey = "tg_wave_v1:"+learner+":"+me+":";
+  const checkpoint = (level:number) => {
+    try {
+      const old = JSON.parse(sessionStorage.getItem(saveKey+level) || "null");
+      if(old?.lv===level && !old.done && old.p?.hp>0 && Array.isArray(old.enemies)) return old;
+    } catch {}
+    return null;
+  };
+  function saveWave(s:State) {
+    if (s.done || s.frozen) return;
+    try {sessionStorage.setItem(saveKey+s.lv,JSON.stringify({...s,ev:[]}));} catch {}
+  }
   const [camp, setCamp] = useState<Camp>(() => readCamp()), [curLv, setCurLv] = useState(0);
   const unlockAll = adminTier >= 3 || (() => { try { return localStorage.getItem("tg_test_hook") === "1" && localStorage.getItem("tg_ah_unlockall") === "1"; } catch (e) { return false; } })();   // the top admin inspects levels out of order; nobody else (the second door is for the bots)
   const [portrait, setPortrait] = useState(() => typeof window !== "undefined" && window.innerHeight > window.innerWidth);
   const [hitM, setHitM] = useState(0), [hurt, setHurt] = useState(0), [banner, setBanner] = useState<string>(""), [tuneSecs, setTuneSecs] = useState<number>(readTune());
-  const perf = useRef({ n: 0, t: 0 }); const phaseRef = useRef(phase); phaseRef.current = phase; const pausedRef = useRef(paused); pausedRef.current = paused; const quizRef = useRef(quiz); quizRef.current = quiz;
+  const perf = useRef({ n: 0, t: 0 }); const phaseRef = useRef(phase); phaseRef.current = phase; const pausedRef = useRef(paused); pausedRef.current = paused || powerNeed===1; const quizRef = useRef(quiz); quizRef.current = quiz;
   const mapRef = useRef<HTMLCanvasElement>(null), fireId = useRef(-1);   // dragging while holding FIRE aims
   const hitT = useRef(0), hurtT = useRef(0), bannerT = useRef(0);
 
-  usePlayDrain(phase === "play" && !paused && !quiz, adminTier, () => { finish(false, true); setPowerNeed(1); });
+  usePlayDrain(phase === "play" && !paused && !quiz && !powerNeed, adminTier, () => {
+    if (S.current.done) return;
+    saveWave(S.current);
+    pausedRef.current = true;
+    if(document.pointerLockElement) document.exitPointerLock();
+    setPowerNeed(1);
+  });
 
   const finish = (won: boolean, forced = false) => {
-    const s = S.current; if (phaseRef.current === "result") return; const st = stats(s);
+    const s = S.current; if (phaseRef.current === "result") return; phaseRef.current="result"; try {sessionStorage.removeItem(saveKey+s.lv);} catch {} const st = stats(s);
     const cry = Math.round(st.kills / 4 + st.stars * 3 + st.right * 2), exp = 20 + st.stars * 10 + st.right * 8;
     if (!forced || st.kills > 0) { addCrystals(cry); try { addRpgExp(me, exp); } catch (e) {} }
     try { logUsage(ra ? "ra" : "ah", `end:${won ? "win" : "lose"}:k${st.kills}:w${s.wave}:t${st.right}of${st.tunes}:${gfxHigh() ? "hd" : "sd"}`); } catch (e) {}
@@ -118,7 +139,7 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
   };
   const begin = (level = 0) => {
     if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; }
-    if (playUi) playUi("click"); enterFs(); const lt = learnedTopics(readDone()); setLearned(lt); tuneLog.current = []; const cc = readCamp(); S.current = newState(Date.now() & 0xffff, readTune(), level, level && !ra ? gunsAfter(unlockAll ? LEVELS.length : Math.min(cc.cleared, level - 1)) : [], shopWeapon, ra ? ra.data.level : null); setCurLv(level); if (level) { const L = ra ? ra.data.level : LEVELS[level - 1]; setBanner(t("ด่าน ", "LEVEL ", "第") + level + (lang === "zh" ? "关" : xl(lang, "")) + " · " + T3(lang, ...L.name) + " — " + T3(lang, ...L.race)); bannerT.current = 3.2; if (ra) { setBanner(T3(lang, ...ra.data.brief)); bannerT.current = 4.5; } } AU.menuStop(); AU.warm(); AU.setDucked(false); AU.musicStart(); AU.sfx("go"); setRes(null); setQuiz(null); setPaused(false); setPhase("play");
+    if (playUi) playUi("click"); enterFs(); const lt = learnedTopics(readDone()); setLearned(lt); tuneLog.current = []; const cc = readCamp(); S.current = checkpoint(ra ? ra.data.level.id : level) || newState(Date.now() & 0xffff, readTune(), level, level && !ra ? gunsAfter(unlockAll ? LEVELS.length : Math.min(cc.cleared, level - 1)) : [], shopWeapon, ra ? ra.data.level : null); setCurLv(level); if (level) { const L = ra ? ra.data.level : LEVELS[level - 1]; setBanner(t("ด่าน ", "LEVEL ", "第") + level + (lang === "zh" ? "关" : xl(lang, "")) + " · " + T3(lang, ...L.name) + " — " + T3(lang, ...L.race)); bannerT.current = 3.2; if (ra) { setBanner(T3(lang, ...ra.data.brief)); bannerT.current = 4.5; } } AU.menuStop(); AU.warm(); AU.setDucked(false); AU.musicStart(); AU.sfx("go"); setRes(null); setQuiz(null); setPaused(false); setPhase("play");
     try { logUsage(ra ? "ra" : "ah", `start:L${level}:${gfxHigh() ? "hd" : "sd"}:${S.current.tuneEvery}s`); } catch (e) {}
   };
 
@@ -151,7 +172,7 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
         const ev = s.ev; s.ev = []; r.events(ev); AU.events(ev);
         for (const e of ev) {
           if (e.k === "hit") { hitT.current = 0.15; setHitM(1); } else if (e.k === "hurt") { hurtT.current = 0.4; setHurt(1); if (navigator.vibrate) try { navigator.vibrate(30); } catch (x) {} }
-          else if (e.k === "wave") { setBanner(t("คลื่นที่ ", "WAVE ", "第") + e.n + (lang === "zh" ? "波" : xl(lang, ""))); bannerT.current = 2.2; { const rl = ra && ra.data.radio.find(x => x.wave === e.n); if (rl) setTimeout(() => { setBanner("📡 " + T3(lang, ...rl.line)); bannerT.current = 4.2; }, 2300); } }
+          else if (e.k === "wave") { saveWave(s); setBanner(t("คลื่นที่ ", "WAVE ", "第") + e.n + (lang === "zh" ? "波" : xl(lang, ""))); bannerT.current = 2.2; { const rl = ra && ra.data.radio.find(x => x.wave === e.n); if (rl) setTimeout(() => { setBanner("📡 " + T3(lang, ...rl.line)); bannerT.current = 4.2; }, 2300); } }
           else if (e.k === "tune") { openQuiz(); if (document.pointerLockElement) try { document.exitPointerLock(); } catch (x) {} }
           else if (e.k === "win") finish(true); else if (e.k === "lose") finish(false);
         }
@@ -195,7 +216,7 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
     if ((e.target as HTMLElement).closest("button")) return; const el = e.currentTarget as HTMLElement, r = el.getBoundingClientRect();
     if (e.pointerType === "mouse") { if (!document.pointerLockElement && !paused && !quiz) try { (rdr.current && rdr.current.canvas.requestPointerLock) && rdr.current.canvas.requestPointerLock(); } catch (x) {} return; }
     try { el.setPointerCapture(e.pointerId); } catch (x) {}
-    if (e.clientX - r.left < r.width * 0.38 && stick.current.id < 0) stick.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, mx: 0, mz: 0 }; else if (lookId.current < 0) lookId.current = e.pointerId;
+    if ((swap ? r.right-e.clientX : e.clientX-r.left) < r.width * 0.38 && stick.current.id < 0) stick.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY, mx: 0, mz: 0 }; else if (lookId.current < 0) lookId.current = e.pointerId;
   };
   const tmove = (e: React.PointerEvent) => {
     if (e.pointerType === "mouse") return;
@@ -232,27 +253,27 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
   const pad = phase === "play";
   const q = quiz && quiz.q;
   return (
-    <div className="ah-root" data-ah={phase}>
+    <div className="ah-root" data-swap={swap} data-ah={phase}>
       <style>{CSS}</style>
-      {powerNeed != null && <PowerSheet lang={lang} need={powerNeed} onClose={() => { setPowerNeed(null); if (ra && phaseRef.current !== "play") ra.onBack(); }} />}
+      {powerNeed===1 ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(null)} onExit={close}/> : powerNeed != null && <PowerSheet lang={lang} need={powerNeed} onClose={() => { setPowerNeed(null); if (ra && phaseRef.current !== "play") ra.onBack(); }} />}
       {phase === "ready" && ra && <div className="ah-ready" data-ra-loading="1" />}
       {phase === "ready" && !ra && (
         <div className={"ah-ready ah-mapscr" + (portrait ? " rot" : "")} data-levels-screen="1">
           <button className="ah-x" onClick={close} aria-label="close">✕</button>
-          <div className="ah-mhead"><h1>ALIEN HUNT</h1><span>{t("เลือกด่าน · เล่นเรียงจาก 1 ไป 10", "Choose a stage · play them in order, 1 to 10", "选择关卡 · 按 1 到 10 顺序通关")}</span></div>
+          <div className="ah-mhead"><h1>ALIEN HUNT · ⚡{playTime()}</h1><span>{t("เลือกด่าน · เล่นเรียงจาก 1 ไป 10", "Choose a stage · play them in order, 1 to 10", "选择关卡 · 按 1 到 10 顺序通关")}</span></div>
           <div className="ah-sky" data-levels="1">
             <svg className="ah-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{LEVELS.slice(1).map((L, k) => { const a = PLANET_POS[k], b = PLANET_POS[k + 1], done = unlockAll || L.id <= camp.cleared + 1; return <path key={L.id} d={`M${a[0]} ${a[1]} Q${(a[0] + b[0]) / 2} ${(a[1] + b[1]) / 2 + (k % 2 ? 9 : -9)} ${b[0]} ${b[1]}`} fill="none" vectorEffect="non-scaling-stroke" stroke={done ? "#7affb0" : "#ffffff44"} strokeWidth="2.5" strokeDasharray={done ? "0" : "5 6"} />; })}</svg>
             {LEVELS.map(L => { const open = unlockAll || L.id <= camp.cleared + 1, st = camp.stars[L.id - 1] | 0, c = "#" + L.tint.toString(16).padStart(6, "0"), pos = PLANET_POS[L.id - 1], cleared = L.id <= camp.cleared, size = 40 + (L.id * 7) % 5 * 5 + (L.boss ? 10 : 0); return (
               <button key={L.id} data-lv={L.id} disabled={!open} className={"ah-pl" + (open ? "" : " lock") + (L.id === camp.cleared + 1 ? " next" : "") + (cleared ? " clr" : "") + (L.boss ? " boss" : "")} style={{ left: pos[0] + "%", top: pos[1] + "%", ["--c" as any]: c, ["--s" as any]: size + "px" }} onClick={() => begin(L.id)}>
                 <i className="ah-ball"><img className="ah-orb" alt="" src={orbPic("ah" + L.id, "#" + (L.tint as number).toString(16).padStart(6, "0"), "#ffffff")} />{open ? <b>{L.id}</b> : <b>🔒</b>}{cleared ? <em>✓</em> : null}</i>
-                <span>{T3(lang, ...L.name)}</span><u>{"★".repeat(st)}{"☆".repeat(3 - st)}</u>{L.boss ? <s>BOSS</s> : null}
+                <span>{checkpoint(L.id) ? "↻ " : ""}{T3(lang, ...L.name)}</span><u>{"★".repeat(st)}{"☆".repeat(3 - st)}</u>{L.boss ? <s>BOSS</s> : null}
               </button>); })}
           </div>
           <div className="ah-mfoot">
             <div className="ah-opt"><b>{t("กราฟิก", "Graphics", "画质")}</b>{[true, false].map(h => <button key={String(h)} className={high === h ? "on" : ""} onClick={() => { try { localStorage.setItem("tg_adv_gfx", h ? "high" : "standard"); } catch (e) {} setHigh(h); }} data-gfx={h ? "high" : "lite"}>{h ? "High" : "Lite"}</button>)}</div>
             <div className="ah-opt"><b>{t("เสียง", "Sound", "声音")}</b>{[true, false].map(v => <button key={String(v)} className={snd === v ? "on" : ""} data-snd={v ? "on" : "off"} onClick={() => { setSnd(v); AU.setSoundOn(v); }}>{v ? "ON" : "OFF"}</button>)}</div>
             <p className="ah-note" data-learned={learned.length}>{learned.length ? t("คำถามมาจากเรื่องที่เรียนแล้ว: ", "Questions come from what you learned: ", "问题来自已学内容：") + learned.join(" · ") : t("ยังไม่ได้เรียนเรื่องไหนจบ — เกมจะถามโน้ตพื้นฐาน เรียนในเส้นทางการเรียนเพื่อให้คำถามยากขึ้น", "Nothing finished yet — the game asks basic note questions. Learn in the Learning Pathway for harder ones.", "还没有学完的内容——游戏会问基础音符题。去学习路径学习后题目会更难。")}</p>
-            <button className="ah-ghost" data-start="1" onClick={() => begin(0)}>{t("โหมดคลาสสิก 5 คลื่น", "Classic · 5 waves", "经典 · 5波")}</button>
+            <button className="ah-ghost" data-start="1" onClick={() => begin(0)}>{checkpoint(0) ? "↻ " : ""}{t("โหมดคลาสสิก 5 คลื่น", "Classic · 5 waves", "经典 · 5波")}</button>
           </div>
         </div>
       )}
@@ -291,6 +312,7 @@ export function AlienHuntPage({ lang, me, adminTier = 0, onBack, playUi, onRewar
       {paused && phase === "play" && !quiz && (
         <div className="ah-pause" data-pause="1"><div className="ah-card">
           <b>{t("พักเกม", "PAUSED", "已暂停")}</b>
+          <button className="ah-ghost" onClick={()=>{setSwap(!swap);try{localStorage.setItem("tg_ah_swap",swap?"0":"1")}catch{}}}>{t("สลับจอย","Swap sticks","切换摇杆")} ⇄ {swap?"R":"L"}</button>
           <button className="ah-go" onClick={() => setPaused(false)} data-resume="1">{t("เล่นต่อ", "Resume", "继续")}</button>
           <div className="ah-opt"><b>{t("เดินอัตโนมัติ", "Auto walk", "自动移动")}</b>{[true, false].map(v => <button key={String(v)} data-auto={v ? "on" : "off"} className={S.current.auto === v ? "on" : ""} onClick={() => { S.current.auto = v; setSwTick(n => n + 1); }}>{v ? "ON" : "OFF"}</button>)}</div>
           <div className="ah-opt"><b>{t("ยิงอัตโนมัติ", "Auto shoot", "自动射击")}</b>{[true, false].map(v => <button key={String(v)} data-afire={v ? "on" : "off"} className={S.current.autoFire === v ? "on" : ""} onClick={() => { S.current.autoFire = v; setSwTick(n => n + 1); }}>{v ? "ON" : "OFF"}</button>)}</div>
@@ -401,7 +423,7 @@ const CSS = `
 .ah-banner{position:absolute;left:0;right:0;top:14%;text-align:center;font-size:clamp(16px,3.6vw,30px);font-weight:900;letter-spacing:.14em;color:#ffb06a;text-shadow:0 0 22px #ff6a3a;pointer-events:none}
 .ah-auto{position:absolute;left:max(8px,calc(11% - 62px));bottom:calc(20% + 38px);width:52px;height:52px;border-radius:50%;border:2px solid #ffffff66;background:#0009;font-weight:900;font-size:12px}.ah-afire{left:calc(max(8px,calc(11% - 62px)) + 58px);font-size:10px}.ah-jumpl{position:absolute;left:calc(11% + 46px);bottom:calc(20% - 28px);width:56px;height:56px;border-radius:50%;border:2px solid #ffffff66;background:#0009;font-weight:900;font-size:20px;color:#fff}.ah-auto.on{background:#2ad07acc;border-color:#7affb0;color:#04210f}
 .ah-map{position:absolute;right:10px;top:8px;width:116px;height:116px;border-radius:10px;pointer-events:none}
-.ah-stick{position:absolute;left:11%;bottom:20%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff55;pointer-events:none}
+.ah-root[data-swap=true] .ah-stick{left:89%}.ah-root[data-swap=true] .ah-btns{left:12px;right:auto;direction:ltr}.ah-stick{position:absolute;left:11%;bottom:20%;width:56px;height:56px;margin:-28px;border-radius:50%;background:#ffffff22;border:2px solid #ffffff55;pointer-events:none}
 .ah-btns{position:absolute;right:12px;bottom:12px;display:grid;grid-template-columns:repeat(3,52px);grid-auto-rows:52px;gap:8px;direction:rtl}.ah-btns button{width:52px;height:52px;border-radius:50%;border:2px solid #ffffff66;background:#0009;font-weight:900;font-size:13px;direction:ltr}
 .ah-btns .fire{grid-column:span 1;width:70px;height:70px;margin:-9px;border-color:#ff6a3a;background:#ff4a2a99}
 .ah-quiz{overflow:auto}.ah-pause,.ah-quiz{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:#05030acc;backdrop-filter:blur(5px);z-index:5;padding:10px}

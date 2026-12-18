@@ -7,6 +7,7 @@ import { defOf } from "./ra-factory";
 import { orbPic, orbKind } from "./planet-orb";
 import * as AU from "./ah-audio";
 import { enterGame, COST as POWER_COST } from "./game-power";
+import { playTime } from "./arena-rules";
 import { PowerSheet } from "./game-power-ui";
 import { gfxHigh } from "./adv-gfx";
 import { enterFs, exitFsAndUnlock } from "./pvp-arena";
@@ -31,7 +32,7 @@ const posOf = (n: number): [number, number][] => { const rows = n > 10 ? 3 : 2, 
 const SIZE: Record<string, number> = { star: 52, saturn: 50, jupiter: 48, earth: 38, venus: 34, mars: 30, titan: 30, blackhole: 40, moon: 26, mercury: 24, rock: 26, generic: 30 };
 const shortName = (s: string) => s.split(" · ")[0];
 
-export function RobotAdventure3DPage({ lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null }: { lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null }) {
+export function RobotAdventure3DPage({ learner="guest", lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null }: { learner?:string; lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null }) {
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const [screen, setScreen] = useState<"hub" | "film" | "play">("hub"), [done, setDone] = useState<string[]>(() => readDone());
   const firstOpen = () => { const d = readDone(); const k = RA_PLANETS.findIndex(p => !d.includes(p.id)); return k < 0 ? RA_PLANETS[0].id : RA_PLANETS[k].id; };
@@ -113,7 +114,7 @@ export function RobotAdventure3DPage({ lang, me, adminTier = 0, onBack, playUi, 
   );
   if (screen === "play" && dfn && dfn.kind === "foot") return (
     <Suspense fallback={<div className="ra-load"><style>{CSS}</style>…</div>}>
-      <AlienHuntPage key={sel} lang={lang} me={me} adminTier={adminTier} onBack={onBack} playUi={playUi} onReward={onReward} shopWeapon={shopWeapon}
+      <AlienHuntPage learner={learner + ":planet:"+sel} key={sel} lang={lang} me={me} adminTier={adminTier} onBack={onBack} playUi={playUi} onReward={onReward} shopWeapon={shopWeapon}
         ra={{ net, data: dfn.data, hasNext: () => !!nextAfter(sel), onNext: () => { const n = nextAfter(sel); if (n) { setDone(readDone()); go(n); } }, onWin: () => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }, onBack: () => { setDone(readDone()); setScreen("hub"); } }} />
     </Suspense>
   );
@@ -126,7 +127,7 @@ export function RobotAdventure3DPage({ lang, me, adminTier = 0, onBack, playUi, 
       <div className="ra-stars s1" /><div className="ra-stars s2" /><div className="ra-neb" />
       <header className="ra-head">
         <button className="ra-x" data-ra-close="1" onClick={() => { if (playUi) playUi("click"); onBack(); }} aria-label="close">✕</button>
-        <div className="ra-title"><h1>ROBOT ADVENTURE <b>3D</b></h1><span>{t("เล่นตามเนื้อเรื่อง · มุมมองบุคคลที่ 1 · ตอบคำถามดนตรีเพื่อทำภารกิจ", "Follow the story · first-person · answer music questions to carry out missions", "跟随剧情 · 第一人称 · 回答音乐问题完成任务")}</span></div>
+        <div className="ra-title"><h1>ROBOT ADVENTURE <b>3D</b> · ⚡{playTime()}</h1><span>{t("เล่นตามเนื้อเรื่อง · มุมมองบุคคลที่ 1 · ตอบคำถามดนตรีเพื่อทำภารกิจ", "Follow the story · first-person · answer music questions to carry out missions", "跟随剧情 · 第一人称 · 回答音乐问题完成任务")}</span></div>
         <div className="ra-tabs" data-ra-tabs="1">{PARTS.map(pt => <button key={pt[0]} data-part={pt[0]} className={part === pt[0] ? "on" : ""} onClick={() => setPart(pt[0])}>{T3(lang, pt[1], pt[2], pt[3])}</button>)}</div>
         <div className="ra-opts"><button data-ra-coop-btn="1" className={net ? "on" : ""} onClick={() => setCoop(v => !v)}>👥 {net ? net.code : t("ร่วมเล่น", "Co-op", "合作")}</button>
           <span>{t("กราฟิก", "Graphics", "画质")}</span>{[true, false].map(h => <button key={String(h)} data-gfx={h ? "high" : "lite"} className={high === h ? "on" : ""} onClick={() => { try { localStorage.setItem("tg_adv_gfx", h ? "high" : "standard"); } catch (e) {} setHigh(h); }}>{h ? "High" : "Lite"}</button>)}

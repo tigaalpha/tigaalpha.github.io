@@ -1,3 +1,4 @@
+import { energyHold } from "./arena-training";
 /* Adventure: the construction episodes (owner, 2026-10-13: "start solo mode with a spaceship-building game: robots build the ship together and we must answer music questions and
    learn music while we do; then separate episodes that build a Dyson sphere around a star, a gas-harvesting base at Jupiter and a mining base in the asteroid belt").
    One engine, four scenarios (`P.kind`: ship, dyson, gas, mine). A scenario is a list of parts. For each part the robot crew asks ONE music question; a right answer powers
@@ -89,7 +90,7 @@ export default function AdventureBuild({ P, lang, onWin, onExit, onRetry }: any)
     try { enterFs(); } catch (e) {} const sfx = createAdvSfx(); sfxRef.current = sfx; sfx.setOn(musicOn); const mus = createAdvMusic(P.id); musRef.current = mus; if (mus) { mus.setOn(musicOn); mus.start(); mus.setIntensity && mus.setIntensity(1); }
     let last = performance.now();
     const id = setInterval(() => {
-      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (pausedRef.current || S.ended) return;
+      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return;
       S.t += dt;
       if (S.phase === "build") { S.bp += dt / BUILD_S * 100; if (S.bp >= 100) { S.bp = 0; S.built++; S.bot = (S.bot + 1) % NAMES.length; sfx.play("win");
           if (S.built >= N) { S.won = true; S.ended = true; const stars = S.miss === 0 ? 3 : S.miss === 1 ? 2 : 1; setTimeout(() => { try { const b = JSON.parse(localStorage.getItem("tg_adv_built") || "[]"); if (!b.includes(P.kind)) { b.push(P.kind); localStorage.setItem("tg_adv_built", JSON.stringify(b)); } } catch (e) {} onWin({ build: { kind: P.kind, parts: N, miss: S.miss, right: S.right, stars, notes: S.notes.length }, kills: 0, cry: 8 + 4 * stars, loot: {}, mode: "build" }); }, 2600); }

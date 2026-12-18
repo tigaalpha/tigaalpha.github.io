@@ -1,5 +1,6 @@
+import { playTime } from "./arena-rules";
 import { useEffect, useRef, useState } from "react";
-import { readPower, POWER_MAX, COST, POWER_DAILY_EARN_CAP, DRAIN_SECS, drainPower } from "./game-power";
+import { readPower, POWER_MAX, COST, POWER_DAILY_EARN_CAP, DRAIN_SECS, drainPower, powerFree } from "./game-power";
 
 import { pickT, xl } from "./lang-extra";
 /* The GAME POWER bar and its "how do I charge it" sheet (owner, 2026-10-17). The numbers live in game-power.ts; this file only draws them.
@@ -18,7 +19,7 @@ export function usePlayDrain(active: boolean, adminTier: number, onEmpty: () => 
   const cb = useRef(onEmpty); cb.current = onEmpty;
   useEffect(() => {
     if (!active) return;
-    const id = setInterval(() => { if (!drainPower(adminTier)) { clearInterval(id); cb.current(); } }, DRAIN_SECS * 1000);
+    const id = setInterval(() => { if (!drainPower(adminTier) || (!powerFree(adminTier) && !readPower())) { clearInterval(id); cb.current(); } }, DRAIN_SECS * 1000);
     return () => clearInterval(id);
   }, [active, adminTier]);
 }
@@ -32,7 +33,7 @@ export function GamePowerBar({ lang, onOpen }: { lang: string; onOpen: () => voi
       <span className="gpbar-main">
         <span className="gpbar-k">Game Energy<i> · {T("พลังเกม", "POWER", "能量")}</i></span>
         <span className="gpbar-segs" aria-hidden="true">{Array.from({ length: SEGS }, (_, i) => <b key={i} className={i < lit ? "on" : ""} />)}</span>
-        <span className="gpbar-v"><b>{v}</b><em>/{POWER_MAX}</em><u>{T("ชาร์จ ›", "Charge ›", "充能 ›")}</u></span>
+        <span className="gpbar-v"><b>{v}</b><em>/{POWER_MAX} · {playTime(v)}</em><u>{T("ชาร์จ ›", "Charge ›", "充能 ›")}</u></span>
       </span>
     </button>
   );

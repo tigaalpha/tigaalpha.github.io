@@ -1,3 +1,4 @@
+import { energyHold } from "./arena-training";
 /* The Ark's farm decks (owner, 2026-10-12: grow food with advanced technology and raise gene-edited animals to feed the population that will cross the stars).
    Two maps share this one management game: `plants` (a hydroponic farm) and `herd` (gene-edited livestock). Six cells, three resources that drain while things grow
    (tap to refill), a crop or animal for each cell, outbreaks to treat, three technology upgrades bought with the food already made, and a target to reach before
@@ -64,7 +65,7 @@ export default function AdventureFarm({ P, lang, onWin, onExit, onRetry }: any) 
     const sfx = createAdvSfx(); sfxRef.current = sfx; sfx.setOn(musicOn); const mus = createAdvMusic(P.id); musRef.current = mus; if (mus) { mus.setOn(musicOn); mus.start(); mus.setIntensity && mus.setIntensity(2); }
     const S = G.current; let last = performance.now();
     const id = setInterval(() => {
-      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (pausedRef.current || S.ended) return;
+      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return;
       S.t += dt; S.cd = S.cd.map((c: number) => Math.max(0, c - dt));
       const gm = S.tech[0] ? 1.25 : 1, um = (S.tech[2] ? 0.7 : 1), yt = S.tech[1] && kind.tech[1].id === "gene" && P.kind !== "herd" ? 1.3 : 1;
       let growing = 0; for (const c of S.cells) if (c.ty && c.p < 100 && !c.sick) growing += (c.ty.use);
