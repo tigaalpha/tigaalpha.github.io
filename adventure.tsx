@@ -1477,6 +1477,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
   const pxRef = useRef<HTMLDivElement>(null);
   const petRef = useRef<HTMLDivElement>(null), comboRef = useRef<HTMLDivElement>(null);
   const heroSvgRef = useRef<SVGSVGElement>(null), heroImgRef = useRef<SVGImageElement>(null), wpnRef = useRef<HTMLDivElement>(null);
+  const directionTap=useRef({name:"",time:0,dash:0});
   const keys = useRef({ l: false, r: false, jump: false, atk: false, skl: false, dash: false, fire: false, kick: false, spell: false, rocket: false, zap: false });
   const [pose, setPoseState] = useState("ready");
   const poseAct = useRef({ name: "ready", n: 0 });   // what the hero is doing NOW (read by the draw loop, no React render)
@@ -1960,7 +1961,11 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
         if (kk.jump && pl.ground) { pl.vy = 360; pl.ground = false; sfx.play("jump"); }
         if (kk.atk) attack(); if (kk.dig) digMove(); if (kk.skl) castSlot(0); if (kk.fire) fireBolt(); if (kk.kick) kickMove(); if (kk.rocket) fireRocket(); if (kk.zap) zapBolt();
         if (kk.spell && spellG >= 100 && !quizOn.current) { kk.l = kk.r = kk.atk = kk.skl = kk.jump = kk.fire = kk.kick = kk.spell = false; quizOn.current = true; if (castRef.current) castRef.current(); }
-        if (kk.dash && pl.dashCd <= 0) { sfx.play("dash"); pl.dashCd = 1.2; pl.dashT = 0.18; pl.inv = Math.max(pl.inv, 0.3); for (let i = 0; i < (HI() ? 8 : 3); i++) addPart(pl.x, GROUND - pl.y - 30, -pl.face * (80 + Math.random() * 120), (Math.random() - 0.5) * 60, 0.3, "160,255,230", 2.5); }
+        const tap=directionTap.current;
+        const touchDash=performance.now()-tap.time<260 ? tap.dash : 0;
+        tap.dash=0;
+        if (touchDash) pl.face=touchDash;
+        if ((kk.dash || touchDash) && pl.dashCd <= 0) { sfx.play("dash"); pl.dashCd = 1.2; pl.dashT = 0.18; pl.inv = Math.max(pl.inv, 0.3); for (let i = 0; i < (HI() ? 8 : 3); i++) addPart(pl.x, GROUND - pl.y - 30, -pl.face * (80 + Math.random() * 120), (Math.random() - 0.5) * 60, 0.3, "160,255,230", 2.5); }
         if (pl.dashT > 0) { pl.dashT -= dt; pl.x = Math.max(boss.active && !boss.dead ? ARENA : 40, Math.min(WORLD - 60, pl.x + pl.face * 560 * dt)); }
         { const hm = buff.haste > 0 ? 1.4 : 1; pl.dashCd -= dt * hm; pl.fireCd -= dt * hm; pl.rockCd -= dt * hm; pl.zapCd = (pl.zapCd || 0) - dt * hm; pl.kickCd -= dt * hm; } pl.comboT -= dt; if (pl.comboT <= 0) pl.combo = 0;
         pl.vy -= 900 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; pl.ground = true; }
@@ -2431,7 +2436,16 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
   const closeUp = () => { pausedRef.current = false; setUpOpen(false); };
   useEffect(() => { const kd = (e: KeyboardEvent) => { if (e.code === "Escape" || e.code === "KeyP") { if (pausedRef.current) { pausedRef.current = false; setGear(false); } else if (!quizOn.current) openGear(); } }; window.addEventListener("keydown", kd); return () => window.removeEventListener("keydown", kd); }, []);
   const hold = (name) => ({
-    onPointerDown: (e) => { e.preventDefault(); (keys.current as any)[name] = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {} },
+    onPointerDown: (e) => {
+      e.preventDefault();
+      if(name==="l" || name==="r"){
+        const now=performance.now(), last=directionTap.current;
+        const twice=last.name===name && now-last.time<280;
+        directionTap.current={name:twice?"":name,time:now,dash:twice?(name==="r"?1:-1):0};
+      }
+      (keys.current as any)[name] = true;
+      try { e.currentTarget.setPointerCapture(e.pointerId); } catch (er) {}
+    },
     onPointerUp: () => { (keys.current as any)[name] = false; }, onPointerCancel: () => { (keys.current as any)[name] = false; }, onLostPointerCapture: () => { (keys.current as any)[name] = false; },
   });
   const pct = (a, b) => Math.max(0, Math.min(100, (a / Math.max(1, b)) * 100)) + "%";
@@ -2491,8 +2505,8 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       {/* the same buttons as PvP: ◀ ▶ on the left (+ dash); shoot, jump, punch, kick and the class skill on the right */}
       <div className={"adv-pad" + (simplePad ? " simple" : "")}>
         <div className="pvppad-l">
-          <button className="pvpdir" aria-label="left" {...hold("l")}>◀</button>
-          <button className="pvpdir" aria-label="right" {...hold("r")}>▶</button>
+          <button className="pvpdir" aria-label="left" title={t("แตะสองครั้งเพื่อพุ่ง","Double tap to dash","双击冲刺")} {...hold("l")}>◀</button>
+          <button className="pvpdir" aria-label="right" title={t("แตะสองครั้งเพื่อพุ่ง","Double tap to dash","双击冲刺")} {...hold("r")}>▶</button>
         </div>
         <div className="pvppad-r">
           <button className="pvpact fire" aria-label="shoot" {...hold("fire")}><b>🔫</b><i>{t("ยิง", "FIRE", "射击")}</i></button>
