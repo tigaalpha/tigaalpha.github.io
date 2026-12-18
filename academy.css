@@ -31,7 +31,9 @@
 }
 .academy button:hover,.academy label:focus-within {outline:2px solid var(--accent)}
 .academy button:active {transform:scale(.97)}
-.academy label {margin-left:auto}
+.academy header strong {margin-right:auto}
+.academy header .ac-flag {gap:3px;padding:0 10px;font-size:21px;line-height:1}
+.academy .ac-flag span {display:inline;font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif}
 .academy select {position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px}
 .academy section {
   margin:auto 0; width:38%; padding:3vh 0; overflow-wrap:anywhere;
@@ -74,9 +76,9 @@
 @media(max-width:650px) {
   .academy strong {display:none}
   .academy header {justify-content:space-between;gap:3px}
-  .academy label {margin:0; flex:1; font-size:12px; gap:4px}
+  .academy header .ac-flag {padding:0 7px;min-height:44px;font-size:19px}
   .academy header button {padding:0;min-width:44px;min-height:44px}
-  .academy header button:last-child {display:none}
+  .academy header .ac-profile {display:none}
 
 }
 @media(max-height:670px) and (orientation:portrait) {

@@ -1,5 +1,5 @@
 import React from "react";
-import { House as HomeIcon, Globe, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Play, Menu, Check } from "lucide-react";
+import { House as HomeIcon, ChevronDown, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Play, Menu, Check } from "lucide-react";
 import { ALL_LANGS, LANG_META, pickT } from "./lang-extra";
 import dayArt from "./home-art/day.webp";
 import nightArt from "./home-art/night.webp";
@@ -41,14 +41,15 @@ export function AcademyHome({lang, setLang, stage, title, subtitle, count, total
     <header>
       <button aria-label={more} onClick={menu}><Menu/></button>
       <strong dir="ltr">TIGA ALPHA</strong>
-      <label><Globe size={18}/>{LANG_META[lang].name} · {ALL_LANGS.length} {languages}
-        <select aria-label={languages} value={lang} onChange={e => setLang(e.target.value)}>
-          {ALL_LANGS.map(code => <option key={code} value={code}>{LANG_META[code].name}</option>)}
-        </select>
-      </label>
       <button aria-label={theme} aria-pressed={night} onClick={toggle}>{night ? <Sun/> : <Moon/>}</button>
       <button aria-label={parent} onClick={parents}><Lock size={18}/><span>{parent}</span></button>
-      <button aria-label={profile} onClick={() => go("profile")}><UserRound/></button>
+      <button className="ac-profile" aria-label={profile} onClick={() => go("profile")}><UserRound/></button>
+      <label className="ac-flag" title={LANG_META[lang].name}>
+        <span aria-hidden="true">{LANG_META[lang].flag}</span><ChevronDown size={13} aria-hidden="true"/>
+        <select aria-label={ALL_LANGS.length + " " + languages} value={lang} onChange={e => setLang(e.target.value)}>
+          {ALL_LANGS.map(code => <option key={code} value={code} lang={code}>{LANG_META[code].flag} {LANG_META[code].name}</option>)}
+        </select>
+      </label>
     </header>
     <section>
       <b>{stage ? level + " " + stage : completed}</b>
