@@ -1,8 +1,8 @@
 {
- "taken_at": "2026-12-17T22:42:31.798Z",
- "rows": 15712,
- "en": 3746,
- "fetched_rows": 0,
- "fetched_bodies": 0,
- "last_updated_at": "2026-12-14T21:01:59.243+00:00"
+ "taken_at": "2026-12-18T22:40:55.693Z",
+ "rows": 15723,
+ "en": 3747,
+ "fetched_rows": 11,
+ "fetched_bodies": 1,
+ "last_updated_at": "2026-12-18T01:19:17.888+00:00"
 }
