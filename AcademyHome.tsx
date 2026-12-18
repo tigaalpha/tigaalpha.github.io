@@ -1,5 +1,5 @@
 import React from "react";
-import { House as HomeIcon, ChevronDown, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Play, Menu, Check } from "lucide-react";
+import { House as HomeIcon, ChevronDown, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2, Play, Menu, Check } from "lucide-react";
 import { ALL_LANGS, LANG_META, pickT } from "./lang-extra";
 import dayArt from "./home-art/day.webp";
 import nightArt from "./home-art/night.webp";
@@ -22,13 +22,22 @@ const messages = {
 
 export const themeLabel = lang => (messages[lang] || messages.en).split("|")[10];
 
-export function AcademyHome({lang, setLang, stage, title, subtitle, count, total, go, resume, parents, menu, night, toggle}) {
-  const [languages, level, play, path, practice, songs, challenges, profile, parent, completed, theme, more] =
-    (messages[lang] || messages.en).split("|");
-  const nav = [
-    [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "studio"],
-    [Trophy, challenges, "challenging"], [UserRound, profile, "profile"],
+const gameLabels = {
+  th:"เกม", en:"Games", zh:"游戏", ja:"ゲーム", ko:"게임", ru:"Игры",
+  hi:"खेल", es:"Juegos", fr:"Jeux", ar:"ألعاب", de:"Spiele",
+};
+
+function destinations(lang) {
+  const [, , , path, practice, songs, , profile] = (messages[lang] || messages.en).split("|");
+  return [
+    [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "songs"],
+    [Gamepad2, gameLabels[lang] || gameLabels.en, "gamepage"], [UserRound, profile, "profile"],
   ] as const;
+}
+
+export function AcademyHome({lang, setLang, stage, title, subtitle, count, total, go, resume, parents, menu, night, toggle}) {
+  const [languages, level, play, path, , , , profile, parent, completed, theme, more] =
+    (messages[lang] || messages.en).split("|");
   return <main className="academy" data-night={night} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
     <svg className="ac-art" aria-hidden="true" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice">
       {/* Both scenes share the exact face, in the original illustration coordinates. */}
@@ -59,18 +68,16 @@ export function AcademyHome({lang, setLang, stage, title, subtitle, count, total
       <small><Check size={18}/> {completed} {count} / {total}</small>
       <progress aria-label={completed} value={count} max={total}/>
     </section>
-    <nav>{nav.map(([Icon, name, page]) => <button key={page} onClick={() => go(page)}><Icon/>{name}</button>)}</nav>
+    <nav>{destinations(lang).map(([Icon, name, page]) => <button key={page} onClick={() => go(page)}><Icon/>{name}</button>)}</nav>
   </main>;
 }
 
 // The same five destinations remain within reach from every learning room.
 export function AcademyDock({lang, page, studioView, go}) {
-  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
   const active = page === "studio" && studioView === "songs" ? "songs"
     : ["today","studio","eargym","reading","myclass"].includes(page) ? "today" : page;
   return <nav className="room-dock">
-    {([[Route,path,"pathway"],[Piano,practice,"today"],[Music,songs,"songs"],
-      [Trophy,challenges,"challenging"],[UserRound,profile,"profile"]] as const).map(([Icon,name,target]) =>
+    {destinations(lang).map(([Icon,name,target]) =>
       <button key={target} type="button" aria-current={active === target ? "page" : undefined}
         onClick={() => go(target)}><Icon size={22}/><span>{name}</span></button>)}
   </nav>;

@@ -14065,7 +14065,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }
 
   const inRoom = ["pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
+  const gamesLocked = !premium && !profile?.is_admin;
   function roomGo(target) {
+    if (target === "gamepage" && gamesLocked) {
+      playUi("click");
+      setPricingOpen(true);
+      return;
+    }
     const songs = target === "songs";
     const dest = songs ? "studio" : target;
     if (dest === page && (!songs || studioView === "songs")) {
@@ -14254,11 +14260,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           menu={() => setNavOpen(true)}
           parents={() => premium ? setParentOpen(true) : setPricingOpen(true)}
           resume={openNextLesson}
-          go={target => {
-            playUi("click");
-            if (target === "studio") setStudioView("songs");
-            setPage(target);
-          }} />;
+          go={roomGo} />;
       })()}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
@@ -14483,7 +14485,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           { p: "studio", sv: "songs", ic: "🎵", c: "#d97757", t: lc.studioPlayAlong },
           { p: "studio", sv: "menu", ic: "▶", c: "#d97757", t: lc.navStudio },
           { p: "videos", ic: "🎬", c: "#d97757", t: lc.navVideos },
-          { p: "gamepage", ic: "🎮", c: "#d97757", t: lang === "th" ? "เกมดนตรี" : lang === "zh" ? "音乐游戏" : xl(lang, "Music Games"), locked: !premium && !(profile && profile.is_admin) },
+          { p: "gamepage", ic: "🎮", c: "#d97757", t: lang === "th" ? "เกมดนตรี" : lang === "zh" ? "音乐游戏" : xl(lang, "Music Games"), locked: gamesLocked },
           { p: "blog", ic: "📝", c: "#d97757", t: lang === "th" ? "บล็อก" : lang === "zh" ? "博客" : xl(lang, "Blog") },
           // no pet entry here on purpose — the pet lab is reached from the pod
           // beside the avatar on the profile, where the character lives
