@@ -1,3 +1,4 @@
+import { nextWaypoint, stickAxes } from "./ra-flight-guide";
 import { PersonalBest } from "./personal-best";
 /* Robot Adventure 3D cockpit (plan 39 P4): the Adventure's ship episodes flown in first person. The rules are ra-ship.ts; this is the picture, the controls and the music-question card
    (a gate, ring or ♪ relay that counts asks ONE question; the flight freezes while it is answered, like the tune-up on foot). */
@@ -41,6 +42,11 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
     const cam = new THREE.PerspectiveCamera(72, 16 / 9, 0.5, 4000); const rd = new THREE.WebGLRenderer({ antialias: high, powerPreference: "high-performance" }); rd.setPixelRatio(Math.min(window.devicePixelRatio || 1, high ? 2 : 1)); el.appendChild(rd.domElement); rd.domElement.style.cssText = "position:absolute;inset:0;width:100%;height:100%";
     const hifx = high ? createHiFx(rd, scene, () => cam, { bloom: 0.7, radius: 0.6, threshold: 0.75 }) : null; const fit = () => { const w = el.clientWidth || 640, h = el.clientHeight || 360; rd.setSize(w, h, false); if (hifx) hifx.setSize(w, h, Math.min(window.devicePixelRatio || 1, 2)); cam.aspect = w / h; cam.updateProjectionMatrix(); }; fit(); const ro = new ResizeObserver(fit); ro.observe(el);
     const hemi = new THREE.HemisphereLight(0xaac8ff, 0x20243a, 1.1); scene.add(hemi); const sun = new THREE.DirectionalLight(0xfff0d8, 2.2); sun.position.set(-200, 120, 80); scene.add(sun);
+    // A cool rim separates hulls from the sky even on Lite. No shadow maps.
+    const rimLight = new THREE.DirectionalLight(0x69ddff,1.7);
+    rimLight.position.set(180,45,-170); scene.add(rimLight);
+    const accent = new THREE.Color(tint[2]).lerp(new THREE.Color(0x62dfff),.38);
+    const haze = new THREE.Color(tint[1]).lerp(new THREE.Color(0x31134e),.47);
     // A single baked backdrop keeps the flight horizon readable on Lite devices.
     const sky=document.createElement("canvas"); sky.width=1024; sky.height=512;
     const paint=sky.getContext("2d")!;
@@ -51,15 +57,33 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
     for(let i=0;i<52;i++){
       const x=(i*137)%1024,y=200+.16*x+55*Math.sin(i*3.4);
       const neb=paint.createRadialGradient(x,y,0,x,y,46+i%9*10);
-      neb.addColorStop(0,i%2?"#60cfff25":"#e2a0ff22");neb.addColorStop(1,"#7687ff00");
+      neb.addColorStop(0,"#"+(i%2?accent:haze).getHexString()+"35");neb.addColorStop(1,"#7687ff00");
       paint.fillStyle=neb;paint.fillRect(x-140,y-140,280,280);
     }
     const backdrop=new THREE.CanvasTexture(sky);backdrop.colorSpace=THREE.SRGBColorSpace;
     scene.background=backdrop;
     // stars: a shell that rides with the camera, so there is always depth to fly through
-    const sp = new Float32Array(1400 * 3); for (let i = 0; i < 1400; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), r = 1500 + Math.random() * 400; sp[i * 3] = Math.sin(b) * Math.cos(a) * r; sp[i * 3 + 1] = Math.cos(b) * r; sp[i * 3 + 2] = Math.sin(b) * Math.sin(a) * r; }
+    const sp = new Float32Array(1400 * 3); for (let i = 0; i < 1400; i++) { const a = Math.random() * 6.283, b = Math.acos(2 * Math.random() - 1), r = 3200 + Math.random() * 300; sp[i * 3] = Math.sin(b) * Math.cos(a) * r; sp[i * 3 + 1] = Math.cos(b) * r; sp[i * 3 + 2] = Math.sin(b) * Math.sin(a) * r; }
     const sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); const stars = new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, fog: false })); scene.add(stars);
-    const planet = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20), new THREE.MeshStandardMaterial({ color: tint[1], roughness: 0.9, emissive: tint[0], emissiveIntensity: 0.25 })); planet.position.set(-900, -200, -2200); scene.add(planet);
+    // The near-field fog normally blacks out the planet on Lite. Bake cloud
+    // belts and turbulence once, leaving the original High painter intact.
+    const surface=document.createElement("canvas"); surface.width=256; surface.height=128;
+    const stripe=surface.getContext("2d")!;
+    stripe.fillStyle="#"+new THREE.Color(tint[1]).lerp(accent,.23).getHexString();
+    stripe.fillRect(0,0,256,128);
+    for(let i=0;i<115;i++){
+      stripe.beginPath();
+      const y=(i*23)%128;
+      for(let x=0;x<=256;x+=4){
+        const phase=Math.PI*x/128;
+        stripe.lineTo(x,y+3*Math.sin(phase*2+y*.05)+.9*Math.cos(phase*7+y*.3));
+      }
+      stripe.strokeStyle=i%3?"#f4edff32":"#14133850";stripe.lineWidth=1+i%4;stripe.stroke();
+    }
+    const worldTex=new THREE.CanvasTexture(surface); worldTex.colorSpace=THREE.SRGBColorSpace;
+    const planetMat=new THREE.MeshStandardMaterial({map:worldTex,roughness:.9,emissive:tint[0],emissiveIntensity:.22,fog:false});
+    const planet = new THREE.Mesh(new THREE.SphereGeometry(300, 32, 20),planetMat);
+    planet.position.set(-900,-200,-2200);scene.add(planet);
     const ring = new THREE.Mesh(new THREE.RingGeometry(380, 520, 64), new THREE.MeshBasicMaterial({ color: tint[2], transparent: true, opacity: 0.3, side: THREE.DoubleSide, fog: false })); ring.position.copy(planet.position); ring.rotation.x = 1.2; scene.add(ring);
     // High only (plan 40 C): atmosphere rim on the planet, far nebula clouds, speed-streak dust; Lite keeps none of it
     let dust: THREE.LineSegments | null = null; const DN = 260, dpos = new Float32Array(DN * 6), dbase = new Float32Array(DN * 3), oldNeb: THREE.Object3D[] = []; let oldAtmo: THREE.Object3D | null = null;
@@ -75,12 +99,50 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
     /* High (owner 2026-11-17): round soft stars, a nebula sky, a painted planet with an atmosphere and rocks with relief, from ra-cockpit-hi.ts (its own chunk, fetched only here) */
     let hi: any = null, nRock = 0; const gRock = new THREE.IcosahedronGeometry(1, 1);
     const M = (c: number, e = 0.5) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.4, metalness: 0.3 });
-    const gGate = new THREE.TorusGeometry(15, 0.9, 10, 40), gFoe = new THREE.ConeGeometry(2.2, 6, 5), gBolt = new THREE.SphereGeometry(0.55, 6, 6), gPick = new THREE.OctahedronGeometry(1.8), gRelay = new THREE.TorusGeometry(16, 1.1, 8, 32), gRing = new THREE.TorusGeometry(1, 0.06, 8, 40);
+    const gGate = new THREE.TorusGeometry(15, .68, 8, 48), gBolt = new THREE.SphereGeometry(0.55, 6, 6), gPick = new THREE.OctahedronGeometry(1.8), gRelay = new THREE.TorusGeometry(16, 1.1, 8, 32), gRing = new THREE.TorusGeometry(1, 0.06, 8, 40);
     const mGate = M(0x5affc8, 0.9), mGateDone = M(0x335544, 0.1), mRock = new THREE.MeshStandardMaterial({ color: 0x6a625a, roughness: 1, flatShading: true }), mFoe = M(0xff4466, 0.7), mBoss = M(0xff2288, 0.8), mBolt = M(0xffee88, 2), mEBolt = M(0xff5533, 2), mOre = M(0xffc84a, 0.9), mSol = M(0x66ccff, 0.9), mRelay = M(0xb06aff, 1.2), mRing = M(0x66ffcc, 0.8);
     // Share geometry across gates and interceptors, including the low quality path.
     const rim = new THREE.TorusGeometry(17,.38,6,48);
     const chevron = new THREE.ConeGeometry(1.25,3.3,4);
-    const wing = new THREE.OctahedronGeometry(1);
+    const quizGate = M(0xc899ff, 1.2), futureGate=M(0x4089b4,.26);
+    const viewDir=new THREE.Vector3(), inverseView=new THREE.Quaternion();
+    let recovering: Ship["gates"][number] | null = null;
+    // Shared faceted interceptor with swept wings and a luminous inset canopy.
+    // Two draws per interceptor, including the larger elite variant.
+    const hull = new THREE.BufferGeometry();
+    const panels:number[]=[];
+    for(const side of [-1,1]) {
+      const nose=[0,3.8,0], spine=[0,-1,1.5], belly=[0,-1,-.85];
+      const tip=[4.6*side,-2.8,.85], root=[1.35*side,.45,0], tail=[1.5*side,-2.6,0];
+      panels.push(...nose,...root,...spine, ...nose,...belly,...root,
+        ...root,...tail,...spine, ...root,...belly,...tail, ...spine,...tail,...belly,
+        ...root,...tip,...tail, ...tip,...root,2.5*side,-1.5,.9);
+    }
+    hull.setAttribute("position",new THREE.Float32BufferAttribute(panels,3));
+    hull.computeVertexNormals();
+    const shell=new THREE.MeshStandardMaterial({color:0x95b7dd,metalness:.62,roughness:.27,side:THREE.DoubleSide});
+    const visor=new THREE.OctahedronGeometry(1);
+    const makeFoe=(f: Ship["foes"][number])=>{
+      const body=new THREE.Mesh(hull,shell);
+      const canopy=new THREE.Mesh(visor,f.boss?mBoss:mFoe);
+      canopy.position.set(0,.72,.92);
+      canopy.scale.set(f.boss?2.7:1.32,1.75,.73);
+      body.add(canopy);
+      if(f.boss){
+        // Twin swept outriggers and a command halo distinguish the flagship.
+        const halo=new THREE.Mesh(rim,mBoss); halo.rotation.x=Math.PI/2;
+        halo.scale.setScalar(.245); halo.position.y=-1.1; body.add(halo);
+        for(const side of [-1,1]){
+          const pylon=new THREE.Mesh(visor,armor);
+          pylon.position.set(side*3,-.45,.64);pylon.scale.set(.8,3.55,.73);
+          pylon.rotation.z=-side*.18;body.add(pylon);
+          const lamp=new THREE.Mesh(visor,beacon);
+          lamp.position.set(side*3.56,2.65,.64);lamp.scale.set(.4,.85,.45);body.add(lamp);
+        }
+      }
+      body.scale.setScalar(f.boss?5:1);
+      return body;
+    };
     const armor = new THREE.MeshStandardMaterial({color:0x6e9cce,metalness:.55,roughness:.3});
     const beacon = M(0xffcb66,1.35);
     const makeGate = () => {
@@ -119,17 +181,14 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
       if (hi) { try { hi.update(dt, now / 1000, cam, p.speed || 0); hi.perf(rawMs); } catch (e) { try { hi.dispose(); } catch (e2) {} hi = null; } }
       grp.children.forEach(c => ((c as any).__keep = false));
       const live = new Set<any>();
+      const waypoint=nextWaypoint(s.gates,p,recovering);
+      recovering=waypoint?.retry ? waypoint.gate : null;
       sync(s.gates, makeGate, (m, g) => { live.add(g);
-        m.children[0].visible=!g.done;
+        m.children[0].visible=g===waypoint?.gate;
         m.children[0].rotation.z=s.t*.32;
-        m.position.set(g.x, g.y, g.z); m.lookAt(g.x + g.nx, g.y + g.ny, g.z + g.nz); (m as THREE.Mesh).material = g.done ? mGateDone : mGate; m.visible = !g.done || Math.hypot(g.x - p.x, g.z - p.z) < 200; m.scale.setScalar(g.cd > 0 ? 0.6 : 1); });
+        m.position.set(g.x, g.y, g.z); m.lookAt(g.x + g.nx, g.y + g.ny, g.z + g.nz); (m as THREE.Mesh).material = g.done ? mGateDone : g===waypoint?.gate ? (g.ask ? quizGate : mGate) : futureGate; m.visible = !g.done || Math.hypot(g.x - p.x, g.z - p.z) < 200; m.scale.setScalar(g.cd > 0 ? 0.6 : 1); });
       sync(s.rocks.filter(r => !r.dead), r => { const m = new THREE.Mesh(gRock, mRock); m.userData.rock = nRock++; if (hi) { const g = hi.rockGeo(m.userData.rock); if (g) { m.geometry = g; m.material = hi.rockMat(); } } return m; }, (m, r) => { live.add(r); m.position.set(r.x, r.y, r.z); m.scale.setScalar(r.r); m.rotation.x += dt * 0.2; m.rotation.y += dt * 0.15; });
-      sync(s.foes.filter(f => !f.dead), f => { const m = new THREE.Mesh(gFoe, f.boss ? mBoss : mFoe); for(const side of [-1,1]){
-          const fin=new THREE.Mesh(wing,armor);
-          fin.scale.set(2.9,1.7,.55); fin.rotation.z=side*.42;
-          fin.position.set(side*2,-.8,0); m.add(fin);
-        }
-        m.scale.setScalar(f.boss ? 5 : 1); return m; }, (m, f) => { live.add(f); m.position.set(f.x, f.y, f.z); m.lookAt(p.x, p.y, p.z); m.rotateX(Math.PI / 2); });
+      sync(s.foes.filter(f => !f.dead), makeFoe, (m, f) => { live.add(f); m.position.set(f.x, f.y, f.z); m.lookAt(p.x, p.y, p.z); m.rotateX(Math.PI / 2); m.rotateY(.26*Math.sin(s.t*1.5+f.id)); });
       sync(s.bolts, b => new THREE.Mesh(gBolt, mBolt), (m, b) => { live.add(b); m.position.set(b.x, b.y, b.z); });
       sync(s.ebolts, b => new THREE.Mesh(gBolt, mEBolt), (m, b) => { live.add(b); m.position.set(b.x, b.y, b.z); m.scale.setScalar(1.6); });
       sync(s.items.filter(q => !q.got), q => new THREE.Mesh(gPick, M(q.kind === "cell" ? 0xffd24a : q.kind === "h2" ? 0x4ad0ff : 0x7dff4a, 1)), (m, q) => { live.add(q); m.position.set(q.x, q.y, q.z); m.scale.setScalar(2); m.rotation.y += dt * 3; });
@@ -142,22 +201,32 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
       for (let i = flashes.length - 1; i >= 0; i--) { const f = flashes[i]; f.t += dt; f.m.scale.setScalar(1 + f.t * 3); (f.m.material as any).opacity = Math.max(0, 0.9 - f.t * 1.6); if (f.t > 0.6) { scene.remove(f.m); flashes.splice(i, 1); } }
       if (hifx && hifx.ok()) hifx.render(dt); else rd.render(scene, cam);
       if (bn > 0) { bn -= dt; if (bn <= 0) setBanner(""); }
-      if ((frame as any)._h = ((frame as any)._h || 0) + dt, (frame as any)._h > 0.1) { (frame as any)._h = 0; setHud({ speed: Math.round(p.speed || 0), hp: Math.round(p.hp), max: p.max, sh: Math.round(p.shield), prog: s.prog, goal: s.goal || s.secs, t: s.t, kills: s.kills, ore: s.ore, ans: s.answers, need: s.needAnswers, boss: s.foes.find(f => f.boss && !f.dead), boost: p.boost, pw: { ...s.pw }, form: s.form ? s.form.kind : "", auto: s.auto, kind: s.kind, secs: s.secs }); }
+      if ((frame as any)._h = ((frame as any)._h || 0) + dt, (frame as any)._h > 0.1) { (frame as any)._h = 0; let guide=null;
+        if(waypoint) {
+          const {x,y,z}=viewDir.set(waypoint.x-p.x,waypoint.y-p.y,waypoint.z-p.z)
+            .applyQuaternion(inverseView.copy(cam.quaternion).invert());
+          const behind=z>=0;
+          const linedUp=!behind && Math.hypot(x,y)<Math.min(waypoint.gate.r*.65,-z*.075);
+          // Directly aft: suggest a horizontal turn rather than an impossible climb.
+          const angle=behind ? (x<0?-90:90) : Math.round(Math.atan2(x,y)*180/Math.PI);
+          guide={angle,linedUp,retry:waypoint.retry,ask:waypoint.gate.ask,distance:waypoint.distance};
+        }
+        setHud({guide, speed: Math.round(p.speed || 0), hp: Math.round(p.hp), max: p.max, sh: Math.round(p.shield), prog: s.prog, goal: s.goal || s.secs, t: s.t, kills: s.kills, ore: s.ore, ans: s.answers, need: s.needAnswers, boss: s.foes.find(f => f.boss && !f.dead), boost: p.boost, pw: { ...s.pw }, form: s.form ? s.form.kind : "", auto: s.auto, kind: s.kind, secs: s.secs }); }
       if (s.done && !doneRef.current) { doneRef.current = true; AU.setDucked(false); const st = shipStats(s); const cry = s.won ? 8 + Math.round((def.P.hard || 2) * 4) : 0; if (s.won) { addCrystals(cry); try { onWin(); } catch (e) {} } try { logUsage("ra", `ship:${def.id}:${s.won ? "win" : "lose"}:${Math.round(s.t)}s`); } catch (e) {} setRes({ ...st, won: s.won, cry, per: log.current.reduce((a: any, x) => { a[x.topic] = a[x.topic] || [0, 0]; a[x.topic][1]++; if (x.ok) a[x.topic][0]++; return a; }, {}) }); }
     };
     raf = requestAnimationFrame(frame);
     (window as any).__raShip = { hi: () => hi, scene: () => scene, planet: () => planet, S: () => S.current, quiz: () => quizRef.current, setBot: (v: boolean) => { S.current.auto = v; }, step: (sec: number) => { for (let i = 0; i < sec * 30 && !S.current.frozen && !S.current.done; i++) { S.current.p.hp = Math.max(S.current.p.hp, 60); stepShip(S.current, 1 / 30, inp.current); } } };
-    return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); try { if (hi) hi.dispose(); } catch (e) {} hi = null; window.removeEventListener("resize", onR); try { AU.musicStop(); AU.setDucked(false); } catch (e) {} backdrop.dispose(); rim.dispose(); chevron.dispose(); wing.dispose(); armor.dispose(); beacon.dispose(); rd.dispose(); if (rd.domElement.parentNode) rd.domElement.parentNode.removeChild(rd.domElement); delete (window as any).__raShip; };
+    return () => { disposed = true; cancelAnimationFrame(raf); ro.disconnect(); try { if (hi) hi.dispose(); } catch (e) {} hi = null; window.removeEventListener("resize", onR); try { AU.musicStop(); AU.setDucked(false); } catch (e) {} backdrop.dispose(); worldTex.dispose(); planetMat.dispose(); rim.dispose(); chevron.dispose(); hull.dispose(); visor.dispose(); shell.dispose(); quizGate.dispose(); futureGate.dispose(); armor.dispose(); beacon.dispose(); rd.dispose(); if (rd.domElement.parentNode) rd.domElement.parentNode.removeChild(rd.domElement); delete (window as any).__raShip; };
   }, []);
 
   // keyboard: arrows / WASD steer, space fires, shift boosts
   useEffect(() => {
-    const k: Record<string, boolean> = {}; const upd = () => { inp.current.sx = (k.ArrowRight || k.d ? 1 : 0) - (k.ArrowLeft || k.a ? 1 : 0); inp.current.sy = (k.ArrowUp || k.w ? 1 : 0) - (k.ArrowDown || k.s ? 1 : 0); inp.current.fire = !!k[" "]; inp.current.boost = !!k.Shift; };
+    const k: Record<string, boolean> = {}; const upd = () => { inp.current.sx = (k.ArrowLeft || k.a ? 1 : 0) - (k.ArrowRight || k.d ? 1 : 0); inp.current.sy = (k.ArrowUp || k.w ? 1 : 0) - (k.ArrowDown || k.s ? 1 : 0); inp.current.fire = !!k[" "]; inp.current.boost = !!k.Shift; };
     const dn = (e: KeyboardEvent) => { k[e.key.length === 1 ? e.key.toLowerCase() : e.key] = true; upd(); if (e.key === "Escape" || e.key === "p") setPaused(v => !v); }; const up = (e: KeyboardEvent) => { k[e.key.length === 1 ? e.key.toLowerCase() : e.key] = false; upd(); };
     window.addEventListener("keydown", dn); window.addEventListener("keyup", up); return () => { window.removeEventListener("keydown", dn); window.removeEventListener("keyup", up); };
   }, []);
   const pd = (e: React.PointerEvent) => { if (stick.current.id < 0 && e.pointerType !== "mouse") { stick.current = { id: e.pointerId, x0: e.clientX, y0: e.clientY }; try { (e.currentTarget as any).setPointerCapture(e.pointerId); } catch (x) {} } };
-  const pm = (e: React.PointerEvent) => { if (e.pointerId === stick.current.id) { inp.current.sx = Math.max(-1, Math.min(1, (e.clientX - stick.current.x0) / 60)) * (portrait ? 1 : 1); inp.current.sy = Math.max(-1, Math.min(1, -(e.clientY - stick.current.y0) / 60)); } };
+  const pm = (e: React.PointerEvent) => { if (e.pointerId === stick.current.id) { Object.assign(inp.current,stickAxes(e.clientX-stick.current.x0,e.clientY-stick.current.y0,portrait)); } };
   const pu = (e: React.PointerEvent) => { if (e.pointerId === stick.current.id) { stick.current.id = -1; inp.current.sx = 0; inp.current.sy = 0; } };
   
   const hold = (f: (v: boolean) => void) => ({ onPointerDown: (e: React.PointerEvent) => { e.stopPropagation(); try { (e.currentTarget as any).setPointerCapture(e.pointerId); } catch (x) {} f(true); }, onPointerUp: () => f(false), onPointerCancel: () => f(false) });
@@ -175,6 +244,12 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
       {powerNeed != null && <NoteBreak lang={lang} onResume={()=>setPowerNeed(null)} onExit={onBack}/>}
       <div className="rs-host" ref={host} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} />
       <div className="rs-cockpit" aria-hidden="true"><i className="l" /><i className="r" /><i className="b" /></div>
+      {hud.guide && !paused && !quiz && !res && !powerNeed && (
+        <div className="rs-guide" data-rs-guide={hud.guide.retry?"return":hud.guide.ask?"quiz":"gate"}>
+          <i className={hud.guide.linedUp?"aligned":""} style={{transform:"rotate("+hud.guide.angle+"deg)"}}/>
+          <b>{hud.guide.retry ? t("↶ วนกลับ","↶ Return","↶ 返回") : hud.guide.ask ? "♪ " : "◇ "}{hud.guide.distance} m</b>
+        </div>
+      )}
       <div className="flight-meter" aria-hidden="true">
         <span>SPD {hud.speed || 0}</span>
         <i style={{width:Math.min(100,Math.abs(hud.speed||0))+"%"}}/>
@@ -194,7 +269,7 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
         {([["cell", "☀", "solar"], ["h2", "H₂", "hydrogen"], ["nuke", "☢", "nuclear"]] as const).map(([k, ic]) => <button key={k} data-rs-power={k} className={"pw-" + k + (hud.form === k ? " on" : "")} onPointerDown={e => { e.stopPropagation(); inp.current.power = k; }}>{ic}<i>{hud.pw ? (hud.pw as any)[k] : 0}</i></button>)}
       </div>
       <div className="rs-dpad" data-rs-dpad="1">
-        {([["u", "▲", 0, 1], ["l", "◀", -1, 0], ["r", "▶", 1, 0], ["d", "▼", 0, -1]] as const).map(([k, ic, dx, dy]) => <button key={k} data-rs-dir={k} className={"d-" + k} {...hold(v => { if (dx) inp.current.sx = v ? dx : 0; if (dy) inp.current.sy = v ? dy : 0; })}>{ic}</button>)}
+        {([["u", "▲", 0, 1], ["l", "◀", 1, 0], ["r", "▶", -1, 0], ["d", "▼", 0, -1]] as const).map(([k, ic, dx, dy]) => <button key={k} data-rs-dir={k} className={"d-" + k} {...hold(v => { if (dx) inp.current.sx = v ? dx : 0; if (dy) inp.current.sy = v ? dy : 0; })}>{ic}</button>)}
       </div>
       <button className={"rs-auto" + (hud.auto ? " on" : "")} data-rs-auto="1" onPointerDown={e => { e.stopPropagation(); S.current.auto = !S.current.auto; }}>{t("ออโต้ไพลอต", "AUTOPILOT", "自动驾驶")}{hud.auto ? " ✓" : ""}</button>
       {paused && !quiz && !res && <div className="rs-card" data-rs-pause="1"><h2>{t("พักเกม", "PAUSED", "暂停")}</h2><button className="rs-go" onClick={() => setPaused(false)}>{t("เล่นต่อ", "RESUME", "继续")}</button><button className="rs-ghost" onClick={() => { S.current.auto = !S.current.auto; setHud((h: any) => ({ ...h })); }}>{t("นักบินอัตโนมัติ: ", "Auto-pilot: ", "自动驾驶：")}{S.current.auto ? "ON" : "OFF"}</button><button className="rs-ghost" data-rs-back="1" onClick={onBack}>{t("กลับแผนที่", "Back to the map", "回到地图")}</button></div>}
@@ -228,6 +303,16 @@ const CSS = `
 .rs-root{position:fixed;inset:0;z-index:2460;background:#02040a;color:#eaf6ff;font-family:system-ui,-apple-system,sans-serif;overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none}
 .rs-root.rot{inset:auto;top:0;left:100%;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
 .rs-host{position:absolute;inset:0}
+.rs-guide{position:absolute;top:50%;left:50%;pointer-events:none;translate:-50% -50%;color:#7bffde;text-shadow:0 1px 3px #000;display:grid;place-items:center}
+.rs-guide[data-rs-guide=quiz]{color:#ecc0ff}
+.rs-guide[data-rs-guide=return]{color:#ffe19a}
+.rs-guide i{width:34px;height:34px;border:1px solid currentColor;border-radius:50%;box-shadow:0 0 4px #001b43,inset 0 0 4px #001b43;position:relative}
+.rs-guide i:before{content:"";position:absolute;left:50%;top:-12px;transform:translateX(-50%);width:16px;height:10px;background:currentColor;clip-path:polygon(50% 0,100% 100%,50% 69%,0 100%)}
+.rs-guide i.aligned:before{width:7px;height:7px;top:50%;transform:translate(-50%,-50%);border-radius:50%;clip-path:none}
+.rs-guide b{position:absolute;top:calc(100% + 12px);white-space:nowrap;font:700 12px system-ui;padding:2px 7px;border-radius:12px;background:#001325cf}
+.rs-root .rs-bars{width:min(190px,21%)}
+.rs-root .rs-obj{max-width:48%;box-sizing:border-box}
+@media (max-height:360px),(max-width:360px){.rs-root .rs-banner{bottom:12%;font-size:11px;padding:4px 8px;max-width:34%}.rs-root .rs-obj{font-size:11px;padding:3px 7px}}
 .flight-meter{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);background:#011b32da;border:1px solid #73fff5aa;pointer-events:none;width:min(24vw,180px);text-align:center;letter-spacing:2px;font:700 12px monospace;color:#aafff5;padding:5px 8px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%)}
 .flight-meter i{display:block;height:5px;background:repeating-linear-gradient(90deg,#61ffee 0 6px,transparent 6px 8px);transition:width .12s}
 .rs-cockpit i.l,.rs-cockpit i.r{background:linear-gradient(115deg,#334464,#070d1e 44%,#40658b 70%,#142741)}

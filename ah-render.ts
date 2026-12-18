@@ -1,3 +1,4 @@
+import {buildHorizon} from "./hunt-world";
 /* Alien Hunt renderer (plan 38): three.js scene, first-person camera, the gun in hand, procedural insect aliens, tracers and goo.
    High = shadows, device pixel ratio up to 2, more particles; Lite = no shadows, pixel ratio 1, fewer lights. Everything is drawn from code, nothing is downloaded. */
 import * as THREE from "three";
@@ -160,7 +161,10 @@ const skyFolkTex = (rot: number) => _skyTex[rot] || (_skyTex[rot] = (() => { con
   noise(g, W, H, 2400, 0.1);
 }, 1); if (rot) { t.center.set(0.5, 0.5); t.rotation = Math.PI / 2; } return t; })());
 function buildAlien(kind0: AlienKind, tint = 0): Rig {
-  const kind = ((FAMILY[kind0] as AlienKind) || kind0) as AlienKind;
+  // Bosses use their own articulated rigs. The family templates otherwise
+  // replace three different bosses with the same crouching hunter.
+  const boss = !!ALIENS[kind0].boss;
+  const kind = boss ? kind0 : (FAMILY[kind0] as AlienKind) || kind0;
   const g = new THREE.Group(), legs: THREE.Object3D[] = [], arms: THREE.Object3D[] = [], mats: THREE.MeshStandardMaterial[] = [];
   const mk = (base: THREE.MeshStandardMaterial) => { const m = base.clone(); mats.push(m); return m; };
   const body = new THREE.Group(); g.add(body);
@@ -173,7 +177,6 @@ function buildAlien(kind0: AlienKind, tint = 0): Rig {
     const pron = new THREE.Mesh(new THREE.SphereGeometry(0.3, 20, 12), m2); pron.scale.set(1.05, 0.42, 0.55); pron.position.set(0, 0.55, -0.5); body.add(pron);   // the shield behind the head
     body.add(limb(V(0, 0.66, -0.55), V(0, 0.62, 0.85), 0.015, 0.015, m2));   // the seam down the back
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.2, 24, 16), m2); head.scale.set(1, 0.8, 1.1); head.position.set(0, 0.4, -0.68); body.add(head);
-    body.add(eyes(GLOW(0xff3a1a), 0.48, -0.78, 0.1, 0.055)); body.add(mandibles(m2, 0.32, -0.8, 0.22, 0.07));
     for (const sd of [-1, 1]) body.add(antenna(m2, V(0.06 * sd, 0.5, -0.78), sd, 1.2));
     for (let i = 0; i < 6; i++) { const l = leg(0.34, 0.032, m2, 0.42); const sd = i % 2 ? 1 : -1; l.scale.x = sd; l.position.set(0.3 * sd, 0.42, -0.3 + Math.floor(i / 2) * 0.35); l.rotation.y = (Math.floor(i / 2) - 1) * 0.35 * sd; g.add(l); legs.push(l); }
   } else if (kind === "mantis") {   // the warrior bug: tall armoured thorax, wedge head with mandibles, two saw-edged forelimbs raised, four stalking legs
@@ -235,7 +238,7 @@ function buildAlien(kind0: AlienKind, tint = 0): Rig {
     const m = mk(CHIT(0x3f8a2c, { roughness: 0.2, clearcoat: 1 })), m2 = mk(CHIT(0x1c3a14));
     const shell = new THREE.Mesh(new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), m); shell.scale.set(1, 0.85, 1.3); shell.position.set(0, 0.34, 0.05); body.add(shell);
     body.add(limb(V(0, 0.72, -0.5), V(0, 0.7, 0.62), 0.014, 0.014, m2));
-    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), m2); head.position.set(0, 0.3, -0.62); body.add(head); body.add(eyes(GLOW(0xff2a1a), 0.36, -0.72, 0.08, 0.045));
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 16), m2); head.position.set(0, 0.3, -0.62); body.add(head);
     for (let i = 0; i < 6; i++) { const l = leg(0.3, 0.028, m2, 0.34); const sd = i % 2 ? 1 : -1; l.scale.x = sd; l.position.set(0.3 * sd, 0.34, -0.25 + Math.floor(i / 2) * 0.3); g.add(l); legs.push(l); }
   } else if (kind === "behemoth") {   // a walking fortress: slab shoulders, a tiny head, two pillar legs and two wrecking arms
     const m = mk(CHIT(0x6a5a78, { roughness: 0.4, metalness: 0.35 })), m2 = mk(CHIT(0x2a2034, { roughness: 0.5 }));
@@ -272,7 +275,6 @@ function buildAlien(kind0: AlienKind, tint = 0): Rig {
     const shell = new THREE.Mesh(new THREE.SphereGeometry(1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), m); shell.scale.set(1.2, 1.1, 1.5); shell.position.y = 1.0; body.add(shell);
     for (let i = 0; i < 9; i++) { const a = i / 9 * Math.PI * 2; body.add(cone(0.12, 0.8, m2, V(Math.cos(a) * 0.85, 2.0, Math.sin(a) * 1.1), [Math.sin(a) * 0.4, 0, -Math.cos(a) * 0.4])); }
     const head = new THREE.Mesh(new THREE.SphereGeometry(0.5, 24, 16), m2); head.position.set(0, 1.0, -1.7); body.add(head); body.add(eyes(GLOW(0x9fe8ff), 1.1, -2.1, 0.22, 0.1));
-    body.add(cone(0.22, 1.2, m, V(0, 1.1, -2.5), [-Math.PI / 2 + 0.2, 0, 0]));
     const core = new THREE.Mesh(new THREE.SphereGeometry(0.4, 24, 16), GLOW(0x9fe8ff)); core.position.set(0, 1.8, 0.4); body.add(core);
     for (const sd of [-1, 1]) { const arm = new THREE.Group(); arm.position.set(1.2 * sd, 1.1, -0.8); arm.add(limb(V(0, 0, 0), V(0.5 * sd, -0.2, -0.9), 0.2, 0.15, m)); arm.add(cone(0.22, 0.9, m2, V(0.6 * sd, -0.3, -1.3), [-Math.PI / 2, 0, 0])); body.add(arm); arms.push(arm); }
     for (let i = 0; i < 4; i++) { const l = leg(0.8, 0.12, m2, 0.95); const sd = i % 2 ? 1 : -1; l.scale.x = sd; l.position.set(0.9 * sd, 0.95, -0.5 + Math.floor(i / 2) * 1.2); g.add(l); legs.push(l); }
@@ -340,7 +342,6 @@ function buildAlien(kind0: AlienKind, tint = 0): Rig {
   } else if (kind === "leaper") {   // a spider-crab: a small armoured body on long arched legs, a ring of glowing eyes
     const m = mk(CHIT(0x6a2a6a, { roughness: 0.3, clearcoat: 1 })), m2 = mk(CHIT(0x24102a));
     const sh = new THREE.Mesh(new THREE.SphereGeometry(0.34, 24, 16), m); sh.scale.set(1.1, 0.7, 1.2); sh.position.set(0, 0.6, 0); body.add(sh);
-    for (let i = 0; i < 6; i++) { const a = i / 6 * Math.PI * 2; body.add(eyes(GLOW(0xffe04a), 0.68, -0.28, 0.06 + (i % 2) * 0.05, 0.028)); void a; }
     for (let i = 0; i < 8; i++) { const l = leg(0.42, 0.03, m2, 0.6); const sd = i % 2 ? 1 : -1; l.scale.x = sd; l.position.set(0.22 * sd, 0.6, -0.3 + Math.floor(i / 2) * 0.2); g.add(l); legs.push(l); }
     body.add(cone(0.06, 0.5, m2, V(0, 0.75, 0.4), [1.4, 0, 0]));
   } else if (kind === "spiker") {   // a hunched imp: spined back, long arms ending in glowing claws, a horned skull
@@ -1712,15 +1713,27 @@ function buildAlien(kind0: AlienKind, tint = 0): Rig {
     // (the leviathan builds all of its small parts inside its own branch above)
     // (the hunter's small parts are built inside its own branch above)
   }
-  if (FAMILY[kind0] && VARIANT[kind0]) { const [vx, vy, vz] = VARIANT[kind0]; g.children.forEach(c => c.scale.set(c.scale.x * vx, c.scale.y * vy, c.scale.z * vz)); }
-  if (kind === "skitter" || kind === "charger") { const sm = mk(CHIT(0x2a1a0e)); const n = kind === "charger" ? 7 : 5; for (let i = 0; i < n; i++) body.add(cone(kind === "charger" ? 0.1 : 0.05, kind === "charger" ? 0.5 : 0.28, sm, V((i % 2 ? 0.25 : -0.25) * (kind === "charger" ? 1.6 : 0.8), kind === "charger" ? 1.15 : 0.7, (kind === "charger" ? -0.9 : -0.35) + i * (kind === "charger" ? 0.34 : 0.22)), [-0.25, 0, (i % 2 ? -0.5 : 0.5)])); }
+  if (!boss && FAMILY[kind0] && VARIANT[kind0]) { const [vx, vy, vz] = VARIANT[kind0]; g.children.forEach(c => c.scale.set(c.scale.x * vx, c.scale.y * vy, c.scale.z * vz)); }
+  if (kind === "charger") { const sm = mk(CHIT(0x2a1a0e)); const n = 7; for (let i = 0; i < n; i++) body.add(cone(0.1, 0.5, sm, V(i % 2 ? 0.4 : -0.4, 1.15, -0.9 + i * 0.34), [-0.25, 0, (i % 2 ? -0.5 : 0.5)])); }
   { const gc = tint ? tint : kind === "greyling" ? 0x30ffb0 : kind === "spitter" ? 0x6aff2a : kind === "skyeye" ? 0xa04aff : kind === "flarecaster" ? 0xff7a2a : 0xff2a1a; const gl = new THREE.Mesh(new THREE.CircleGeometry(kind === "charger" ? 1.6 : kind === "greyling" ? 0.7 : 1.1, 24), new THREE.MeshBasicMaterial({ map: haloTex, color: gc, transparent: true, opacity: kind === "greyling" ? 0.3 : 0.55, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); gl.rotation.x = -Math.PI / 2; gl.position.y = 0.04; g.add(gl); }   // a faint ominous glow on the floor under every alien
   {   // neon edge lines on the armour plates: a cyber-biomech look, drawn once per alien
     const nc = tint ? tint : kind === "spitter" ? 0x7dff3a : kind === "skyeye" ? 0xc06aff : kind === "flarecaster" ? 0xff8a2a : kind === "charger" ? 0xff3a3a : kind === "mantis" ? 0x2affd0 : 0x35c8ff;
     const P = REFPAL[kind0] || REFPAL.xeno;   // colours taken from the owner's three reference pictures (2026-10-29)
     if (!NOEMB.has(kind0) && kind0 !== "carapace" && kind0 !== "hydraling") mats.forEach((mm, i) => { if (mm.userData && mm.userData.keep) return; const c0 = mm.color, lum = Math.min(1, (c0.r + c0.g + c0.b) / 2); (mm as any).emissiveIntensity = 0.45; mm.color.setHex(i % 3 === 2 ? P[2] : i % 2 ? P[1] : P[0]); mm.color.multiplyScalar(0.8 + 0.5 * lum); { const sm = mm as any, sk = skinFor(P); if (sm.isMeshPhysicalMaterial || sm.isMeshStandardMaterial) { sm.map = sk; sm.bumpMap = sk; sm.bumpScale = P === XENO ? 1.6 : 1.0; sm.needsUpdate = true; if (P === XENO) { sm.roughness = 0.3; sm.clearcoat = 0.6; sm.clearcoatRoughness = 0.2; sm.envMapIntensity = 0.6; } } } if (tint) mm.color.lerp(new THREE.Color(tint), 0.1); });
   }
-  try { embellish(kind0, g, tint); } catch (err) { /* the base model still stands */ }
+  try { embellish(kind0, g, tint, body, arms); } catch (err) { /* the base model still stands */ }
+  // Match the authored head centre to the engine's head height. The outer
+  // group and body scale are animated, so use an independent bind pose.
+  if (boss) {
+    const headY: Partial<Record<AlienKind, number>> = { titan: 3.5, matriarch: 3.05 };
+    const anchor = headY[kind];
+    if (anchor) {
+      const bind = new THREE.Group();
+      bind.scale.y = ALIENS[kind].hy / ALIEN_SCALE[kind] / anchor;
+      bind.add(body, ...legs);
+      g.add(bind);
+    }
+  }
   g.traverse(o => { if ((o as THREE.Mesh).isMesh) { o.castShadow = true; } });
   return { g, legs, arms, mats, body };
 }
@@ -1735,8 +1748,112 @@ const GRANDC = new Set<string>(["warden", "matriarch", "walker", "titan", "lumaw
 const TRIBEC = new Set<string>(["capling", "manthood", "domestalker", "xenodrone", "huntsman", "spiker", "bloater", "hound", "sporecaster"]);
 const ACCENT: Record<string, number> = { warden: 0xff7a2a, matriarch: 0xff3a8a, walker: 0xff2a2a, titan: 0xff5a1a, lumawarden: 0x7affd0, flarecaster: 0xff8a2a, skyeye: 0xc06aff, wisp: 0x6affff, veilmaw: 0x6a9aff, behemoth: 0xffaa3a, drone: 0x3ad6ff, capling: 0xff8a3a, manthood: 0xb06aff, domestalker: 0xff3a3a, xenodrone: 0xff3a3a, huntsman: 0x3affc0, greyling: 0x8affc0, hydraling: 0xff4a2a, warbug: 0xff5a1a, saberlord: 0x66ccff, skyfolk: 0x66ffee, leviathan: 0xff3a2a, tripod: 0xff5a2a, carapace: 0xff2a6a, spiker: 0xff5a2a, bloater: 0x9aff3a, hound: 0x3affe0, sporecaster: 0xff6aff };
 const NOEMB = new Set<string>(["capling", "hydraling", "manthood", "domestalker", "xenodrone", "greyling", "skyfolk", "saberlord", "huntsman", "tripod", "carapace", "leviathan"]);   // humanoid and machine designs keep their own look: no fangs, maw or spikes added
-function embellish(kind: AlienKind, g: THREE.Group, tint: number) {
+function embellish(kind: AlienKind, g: THREE.Group, tint: number, body: THREE.Group, arms: THREE.Object3D[]) {
   if (NOEMB.has(kind)) return;
+  // A single luminous face and a stepped carapace read clearly even in a
+  // swarm. Use local rig coordinates instead of ray-casting through the legs.
+  const boss = !!ALIENS[kind].boss;
+  const scout = kind === "skitter" || kind === "scarab" || kind === "leaper";
+  if (boss || scout) {
+    const palette: Partial<Record<AlienKind, number>> = {
+      skitter: 0x53e9ff, scarab: 0x9fff5d, leaper: 0xffcf55,
+      warden: 0x5cdfff, lumawarden: 0x63ffd8, matriarch: 0xff79bd, titan: 0xff6a35, walker: 0xdf8aff,
+    };
+    const light = new THREE.Color(palette[kind]);
+    if (tint) light.lerp(new THREE.Color(tint), .14);
+    const neon = GLOW(light.getHex());
+    const enamel = MAT(0xe2ecff, { metalness: .35, roughness: .26 });
+    const trim = MAT(0xffbf59, { metalness: .53, roughness: .24 });
+    const glass = MAT(0x06132a, { metalness: .2, roughness: .14 });
+    // Batch all static parts per material and joint. A whole scout gets four
+    // draws, including its eyes, trim, optic and shell.
+    const parts = new Map<THREE.Material, THREE.BufferGeometry[]>();
+    const plate = (mat: THREE.Material, x: number, y: number, z: number, w: number, h: number, d: number, roll = 0, pitch = 0) => {
+      const geo = new THREE.SphereGeometry(1, 10, 6);
+      geo.scale(w, h, d).rotateX(pitch).rotateZ(roll).translate(x,y,z);
+      if (!parts.has(mat)) parts.set(mat, []);
+      parts.get(mat)!.push(geo);
+    };
+    const flush = (joint: THREE.Object3D) => {
+      for (const [mat, geometries] of parts) {
+        const merged = mergeGeometries(geometries, false);
+        if (merged) joint.add(new THREE.Mesh(merged,mat));
+        for (const part of geometries) part.dispose();
+      }
+      parts.clear();
+    };
+    const visor = (y: number, z: number, r: number) => {
+      plate(enamel,0,y,z,r,.68*r,.42*r);
+      plate(trim,0,y,z-.18*r,.93*r,.55*r,.34*r);
+      plate(glass,0,y,z-.25*r,.88*r,.51*r,.34*r);
+      for (const side of [-1,1]) {
+        plate(neon,.36*r*side,y,z-.57*r,.126*r,.25*r,.07*r,side*.16);
+        plate(trim,r*side,y,z,.12*r,.26*r,.22*r);
+      }
+    };
+    if (scout) {
+      const leap = kind === "leaper";
+      const y = leap ? .64 : kind === "skitter" ? .44 : .36;
+      visor(y,leap ? -.34 : kind === "skitter" ? -.79 : -.67,leap ? .27 : .31);
+      const length = leap ? .33 : .59;
+      for (const side of [-1,1]) {
+        const x = side*(leap ? .17 : .25), z = leap ? .03 : .08;
+        plate(enamel,x,y+.14,z,.23,.17,length,-side*.58);
+        plate(glass,x,y+.203,z,.17,.126,length*.86,-side*.58);
+        plate(neon,x,y+.244,z,.09,.092,length*.76,-side*.58);
+        plate(trim,x,y+.21,z+.12,.189,.16,.037,-side*.58);
+      }
+      flush(body);
+      g.userData.tick = (t: number) => { neon.emissiveIntensity = 1.22+.45*Math.sin(t*4); };
+      return;
+    }
+    // The Warden has paired shields, Luma has folded petals, the queen a
+    // fan of vanes, the Titan heavy gauntlets, and the Walker a single iris.
+    const walker = kind === "walker", queen = kind === "matriarch", titan = kind === "titan";
+    const petal = kind === "lumawarden";
+    const [cy,cz,r] = walker ? [3.4,-1.91,.69] : queen ? [2.3,-.7,.32] : titan ? [2.25,-.68,.43] : petal ? [1.86,-1.35,.26] : [1.7,-1.4,.36];
+    if (!walker) visor(titan ? 3.5 : queen ? 3.05 : petal ? 1.25 : 1.08, titan ? -.58 : queen ? -.36 : petal ? -2.20 : -2.10,queen ? .38 : .56);
+    for (const side of [-1,1]) {
+      const n = queen ? 5 : petal ? 4 : walker ? 3 : 2;
+      for (let i=0;i<n;i++) {
+        const angle = side*(queen ? -.55-i*.34 : petal ? -.36-i*.39 : -.95-i*.45);
+        const span = walker ? 1.58 : queen ? .88 : titan ? .67 : .95;
+        const x = side*r*.7 - Math.sin(angle)*span, y = cy + Math.cos(angle)*span;
+        const w = queen ? .18 : petal ? .23 : walker ? .42 : .36;
+        const z = walker ? -.85 : queen ? .34 : titan ? -.33 : -.65;
+        plate(enamel,x,y,z,w,span*.93,w*.62,angle);
+        plate(trim,x,y,z-w*.28,w*.83,span*.82,w*.48,angle);
+        plate(glass,x,y,z-w*.42,w*.67,span*.75,w*.44,angle);
+        plate(neon,x,y,z-w*.55,w*.32,span*.63,w*.34,angle);
+      }
+    }
+    plate(trim,0,cy,cz,r*1.15,r*1.15,r*.5);
+    plate(glass,0,cy,cz-.2*r,r,r,r*.45);
+    flush(body);
+    for (const arm of arms) {
+      const side = Math.sign(arm.position.x);
+      const size = titan ? .43 : queen ? .17 : .29;
+      plate(enamel,0,0,0,size*1.2,size,size);
+      plate(trim,0,0,-size*.54,size*.78,size*.78,size*.64);
+      plate(neon,0,0,-size,size*.44,size*.44,size*.35);
+      flush(arm);
+    }
+    const rotor = new THREE.Group();
+    rotor.position.set(0,cy,cz-r*.63); body.add(rotor);
+    for(let i=0;i<6;i++) {
+      const a=i*Math.PI/3;
+      plate(neon,Math.sin(a)*r*.82,Math.cos(a)*r*.82,0,.32*r,.073*r,.065*r,-a);
+    }
+    flush(rotor);
+    const gem = new THREE.Mesh(new THREE.OctahedronGeometry(r*.6),neon);
+    rotor.add(gem);
+    g.userData.tick = (t: number) => {
+      rotor.rotation.z=t*(walker ? .89 : .47);
+      gem.rotation.y=t*1.65;
+      neon.emissiveIntensity=1.35+.54*Math.sin(t*3);
+    };
+    return;
+  }
   const cat = GRANDC.has(kind) ? "grand" : TRIBEC.has(kind) ? "tribe" : "bug", acc = tint || ACCENT[kind] || 0xff2a1a;
   g.updateMatrixWorld(true);
   const meshes: THREE.Object3D[] = []; g.traverse(o => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.type !== "CircleGeometry") meshes.push(o); });   // (the floor glow disc is not a surface: rays that missed the body used to land on it and stand spikes on the ground)
@@ -1858,7 +1975,7 @@ function buildGun(id: string): THREE.Group {
   return g;
 }
 
-export type Render = { draw: (s: State, dt: number) => void; resize: () => void; dispose: () => void; setHigh: (h: boolean) => void; events: (ev: Ev[]) => void; shake: number; info: () => any; mates: (list: { id: string; x: number; z: number; yaw: number; glow: string }[]) => void; canvas: HTMLCanvasElement };
+export type Render = { aspect:()=>number; draw: (s: State, dt: number) => void; resize: () => void; dispose: () => void; setHigh: (h: boolean) => void; events: (ev: Ev[]) => void; shake: number; info: () => any; mates: (list: { id: string; x: number; z: number; yaw: number; glow: string }[]) => void; canvas: HTMLCanvasElement };
 
 export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvObj: Level | null = null): Render {
   let high = startHigh; const LV = lvObj || (lv > 0 ? LEVELS[Math.min(lv, LEVELS.length) - 1] : null), KIT = LV && LV.kit ? LV.kit : "", JUNGLE = KIT === "jungle", TH = LV ? LV.theme : null, TINT = LV ? LV.tint : 0;
@@ -1875,6 +1992,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   /* sky: a dusk gradient dome, a huge Harvester ship hanging in it */
   const sky = new THREE.Mesh(new THREE.SphereGeometry(190, 24, 12), new THREE.MeshBasicMaterial({ side: THREE.BackSide, fog: false, map: canvasTex(8, 256, g => { const gr = g.createLinearGradient(0, 0, 0, 256); if (TH) { gr.addColorStop(0, TH.sky[0]); gr.addColorStop(0.45, TH.sky[1]); gr.addColorStop(0.66, TH.sky[2]); gr.addColorStop(1, TH.sky[3]); } else { gr.addColorStop(0, "#0b0a1e"); gr.addColorStop(0.45, "#4a2744"); gr.addColorStop(0.62, "#c4684a"); gr.addColorStop(0.66, "#e8a05a"); gr.addColorStop(1, "#2a1c26"); } g.fillStyle = gr; g.fillRect(0, 0, 8, 256); }) }));
   scene.add(sky);
+  if(!lvObj) buildHorizon(scene,lv,TINT || 0x6fefff);
   const ship = new THREE.Group(); const hullM = MAT(0x15131c, { metalness: 0.7, roughness: 0.4 });
   const disc = new THREE.Mesh(new THREE.CylinderGeometry(46, 52, 7, 40), hullM); ship.add(disc);
   const ring = new THREE.Mesh(new THREE.TorusGeometry(40, 1.2, 8, 48), GLOW(TH ? TH.ring : 0xff4a3a)); ring.rotation.x = Math.PI / 2; ring.position.y = -3.8; ship.add(ring);
@@ -1892,7 +2010,19 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   /* light */
   scene.add(new THREE.HemisphereLight(TH ? TH.hemi[0] : 0xcfd2ff, TH ? TH.hemi[1] : 0x2a2440, 0.9));
   const sun = new THREE.DirectionalLight(TH ? TH.sun : 0xffd9b0, 1.3); sun.position.set(-30, 40, 25); sun.castShadow = high; sun.shadow.mapSize.set(hiTier() >= 3 ? 2048 : 1024, hiTier() >= 3 ? 2048 : 1024); sun.shadow.radius = 2.5; sun.shadow.bias = -0.0004; sun.shadow.normalBias = 0.03;
-  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 }); scene.add(sun);
+  Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 }); sun.shadow.camera.updateProjectionMatrix();scene.add(sun);
+  const skyFill=new THREE.DirectionalLight(TINT || 0x63c6ff,.68);
+  skyFill.position.set(12,8,12); scene.add(skyFill);
+  // A single instanced layer grounds every enemy even when shadow maps are off.
+  const contactMap=canvasTex(64,64,g=>{
+    const grad=g.createRadialGradient(32,32,1,32,32,32);
+    grad.addColorStop(0,"#00091cdb"); grad.addColorStop(.45,"#000a1c88");grad.addColorStop(1,"#00091c00");
+    g.fillStyle=grad;g.fillRect(0,0,64,64);
+  });
+  const contacts=new THREE.InstancedMesh(new THREE.PlaneGeometry(2,2).rotateX(-Math.PI/2),
+    new THREE.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false,opacity:.8}),96);
+  contacts.count=0;contacts.frustumCulled=false;scene.add(contacts);
+  const base=new THREE.Matrix4();
   const rimL = new THREE.DirectionalLight(0x7aa8ff, 0.9); rimL.position.set(20, 18, -30); scene.add(rimL); { const back = new THREE.DirectionalLight(0x5fd0ff, high ? 1.5 : 0.8); back.position.set(0, 14, -40); scene.add(back); const back2 = new THREE.DirectionalLight(0xff9a5a, high ? 0.6 : 0.3); back2.position.set(-25, 8, 30); scene.add(back2); }   // blue-white back light and a warm kicker: the poster look, a silhouette with a shining edge
   const flash = new THREE.PointLight(0xffd080, 0, 14); scene.add(flash);
 
@@ -2080,6 +2210,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
     flashI = f.li; mflash.scale.setScalar(f.fl); kick = Math.min(1, kick + f.kick); curShake = Math.min(1, curShake + f.shk);
   };
   const api: Render = {
+    aspect:()=>cam.aspect,
     canvas, shake: 0,
     events(ev) {
       for (const e of ev) {
@@ -2107,6 +2238,14 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
       }
       for (const g of msMarks) { const u = (g as any).userData, it = u.it; g.visible = !(s.ms && s.ms.type === "mine" && it.done) && !(s.ms && s.ms.phase === 1 && !it.done); g.children.forEach(c => { if (c.name === "built") c.visible = !!it.done; }); const beam = g.getObjectByName("beam") as THREE.Mesh | undefined; if (beam) { const m = beam.material as THREE.MeshBasicMaterial; m.color.setHex(it.done ? 0x5aff7a : u.col); m.opacity = 0.18 + 0.4 * Math.max(it.p, it.done ? 1 : 0) + 0.05 * Math.sin(performance.now() / 160); } g.rotation.y += dt * 0.4; }
       if (builtFor !== s.boxes) buildLevel(s.boxes, s.hz); for (const q of hzMesh) { const on = s.hzClock % q.h.per < q.h.on; (q.m.material as THREE.MeshBasicMaterial).opacity = on ? 0.55 + 0.2 * Math.sin(performance.now() / 120) : 0.12; }
+      let count=0;
+      for(const e of s.enemies) {
+        if(e.dead || count>=96) continue;
+        const r=Math.max(.55,ALIENS[e.kind].r*1.85);
+        contacts.setMatrixAt(count++,base.makeScale(r,1,r*.84).setPosition(e.x,.025,e.z));
+      }
+      contacts.count=count;
+      if(count) contacts.instanceMatrix.needsUpdate=true;
       const p = s.p; crouch += ((p.slide > 0 ? 0.7 : 0) - crouch) * Math.min(1, dt * 12); cam.position.set(p.x, EYE + p.y - crouch + Math.sin(bob) * 0.025 * (p.sprint ? 1.6 : 1), p.z); cam.rotation.set(p.pitch + curShake * (Math.random() - 0.5) * 0.04, p.yaw + curShake * (Math.random() - 0.5) * 0.04, 0);
       cam.updateMatrixWorld(true);
       if (guns[s.weapon] && gun !== s.weapon) { guns[gun].visible = false; gun = s.weapon; guns[gun].visible = true; } guns[gun].visible = true;
@@ -2184,7 +2323,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
     setHigh(h) { high = h; if (h && !hifx) hifx = createHiFx(renderer, scene, () => cam, { bloom: 0.6, radius: 0.55, threshold: 0.8, kit: KIT }); renderer.shadowMap.enabled = h; sun.castShadow = h; if (!h && hiL) hiL.on(false); envOn(h); surfOn(h); hiGrp.visible = h; if (h) { if (hiL) hiL.on(true); else hiStart(); } api.resize(); scene.traverse(o => { const m = (o as THREE.Mesh).material as any; if (m && m.needsUpdate !== undefined) m.needsUpdate = true; }); },
     mates(list) { mateList = list; },
     info: () => ({ mates: mateMeshes.size, calls: renderer.info.render.calls, tris: renderer.info.render.triangles, high, rigs: rigs.size, geo: renderer.info.memory.geometries, tex: renderer.info.memory.textures, prog: (renderer.info.programs || []).length }),
-    dispose() { gone = true; if (hiL) { try { hiL.dispose(); } catch (e) { /* */ } hiL = null; } if (hifx) { try { hifx.dispose(); } catch (e) { /* */ } } renderer.dispose(); scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt: any = m.material; (Array.isArray(mt) ? mt : [mt]).forEach(x => x && x.dispose && x.dispose()); } }); if (canvas.parentNode) canvas.parentNode.removeChild(canvas); },
+    dispose() { contacts.dispose(); contactMap.dispose(); gone = true; if (hiL) { try { hiL.dispose(); } catch (e) { /* */ } hiL = null; } if (hifx) { try { hifx.dispose(); } catch (e) { /* */ } } renderer.dispose(); scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { m.geometry.dispose(); const mt: any = m.material; (Array.isArray(mt) ? mt : [mt]).forEach(x => x && x.dispose && x.dispose()); } }); if (canvas.parentNode) canvas.parentNode.removeChild(canvas); },
   };
   api.resize(); guns[gun].visible = true; hiStart();
   return api;

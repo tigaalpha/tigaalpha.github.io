@@ -1,3 +1,4 @@
+import { AlphaDisplay } from "./alpha-display";
 import { PersonalBest } from "./personal-best";
 /* ── pvp-arena.tsx ──
    The duel the twenty chassis were built for.
@@ -1712,8 +1713,10 @@ export const PvpPage = memo(function PvpPage({
             </div>
           )}
             {squadUsed !== "pet" && (
+              <AlphaDisplay model={me} glow={colorway.glow} accent={colorway.accent} lang={lang} high={gfx==="high"}>
               <CyberAvatar model={me} yaw={24} pose="ready" glow={colorway.glow} accent={colorway.accent}
                 held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} />
+              </AlphaDisplay>
             )}
             {squadUsed !== "bot" && petNow && (
               <span className={`pvphero-pet${squadUsed === "pet" ? " solo" : ""}`}>

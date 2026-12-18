@@ -5,7 +5,7 @@ import { LEVELS, BOXES_1, type Hazard, type Level, type MissionSpec } from "./ah
 export type Box = { x: number; z: number; w: number; d: number; h: number };
 export type WeaponId = "pistol" | "rifle" | "shotgun" | "launcher" | "laser" | "rail" | "arc" | "beam" | "pulsar" | "nova" | "storm" | "cryo" | "rpg" | "salvo";
 export type AlienKind = "skitter" | "mantis" | "spitter" | "flarecaster" | "charger" | "skyeye" | "scarab" | "behemoth" | "wisp" | "drone" | "stalker" | "warden" | "matriarch" | "walker" | "glowbug" | "thornback" | "sporecaster" | "hound" | "lumawarden" | "leaper" | "spiker" | "veilmaw" | "bloater" | "razor" | "titan" | "capling" | "manthood" | "domestalker" | "xenodrone" | "huntsman" | "greyling" | "hydraling" | "warbug" | "saberlord" | "skyfolk" | "leviathan" | "tripod" | "carapace";
-export type Enemy = { id: number; kind: AlienKind; x: number; z: number; hp: number; max: number; yaw: number; t: number; cd: number; dead: number; flash: number; leap: number; side?: number; sideT?: number; gt?: number; tele?: number; rush?: number; stun?: number; dx?: number; dz?: number; slow?: number; bt?: number; vt?: number; mt?: number };
+export type Enemy = { id: number; kind: AlienKind; x: number; z: number; hp: number; max: number; yaw: number; t: number; cd: number; dead: number; flash: number; leap: number; side?: number; sideT?: number; gt?: number; tele?: number; rush?: number; stun?: number; dx?: number; dz?: number; slow?: number; bt?: number; vt?: number; mt?: number; volley?: number; recovery?: number };
 export type Acid = { rt?: "plasma" | "rpg" | "salvo"; id: number; x: number; y: number; z: number; vx: number; vz: number; vy: number; life: number; g?: number; dmg?: number; big?: number; col?: number };
 export type Ev = { k: "shot" | "hit" | "kill" | "head" | "hurt" | "reload" | "empty" | "spit" | "wave" | "tune" | "win" | "lose" | "swap" | "station" | "dig" | "strike"; x?: number; y?: number; z?: number; n?: number; w?: string; a?: string; p?: number[] };   // a: the kind of alien a "hit" landed on (its pain voice)
 
@@ -169,16 +169,23 @@ export function registerChain(s: State) {
   s.streak++;
   s.best = Math.max(s.best,s.streak);
   if (s.streak % 5 === 0) s.p.shield = Math.min(50,s.p.shield+10);
+  // Five seconds of fading overdrive. Never overwrite a stronger quiz reward.
+  if (s.streak % 10 === 0) s.boost = Math.max(s.boost, 0.25);
 }
 
-export function threatBearing(s: State) {
+export function threatBearing(s: State,aspect=1) {
   let nearest = 22, angle:number|null = null;
   for(const e of s.enemies) {
     if(e.dead || e.hp<=0) continue;
     const dx=e.x-s.p.x,dz=e.z-s.p.z,d=Math.hypot(dx,dz);
     if(d>=nearest) continue;
     const a=Math.atan2(dx,-dz)+s.p.yaw;
-    if(Math.cos(a)>.76) continue;
+    // Use the same vertical FOV and aspect as the first-person camera.
+    const forward=Math.cos(a)*d, dy=(ALIENS[e.kind]?bodyY(e.kind):EYE)-EYE-s.p.y;
+    const depth=forward*Math.cos(s.p.pitch)+dy*Math.sin(s.p.pitch);
+    const up=dy*Math.cos(s.p.pitch)-forward*Math.sin(s.p.pitch);
+    const halfHeight=depth*Math.tan(75*Math.PI/360);
+    if(depth>0 && Math.abs(Math.sin(a)*d)<=halfHeight*aspect && Math.abs(up)<=halfHeight) continue;
     nearest=d; angle=Math.round(Math.atan2(Math.sin(a),Math.cos(a))*180/Math.PI);
   }
   return angle;
@@ -201,12 +208,14 @@ function spawnAlien(s: State, kind: AlienKind, at?: [number, number]) {
 
 const BOOM_R = 4.6;
 function explode(s: State, x: number, y: number, z: number, R = BOOM_R, D = 130, big = 1, mul = 1) {
+  // Every target of the same blast gets the same pre-chain damage multiplier.
+  const damageScale = 1 + s.boost;
   s.ev.push({ k: "boom", x, y, z, n: big }); s.shots += 0;
   let any = false;
   for (const e of s.enemies) {
     if (e.dead !== 0) continue; const d = Math.hypot(e.x - x, e.z - z); if (d > R + ALIENS[e.kind].r) continue;
-    const dmg = D * mul * Math.max(0.25, 1 - d / (R + 1)) * (1 + s.boost); e.hp -= dmg; e.flash = 0.15; any = true; s.ev.push({ k: "hit", x: e.x, y: 1, z: e.z, n: dmg, a: e.kind });
-    if (e.hp <= 0) { e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); registerChain(s); s.score += Math.round(ALIENS[e.kind].score * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: "kill", x: e.x, z: e.z, w: e.kind }); }
+    const dmg = D * mul * Math.max(0.25, 1 - d / (R + 1)) * damageScale; e.hp -= dmg; e.flash = 0.15; any = true; s.ev.push({ k: "hit", x: e.x, y: 1, z: e.z, n: dmg, a: e.kind });
+    if (e.hp <= 0) { e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); registerChain(s); s.score += Math.round(ALIENS[e.kind].score * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: "kill", x: e.x, z: e.z, w: e.kind, n: s.streak }); }
   }
   if (any) s.hitsLanded++;
   const dp = Math.hypot(s.p.x - x, s.p.z - z); if (dp < R * 0.7) hurtPlayer(s, (18 * (1 - dp / (R * 0.7)) + 4) * (R > BOOM_R ? 1.2 : D < 100 ? 0.5 : 1), x, z);
@@ -232,7 +241,7 @@ function hurtAlien(s: State, e: Enemy, dmg: number, head: boolean, hy?: number) 
   const A = ALIENS[e.kind]; e.hp -= dmg; e.flash = 0.12; s.ev.push({ k: "hit", x: e.x, y: hy !== undefined ? hy : bodyY(e.kind), z: e.z, n: dmg, w: s.weapon, a: e.kind });
   if (e.hp <= 0 && e.dead === 0) {
     e.dead = 0.9; s.kills++; s.coins += coinOf(s, e.kind); registerChain(s); if (head) s.heads++;
-    s.score += Math.round(A.score * (head ? 1.5 : 1) * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: head ? "head" : "kill", x: e.x, z: e.z, w: e.kind });
+    s.score += Math.round(A.score * (head ? 1.5 : 1) * (1 + Math.min(s.streak, 10) * 0.1)); s.ev.push({ k: head ? "head" : "kill", x: e.x, z: e.z, w: e.kind, n: s.streak });
     const r = rnd(s), un = unowned(s);
     if (un.length && r < 0.2) spawnPickup(s, un[0], e.x, e.z); else if (r < 0.32) spawnPickup(s, "ammo", e.x, e.z);
   }
@@ -248,6 +257,7 @@ function assistAim(s: State, range: number) {
   s.p.yaw += dy * k; s.p.pitch += (tp - s.p.pitch) * k;
 }
 function fire(s: State) {
+  const damageScale = 1 + s.boost;
   const W = WEAPONS[s.weapon], a = s.ammo[s.weapon];
   if (a.mag <= 0) { s.ev.push({ k: "empty" }); if (a.res <= 0) { setWeapon(s, "pistol"); return; } startReload(s); s.cd = 0.25; return; }
   a.mag--; s.cd = W.rate; s.shots++; s.recoil = Math.min(1, s.recoil + W.kick * 14); s.ev.push({ k: "shot", w: s.weapon });
@@ -264,7 +274,7 @@ function fire(s: State) {
     const pts = [ox, oy - 0.15, oz];
     if (first) { hit.push(first); for (let k = 0; k < 3; k++) { const last = hit[hit.length - 1]; let nx: Enemy | null = null, nd = 7; for (const e of s.enemies) if (e.dead === 0 && !hit.includes(e)) { const d = Math.hypot(e.x - last.x, e.z - last.z); if (d < nd) { nd = d; nx = e; } } if (!nx) break; hit.push(nx); } }
     else pts.push(ox + ax * 9, oy + ay * 9 - 0.15, oz + az * 9);
-    hit.forEach((e, i) => { pts.push(e.x, bodyY(e.kind), e.z); hurtAlien(s, e, W.dmg * shopMul(s) * Math.pow(0.75, i) * (1 + s.boost), false); }); if (hit.length) s.hitsLanded++;
+    hit.forEach((e, i) => { pts.push(e.x, bodyY(e.kind), e.z); hurtAlien(s, e, W.dmg * shopMul(s) * Math.pow(0.75, i) * damageScale, false); }); if (hit.length) s.hitsLanded++;
     s.ev.push({ k: "arc", p: pts }); return;
   }
   const moving = 1 + s.recoil * 0.9;
@@ -276,7 +286,7 @@ function fire(s: State) {
     let wall = W.range; for (const b of s.boxes) { const t = rayBox(ox, oy, oz, dx, dy, dz, b); if (t < wall) wall = t; } if (dy < 0) { const tg = -oy / dy; if (tg < wall) wall = tg; }
     const list: [Enemy, boolean][] = [];
     for (const e of s.enemies) { if (e.dead !== 0) continue; const A = ALIENS[e.kind]; const tb = raySphere(ox, oy, oz, dx, dy, dz, e.x, bodyY(e.kind), e.z, A.r * 1.05), th = A.nohead ? Infinity : raySphere(ox, oy, oz, dx, dy, dz, e.x, A.hy + 0.5 * A.r * 1.1, e.z, A.r * 0.5); if (Math.min(tb, th) < wall) list.push([e, th < tb]); }
-    for (const [e, hd] of list) { hurtAlien(s, e, W.dmg * shopMul(s) * (hd ? 2.0 : 1) * (1 + s.boost) * (behOf(e.kind) === "charger" ? ((e.rush || 0) > 0 || (e.stun || 0) > 0 ? 1.8 : 0.7) : 1), hd, hd ? ALIENS[e.kind].hy + 0.5 : undefined); landed = true; }
+    for (const [e, hd] of list) { hurtAlien(s, e, W.dmg * shopMul(s) * (hd ? 2.0 : 1) * damageScale * (behOf(e.kind) === "charger" ? ((e.rush || 0) > 0 || (e.stun || 0) > 0 ? 1.8 : 0.7) : 1), hd, hd ? ALIENS[e.kind].hy + 0.5 : undefined); landed = true; }
     if (landed) s.hitsLanded++; if (a.mag <= 0 && a.res > 0) startReload(s); return;
   }
   for (let i = 0; i < W.pellets; i++) {
@@ -292,7 +302,7 @@ function fire(s: State) {
       if (th < bt) { bt = th; best = e; head = true; } else if (tb < bt) { bt = tb; best = e; head = false; }
     }
     if (best) {
-      const fall = Math.max(0.55, 1 - bt / (W.range * 1.4)); const dmg = W.dmg * shopMul(s) * fall * (head ? 2.2 : 1) * (1 + s.boost) * (behOf(best.kind) === "charger" ? ((best.rush || 0) > 0 || (best.stun || 0) > 0 ? 1.8 : 0.55) : 1);
+      const fall = Math.max(0.55, 1 - bt / (W.range * 1.4)); const dmg = W.dmg * shopMul(s) * fall * (head ? 2.2 : 1) * damageScale * (behOf(best.kind) === "charger" ? ((best.rush || 0) > 0 || (best.stun || 0) > 0 ? 1.8 : 0.55) : 1);
       landed = true; if (s.weapon === "cryo") best.slow = 1.6; hurtAlien(s, best, dmg, head, head ? ALIENS[best.kind].hy + 0.5 : undefined);
     }
   }
@@ -359,6 +369,42 @@ function missionStep(s: State, dt: number, inp: Input) {
     s.ev.push({ k: "strike", x: p.x, z: p.z }); m.phase = 1; s.spawnQ = []; s.waveLeft = 0; if (m.boss) spawnAlien(s, m.boss);
   }
 }
+export const bossPhase = (e: Pick<Enemy,"hp"|"max">) =>
+  e.hp < e.max * .33 ? 3 : e.hp < e.max * .66 ? 2 : 1;
+
+const VOLLEY_WINDUP = 1.2;
+// Lock the aim for the entire tell. A sidestep or slide should work even on
+// the last phase. Never overlap a volley with a charge, stun or regular hit.
+function bossVolley(s:State,e:Enemy,dt:number,distance:number) {
+  if ((e.recovery ?? 0)>0) {
+    e.recovery=Math.max(0,(e.recovery ?? 0)-dt);
+    return true;
+  }
+  if(distance>=45) {
+    if(e.volley) { e.volley=0; e.vt=VOLLEY_WINDUP; }
+    return false;
+  }
+  e.vt=(e.vt ?? 2.5)-dt;
+  if (!e.volley) {
+    if(e.vt>VOLLEY_WINDUP || (e.tele ?? 0)>0 || (e.rush ?? 0)>0 || (e.stun ?? 0)>0) return false;
+    e.volley=VOLLEY_WINDUP;
+    e.yaw=Math.atan2(e.x-s.p.x,e.z-s.p.z);
+    s.ev.push({ k:"charge", x:e.x, z:e.z, w:e.kind });
+    return true;
+  }
+  e.volley=Math.max(0,e.volley-dt);
+  if(e.volley>0) return true;
+  const phase=bossPhase(e), count=8+phase*2;
+  e.vt=phase===3 ? 3.2 : phase===2 ? 4.2 : 5.4;
+  e.recovery=.8;
+  for(let i=0;i<count;i++) {
+    const angle=e.yaw+Math.PI+i/count*Math.PI*2;
+    s.acid.push({id:s.nextId++,x:e.x,y:1.4,z:e.z,vx:Math.sin(angle)*9,vz:Math.cos(angle)*9,vy:0,g:0,life:3.2,dmg:9,big:.6,col:0xff5a8a});
+  }
+  s.ev.push({k:"spit",x:e.x,z:e.z,w:"walker"});
+  return true;
+}
+
 export function step(s: State, dt: number, inp: Input) {
   if (s.done || s.frozen) return;
   s.t += dt;
@@ -411,7 +457,12 @@ export function step(s: State, dt: number, inp: Input) {
   for (const e of s.enemies) {
     const A = ALIENS[e.kind]; e.t += dt; e.flash = Math.max(0, e.flash - dt);
     if (e.dead !== 0) { if (e.dead > 0) { e.dead -= dt; if (e.dead <= 0) e.dead = -1; } continue; }
-    const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1; e.yaw = Math.atan2(-dx, -dz);
+    const dx = p.x - e.x, dz = p.z - e.z, d = Math.hypot(dx, dz) || 1;
+    if (A.boss) {
+      if (d < 45) e.mt=(e.mt ?? 6)-dt;
+      if (bossVolley(s,e,dt,d)) continue;
+    }
+    e.yaw = Math.atan2(-dx, -dz);
     let dirx = dx / d, dirz = dz / d, spd = A.speed * 0.529 * (1 + s.wave * 0.03);
     if (behOf(e.kind) === "flarecaster") { if (d < 9) { dirx = -dirx; dirz = -dirz; spd *= 0.8; } else if (d < 15) { dirx = -dirz * (e.side || 1); dirz = dx / d * (e.side || 1); spd *= 0.6; if (!e.side) e.side = rnd(s) < 0.5 ? -1 : 1; } }
     if (behOf(e.kind) === "skyeye") { if (d < 10) { dirx = -dirx; dirz = -dirz; } else if (d < 17) { if (!e.side) e.side = rnd(s) < 0.5 ? -1 : 1; dirx = -dz / d * e.side; dirz = dx / d * e.side; spd *= 0.7; } }
@@ -445,11 +496,9 @@ export function step(s: State, dt: number, inp: Input) {
     if (behOf(e.kind) === "spitter" && d < 24 && e.cd <= 0) {
       e.cd = 2.3; const T = d / 14; s.acid.push({ id: s.nextId++, x: e.x, y: 1.3, z: e.z, vx: dx / T, vz: dz / T, vy: (EYE - 1.3 + 4.9 * T * T) / T, life: 4 }); s.ev.push({ k: "spit", x: e.x, z: e.z });
     }
-    if (A.boss && d < 45) {   // bosses: a ring of bolts that gets faster as health drops, and reinforcements of their own race
-      e.bt = (e.bt || 0) + dt; e.vt = (e.vt === undefined ? 2.5 : e.vt) - dt; e.mt = (e.mt === undefined ? 6 : e.mt) - dt;
-      const ph = e.hp < e.max * 0.33 ? 3 : e.hp < e.max * 0.66 ? 2 : 1;
-      if (e.vt <= 0) { e.vt = ph === 3 ? 3.2 : ph === 2 ? 4.2 : 5.4; const n = 8 + ph * 2; for (let i = 0; i < n; i++) { const ang = i / n * Math.PI * 2 + e.bt; s.acid.push({ id: s.nextId++, x: e.x, y: 1.4, z: e.z, vx: Math.sin(ang) * 9, vz: Math.cos(ang) * 9, vy: 0, g: 0, life: 3.2, dmg: 9, big: 0.6, col: 0xff5a8a }); } s.ev.push({ k: "spit", x: e.x, z: e.z, w: "walker" }); }
-      if (e.mt <= 0) { e.mt = 15 - ph * 2.5; const mk = MINIONS[e.kind] || []; if (s.enemies.filter(q => q.dead === 0 && !ALIENS[q.kind].boss).length < 5) for (let i = 0; i < 2; i++) { const a = rnd(s) * Math.PI * 2; const [qx, qz] = collide(s.boxes, e.x + Math.cos(a) * 3, e.z + Math.sin(a) * 3, 0.6); spawnAlien(s, mk[Math.floor(rnd(s) * mk.length)], [qx, qz]); } }
+    if (A.boss && d < 45) {
+      const ph = bossPhase(e);
+      if ((e.mt ?? 6) <= 0) { e.mt = 15 - ph * 2.5; const mk = MINIONS[e.kind] || []; if (s.enemies.filter(q => q.dead === 0 && !ALIENS[q.kind].boss).length < 5) for (let i = 0; i < 2; i++) { const a = rnd(s) * Math.PI * 2; const [qx, qz] = collide(s.boxes, e.x + Math.cos(a) * 3, e.z + Math.sin(a) * 3, 0.6); spawnAlien(s, mk[Math.floor(rnd(s) * mk.length)], [qx, qz]); } }
     }
   }
   s.hzClock += dt; for (const h of s.hz) { if (s.hzClock % h.per < h.on && Math.hypot(p.x - h.x, p.z - h.z) < h.r && p.y < 0.6) { s.hzT -= dt; if (s.hzT <= 0) { s.hzT = 0.5; hurtPlayer(s, 5, h.x, h.z); } } }

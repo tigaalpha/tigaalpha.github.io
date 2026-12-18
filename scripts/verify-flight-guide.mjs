@@ -1,0 +1,18 @@
+import assert from "node:assert/strict";
+import { buildSync } from "esbuild";
+const {outputFiles}=buildSync({entryPoints:["ra-flight-guide.ts"],bundle:true,format:"esm",write:false});
+const {nextWaypoint,stickAxes}=await import("data:text/javascript;base64,"+Buffer.from(outputFiles[0].contents).toString("base64"));
+const gate={x:0,y:0,z:-120,nx:0,ny:0,nz:-1,r:15,done:false,cd:0,ask:true};
+const course=[{...gate,z:-10,cd:1},{...gate,z:-35,done:true},gate];
+const pos=z=>({x:0,y:0,z});
+assert.equal(nextWaypoint(course,pos(0),null).gate,gate);
+assert.equal(nextWaypoint(course,pos(0),null).distance,120);
+const missed=nextWaypoint(course,pos(-123),null);
+assert.equal(missed.retry,true);
+assert.equal(missed.z,-30);
+assert.equal(nextWaypoint(course,pos(-100),gate).retry,true);
+assert.equal(nextWaypoint(course,pos(-43),gate).retry,false);
+assert.equal(nextWaypoint([],pos(0),null),null);
+assert.deepEqual(stickAxes(60, -120,false),{sx:-1,sy:1});
+assert.deepEqual(stickAxes(100,60,true),{sx:-1,sy:1});
+console.log("Flight waypoint selection, recovery and touch axes passed");
