@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <script>/* the old addresses send visitors to the main domain, INCLUDING an OAuth return: sign-in always starts on www.tigaalpha.com (the code verifier lives in that origin's storage), so a "?code=" that Supabase sends back to the old Site URL only completes when forwarded here */try{var h=location;if(h.hostname==="tigaalpha.github.io"||h.hostname==="tigaalpha-github-io.vercel.app"){h.replace("https://www.tigaalpha.com"+h.pathname+h.search+h.hash)}}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6faff" />
+    <meta name="theme-color" content="#fff0e4" />
     <!-- Block Google Translate (and Chrome's built-in page translation).
          The app ships its own th/en/zh i18n, so machine translation is
          redundant — and worse, it is actively harmful: Google Translate
@@ -33,7 +33,7 @@
         }
         document.documentElement.dataset.theme = localStorage.getItem('tg_mode') === 'dark' ? 'dark' : 'light';
         if (document.documentElement.dataset.theme === 'dark') {
-          document.querySelector('meta[name="theme-color"]').content = '#080e22';
+          document.querySelector('meta[name="theme-color"]').content = '#24151d';
           document.querySelector('meta[name="color-scheme"]').content = 'dark';
         }
       } catch(e) {}
@@ -81,17 +81,18 @@
          fades them out once React has actually rendered. Nothing here is
          interactive on purpose: showing a piano that cannot be played yet
          would be a worse lie than showing that we are getting ready. */
-      html {--sky:#f6faff;--type:#102344;--aura:#78d7e980;--shine:#007779}
-      html[data-theme=dark]{--sky:#080e22;--type:#f8faff;--aura:#5240e080;--shine:#46fff7;color-scheme:dark}
+      html {--sky:#fff0e4;--type:#512819;--aura:#ffb49a9c;--shine:#994734}
+      html[data-theme=dark]{--sky:#24151d;--type:#f8faff;--aura:#a7546466;--shine:#ffc9b4;color-scheme:dark}
       html,body,#root {margin:0;background:var(--sky)}
       .tiga-load {position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;
         gap:clamp(10px,2.5vh,24px);font-family:system-ui,sans-serif;color:var(--type);
         background:radial-gradient(ellipse at 50% 42%,var(--aura),transparent 65%),var(--sky);transition:opacity .28s}
       #boot.gone {opacity:0;pointer-events:none}
-      .tiga-load .portrait {width:min(54vw,36vh,250px);aspect-ratio:1;border-radius:50%;border:3px solid #e6bd75;
-        box-shadow:0 0 0 7px #ffffff55,0 0 0 8px #eac57999,0 15px 60px var(--aura);
-        background:url('./bundle/day-CcA_cIu_.webp') 44% 46% / 235% auto}
-      html[data-theme=dark] .tiga-load .portrait {background-image:url('./bundle/night-PmkFPtWV.webp');border-color:var(--shine)}
+      .tiga-load .portrait {width:min(68vw,43vh,300px);aspect-ratio:1;border-radius:32%;
+        box-shadow:inset 0 0 0 1px #fff9,0 18px 60px var(--aura);
+        background:url('./bundle/rose-pearl-5JqJGUU3.webp') 100% 0 / 304% 204%}
+      .tiga-load .mark::before {content:"";display:inline-block;width:.94em;height:.86em;margin-inline-end:.3em;background:var(--shine);
+        clip-path:polygon(0 100%,42% 0,63% 0,21% 100%,39% 100%,70% 29%,100% 100%)}
       .tiga-load .mark {font-size:clamp(22px,5vw,38px);font-weight:800;letter-spacing:.14em}
       .tiga-load .say {font-size:14px;text-align:center;max-width:92vw}
       .tiga-load .bar {width:min(52vw,220px);height:5px;overflow:hidden;border-radius:10px;background:#879ab83d}
@@ -114,8 +115,8 @@
     </script>
     <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","@id":"https://www.tigaalpha.com/#org","name":"TIGA ALPHA","url":"https://www.tigaalpha.com/","logo":{"@type":"ImageObject","url":"https://www.tigaalpha.com/og-card.png"},"image":"https://www.tigaalpha.com/og-card.png","description":"TIGA ALPHA is a Thai high-tech AI education company that makes an AI piano teaching app teaching in 11 languages: Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more.","foundingLocation":{"@type":"Place","name":"Thailand"},"areaServed":"Worldwide","knowsLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"founder":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"sameAs":["https://www.tigastudio.net/","https://www.tigaalpha.com/"]},{"@type":"WebSite","@id":"https://www.tigaalpha.com/#site","url":"https://www.tigaalpha.com/","name":"TIGA ALPHA","inLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"publisher":{"@id":"https://www.tigaalpha.com/#org"}},{"@type":["SoftwareApplication","WebApplication"],"@id":"https://www.tigaalpha.com/#app","name":"TIGA ALPHA","applicationCategory":"EducationalApplication","applicationSubCategory":"AI piano teaching app","operatingSystem":"Web browser (Android, iOS, Windows, macOS)","browserRequirements":"Requires a modern web browser with JavaScript","url":"https://www.tigaalpha.com/","image":"https://www.tigaalpha.com/og-card.png","inLanguage":["th","en","zh","ar","ja","ru","es","fr","hi","ko","de"],"countryOfOrigin":{"@type":"Country","name":"Thailand"},"description":"TIGA ALPHA is an AI piano teaching app made in Thailand: learn piano online with an AI teacher in 11 languages (Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more). Founded by Teacher Aum, a piano teacher with 20 years of experience.","keywords":"piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course","featureList":["AI piano teacher that explains and plays the answer on the keyboard","Teaches in 11 languages: Thai, English, Mandarin Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German","Play-along songs, scales, chords and a learning pathway","Sight-reading and ear training","Works with on-screen keys, a real piano via microphone, or a MIDI piano"],"creator":{"@id":"https://www.tigaalpha.com/#org"},"publisher":{"@id":"https://www.tigaalpha.com/#org"},"author":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"offers":[{"@type":"Offer","name":"Premium (7-day free trial)","price":"0","priceCurrency":"THB","eligibleDuration":{"@type":"QuantitativeValue","value":7,"unitCode":"DAY"},"description":"Premium free for 7 days, then US$24.99 per month (799 THB in the Thai app, 176 CNY in the Chinese app)","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock"},{"@type":"Offer","name":"Premium (Thai app)","price":"799","priceCurrency":"THB","description":"Premium free for 7 days, then 799 THB per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"799","priceCurrency":"THB","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}},{"@type":"Offer","name":"Premium (English and every other app language)","price":"24.99","priceCurrency":"USD","description":"Premium free for 7 days, then US$24.99 per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"24.99","priceCurrency":"USD","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}},{"@type":"Offer","name":"Premium (Chinese app)","price":"176","priceCurrency":"CNY","description":"Premium free for 7 days, then 176 CNY per month","url":"https://www.tigaalpha.com/","availability":"https://schema.org/InStock","priceSpecification":{"@type":"UnitPriceSpecification","price":"176","priceCurrency":"CNY","billingDuration":"P1M","unitCode":"MON","referenceQuantity":{"@type":"QuantitativeValue","value":1,"unitCode":"MON"}}}]},{"@type":"Person","@id":"https://www.tigaalpha.com/#teacher-aum","name":"Teacher Aum","alternateName":["ครูอั้ม","Aum 老师"],"jobTitle":"Founder & CEO, TIGA ALPHA","description":"Founder and CEO of TIGA ALPHA. Piano teacher with 20 years of experience.","worksFor":{"@id":"https://www.tigaalpha.com/#org"},"affiliation":{"@id":"https://www.tigastudio.net/#organization"},"knowsAbout":["Piano teaching","Music education","AI piano teaching"],"knowsLanguage":["th","en","zh"],"nationality":{"@type":"Country","name":"Thailand"}},{"@type":["EducationalOrganization","LocalBusiness"],"@id":"https://www.tigastudio.net/#organization","name":"TIGA Studio","url":"https://www.tigastudio.net/","telephone":"+66-84-111-9531","address":{"@type":"PostalAddress","streetAddress":"หมู่บ้านเมืองเอกรังสิต โครงการ 4","addressLocality":"Rangsit","addressRegion":"Pathum Thani","addressCountry":"TH"},"founder":{"@id":"https://www.tigaalpha.com/#teacher-aum"},"sameAs":["https://www.tiktok.com/@tiga.piano_studio","https://www.youtube.com/@tiga.studio"]},{"@type":"WebPage","@id":"https://www.tigaalpha.com/#webpage","url":"https://www.tigaalpha.com/","name":"TIGA ALPHA — แอปสอนเปียโน AI เรียนเปียโนออนไลน์ 11 ภาษา","inLanguage":"th","isPartOf":{"@id":"https://www.tigaalpha.com/#site"},"about":{"@id":"https://www.tigaalpha.com/#app"},"publisher":{"@id":"https://www.tigaalpha.com/#org"},"primaryImageOfPage":"https://www.tigaalpha.com/og-card.png"}]}</script>
     <script src="./ga.js" defer></script>
-  <script type="module" crossorigin src="./bundle/index.template-B25iFvB2.js"></script>
-  <link rel="stylesheet" crossorigin href="./bundle/index-BtSPcBl2.css">
+  <script type="module" crossorigin src="./bundle/index.template-CJnx4PCv.js"></script>
+  <link rel="stylesheet" crossorigin href="./bundle/index-fMqvgA1j.css">
 </head>
   <body>
     <div id="boot" class="tiga-load" role="status">
