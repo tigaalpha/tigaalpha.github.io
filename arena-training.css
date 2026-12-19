@@ -17,7 +17,7 @@
 #root .pvplobby3 .arena-learn.played{background:#183553}
 #root .pvphero .pvpadv[data-robot3d]{display:grid!important}
 #root .pvplobby3 .pvpadv,#root .pvplobby3 .pvpgo{border-radius:16px!important;box-shadow:inset 0 1px 1px #ffffff77,0 5px 14px #081e4126}
-#root .pvplobby3 .pvpgo{background:linear-gradient(130deg,#008789,#005869);color:white}
+#root .pvplobby3 .pvpgo{background:var(--clay-btn);color:white}
 @media(orientation:landscape) and (max-height:560px){
 #root .pvplobby3 .pvphero{--row:clamp(36px,11.6vh,49px);min-height:245px!important}
 #root .pvplobby3 .pvpadv,#root .pvplobby3 .pvpgo-hero{height:calc(var(--row) - 3px)!important;min-height:0!important;width:min(30vw,195px)!important;right:8px}

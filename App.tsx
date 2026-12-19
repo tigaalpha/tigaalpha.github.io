@@ -184,7 +184,7 @@ import { useSightReading, sightBestMap } from "./use-sight-reading";
 import { useCameraCoach } from "./use-camera-coach";
 import { usePlayAlong } from "./use-play-along";
 import { TabBar } from "./tab-bar";
-import { Piano as PianoGlyph } from "lucide-react";
+
 import { uxEnabled } from "./ux2";
 import { UxCtx, Ico, Chev } from "./ux-icons";
 import { dailySong, songStars, songMedal, songLengthSec, songLockInfo, songPlayable, nextSongAfter } from "./play-along-progress";
@@ -656,7 +656,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, member = false, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it · member: signed in (the "continue" row is a member's)
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, night, toggle, parents, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -737,7 +737,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     logUsage("pathway", "continue");
     const card = currentId ? document.getElementById("pcard-" + currentId) : null;
     if (!card) return;
-    try { card.scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {}
+    try { card.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } catch (e) {}
     if (openStageId !== currentId) card.click();
   }
   function chooseKey(stage, key) {
@@ -985,23 +985,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   return (
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
+      <PearlPath lang={lang} title={lc.navPath} night={night} toggle={toggle} parents={parents}
+        stage={currentStage && { title: tr(currentStage.title, lang), subtitle: currentStage.subtitle ? tr(currentStage.subtitle, lang) : "" }}
+        number={cardNo[currentId]} done={PATHWAY.filter(st => pathDone.has(st.id)).length} total={PATHWAY.length}
+        resume={continueHere}/>
       {top}
-      {/* "continue where you are" (2026-12-10; the owner decided the same day to KEEP it: one obvious resume action, fewer taps back into the lesson). One slim inline row, only for a
-          member and only when the lesson they are on is below the first group, so it would otherwise be off the first screen. It starts nothing itself: it scrolls to the card and taps
-          it, exactly like a tap. A guest never gets it: `member` says so outright (it used to be read off "no strip above", which is also true of a guest of the Play Store build, where
-          the strip is not drawn), and a member with a strip above (the trial reminder) does not get a second thing over the table. Inline, in the page's flow: it covers nothing. */}
-      {member && !top && currentStage && currentStage.group !== groups[0].id && (
-        <button type="button" className="pcont" onClick={continueHere}>
-          <span className="pcont-ic" aria-hidden="true"><Ico e={currentStage.icon} size={22} /></span>
-          <span className="pcont-tx">
-            <span className="pcont-k">{pickT(lang, "เรียนต่อ", "Continue", "继续学习")}</span>
-            <span className="pcont-t">{tr(currentStage.title, lang)}</span>
-          </span>
-          <span className="pcont-go" aria-hidden="true"><Chev size={18} /></span>
-        </button>
-      )}
-
-      {/* the "Play your first song" banner used to sit here — removed, see above */}
 
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
@@ -5135,7 +5123,7 @@ function migrateGameLogSongIds() {
   } catch (e) {}
 }
 migrateGameLogSongIds();
-const HEAT_COLORS = ["#231c17", "#5c3a24", "#a3602f", "#d97757"];
+const HEAT_COLORS = ["var(--bd1)", "var(--clay-ln)", "var(--clay-d)", "var(--clay)"];
 function heatColor(l) { return HEAT_COLORS[l] || HEAT_COLORS[0]; }
 
 
@@ -11006,7 +10994,7 @@ function holdReload() {
 }
 
 import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon } from "lucide-react";
-import { AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
+import { AcademyDock, RoomHero, PearlPath, themeLabel } from "./AcademyHome";
 
 export default function App() {
   useInjectCSS();
@@ -13424,7 +13412,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     document.documentElement.dataset.theme = mode;
     document.querySelector('meta[name="color-scheme"]')?.setAttribute("content", mode);
     const tc = document.querySelector('meta[name="theme-color"]');
-    if (tc) tc.setAttribute("content", mode === "dark" ? "#080e22" : "#f6faff");
+    if (tc) tc.setAttribute("content", mode === "dark" ? "#24151d" : "#fff0e4");
   }, [skin, theme, frame, mode]);
   function toggleAppearance() {
     const next = mode === "dark" ? "light" : "dark";
@@ -14155,7 +14143,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </button>
           <div className="lbox lmark" onClick={handleLogoTap}
             style={{ cursor: "pointer" }} title="TIGA ALPHA" role="img" aria-label="TIGA ALPHA">
-            <PianoGlyph size={22} strokeWidth={1.7} aria-hidden="true" />
+            <svg width="28" height="28" viewBox="0 0 35 35" aria-hidden="true"><path fill="currentColor" d="M1 31L15 3H22L8 31ZM14 31L24 11L34 31Z"/></svg>
             <span className="lmark-tx">TIGA ALPHA</span>
           </div>
           {/* one-tap shortcut straight into the PvP arena */}
@@ -14175,8 +14163,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
         <div className="hdr-r">
           {isGuest && (
-            <button className="guestloginpill" onClick={() => setLoginModalOpen(true)} title={pickT(lang, "เข้าสู่ระบบหรือสมัครสมาชิก", "Login or sign up", "登录或注册")}>
-              <span className="oauthico">G</span> <span className="guestloginpill-tx">{by({ th: "ล็อกอิน", en: "Login", zh: "登录", es: "Entrar", ar: "دخول" }, lang)}</span>{/* es and ar have a shorter word for it ("Iniciar sesión" / "تسجيل الدخول" were cut by the flag on a 360-412 px phone); every other language keeps the catalog's translation of "Login" */}
+            <button className="guestloginpill" aria-label={pickT(lang, "เข้าสู่ระบบ", "Login", "登录")} onClick={() => setLoginModalOpen(true)} title={pickT(lang, "เข้าสู่ระบบหรือสมัครสมาชิก", "Login or sign up", "登录或注册")}>
+              <span className="oauthico" aria-hidden="true"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a5 5 0 015-5h6a5 5 0 015 5v2"/></svg></span> <span className="guestloginpill-tx">{by({ th: "ล็อกอิน", en: "Login", zh: "登录", es: "Entrar", ar: "دخول" }, lang)}</span>{/* es and ar have a shorter word for it ("Iniciar sesión" / "تسجيل الدخول" were cut by the flag on a 360-412 px phone); every other language keeps the catalog's translation of "Login" */}
             </button>
           )}
           {/* The plan badge used to sit here. It told the learner something they
@@ -14246,14 +14234,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           : <LockScreen lang={lang} tier={adminTier} checkCode={checkAdminCode} onUnlocked={openAdmin} />
       )}
 
-      {inRoom && <RoomHero lang={lang} lc={lc} page={page} studioView={studioView}
+      {inRoom && page !== "pathway" && <RoomHero lang={lang} lc={lc} page={page} studioView={studioView}
         night={mode === "dark"} toggle={toggleAppearance} home={() => roomGo("pathway")}
-        parents={() => premium ? setParentOpen(true) : setPricingOpen(true)}
-        level={levelInfo(profile?.exp || 0).level} total={PATHWAY.length}
-        done={page === "pathway" ? countCompletedStages() : 0}/>}
+        level={levelInfo(profile?.exp || 0).level}/>}
       {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
-        <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
+        <PathwayPage lang={lang} top={guestTop} night={mode === "dark"} toggle={toggleAppearance}
+          parents={() => premium ? setParentOpen(true) : setPricingOpen(true)} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}

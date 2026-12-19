@@ -1,0 +1,167 @@
+/* The piano and the three studio illustrations share one WebP. */
+#root .tg {
+  --skywash:radial-gradient(ellipse at 96% 14%,var(--haze),transparent 48%),
+    radial-gradient(ellipse at 0 85%,var(--glint),transparent 48%),
+    radial-gradient(ellipse at 97% 105%,var(--rose-wash),transparent 55%),var(--bg);
+}
+#root .tg[data-screen=pathway]{padding-inline-start:0}
+#root .tg[data-screen=pathway]>.pathpage{padding-top:0;scroll-padding-block:15px 54px}
+.pearl-path{position:relative;isolation:isolate;display:grid;justify-items:center;text-align:center;padding:8px 17px 18px;max-width:1080px;margin:auto;color:var(--text)}
+.pearl-heading{display:grid;align-items:center;gap:10px;grid-template-columns:44px 1fr 44px;width:100%;position:relative}
+.pearl-heading h1{font:600 clamp(20px,5.7vw,28px)/1.3 var(--f-app);margin:0;text-wrap:balance}
+.pearl-path small{font:500 12px/1.5 var(--f-app);color:var(--muted)}
+.pearl-heading button,.pearl-lesson button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;font:500 16px var(--f-app);border-radius:28px;min-height:44px}
+.pearl-heading button{color:var(--text);border:1px solid var(--rim);background:var(--glass);box-shadow:var(--sh1)}
+.pearl-scene{grid-row:2;width:min(100vw,44dvh,425px);aspect-ratio:1;z-index:-1;pointer-events:none;
+  margin:-10% 0 -20%;background:var(--crystal) 100% 0 / 304% 204%;
+  mask-image:radial-gradient(ellipse 53% 50%,#000 63%,transparent 98%)}
+.pearl-lesson{width:100%;max-width:500px;box-sizing:border-box;border-radius:28px;padding:15px 19px 18px;background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2);backdrop-filter:blur(22px) saturate(125%);-webkit-backdrop-filter:blur(22px) saturate(125%)}
+.pearl-lesson h2{font:600 clamp(20px,5.6vw,27px)/1.35 var(--f-app);margin:3px 0;text-wrap:balance}
+.pearl-lesson p{font:400 14px/1.48 var(--f-app);margin:3px 0;color:var(--text2);text-wrap:balance}
+.pearl-lesson button{margin-top:14px;background:var(--clay-btn);border:1px solid var(--clay-ln);width:100%;color:white;min-height:49px;box-shadow:inset 0 1px #fff4,0 6px 14px #71332524}
+.pearl-lesson button:active{transform:scale(.98)}
+#root .tg .hdr{background:transparent;border:none;box-shadow:none;min-height:60px}
+#root .tg .hdr .lmark-tx{font:800 14px/1 Arial,sans-serif;letter-spacing:-.035em;color:var(--text)}
+#root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
+#root .tg[data-room] .hdr .hdrgo{display:none}
+#root .tg .hdr :is(.flagbtn,.guestloginpill,.shopbtn){background:var(--glass);border:1px solid var(--rim);border-radius:26px;color:var(--clay-ink);box-shadow:var(--sh1)}
+#root .tg :is(.room-dock,.room-hero,.pearl-lesson,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
+  background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2)
+}
+#root .tg .room-dock{border-radius:34px;padding:6px;width:min(94%,820px);margin-bottom:max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
+#root .tg .room-dock button{color:var(--text2);font-weight:500;border-radius:26px;min-height:46px}
+#root .tg .room-dock button[aria-current]{background:var(--clay-btn);color:white;box-shadow:inset 0 1px #fff5,var(--sh1)}
+#root .tg .room-dock button svg{color:inherit}
+#root .tg .room-hero{border-radius:27px}
+#root .tg .room-caption{text-shadow:none}
+#root .tg .room-art{background:var(--crystal) 0 0 / 304% 204%;mask-image:radial-gradient(ellipse,#000 47%,transparent 71%)}
+#root .tg .room-hero[data-scene=songs] .room-art{background-position:100% 0}
+#root .tg .room-hero[data-scene=practice] .room-art{background-position:100% 100%}
+#root .tg .room-hero[data-scene=awards] .room-art{background-position:50% 100%}
+#root .tg:is([data-screen=profile],[data-screen=coach]) .room-art{background:var(--rooms) 0 100% / 201% 201%}
+#root .tg[data-screen=coach] .room-art{background-position:100% 100%}
+#root .tg .room-actions button{background:var(--mist);color:var(--text);border-color:var(--rim)}
+@media(min-width:700px),(max-height:520px) and (min-width:500px){
+  .pearl-path{grid-template-columns:42% 1fr;grid-template-rows:auto 1fr;align-items:center;gap:14px;padding:18px 4% 22px}
+  .pearl-heading{grid-area:1/2;max-width:500px}
+  .pearl-scene{grid-area:1/1/3/2;width:min(110%,380px);margin:-11% 0}
+  .pearl-lesson{grid-area:2/2}
+}
+@media(max-width:390px){
+  #root .tg .hdr .lmark-tx{font-size:12px}
+  #root .tg .hdr .guestloginpill-tx{display:none}
+  #root .tg .hdr .guestloginpill{padding:6px}
+}
+@media(max-width:699px){
+  .pearl-path{grid-template-columns:minmax(0,1fr);overflow:hidden}
+  .pearl-scene{margin-block:-4dvh -8dvh}
+}
+@media(max-height:520px) and (min-width:500px){
+  .pearl-path{grid-template-columns:33% 1fr;gap:6px;padding:4px 4% 10px}
+  .pearl-scene{margin:0;width:min(100%,210px)}
+  .pearl-heading h1,.pearl-lesson h2{font-size:18px}
+  .pearl-lesson{padding:6px 12px}
+  .pearl-lesson button{min-height:40px;margin-top:5px}
+  #root .tg .hdr{min-height:44px}
+}
+
+/* Scroll lists use translucent gradients instead of one blur layer per card. */
+#root .tg :is(.pcard,.v12card,.tdstep,.tdstep.done,.songcard,.songnow,.songcontinue,.dailyhub:not(.atrisk),
+  .profhero,.dashcard,.dashchart,.dashdetail,.pd-stat,.instile,.cert-banner,.prtier,.studio-max-card,
+  .keypanel,.nowcard,.pcoach-ex,.presultai,.practicenow-box,.fchart,.drillcard,.ghero,.kshelf-card,
+  .pl-pause-card,.pl-introcard,.prhero,.atpopup-card,.dailyrec,.pl-moreopts,.pl-practice-done){
+  background:var(--glass);box-shadow:inset 0 1px var(--shine-line),var(--sh2);border:1px solid var(--rim);border-radius:22px
+}
+#root .tg .pathpage .pgroup{--gc:var(--clay)!important}
+#root .tg .pcard[aria-current=step],#root .tg .prtier.selected,#root .tg .tdstep.done{
+  border-color:var(--clay-ln);background:linear-gradient(130deg,var(--mist),var(--card2));box-shadow:inset 0 0 0 1px var(--clay-ln),var(--sh2)
+}
+#root .tg :is(.pcardicon,.tdico,.songcard-ic,.pgicon,.drawericon,.starterchip){
+  border-radius:15px;background:var(--clay-t1);color:var(--clay-ink);border:1px solid var(--bd2)
+}
+#root .tg :is(.songfind,.aicreate-in,.chat-input,.au-in,.songfilter:not(.on),.pgmentor,.pgupgrade,.practiceexit,.songbtn.ghost,.genrechip:not(.active)){
+  color:var(--text2);background:var(--glass);border:1px solid var(--rim);box-shadow:var(--sh1);border-radius:18px
+}
+#root .tg :is(.songbtn.go,.pl-start,.practicebtn,.practicerestart,.tdgo,.pcardhere,.nowcard-btn,.pricebtn.active,.pcoach-btn,.ghero-try,.cert-dl-btn,.draweritem.on):not(:disabled){
+  background:var(--clay-btn);color:white;border:1px solid var(--clay-ln);border-radius:23px;box-shadow:inset 0 1px #fff4,var(--sh1)
+}
+#root .tg .draweritem.on .drawericon{color:white;background:#ffffff1c}
+#root .tg :is(.drawer,.flagmenu,.setcard,.permprimer-card,.gpsheet,.pl-introcard,.pl-pause-card,.atpopup-card),
+#root :is(.gatecard,.au-head+.au-seg){
+  color:var(--text);background:linear-gradient(135deg,var(--mist),var(--card));border:1px solid var(--rim);box-shadow:var(--sh3)
+}
+#root .tg :is(.sethdr,.practicehdr,.practicefoot,.songhdr,.songsrcbar,.chdr,.mhdr,.drawer-tools){
+  background:var(--glass);color:var(--text);border-color:var(--bd2);box-shadow:var(--sh1)
+}
+#root .tg :is(.setov,.permprimer-overlay,.drawer-scrim,.gpsheet-bg){background-color:#33192173}
+#root .tg :is(.practiceov,.songov.pl-themed,.songready,.sensei-scroll,.adminpage,.pw,.mw){background:var(--skywash);color:var(--text)}
+#root .tg .songov.pl-themed{--pl-panel:var(--card);--pl-ink:var(--text);--pl-line:var(--bd3);--pl-dim:var(--text2)}
+#root .tg :is(.pl-introcard,.nowcard)::before{background:var(--crystal) 100% 0 / 304% 204%;border-color:var(--rim)}
+#root .tg .pl-introcard{background:var(--glass),var(--bg);border-radius:28px}
+#root .tg .pl-introcard::before{border-radius:25%}
+#root .tg .pl-pause-card{background:var(--mist)}
+#root .tg :is(.practicenow-note.target,.presultbest,.pl-link,.pl-title,.songsec-nm,.dashcard-v,.pglabel,.profname,.prtier-price,.pd-stat b){color:var(--clay-ink)}
+#root .tg :is(.practicefill,.expfill,.tdfill,.pgmeter-bar i){background:linear-gradient(95deg,var(--clay),var(--trim))}
+#root .tg .hdr .guestloginpill .oauthico{
+  display:grid!important;place-items:center;background:var(--clay-btn);color:white;font:bold 14px Arial;
+  width:25px;height:25px;flex:none;border-radius:50%
+}
+#root .tg .hdr .guestloginpill{min-width:36px;justify-content:center;padding-inline:6px!important}
+#root .tg .gpbar:not(.low){
+  background:linear-gradient(135deg,#69352c,#a95342)!important;box-shadow:inset 0 1px #fff4,0 4px 12px #7936292e!important;border-color:#ffd7c0!important;color:white
+}
+#root .tg .gpbar:not(.low) .gpbar-ic{background:radial-gradient(circle at 40% 30%,#ffe2b5,#ae4e33);box-shadow:0 0 7px #ffcca870}
+#root .tg .gpbar:not(.low) :is(.gpbar-k,.gpbar-v,.gpbar-v em){color:#fff8e8;text-shadow:none}
+#root .tg .gpbar:not(.low) .gpbar-segs b.on{background:linear-gradient(#fff5cf,#ffb78f);box-shadow:0 0 5px #ffbe7a77}
+#root .tg .gpbar:not(.low) .gpbar-v u{background:#ffe5d7;color:#6f3324}
+#root .tg .pvppage.pvplobby3{background:var(--skywash)!important;color:var(--text)}
+#root .tg .pvplobby3 .pvphero{--ring:var(--clay);--sky:var(--bg);--shade:var(--grad1);--text-hero:var(--text)}
+#root .tg .pvplobby3 :is(.pvphdr,.pvptabs,.pvpghostbar){background:var(--glass)!important;color:var(--text);border-color:var(--rim);box-shadow:var(--sh1)}
+#root .tg .pvplobby3 .pvpadv{
+  background:linear-gradient(115deg,#572d34ed,#90473bfa)!important;border-color:#ffe1cba6!important;color:#fff!important;box-shadow:var(--sh2)!important
+}
+#root .tg .pvplobby3 .pvpadv.online{background:linear-gradient(120deg,#47263d,#904960)!important}
+#root .tg .pvplobby3 :is(.pvpgo,.arena-learn,.pvpshop-hdr){background:var(--clay-btn)!important;color:#fff!important;border-color:var(--rim)!important;box-shadow:var(--sh2)!important}
+#root .tg :is(.pvpstandby-card,.pvptut-card,.pvpultq-card){border-color:var(--clay-ln);border-radius:24px}
+#root .tg .ah-root :is(.ah-card,.ah-ready){border-color:#efad98;border-radius:24px}
+#root .tg .ah-root .ah-go{background:var(--clay-btn);color:white;border-color:#efad98}
+/* Leave contrast cues, hit windows, note colours and WebGL scenes under game control. */
+@media(max-height:480px) and (orientation:landscape){
+  #root .tg[data-room] .room-dock{
+    position:static;width:min(94%,680px);display:flex;padding:2px;margin:2px auto max(3px,env(safe-area-inset-bottom));transform:none
+  }
+  #root .tg[data-room] .room-dock button:nth-child(n){display:flex;width:auto;min-height:37px;flex-direction:row;gap:5px;padding:3px}
+  #root .tg[data-room] .room-dock svg{width:17px}
+}
+@media(max-width:699px) and (orientation:portrait){
+  .pearl-scene{width:min(99vw,43dvh);margin-block:-4dvh -10dvh}
+  #root .tg .hdr{min-height:55px}
+  .pearl-lesson{padding:12px 16px 15px}
+}
+@media(prefers-reduced-transparency:reduce){
+  #root .tg{--glass:var(--card);--mist:var(--card)}
+  #root .tg :is(.pearl-lesson,.room-dock,.room-actions button){backdrop-filter:none}
+}
+#root .tg :is(.heatgrid,.pd-stats){padding:8px;border-radius:16px;background:var(--glass)}
+#root .tg .heatgrid{max-width:240px;margin:10px auto;gap:5px}
+#root .tg .heatcell{border-radius:6px}
+#root .tg :is(.shopitem,.gpsheet-r,.au-seg,.trial-banner:not(.urgent),.pd-head,.pl-settings,.pl-set-row,.pcoach-recap,.shopstage-hint){
+  color:var(--text);border-color:var(--rim);background:var(--glass)
+}
+#root .tg :is(.shopitem.on,.shopitem.active,.au-seg .on,.billtoggle .on,.pricebtn.active,.trial-banner-btn){color:#fff;background:var(--clay-btn)}
+#root .tg :is(.vidsub-menu,.vidact-ic){background:#2b1821c9;color:#fff5ee;border:1px solid #ffdbc84d}
+#root .tg .pvplobby3 .pvphero{background:radial-gradient(ellipse at 50% 65%,var(--glint),transparent 50%),linear-gradient(115deg,var(--sky),var(--shade))!important}
+#root .tg .pvplobby3 .arena-deck{background:radial-gradient(ellipse at 50% 60%,var(--clay-t2),transparent 65%)}
+#root .tg .note-panel{background:linear-gradient(150deg,#522d34,#22151d);border-color:#f4af90}
+#root .tg .note-panel :is(.note-head,.note-go){color:#ffdbb9}
+#root .tg .shopitem-nm,#root .tg .pd-num{color:var(--clay-ink)}
+#root .tg .prtier.max{border-color:var(--clay-ln)}
+@media(min-width:700px) and (min-height:521px){
+  .pearl-scene{margin:-6% 0;width:min(100%,340px)}
+  .pearl-path{padding-block:12px 18px}
+}
+@media(max-width:360px){
+  #root .tg .hdr .lmark-tx{font-size:11px;letter-spacing:-.05em}
+  #root .tg .hdr .lmark svg{width:22px}
+  #root .tg .room-dock button{font-size:10px}
+}

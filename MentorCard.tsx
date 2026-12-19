@@ -42,7 +42,7 @@ type Props = {
   onGoStep: (text: string, feature: string, opts?: any) => void;
 };
 
-const BOX = { marginBottom: 14, padding: 16, borderRadius: 14, border: "1px solid #d9775755", background: "linear-gradient(135deg,rgba(217,119,87,.12),rgba(217,119,87,.03))" };
+const BOX = { marginBottom: 14, padding: 18, borderRadius: 22, border: "1px solid var(--rim)", background: "var(--glass)", boxShadow: "var(--sh2)" };
 const KICKER = { fontSize: 13, color: "var(--muted)", marginBottom: 4 };
 const TITLE = { fontSize: 17, color: "var(--text)", fontWeight: 700, lineHeight: 1.4 };
 const LINE = { fontSize: 12.5, color: "var(--text2)", marginTop: 6, lineHeight: 1.7 };

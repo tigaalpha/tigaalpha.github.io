@@ -1,25 +1,28 @@
-/* Shared surfaces. Keep teaching cues, piano keys and canvas colours semantic. */
+/* Rose Pearl. Keep the teaching and input-state colours independent of the shell. */
 html:root[data-theme],html:root .tg {
-  --bg:#f6faff;--card:#fff;--card2:#edf5fc;--card3:#dfeaf4;--grad1:#cedfeb;
-  --text:#10213e;--text2:#344866;--muted:#586d85;
-  --bd1:#16386418;--bd2:#16386422;--bd3:#16386414;--bd4:#16386429;--bd5:#16386438;--bd6:#16386410;
-  --clay:#007c7b;--clay-ink:#006865;--clay-d:#006460;
-  --clay-btn:linear-gradient(155deg,#008482,#00595e);
-  --clay-t1:#008f8711;--clay-t2:#008f8722;--clay-ln:#008f8766;
-  --trim:#97641b;--mist:#fffffff5;--haze:#b5defa85;--glint:#f6d5a657;
-  --scene:url('./home-art/day.webp');
-  --sh1:0 2px 6px #12345b0a;--sh2:0 8px 30px -14px #16355930;--sh3:0 20px 56px -18px #132b5840;
+  --bg:#fff0e4;--card:#fffaf7;--card2:#ffe7dc;--card3:#f3d4c8;--grad1:#f1cbbd;
+  --text:#492319;--text2:#613327;--muted:#805044;
+  --bd1:#87331917;--bd2:#87331927;--bd3:#87331915;--bd4:#87331930;--bd5:#87331940;--bd6:#8733190f;
+  --clay:#9b4834;--clay-ink:#8a3927;--clay-d:#78301e;
+  --clay-btn:linear-gradient(155deg,#ac553d,#893925);
+  --clay-t1:#c7543110;--clay-t2:#c7543120;--clay-ln:#af4e3363;
+  --trim:#99432e;--mist:#fff7f1eb;--haze:#ffb29cc9;--glint:#ffcc9e9e;
+  --glass:linear-gradient(128deg,#fffdf9c9,#fff6ef8c 55%,#fffaf5c7);
+  --rim:#ffffffdc;--shine-line:#fff9;--rose-wash:#ffab9175;
+  --sh1:0 3px 9px #8d3f2210;--sh2:0 10px 26px -12px #963e273a;--sh3:0 18px 50px -14px #78281645;
+  --crystal:url('./home-art/rose-pearl.webp');
 }
 html:root[data-theme=dark],html:root[data-theme=dark] .tg {
-  --bg:#080e22;--card:#111c38;--card2:#182746;--card3:#24345a;--grad1:#30476d;
-  --text:#f7fbff;--text2:#d2e1f9;--muted:#acc0de;
-  --bd1:#8fbff52b;--bd2:#88cfff36;--bd3:#93a8fd22;--bd4:#8ab7fc42;--bd5:#8ab7fc54;--bd6:#89aafa12;
-  --clay:#46fff7;--clay-ink:#69fff5;--clay-d:#14bcca;
-  --clay-btn:linear-gradient(150deg,#007b89,#4342a0);
-  --clay-t1:#4cf6ff14;--clay-t2:#49edff22;--clay-ln:#46f8ff69;
-  --trim:#bda8ff;--mist:#101933f7;--haze:#174ba156;--glint:#7a35ea45;
-  --scene:url('./home-art/night.webp');
-  --sh1:0 2px 8px #02051744;--sh2:0 10px 28px -12px #01031999;--sh3:0 18px 60px #0006;
+  --bg:#24151d;--card:#38212a;--card2:#482c35;--card3:#623947;--grad1:#5d3840;
+  --text:#fff5ef;--text2:#ffe5d6;--muted:#e2bfb4;
+  --bd1:#ffd7cc30;--bd2:#ffd7cc38;--bd3:#ffd7cc21;--bd4:#ffd7cc42;--bd5:#ffd7cc54;--bd6:#ffd7cc14;
+  --clay:#ffbba2;--clay-ink:#ffcdba;--clay-d:#e78c70;
+  --clay-btn:linear-gradient(150deg,#b05943,#923b35);
+  --clay-t1:#ffb6a015;--clay-t2:#ffb6a025;--clay-ln:#ffb6a071;
+  --trim:#ffcea2;--mist:#311d27f2;--haze:#96455385;--glint:#a5613a54;
+  --glass:linear-gradient(128deg,#5f3948d9,#402531bf 55%,#492d36df);
+  --rim:#ffdcc544;--shine-line:#ffe3cd25;--rose-wash:#af5f6338;
+  --sh1:0 3px 10px #16020733;--sh2:0 10px 28px -12px #0f030999;--sh3:0 18px 60px #13060777;
 }
 #root .tg {
   --skywash:radial-gradient(ellipse at 95% 0,var(--haze),transparent 52%),
@@ -35,14 +38,8 @@ html:root[data-theme=dark],html:root[data-theme=dark] .tg {
 }
 #root .tg .hdr {border-bottom:1px solid var(--clay-ln)}
 #root .tg .hdr .lmark {color:var(--clay-ink);border:none;background:none}
-#root .tg .hdr .lmark::before {
-  content:"";width:32px;height:32px;flex:none;border-radius:50%;border:1px solid var(--trim);
-  background:var(--scene) 43% 39% / 355% auto
-}
-#root .tg .hdr .lmark svg {display:none}
-#root .tg[data-room] .hdr .lmark::before {display:none}
-#root .tg[data-room] .hdr .lmark svg {display:block}
-#root .tg .drawer {background:linear-gradient(var(--clay-t1),transparent 220px),var(--card)}
+#root .tg .hdr .lmark::before {display:none}
+#root .tg .hdr .lmark svg {display:block;flex:none}
 .drawer-tools {display:flex;align-items:center;gap:6px;padding:4px 0 14px;margin-bottom:10px;border-bottom:1px solid var(--bd2)}
 .drawer-tools button {
   display:flex;align-items:center;justify-content:center;gap:8px;min-width:44px;min-height:44px;

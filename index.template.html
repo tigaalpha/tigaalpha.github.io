@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <script>/* the old addresses send visitors to the main domain, INCLUDING an OAuth return: sign-in always starts on www.tigaalpha.com (the code verifier lives in that origin's storage), so a "?code=" that Supabase sends back to the old Site URL only completes when forwarded here */try{var h=location;if(h.hostname==="tigaalpha.github.io"||h.hostname==="tigaalpha-github-io.vercel.app"){h.replace("https://www.tigaalpha.com"+h.pathname+h.search+h.hash)}}catch(e){}</script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f6faff" />
+    <meta name="theme-color" content="#fff0e4" />
     <!-- Block Google Translate (and Chrome's built-in page translation).
          The app ships its own th/en/zh i18n, so machine translation is
          redundant — and worse, it is actively harmful: Google Translate
@@ -33,7 +33,7 @@
         }
         document.documentElement.dataset.theme = localStorage.getItem('tg_mode') === 'dark' ? 'dark' : 'light';
         if (document.documentElement.dataset.theme === 'dark') {
-          document.querySelector('meta[name="theme-color"]').content = '#080e22';
+          document.querySelector('meta[name="theme-color"]').content = '#24151d';
           document.querySelector('meta[name="color-scheme"]').content = 'dark';
         }
       } catch(e) {}
@@ -81,17 +81,18 @@
          fades them out once React has actually rendered. Nothing here is
          interactive on purpose: showing a piano that cannot be played yet
          would be a worse lie than showing that we are getting ready. */
-      html {--sky:#f6faff;--type:#102344;--aura:#78d7e980;--shine:#007779}
-      html[data-theme=dark]{--sky:#080e22;--type:#f8faff;--aura:#5240e080;--shine:#46fff7;color-scheme:dark}
+      html {--sky:#fff0e4;--type:#512819;--aura:#ffb49a9c;--shine:#994734}
+      html[data-theme=dark]{--sky:#24151d;--type:#f8faff;--aura:#a7546466;--shine:#ffc9b4;color-scheme:dark}
       html,body,#root {margin:0;background:var(--sky)}
       .tiga-load {position:fixed;inset:0;z-index:9999;display:grid;place-content:center;justify-items:center;
         gap:clamp(10px,2.5vh,24px);font-family:system-ui,sans-serif;color:var(--type);
         background:radial-gradient(ellipse at 50% 42%,var(--aura),transparent 65%),var(--sky);transition:opacity .28s}
       #boot.gone {opacity:0;pointer-events:none}
-      .tiga-load .portrait {width:min(54vw,36vh,250px);aspect-ratio:1;border-radius:50%;border:3px solid #e6bd75;
-        box-shadow:0 0 0 7px #ffffff55,0 0 0 8px #eac57999,0 15px 60px var(--aura);
-        background:url('./home-art/day.webp') 44% 46% / 235% auto}
-      html[data-theme=dark] .tiga-load .portrait {background-image:url('./home-art/night.webp');border-color:var(--shine)}
+      .tiga-load .portrait {width:min(68vw,43vh,300px);aspect-ratio:1;border-radius:32%;
+        box-shadow:inset 0 0 0 1px #fff9,0 18px 60px var(--aura);
+        background:url('./home-art/rose-pearl.webp') 100% 0 / 304% 204%}
+      .tiga-load .mark::before {content:"";display:inline-block;width:.94em;height:.86em;margin-inline-end:.3em;background:var(--shine);
+        clip-path:polygon(0 100%,42% 0,63% 0,21% 100%,39% 100%,70% 29%,100% 100%)}
       .tiga-load .mark {font-size:clamp(22px,5vw,38px);font-weight:800;letter-spacing:.14em}
       .tiga-load .say {font-size:14px;text-align:center;max-width:92vw}
       .tiga-load .bar {width:min(52vw,220px);height:5px;overflow:hidden;border-radius:10px;background:#879ab83d}

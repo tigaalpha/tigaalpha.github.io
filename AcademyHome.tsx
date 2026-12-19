@@ -1,7 +1,8 @@
 import React from "react";
-import { House as HomeIcon, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
+import { House as HomeIcon, Sun, Moon, Play, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
 import { pickT } from "./lang-extra";
 import "./aurora.css";
+import "./rose-pearl.css";
 
 const messages = {
   th: "ภาษา|ด่าน|เล่นต่อ|เส้นทาง|ฝึกซ้อม|เพลง|ท้าทาย|โปรไฟล์|ผู้ปกครอง|บทที่ผ่าน|สลับธีม|เมนู",
@@ -43,10 +44,10 @@ export function AcademyDock({lang, page, studioView, go}) {
   </nav>;
 }
 
-export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,home,parents}) {
-  const [, , , path, practice, songs, challenges, profile, parent] = (messages[lang] || messages.en).split("|");
+export function RoomHero({page,studioView,lang,lc,level,night,toggle,home}) {
+  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
   const names = {
-    pathway:lc.navPath || path, today:practice, studio:studioView === "songs" ? lc.studioPlayAlong : lc.studioTitle,
+    today:practice, studio:studioView === "songs" ? lc.studioPlayAlong : lc.studioTitle,
     challenging:challenges,profile,coach:"AI Daily Mentor",blog:pickT(lang,"บล็อก","Blog","博客"),
     reading:lc.studioSight,eargym:pickT(lang,"ฝึกหู","Ear training","听力训练"),
     gamepage:pickT(lang,"เกมดนตรี","Music Games","音乐游戏"),
@@ -59,16 +60,38 @@ export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,
   return <aside className="room-hero" data-scene={scene}>
     <div className="room-art" aria-hidden="true"/>
     <div className="room-actions">
-      {page === "pathway" ?
-        <button type="button" onClick={parents} aria-label={parent}><Lock size={18}/><span>{parent}</span></button> :
-        <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>}
+        <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>
       <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>{night ? <Sun size={18}/> : <Moon size={18}/>}</button>
     </div>
     <div className="room-caption">
       <h1>{names[page] || "TIGA ALPHA"}</h1>
       <div className="room-level"><Trophy size={15}/> Lv. {level}
-        {page === "pathway" && <><progress value={done} max={total} aria-label={path}/><b>{done} / {total}</b></>}
+
       </div>
     </div>
   </aside>;
+}
+
+// The lesson card stays in the same scroll container as the course.
+// The caller supplies the existing stage action, including unlock rules.
+export function PearlPath({lang, title, night, toggle, parents, stage, number, done, total, resume}) {
+  const [, level, play, path, , , , , parent, completed] = (messages[lang] || messages.en).split("|");
+  return <section className="pearl-path" aria-label={title || path}>
+    <div className="pearl-scene" aria-hidden="true" />
+    <div className="pearl-heading">
+      <button type="button" aria-label={parent} onClick={parents}><Lock size={18}/></button>
+      <div><h1>{title || path}</h1><small>{completed} <b dir="ltr">{done} / {total}</b></small></div>
+      <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>
+        {night ? <Sun size={20}/> : <Moon size={20}/>}
+      </button>
+    </div>
+    <div className="pearl-lesson">
+      {stage ? <>
+        <small>{level} {String(number).padStart(2,"0")}</small>
+        <h2>{stage.title}</h2>
+        {stage.subtitle && <p>{stage.subtitle}</p>}
+        <button type="button" onClick={resume}><Play size={16} fill="currentColor"/>{play}</button>
+      </> : <><Trophy size={34}/><h2>{completed} {done} / {total}</h2></>}
+    </div>
+  </section>;
 }

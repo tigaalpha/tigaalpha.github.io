@@ -65,7 +65,7 @@ async function session({ w, h, mode = "light", lang = "en", extraLS = {} }) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, serviceWorkers: "block" });
   await ctx.route(/supabase\.co/, r => r.fulfill({ status: 200, contentType: "application/json", body: "[]" }));
   await ctx.addInitScript(({ mode, lang, extraLS }) => {
-    sessionStorage.setItem("tiga_page", "studio");
+
     localStorage.setItem("tg_guest_profile", JSON.stringify({ name: "Tester", lang, age: "adult", level: "beginner", exp: 5000 }));
     localStorage.setItem("tg_lang", lang); localStorage.setItem("tg_orient_hint_seen", "1"); localStorage.setItem("tg_3d_tier", "0");
     localStorage.setItem("tg_edu_seen", '{"firstCoins":1,"chest":1,"pet":1,"shop":1,"rich":1,"shopIntro":1}');
@@ -81,10 +81,12 @@ async function session({ w, h, mode = "light", lang = "en", extraLS = {} }) {
   const errs = []; p.on("pageerror", e => errs.push(e.message.slice(0, 200)));
   await p.goto(BASE, { waitUntil: "load" }); await p.waitForTimeout(2500);
   for (let i = 0; i < 3; i++) { const x = await p.$(".atpopup button"); if (!x) break; await x.click().catch(() => {}); await p.waitForTimeout(400); }
+  await p.locator(".room-dock button").nth(2).click();
+  await p.waitForSelector(".songcard");
   return { ctx, p, errs };
 }
 async function openTwinkle(p) {
-  await (await p.$$(".songcard"))[0].click(); await p.waitForTimeout(1300);
+  await p.waitForSelector(".songgrid .songcard");
   for (const c of await p.$$(".songgrid .songcard")) {
     const nm = await c.$(".songcard-nm"); const t = nm ? ((await nm.textContent()) || "").trim() : "";
     if (/^Twinkle Twinkle$|^ดาวน้อยกะพริบแสง$|小星星/.test(t)) { await c.click(); await p.waitForTimeout(900); return true; }
