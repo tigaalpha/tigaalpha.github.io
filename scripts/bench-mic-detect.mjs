@@ -58,7 +58,7 @@ for (const [soft, rms] of [["loud", 0.05], ["soft", 0.014]]) {
     const sig = new Float32Array(Math.round(1.2 * SR)), r = rng(ms[0] * 7 + ms.length);
     ms.forEach((m, i) => pianoNote(sig, mtof(m), 0.2 + i * 0.012 * (r() > 0.5 ? 1 : 0), 0.9, 0.7 + 0.3 * r(), r));      // not perfectly together, not equally loud
     level(sig, 0.2, 300, rms, 0.004, 123 + ms[0]);
-    const got = new Set(); for (const off of [0.095, 0.23]) polySnapshot(ME, sig, 0.2 + off).forEach(x => got.add(x));
+    const got = new Set(); for (const off of [0.155, 0.23]) polySnapshot(ME, sig, 0.2 + off).forEach(x => got.add(x));
     const want = new Set(ms.map(nameOf)); b.n++; b.want += want.size;
     for (const w of want) if (got.has(w)) b.found++;
     const extra = [...got].filter(x => !want.has(x)), wantPc = new Set([...want].map(x => x.replace(/\d+$/, "")));
@@ -68,7 +68,7 @@ for (const [soft, rms] of [["loud", 0.05], ["soft", 0.014]]) {
   out.poly[soft] = by;
 }
 // nothing played: noise only
-{ let fp = 0, n = 0; for (let s = 0; s < 20; s++) { const sig = new Float32Array(Math.round(1.2 * SR)), r = rng(900 + s); for (let i = 0; i < sig.length; i++) sig[i] = (r() * 2 - 1) * 0.02; const got = new Set(); for (const off of [0.095, 0.23]) polySnapshot(ME, sig, 0.5 + off).forEach(x => got.add(x)); n++; if (got.size) fp++; } out.polyNoise = { n, falseAlarms: fp }; }
+{ let fp = 0, n = 0; for (let s = 0; s < 20; s++) { const sig = new Float32Array(Math.round(1.2 * SR)), r = rng(900 + s); for (let i = 0; i < sig.length; i++) sig[i] = (r() * 2 - 1) * 0.02; const got = new Set(); for (const off of [0.155, 0.23]) polySnapshot(ME, sig, 0.5 + off).forEach(x => got.add(x)); n++; if (got.size) fp++; } out.polyNoise = { n, falseAlarms: fp }; }
 
 if (J) { console.log(JSON.stringify(out)); process.exit(0); }
 console.log("MONO — one key alone (37 keys, C3..C6)"); for (const [k, v] of Object.entries(out.mono)) console.log(`  ${k.padEnd(18)} exact ${String(v.exact).padStart(2)}/${v.n}  octave-err ${v.octave}  wrong ${v.wrong}  missed ${v.miss}  fired-twice ${v.twice}  delay ${v.delayMs} ms`);

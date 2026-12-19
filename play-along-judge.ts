@@ -203,3 +203,27 @@ export function replayExp(playCount) {
 export function runPlayed({ hits = 0, mash = 0, acc = 0 }) {
   return hits > 0 && (mash < hits || acc > 0);
 }
+
+// Only invoke the long FFT on a fresh attack near a simultaneous group.
+// Find the closest open event first so two adjacent melody notes never
+// make a chord. The returned group contains no information about pitch.
+export function chordNear(notes, at, windowSec) {
+  let nearest = Infinity;
+  for (const n of notes) {
+    if (n.hit || n.skip || n.missed) continue;
+    if (Math.abs(n.t - at) < Math.abs(nearest - at)) nearest = n.t;
+  }
+  if (Math.abs(nearest - at) > windowSec) return false;
+  let count = 0;
+  for (const n of notes) {
+    if (!n.hit && !n.skip && !n.missed && Math.abs(n.t - nearest) <= 0.032 && ++count === 2) return true;
+  }
+  return false;
+}
+
+// Unstable human timing is not a device delay. Keep the last estimate
+// when the middle half of a sample spans more than 80 ms.
+export function stableDelay(samples, previous) {
+  const s = samples.slice().sort((a,b) => a - b);
+  return s.length < CALIB_HITS || s[5] - s[2] > 0.08 ? previous : calibrate(s);
+}

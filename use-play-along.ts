@@ -29,7 +29,7 @@ import { songMood } from "./play-along-mood";
 import { _stats as _bandSampleStats } from "./band-samples";
 import { paintWorld, getWorld, composeStage, drawStageFx, rollStageTheme, setStageLook, stageThemeId } from "./play-along-stage";
 import { readLookPref, writeLookPref, readStagePalette, handInk, rgbOf, rgba, hexOf, mix } from "./play-along-look";
-import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, calibrate, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, SONG_CHEST, songChestDue, runPlayed, megaAt, replayExp } from "./play-along-judge";
+import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIsMash, stableDelay, chordNear, comboMult as comboMultOf, bossHp as bossHpOf, bossHit, POINTS, WEIGHT, MASH_WINDOW, CALIB_HITS, feverAt, comboMarkExp, medalOf, MEDAL_REWARD, runCoins, RUN_COIN_RUNS, SONG_CHEST, songChestDue, runPlayed, megaAt, replayExp } from "./play-along-judge";
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
@@ -787,7 +787,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const songGradesRef = useRef({ perfect: 0, great: 0, good: 0, wrong: 0, mash: 0 });
   const pressTimesRef = useRef([]);        // real seconds of recent presses, for the mash rule
   // Learned input delay per input kind; seeded from this device's last runs.
-  const calibRef = useRef({ tap: +lsGet("tg_pa_cal_tap", 0) || 0, mic: +lsGet("tg_pa_cal_mic", 0) || 0, midi: +lsGet("tg_pa_cal_midi", 0) || 0 });
+  const calibRef = useRef({ tap: +lsGet("tg_pa_cal_tap", 0) || 0, mic: +lsGet("tg_pa_cal_mic_v2", 0) || 0, midi: +lsGet("tg_pa_cal_midi", 0) || 0 });
   const calibSamplesRef = useRef({ tap: [], mic: [], midi: [] });
   const pausedRef = useRef(null);          // null | { at: songTime } while paused
   const resumeTRef = useRef(null);
@@ -916,6 +916,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const songResultRef = useRef(null);
   songResultRef.current = songResult;
   const listenersOnRef = useRef(false);
+  const chordPendingUntil = useRef(0);
   const lastSrcRef = useRef("tap");      // the input kind of the latest press, for the late edge of the window
   const tappedRef = useRef(false);       // a press has come from the screen in this run (until then the player may be on a real piano)
   const pickupRef = useRef(0);           // beats before the first bar line (the click scheduler's accents)
@@ -1045,9 +1046,25 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (listenersOnRef.current) return;
     listenersOnRef.current = true;
     stopPracticeListeners(); // release any mic/MIDI another mode left open — never stack listeners
-    const onDetect = (d) => songInputRef.current(d);
+    const onDetect = (d) => {
+      if (!d.poly) return songInputRef.current(d);
+      chordPendingUntil.current = 0;
+      // Do not let an octave ghost steal the next melody note, or charge
+      // the learner for a pitch supported by just one snapshot.
+      for (const note of d.notes) {
+        songInputRef.current({ ...d, note, uncertain: d.weak.includes(note) });
+      }
+    };
     const midiOk = await startMidiListener(onDetect, () => setSongSrc({ type: "midi" }));
-    if (!midiOk) await startMicListener(onDetect, () => setSongSrc({ type: "mic" }), () => setSongSrc({ type: "error" }));
+    if (!midiOk) await startMicListener(onDetect, () => setSongSrc({ type: "mic" }), () => setSongSrc({ type: "error" }), {
+      chordDue() {
+        if (pausedRef.current || !songRunRef.current) return false;
+        const at = songNow() - SONG_LEAD - calibRef.current.mic;
+        if (!chordNear(songNotesRef.current, at, receiveWindow(songKindRef.current, "mic"))) return false;
+        chordPendingUntil.current = performance.now() + 320;
+        return true;
+      }
+    });
   }
   function stopListeners() { stopPracticeListeners(); listenersOnRef.current = false; setMicSafe(false); }
   function startLoops() {
@@ -1175,6 +1192,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     setSongGhost(null);
     clearSongPreview();
     for (const n of data.notes) { n.hit = false; n.missed = false; n.skip = false; }
+    chordPendingUntil.current = 0;
     songNotesRef.current = data.notes;
     songLanesRef.current = data.lanes;
     songTotalRef.current = data.total;
@@ -1915,7 +1933,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // A note is missed once the late edge of its window has passed (the
     // window of the input the player is using, with its learned delay).
     let gemsDrawn = 0;
-    const lateSrc = lastSrcRef.current;
+    const pendingChord = performance.now() < chordPendingUntil.current;
+    const lateSrc = pendingChord ? "mic" : lastSrcRef.current;
     const lateEdge = receiveWindow(songKindRef.current, lateSrc) + (calibRef.current[lateSrc] || 0);
     const vis = VIS; vis.length = 0;
     let nbR = null, nbL = null;                          // the next open note of each hand (the lit keys)
@@ -1923,7 +1942,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const n = notes[ni];
       if (n.skip) continue; // outside the section being practised: not drawn, not graded
       const hitAt = n.t + SONG_LEAD;
-      if (!pr && !n.hit && !n.missed && songTime > hitAt + lateEdge) {
+      if (!pr && !pendingChord && !n.hit && !n.missed && songTime > hitAt + lateEdge) {
         n.missed = true; songComboRef.current = 0; songMissRef.current++; songRecentRef.current *= 0.75;
         if (songFeverRef.current) { songFeverRef.current = false; setSongFever(false); }
         songLaneFlashRef.current[n.lane] = { ok: false, until: now + 220 };
@@ -2243,7 +2262,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const dt = Math.abs(tq - (n.t + SONG_LEAD));
       if (dt < bestd) { bestd = dt; best = n; }
     }
-    if (!best || bestd > win) {
+    if (!d.poly && (!best || bestd > win)) {
       best = null; bestd = 1e9;
       for (const n of songNotesRef.current) {
         if (n.hit || n.missed || n.skip || !songPCMatches(d, pcOf(n.note))) continue;
@@ -2267,7 +2286,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function handleSongInput(d) {
     if (!songRunRef.current || pausedRef.current) return;
     const ac = getAC();
-    const songTime = (ac.currentTime - songStartClockRef.current) * songTempoRef.current;
+    const lag = practiceRef.current ? 0 : (d.latencyMs || 0) / 1000;
+    const songTime = (ac.currentTime - songStartClockRef.current - lag) * songTempoRef.current;
     const inPC = pcOf(d.note);
     const tnow = performance.now();
     const src = d.source === "mic" ? "mic" : d.source === "midi" ? "midi" : "tap";
@@ -2288,6 +2308,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (src === "mic" && tappedRef.current && lastSrcRef.current === "tap") {
       const m = dueNoteFor(d, songTime - (calibRef.current.mic || 0), receiveWindow(songKindRef.current, "mic"));
       if (!m.best || !judgeOffset(m.bestd, songKindRef.current, "mic")) return;
+    }
+    if (src === "mic" && d.uncertain) {
+      const win = receiveWindow(songKindRef.current, src);
+      const m = dueNoteFor({ ...d, poly: true }, songTime - calibRef.current.mic, win);
+      if (!m.best || m.bestd > win) return;
     }
     // Debounce: one press = one note (a sustained key can re-fire the same pitch).
     if (tnow - (songDebounceRef.current[d.note] || 0) < SONG_DEBOUNCE_MS) return;
@@ -2335,12 +2360,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (waitMode) practiceRef.current.waitSince = 0;
     const cs = calibSamplesRef.current[src];
     // (a press into a waiting song says nothing about the device's delay)
-    if (!waitMode && cs && cs.length < CALIB_HITS) {
+    if (!waitMode && !d.poly && !d.uncertain && cs && cs.length < CALIB_HITS) {
       cs.push(rawOff);
       if (cs.length === CALIB_HITS) {
-        const c = calibrate(cs);
+        const c = stableDelay(cs, calibRef.current[src]);
         calibRef.current[src] = c;
-        lsSet("tg_pa_cal_" + src, c.toFixed(3));
+        lsSet(src === "mic" ? "tg_pa_cal_mic_v2" : "tg_pa_cal_" + src, c.toFixed(3));
       }
     }
     if (!sheetOn()) songRocketsRef.current.push({ lane: best.lane, hue: handHue(best.hand), t0: now, dur: 150, big: perfect, g: GRADE_SIZE[grade] || 0.64 }); // a dart off the hit-line, sized by the grade (the sheet view has none)
@@ -2539,6 +2564,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (inWin && n.t < first) first = n.t;
     }
     if (!isFinite(first)) first = dr.start;
+    chordPendingUntil.current = 0;
     songNotesRef.current = data.notes;
     songLanesRef.current = data.lanes;
     setSongRange(data.range || defaultKeyRange(playAlongHandRef.current));

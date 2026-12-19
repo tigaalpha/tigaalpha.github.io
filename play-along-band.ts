@@ -990,7 +990,9 @@ export function createBand(opts) {
     if (!f || !state.micOpen) return;
     const { ac } = audioBus();
     const until = Date.now() + Math.max(0, (when - ac.currentTime + dur) * 1000) + 150;
-    for (let k = 1; k <= partials; k++) { if (f * k > 1800) break; _accMarkSuppress(f * k, 45, until); }
+    // Scheduled notes must not mute a real key before the speaker plays.
+    const from = Date.now() + (when - ac.currentTime) * 1000 - 15;
+    for (let k = 1; k <= partials; k++) { if (f * k > 2600) break; _accMarkSuppress(f * k, 45, until, from); }
   }
 
   // ── the drums ──

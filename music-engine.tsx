@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, memo, useCallback, Fragment } from "react";
-import { isPianoLike } from "./piano-guard";
+import { isPianoLike, getPianoTuneOffset } from "./piano-guard";
 import { track as trackEvent } from "./analytics";
 import { SONGS, SONG_TIMESIG } from "./songs-data";
 import { buildBusImpulse, busRnd, BUS_SEED, LIMIT_CURVE, BUS_WET } from "./bus-master";
@@ -1485,17 +1485,24 @@ export function _accNoise(ac) {
 // from pitch detection while they're active — the player's live piano notes
 // (any other frequency) are unaffected.
 export let _accSuppress = [];
-export function _accMarkSuppress(freq, tolCents, untilMs) {
+export function _accMarkSuppress(freq, tolCents, untilMs, from = 0) {
   if (!freq) return;
   const lo = freq * Math.pow(2, -tolCents / 1200), hi = freq * Math.pow(2, tolCents / 1200);
-  _accSuppress.push({ lo, hi, until: untilMs });
+  _accSuppress.push({ lo, hi, from, until: untilMs });
   if (_accSuppress.length > 160) _accSuppress.shift();   // the band marks a note and its first partials: ~30 a second in Fever
 }
 export function _accIsSuppressed(freq) {
   if (!freq || !_accSuppress.length) return false;
   const now = Date.now();
-  _accSuppress = _accSuppress.filter(s => s.until > now);
-  return _accSuppress.some(s => freq >= s.lo && freq <= s.hi);
+  // Reuse the buffer on the microphone hot path.
+  let count = 0, masked = false;
+  for (const s of _accSuppress) {
+    if (s.until <= now) continue;
+    _accSuppress[count++] = s;
+    if (now >= s.from && freq >= s.lo && freq <= s.hi) masked = true;
+  }
+  _accSuppress.length = count;
+  return masked;
 }
 
 export function stopAllPianoNotes() {
@@ -1714,8 +1721,8 @@ export function _interpMag(mag, bin) {                 // linear-interpolate mag
   const f = bin - i; return mag[i] * (1 - f) + mag[i + 1] * f;
 }
 // magSpectrum: Float32Array of linear magnitudes (NOT dB). Returns ascending note names (with octave).
-export function detectPolyNotes(mag, sampleRate, fftSize) {
-  const binHz = sampleRate / fftSize;
+export function detectPolyNotes(mag, sampleRate, fftSize, cents = 0) {
+  const binHz = sampleRate / fftSize / (2 ** (cents / 1200));
   const HARM = 7;                                // partials summed per candidate
   const W = [0, 1, 0.85, 0.7, 0.55, 0.42, 0.32, 0.24]; // harmonic weights (index = partial #)
   const LO = 43, HI = 91;                        // G2 .. G6 — the realistic teaching range
@@ -1747,7 +1754,7 @@ export function detectPolyNotes(mag, sampleRate, fftSize) {
   // amplifies low rumble (traffic/fans/handling), which is exactly what fools a
   // global comparison into "hearing" bass notes.
   const LC_R = 7, LC_GUARD = 1;                  // neighbourhood = ±7 semitones, ignoring immediate neighbours (own spectral leakage)
-  const LC_PRESENT = 3.0;                        // best contrast below this ⇒ nothing is being played at all
+  const LC_PRESENT = 2.8;                        // best contrast below this ⇒ nothing is being played at all
   const LC_CAND = 1.3;                           // per-note floor; deliberately low so a quiet inner voice beside two loud ones survives
   const localAvgSal = (m) => {
     let sum = 0, n = 0;
@@ -1797,12 +1804,31 @@ export function detectPolyNotes(mag, sampleRate, fftSize) {
   //     But if its OWN fundamental bin is clearly present, it's a real (often octave-doubled) note
   //     that just happens to sit on a ghost interval — keep it, mirroring the fundamental-strength
   //     check filter (b) already uses below, instead of discarding it on salience alone.
-  // An octave shares the lower note’s second partial. Require both weak
-  // salience and weak fundamental before treating it as an overtone.
-  let kept = cands.filter(c => !cands.some(o =>
-    o.m < c.m && GHOST.includes(c.m - o.m) &&
-    o.s > c.s * (c.m - o.m === 12 ? 1.35 : 1.6) &&
-    fund[c.m] < (c.m - o.m === 12 ? 0.68 : 0.45) * fund[o.m]));
+  // Several overtones may coincide (e.g. C3's third partial and G3's
+  // second). Estimate their combined budget, using only surviving roots.
+  const shares = [0.68, 0.45, 0.31, 0.23, 0.18];
+  const keptRoots = [];
+  for (const c of cands) {
+    let budget = 0, parents = 0;
+    for (const o of keptRoots) {
+      const i = GHOST.indexOf(c.m - o.m);
+      if (i < 0) continue;
+      parents++;
+      budget += fund[o.m] * shares[i];
+    }
+    if (parents >= 2 && fund[c.m] <= budget) continue;
+    // For an isolated octave check for an independent third partial.
+    const bass = c.m - 12;
+    if (parents === 1 && keptRoots.some(o => o.m === bass) && fund[c.m] < 0.74 * fund[bass]) {
+      const thirdHz = 3.005 * 440 * 2 ** ((c.m - 69) / 12);
+      if (_interpMag(mag, thirdHz / binHz) < 0.23 * fund[bass]) continue;
+    }
+    if (keptRoots.some(o => GHOST.includes(c.m - o.m) &&
+        o.s > c.s * (c.m - o.m === 12 ? 1.35 : 1.6) &&
+        fund[c.m] < (c.m - o.m === 12 ? 0.68 : 0.45) * fund[o.m])) continue;
+    keptRoots.push(c);
+  }
+  let kept = keptRoots;
   // (b) subharmonic ghost: a LOWER candidate whose own fundamental is barely there, sitting a
   //     harmonic interval below a real note (it's that note's even-harmonic echo) → drop it.
   //     A genuinely-played bass note keeps a strong fundamental, so it survives.
@@ -1849,10 +1875,16 @@ export async function startMidiListener(onDetect, onReady) {
       count = 0;
       for (const inp of access.inputs.values()) {
         count++;
+        const pedal = new Uint8Array(16);
         inp.onmidimessage = (m) => {
           const s = m.data[0], n = m.data[1], v = m.data[2];
+          const channel = s & 15;
+          if ((s & 0xf0) === 0xb0 && (n === 64 || n === 121)) {
+            pedal[channel] = n === 64 && v >= 64 ? 1 : 0;
+            return;
+          }
           // MIDI is digital → exact pitch (freq:null = match strictly)
-          if ((s & 0xf0) === 0x90 && v > 0) onDetect({ note: midiToNoteName(n), freq: null, source: "midi", vel: v });
+          if ((s & 0xf0) === 0x90 && v > 0) onDetect({ note: midiToNoteName(n), freq: null, source: "midi", vel: v, sustain: !!pedal[channel], latencyMs: inputDelay(m.timeStamp, performance.now(), 100) });
         };
       }
     };
@@ -1899,7 +1931,26 @@ function lowpass(fc, sr, order = 4) {
    feed(buf) takes the latest frame (analyser.fftSize samples); getDb() is
    asked for the analyser's dB spectrum only when a note is about to fire. */
 export const MONO_LOWPASS_HZ = 2600, MONO_LOWPASS_ORDER = 8;   // the highest note is C7 (2.1 kHz): it passes, and 4.2 kHz is 33 dB down, 5.3 kHz 49 dB
+export function inputDelay(start, now, cap) {
+  const delta = now - start;
+  return start > 0 && delta > 0 && delta <= cap ? delta : 0;
+}
+
+// Track quiet frames only. No raw audio, device IDs or network traffic.
+export function roomGate() {
+  let floor = 0.003;
+  return (rms) => {
+    const threshold = Math.max(0.007, Math.min(0.035, floor * 2.5));
+    if (rms < threshold || rms < 0.015) {
+      floor += (rms - floor) * (rms < floor ? 0.12 : 0.025);
+    }
+    return threshold;
+  };
+}
+
 export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) {
+  let onset = 0;
+  const gate = roomGate();
   let last = null, stable = 0, silence = 2, fired = false;
   const recent = []; // last few raw frequencies → median smooths jitter & octave glitches
   const lp = opts.lowpassHz ? lowpass(opts.lowpassHz, sampleRate, opts.lowpassOrder || MONO_LOWPASS_ORDER) : null;
@@ -1922,7 +1973,8 @@ export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) 
     if (lp) { if (!work || work.length !== input.length) work = new Float32Array(input.length); lp(input, work); buf = work; }
     let rms = 0; for (let i = 0; i < buf.length; i++) rms += buf[i] * buf[i]; rms = Math.sqrt(rms / buf.length);
     // piano-guard pass: V2 also returns the clarity ratio the guard needs
-    const _pg = autoCorrelateV2(buf, sampleRate);
+    const threshold = gate(rms);
+    const _pg = rms < threshold * 0.75 ? { f: -1, clarity: 0 } : autoCorrelateV2(buf, sampleRate);
     let f = _pg.f;
     if (f > 0 && _accIsSuppressed(f)) f = -1; // ignore the game's own backing track, not a real key press
     const note = f > 0 ? freqToNoteName(f) : null;
@@ -1940,7 +1992,7 @@ export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) 
       if (samePC) {
         const strike = _pg.clarity >= 0.8 && (rms >= Math.max(0.012, held.rmsLow * 2) || (held.age >= 7 && rms >= Math.max(0.012, lvMin * reStrike) && lv[2] > lv[1] * 1.03));
         if (!strike) { silence = 0; return; }      // the same note, still ringing (or an echo of it)
-        held = null; last = f; stable = 1; fired = false; recent.length = 0; recent.push(f);   // struck again
+        onset = performance.now(); held = null; last = f; stable = 1; fired = false; recent.length = 0; recent.push(f);   // struck again
         return;
       }
     }
@@ -1959,7 +2011,7 @@ export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) 
       // name) within a 30-cent window. A struck piano string holds dead-steady
       // once it rings; a sung/hummed/spoken note wanders — even gentle vibrato is
       // 50+ cents — so anything that drifts resets the streak instead of accumulating.
-      if (last != null && Math.abs(1200 * Math.log2(f / last)) < 30) { stable++; } else { last = f; stable = 1; fired = false; }
+      if (last != null && Math.abs(1200 * Math.log2(f / last)) < 30) { stable++; } else { onset = performance.now(); last = f; stable = 1; fired = false; }
       // fire once per fresh, held-steady note (2 frames ≈ 93ms — faster and more
       // forgiving of a quieter/noisier signal than requiring a 3rd frame) — still
       // fast enough for legato/fast playing, since a pitch change re-arms even
@@ -1975,7 +2027,8 @@ export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) 
           if (isPianoLike({ clarity: _pg.clarity, centsSpread: spread })) {
             fired = true;
             held = { f: med, rmsLow: rms, rmsPeak: rms, quiet: 0, age: 0 };
-            onDetect({ note: medNote, freq: med, source: "mic", clarity: _pg.clarity, centsSpread: spread });
+            const uncertain = _pg.clarity < 0.82 || spread > 30 || rms < threshold;
+            onDetect({ uncertain, latencyMs: inputDelay(onset, performance.now(), 90), note: medNote, freq: med, source: "mic", clarity: _pg.clarity, centsSpread: spread });
           }
         }
       }
@@ -1997,13 +2050,36 @@ export async function startMicListener(onDetect, onReady, onError, opts) {
     const ac = getAC();
     const src = ac.createMediaStreamSource(stream);
     const analyser = ac.createAnalyser();
-    let raf = 0;
-    if (opts.poly) {
+    let raf = 0, lastFrame = -Infinity;
+    // At 120 Hz most of the 2048-sample buffer is unchanged. Avoid
+    // grading the same audio twice and keep the CPU cost near 60 Hz.
+    function schedule(tick) {
+      const frame = () => {
+        const now = performance.now();
+        raf = requestAnimationFrame(frame);
+        if (now - lastFrame >= 14) { lastFrame = now; tick(); }
+      };
+      raf = requestAnimationFrame(frame);
+    }
+    if (opts.poly || opts.chordDue) {
       // ── Polyphonic (chord) path: onset-triggered harmonic-summation ──
       analyser.fftSize = 16384;                 // ~2.7 Hz/bin @44.1k — fine enough to split chord tones
       analyser.smoothingTimeConstant = 0;
       src.connect(analyser);
-      const time = new Float32Array(analyser.fftSize);
+      const time = new Float32Array(2048);
+      // A short analyser keeps single-note response fast between chord attacks.
+      const short = ac.createAnalyser();
+      short.fftSize = time.length;
+      src.connect(short);
+      const monoDb = new Float32Array(short.frequencyBinCount);
+      // A ringing chord can look like a completely different single bass
+      // note. Wait for a new attack or silence before resuming mono.
+      let chordTail = false;
+      const makeFeed = () => createMonoDetector(ac.sampleRate, onDetect, () => {
+        short.getFloatFrequencyData(monoDb); return monoDb;
+      }, { lowpassHz: MONO_LOWPASS_HZ });
+      let mono = opts.chordDue ? makeFeed() : null;
+      const tuning = Math.max(-35, Math.min(35, getPianoTuneOffset() || 0));
       const db = new Float32Array(analyser.frequencyBinCount);
       const mag = new Float32Array(analyser.frequencyBinCount);
       const captureNotes = () => {
@@ -2016,7 +2092,7 @@ export async function startMicListener(onDetect, onReady, onError, opts) {
         // The monophonic listener already respects that blacklist; this path
         // didn't, which is exactly how a chord could grade itself "correct"
         // before the learner has touched a key.
-        return detectPolyNotes(mag, ac.sampleRate, analyser.fftSize).filter(n => !_accIsSuppressed(NF[n]));
+        return detectPolyNotes(mag, ac.sampleRate, analyser.fftSize, tuning).filter(n => !_accIsSuppressed(NF[n]));
       };
       // A real chord strike is never perfectly simultaneous across fingers, and
       // the first ~90ms is dominated by hammer/attack noise that muddies the
@@ -2025,50 +2101,46 @@ export async function startMicListener(onDetect, onReady, onError, opts) {
       // with). Take two snapshots per strike instead and union whatever's newly
       // seen; the caller (handlePlayedNote) already no-ops a repeat of a note
       // it already matched, so re-seeing the same note across snapshots is safe.
-      const CAPTURE_OFFSETS = [95, 230];
-      // ONSET WINDOW: the analyser's time buffer is the full fftSize — 16384
-      // samples ≈ 370ms — so an RMS taken over all of it is far too smeared to
-      // show an attack at all: a struck note only nudges that average, which is
-      // why a "loud enough" test alone let steady room noise trip the detector.
-      // Measure the most recent ~46ms instead, where a real attack is a genuine
-      // step change, and require BOTH loudness over the room floor AND a sharp
-      // rise. Steady rumble (fans, traffic, handling) is loud but never jumps,
-      // so it stops triggering captures entirely — which matters because that's
-      // the only moment noise ever gets a chance to be read as notes.
-      const ONSET_WIN = 2048;
-      let floor = 0.004, armed = true, captures = [], seenThisOnset = null, lastFire = 0, prevRms = 0;
+      const gate = roomGate();
+      let onset = -Infinity, prev = 0, low = Infinity, first = null;
+      let pending = false, quiet = true;
       const tick = () => {
-        const t = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
-        analyser.getFloatTimeDomainData(time);
-        let rms = 0;
-        for (let i = time.length - ONSET_WIN; i < time.length; i++) rms += time[i] * time[i];
-        rms = Math.sqrt(rms / ONSET_WIN);
-        floor = floor * 0.995 + rms * 0.005;     // slow EMA of the room/noise floor
-        // a chord ATTACK = a sharp RISE that also clears the room floor by a wide margin
-        if (armed && !captures.length && rms > Math.max(0.02, floor * 6) && rms > prevRms * 1.5 && (t - lastFire) > 220) {
-          captures = CAPTURE_OFFSETS.map(off => t + off);
-          seenThisOnset = new Set();
-          armed = false;                         // disarm right at the attack, not after the first capture
-        }
-        prevRms = rms;
-        if (captures.length && t >= captures[0]) {
-          captures.shift();
-          captureNotes().forEach(n => seenThisOnset.add(n));
-          if (!captures.length) {                // last snapshot of this strike → report the whole chord at once
-            lastFire = t;
-            const all = Array.from(seenThisOnset);
-            seenThisOnset = null;
-            // Always report as a poly batch (even a single note) so the grader can
-            // tell "one lone note was heard" from "several notes struck together" —
-            // block-chord practice needs that distinction to reject stray blips.
-            if (all.length) onDetect({ note: all[0], notes: all, freq: null, source: "mic", poly: true });
+        const t = performance.now();
+        short.getFloatTimeDomainData(time);
+        let sum = 0;
+        for (let i = 0; i < time.length; i++) sum += time[i] * time[i];
+        const rms = Math.sqrt(sum / time.length);
+        const threshold = gate(rms);
+        low = Math.min(low, rms);
+        if (rms < threshold * 0.8) { quiet = true; chordTail = false; }
+        const attack = rms > threshold && (quiet || (rms > prev * 1.22 && rms > low * 1.55));
+        prev = rms;
+        if (!pending && attack && t - onset > 240) {
+          quiet = false;
+          low = rms;
+          chordTail = false;
+          if (opts.poly || opts.chordDue()) {
+            onset = t;
+            pending = true;
+            if (mono) mono = makeFeed();
           }
         }
-        if (!armed && !captures.length && rms < Math.max(0.008, floor * 1.6)) armed = true; // re-arm once it quiets
-        raf = requestAnimationFrame(tick);
+        if (pending && !first && t - onset >= 155) first = captureNotes();
+        if (pending && t - onset >= 230) {
+          const last = captureNotes();
+          const all = [...new Set([...first, ...last])];
+          chordTail = true;
+          const weak = all.filter(n => !first.includes(n) || !last.includes(n));
+          pending = false;
+          first = null;
+          if (all.length && t - onset < 450) onDetect({
+            note: all[0], notes: all, weak, latencyMs: t - onset, freq: null, source: "mic", poly: true
+          });
+        }
+        if (!pending && mono && !chordTail) mono(time);
       };
       if (onReady) onReady();
-      raf = requestAnimationFrame(tick);
+      schedule(tick);
     } else {
       // ── Monophonic path (default): autocorrelation, best one note at a time ──
       analyser.fftSize = 2048;
@@ -2079,10 +2151,9 @@ export async function startMicListener(onDetect, onReady, onError, opts) {
       const tick = () => {
         analyser.getFloatTimeDomainData(buf);
         feed(buf);
-        raf = requestAnimationFrame(tick);
       };
       if (onReady) onReady();
-      raf = requestAnimationFrame(tick);
+      schedule(tick);
     }
     _practiceStop.mic = () => {
       try { cancelAnimationFrame(raf); src.disconnect(); stream.getTracks().forEach(t => t.stop()); } catch (e) {}

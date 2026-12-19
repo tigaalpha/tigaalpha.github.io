@@ -91,7 +91,7 @@ export function playPianoNote(note, dur, vel) { (globalThis.__ppn = globalThis._
 export function playMiss(soft, safe) { (globalThis.__pm = globalThis.__pm || []).push({ soft, safe }); return __m(soft, safe); }
 export function playUi(kind) { (globalThis.__pu = globalThis.__pu || []).push(kind); return __u(kind); }`;
   const out = path.join(dir, "h.mjs");
-  await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "error", external: ["react", "react-dom", "react-dom/client", "react-dom/test-utils"], loader: { ".js": "jsx" },
+  await build({ entryPoints: [entry], bundle: true, format: "esm", platform: "node", outfile: out, logLevel: "error", external: ["react", "react-dom", "react-dom/client", "react-dom/test-utils"], loader: { ".webp": "dataurl", ".js": "jsx" },
     plugins: [
       { name: "spy-engine", setup(b) {
         b.onResolve({ filter: /^\.\/music-engine$/ }, (a) => (/use-practice-mode\.ts$/.test(a.importer) ? { path: "spy-engine", namespace: "spy" } : undefined));

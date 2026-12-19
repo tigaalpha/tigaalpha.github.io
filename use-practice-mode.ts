@@ -358,8 +358,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   function micDoubt(d, heardNote) {
     if (d.freq == null) return false;
     const pc = pcOf(heardNote), now = Date.now(), prev = micDoubtRef.current;
-    if (prev && prev.pc === pc && now - prev.t < MIC_DOUBT_MS) { micDoubtRef.current = null; return false; }
-    micDoubtRef.current = { pc, t: now };
+    if (!d.uncertain && prev && prev.pc === pc && now - prev.t < MIC_DOUBT_MS) { micDoubtRef.current = null; return false; }
+    micDoubtRef.current = d.uncertain ? null : { pc, t: now };
     setPracticeHeard({ note: heardNote, ok: false, doubt: true });
     clearTimeout(practiceHeardTimer.current);
     practiceHeardTimer.current = setTimeout(() => setPracticeHeard(null), 650);
@@ -483,7 +483,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       const strike = ++batchStrikeRef.current;
       for (const n of d.notes) {
         if (!practiceActiveRef.current || practiceChordGrpRef.current !== grp0) break;
-        handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true, strike });
+        handlePlayedNote({ note: n, freq: null, source: d.source, fromBatch: true, strike, uncertain: d.weak?.includes(n), latencyMs: d.latencyMs });
       }
       return;
     }
@@ -518,7 +518,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         hit.add(matchedIdx);
         practiceHitsRef.current += 1;
         if (d.vel != null) practiceVelsRef.current.push(d.vel);
-        practiceTimesRef.current.push(Date.now());
+        practiceTimesRef.current.push(Date.now() - (d.latencyMs || 0));
         practiceStreakRef.current += 1;
         if (practiceStreakRef.current > practiceBestStreakRef.current) practiceBestStreakRef.current = practiceStreakRef.current;
         setPracticeStreak(practiceStreakRef.current);
@@ -568,7 +568,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // a monophonic microphone reading: micDoubt. A pitch the polyphonic microphone heard INSIDE a strike the gate accepted as this
         // chord: batchDoubt, the same rule by pitch class (its first reading is shown, not charged; again in another strike, it is charged).
         if (!isRepeat && !d.fromBatch && micDoubt(d, heardNote)) return;
-        const unsure = !isRepeat && d.fromBatch === true && batchDoubt(heardNote, d.strike);
+        const unsure = !isRepeat && d.fromBatch === true && (d.uncertain || batchDoubt(heardNote, d.strike));
         // the other keys of one wrong strike (a wrong chord: three keys at once) are the same miss, not three
         const sameStrike = !isRepeat && !unsure && now - practiceStrikeRef.current < STRIKE_MS;
         if (!isRepeat && !unsure && !sameStrike) {
@@ -601,7 +601,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
       if (correct) {
         practiceHitsRef.current += 1;
         if (d.vel != null) practiceVelsRef.current.push(d.vel); // MIDI-only signal — see scoreDynamics()
-        practiceTimesRef.current.push(Date.now()); // any input source — see scoreRhythm()
+        practiceTimesRef.current.push(Date.now() - (d.latencyMs || 0)); // any input source — see scoreRhythm()
         practiceStreakRef.current += 1;
         if (practiceStreakRef.current > practiceBestStreakRef.current) practiceBestStreakRef.current = practiceStreakRef.current;
         setPracticeStreak(practiceStreakRef.current);
@@ -669,7 +669,20 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   async function acquireListener(usePoly) {
     stopPracticeListeners();
     setPracticeSrc(null);
-    const onDetect = (d) => practiceHandlerRef.current(d);
+    // With a MIDI piano and a second open microphone, a pedal-held key
+    // can turn up again in a delayed chord snapshot. Only mask that key.
+    const ringing = new Map();
+    const onDetect = (d) => {
+      const now = performance.now();
+      if (d.source === "midi") {
+        ringing.set(d.note, now + (d.sustain ? 850 : 370));
+      } else if (d.poly) {
+        const notes = d.notes.filter(n => !(ringing.get(n) > now));
+        if (!notes.length) return;
+        d = { ...d, note: notes[0], notes };
+      } else if (ringing.get(d.note) > now) return;
+      practiceHandlerRef.current(d);
+    };
     const srcs = [];
     const midiOk = await startMidiListener(onDetect, () => {
       srcs.push("midi"); setPracticeSrc({ type: "midi", all: srcs.slice() });

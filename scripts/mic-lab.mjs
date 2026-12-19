@@ -63,9 +63,9 @@ export function runMono(ME, sig, secs, opts = {}) {
 }
 /* the poly path's reading of ONE strike: a 16384-sample Blackman window ending at `tEnd` through the same dB -> linear magnitude step the app uses */
 export function polySnapshot(ME, sig, tEnd, fn = "detectPolyNotes", extra) {
-  const N = 16384, end = Math.round(tEnd * SR); if (end < N) return [];
+  const N = 16384, end = Math.round(tEnd * SR); if (end <= 0) return [];
   const re = new Float32Array(N), im = new Float32Array(N), mag = new Float32Array(N / 2);
-  for (let i = 0; i < N; i++) { const w = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / N) + 0.08 * Math.cos(4 * Math.PI * i / N); re[i] = sig[end - N + i] * w; im[i] = 0; }
+  for (let i = 0; i < N; i++) { const w = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / N) + 0.08 * Math.cos(4 * Math.PI * i / N); re[i] = (sig[end - N + i] || 0) * w; im[i] = 0; }
   fft(re, im); for (let k = 0; k < N / 2; k++) { const v = 20 * Math.log10(Math.hypot(re[k], im[k]) / N + 1e-9); mag[k] = v <= -160 ? 0 : Math.pow(10, v / 20); }
   return ME[fn](mag, SR, N, extra);
 }
