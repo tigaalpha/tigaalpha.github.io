@@ -984,10 +984,13 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
       {top}
-      {currentGroup && currentGroup !== groups[0] && !initialOpenStageId &&
+      {currentGroup && ((currentGroup !== groups[0] && !initialOpenStageId) || expandedGroups[currentGroup.id] === false) &&
         <button type="button" className="lesson-jump" onClick={()=>{
-          const card = document.getElementById("pcard-"+currentId);
-          if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
+          setExpandedGroups(prev=>({...prev,[currentGroup.id]:true}));
+          requestAnimationFrame(()=>{
+            const card = document.getElementById("pcard-"+currentId);
+            if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
+          });
         }}>{lc.pathHere} · {tr(currentStage.title,lang)} ↓</button>}
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
@@ -997,8 +1000,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
         const complete = stages.length > 0 && stages.length === nDone;
-        const folded = complete && (expandedGroups[g.id] === false ||
-          (expandedGroups[g.id] == null && !!currentId && !openStage && !cells.some(c=>c.id === progPickId)));
+        const folded = expandedGroups[g.id] === false ||
+          (complete && expandedGroups[g.id] == null && !!currentId && !openStage && !cells.some(c=>c.id === progPickId));
         return (
           <Fragment key={g.id}>
           <section className="pgroup pisland" style={{ "--gc": gc }}>
@@ -1006,10 +1009,10 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               <span className="pgbar" style={{ background: gc }} />
               <span className="pgicon"><Ico e={g.icon} size={22} /></span>
               <div className="pginfo">
-                {complete ? <button type="button" className="group-fold" aria-controls={"lessons-"+g.id}
+                <button type="button" className="group-fold" aria-controls={"lessons-"+g.id}
                   aria-expanded={!folded} onClick={()=>setExpandedGroups(prev=>({...prev,[g.id]:folded}))}>
                   <span className="pglabel">{g.label}</span> <span aria-hidden="true">{folded ? "＋" : "−"}</span>
-                </button> : <div className="pglabel">{g.label}</div>}
+                </button>
                 {!folded && <div className="pgdesc">{g.desc}</div>}
               </div>
               {gi === 0 && onMentor && (

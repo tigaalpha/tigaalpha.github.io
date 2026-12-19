@@ -45,7 +45,13 @@ export function GuestHeroStrips({ lang, onTrial, onSongs }: { onSongs?: () => vo
   function tryNow() {
     logUsage("guesthero", "try");
     const card = document.querySelector(".pathpage .pcard.current") || document.getElementById("pcard-scale");
-    if (card) { try { (card as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} if (!card.classList.contains("active")) (card as HTMLElement).click(); }
+    if (!(card instanceof HTMLElement)) return;
+    const folded = card.closest(".pgroup")?.querySelector<HTMLButtonElement>('.group-fold[aria-expanded="false"]');
+    folded?.click();
+    requestAnimationFrame(() => {
+      card.scrollIntoView({ block: "center", behavior: "smooth" });
+      if (!card.classList.contains("active")) card.click();
+    });
   }
   function close() {
     logUsage("guesthero", "close");
