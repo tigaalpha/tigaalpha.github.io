@@ -14,22 +14,13 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 #root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #root .tg[data-room] .hdr .hdrgo{display:none}
 #root .tg .hdr :is(.flagbtn,.guestloginpill,.shopbtn){background:var(--glass);border:1px solid var(--rim);border-radius:26px;color:var(--clay-ink);box-shadow:var(--sh1)}
-#root .tg :is(.room-dock,.room-hero,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
+#root .tg :is(.room-dock,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
   background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2)
 }
 #root .tg .room-dock{border-radius:34px;padding:6px;width:min(94%,820px);margin-bottom:max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 #root .tg .room-dock button{color:var(--text2);font-weight:500;border-radius:26px;min-height:46px}
 #root .tg .room-dock button[aria-current]{background:var(--clay-btn);color:white;box-shadow:inset 0 1px #fff5,var(--sh1)}
 #root .tg .room-dock button svg{color:inherit}
-#root .tg .room-hero{border-radius:27px}
-#root .tg .room-caption{text-shadow:none}
-#root .tg .room-art{background:var(--crystal) 0 0 / 304% 204%;mask-image:radial-gradient(ellipse,#000 47%,transparent 71%)}
-#root .tg .room-hero[data-scene=songs] .room-art{background-position:100% 0}
-#root .tg .room-hero[data-scene=practice] .room-art{background-position:100% 100%}
-#root .tg .room-hero[data-scene=awards] .room-art{background-position:50% 100%}
-#root .tg:is([data-screen=profile],[data-screen=coach]) .room-art{background:var(--rooms) 0 100% / 201% 201%}
-#root .tg[data-screen=coach] .room-art{background-position:100% 100%}
-#root .tg .room-actions button{background:var(--mist);color:var(--text);border-color:var(--rim)}
 @media(max-width:390px){
   #root .tg .hdr .lmark-tx{font-size:12px}
   #root .tg .hdr .guestloginpill-tx{display:none}
@@ -112,7 +103,7 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 }
 @media(prefers-reduced-transparency:reduce){
   #root .tg{--glass:var(--card);--mist:var(--card)}
-  #root .tg :is(.room-dock,.room-actions button){backdrop-filter:none}
+  #root .tg .room-dock{backdrop-filter:none}
 }
 #root .tg :is(.heatgrid,.pd-stats){padding:8px;border-radius:16px;background:var(--glass)}
 #root .tg .heatgrid{max-width:240px;margin:10px auto;gap:5px}

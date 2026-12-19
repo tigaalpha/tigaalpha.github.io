@@ -10995,7 +10995,7 @@ function holdReload() {
 }
 
 import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon, Lock as ParentLock } from "lucide-react";
-import { AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
+import { AcademyDock, themeLabel } from "./AcademyHome";
 
 export default function App() {
   useInjectCSS();
@@ -14235,9 +14235,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           : <LockScreen lang={lang} tier={adminTier} checkCode={checkAdminCode} onUnlocked={openAdmin} />
       )}
 
-      {inRoom && page !== "pathway" && <RoomHero lang={lang} lc={lc} page={page} studioView={studioView}
-        night={mode === "dark"} toggle={toggleAppearance} home={() => roomGo("pathway")}
-        level={levelInfo(profile?.exp || 0).level}/>}
       {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop}

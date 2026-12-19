@@ -1,6 +1,5 @@
 import React from "react";
-import { House as HomeIcon, Sun, Moon, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
-import { pickT } from "./lang-extra";
+import { UserRound, Route, Piano, Music, Gamepad2 } from "lucide-react";
 import "./aurora.css";
 import "./rose-pearl.css";
 
@@ -42,32 +41,4 @@ export function AcademyDock({lang, page, studioView, go}) {
       <button key={target} type="button" aria-current={active === target ? "page" : undefined}
         onClick={() => go(target)}><Icon size={22}/><span>{name}</span></button>)}
   </nav>;
-}
-
-export function RoomHero({page,studioView,lang,lc,level,night,toggle,home}) {
-  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
-  const names = {
-    today:practice, studio:studioView === "songs" ? lc.studioPlayAlong : lc.studioTitle,
-    challenging:challenges,profile,coach:"AI Daily Mentor",blog:pickT(lang,"บล็อก","Blog","博客"),
-    reading:lc.studioSight,eargym:pickT(lang,"ฝึกหู","Ear training","听力训练"),
-    gamepage:pickT(lang,"เกมดนตรี","Music Games","音乐游戏"),
-    insights:pickT(lang,"ผลการฝึก","Insights","练习分析"),report:lc.pdTitle,
-    myclass:pickT(lang,"ห้องเรียน","My class","我的课堂"),school:"TIGA School",
-  };
-  const scene = page === "studio" && studioView === "songs" ? "songs"
-    : ["challenging","profile","insights","report","gamepage"].includes(page) ? "awards"
-    : ["studio","today","eargym","coach"].includes(page) ? "practice" : "learn";
-  return <aside className="room-hero" data-scene={scene}>
-    <div className="room-art" aria-hidden="true"/>
-    <div className="room-actions">
-        <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>
-      <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>{night ? <Sun size={18}/> : <Moon size={18}/>}</button>
-    </div>
-    <div className="room-caption">
-      <h1>{names[page] || "TIGA ALPHA"}</h1>
-      <div className="room-level"><Trophy size={15}/> Lv. {level}
-
-      </div>
-    </div>
-  </aside>;
 }
