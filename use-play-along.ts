@@ -1042,6 +1042,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     wrongLogRef.current = [];
     staffBaseRef.current = null; staffSigRef.current = "";
   }
+  // Calibration is measured in wall seconds, while the score runs at the selected tempo.
+  function scoreDelay(src) { return (calibRef.current[src] || 0) * (songTempoRef.current || 1); }
   async function ensureListeners() {
     if (listenersOnRef.current) return;
     listenersOnRef.current = true;
@@ -1059,7 +1061,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!midiOk) await startMicListener(onDetect, () => setSongSrc({ type: "mic" }), () => setSongSrc({ type: "error" }), {
       chordDue() {
         if (pausedRef.current || !songRunRef.current) return false;
-        const at = songNow() - SONG_LEAD - calibRef.current.mic;
+        const at = songNow() - SONG_LEAD - scoreDelay("mic");
         if (!chordNear(songNotesRef.current, at, receiveWindow(songKindRef.current, "mic"))) return false;
         chordPendingUntil.current = performance.now() + 320;
         return true;
@@ -1935,7 +1937,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     let gemsDrawn = 0;
     const pendingChord = performance.now() < chordPendingUntil.current;
     const lateSrc = pendingChord ? "mic" : lastSrcRef.current;
-    const lateEdge = receiveWindow(songKindRef.current, lateSrc) + (calibRef.current[lateSrc] || 0);
+    const lateEdge = receiveWindow(songKindRef.current, lateSrc) + scoreDelay(lateSrc);
     const vis = VIS; vis.length = 0;
     let nbR = null, nbL = null;                          // the next open note of each hand (the lit keys)
     for (let ni = 0; ni < notes.length; ni++) {
@@ -2306,12 +2308,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // counts only when it lands on a note the music asks for right now — which a
     // real piano played beside the phone does, and a false reading almost never.
     if (src === "mic" && tappedRef.current && lastSrcRef.current === "tap") {
-      const m = dueNoteFor(d, songTime - (calibRef.current.mic || 0), receiveWindow(songKindRef.current, "mic"));
+      const m = dueNoteFor(d, songTime - scoreDelay("mic"), receiveWindow(songKindRef.current, "mic"));
       if (!m.best || !judgeOffset(m.bestd, songKindRef.current, "mic")) return;
     }
     if (src === "mic" && d.uncertain) {
       const win = receiveWindow(songKindRef.current, src);
-      const m = dueNoteFor({ ...d, poly: true }, songTime - calibRef.current.mic, win);
+      const m = dueNoteFor({ ...d, poly: true }, songTime - scoreDelay("mic"), win);
       if (!m.best || m.bestd > win) return;
     }
     // Debounce: one press = one note (a sustained key can re-fire the same pitch).
@@ -2322,7 +2324,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     lastSrcRef.current = src;
     const kind = songKindRef.current;
     const win = receiveWindow(kind, src);
-    const tq = songTime - (calibRef.current[src] || 0); // the press, with this device's delay taken out
+    const tq = songTime - scoreDelay(src); // the press, with this device's delay taken out
     // How many notes the music asks for right now (hit or not) and whether
     // any of them is still open — the mash rule and the wrong-key rule.
     let due = 0, openDue = 0;
@@ -2361,7 +2363,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const cs = calibSamplesRef.current[src];
     // (a press into a waiting song says nothing about the device's delay)
     if (!waitMode && !d.poly && !d.uncertain && cs && cs.length < CALIB_HITS) {
-      cs.push(rawOff);
+      cs.push(rawOff / (songTempoRef.current || 1));
       if (cs.length === CALIB_HITS) {
         const c = stableDelay(cs, calibRef.current[src]);
         calibRef.current[src] = c;

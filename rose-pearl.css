@@ -130,3 +130,19 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 .shopstage-fig .alpha-model[data-ready=true]+svg.ca{visibility:hidden}
 .shopstage .model-switch{position:absolute;inset-inline-start:10px;top:10px;z-index:9}
 .mdv-body .robot-view-toggle{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:40px;min-width:86px;padding:6px 16px;margin-bottom:8px;border-radius:24px;border:1px solid var(--rim);background:var(--clay-btn);color:white;font:600 14px/1.2 var(--f-app);cursor:pointer;box-shadow:var(--sh1)}
+.tg .group-fold,.tg .lesson-jump{font:inherit;color:var(--clay-ink);font-weight:600;border:0;background:transparent;cursor:pointer;min-height:44px;text-align:start}
+.tg .group-fold{display:flex;align-items:center;gap:8px;padding:0;width:100%}
+.tg .lesson-jump{padding:6px 14px;text-wrap:balance}
+.tg .pgroup:has(.pgrid[hidden]){padding-block:4px}
+.tg .pgrid[hidden]{display:none!important}
+.tg .week-compare{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+.tg .week-compare :is(td,th){padding:7px 3px;border-block-end:1px solid var(--bd2);text-align:center;overflow-wrap:anywhere}
+.tg .week-compare th:first-child{text-align:start}
+.tg .sync-line{display:flex;align-items:center;justify-content:space-between;font-size:13px;gap:10px;margin-block:10px}
+.room-loading{position:fixed;inset:45% auto auto 50%;transform:translateX(-50%);background:var(--card);color:var(--text);border-radius:20px;padding:12px 20px;z-index:9000}
+.family-review { width:min(90vw,25rem); box-sizing:border-box; border:1px solid #8885; border-radius:24px; padding:22px; color:CanvasText; background:Canvas; font:inherit; overflow-wrap:anywhere; }
+.family-review::backdrop {background:#14101f88}
+.family-review button {display:block;width:100%;min-height:44px;margin-top:10px;white-space:normal}
+.pathpage .ghero-act {flex-wrap:wrap}
+.pathpage .ghero-act button {min-height:44px}
+.pathpage :is(button,summary):focus-visible,.family-review button:focus-visible {outline:3px solid currentColor;outline-offset:2px}

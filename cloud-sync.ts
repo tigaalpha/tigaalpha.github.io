@@ -135,6 +135,8 @@ const EXCLUDE_WHY: Record<string, string> = {
 const EXCLUDE = new Set(Object.keys(EXCLUDE_WHY));
 // device-local: preferences about THIS phone, caches, banners, calibration, test and cheat doors, other people's data
 const LOCAL_WHY: Record<string, string> = {
+  tg_ah_swap:"handedness on this screen", tg_wave_v1:"tab-only checkpoint prefix",
+  tg_pb_v1:"device personal best prefix",
   tg_3d_dbg: "device gfx", tg_3d_tier: "device gfx", tg_3d_tier_auto: "device gfx", tg_gfx_tier: "device gfx", tg_adv_gfx: "device gfx",
   tg_adv_music: "device sound", tg_pa_gfx: "device gfx", tg_pa_gfx_mode: "device gfx", tg_pa_gfx_ok: "device gfx", tg_pa_stage: "device canvas size", tg_pa_look: "device look: the Play Along stage of THIS screen, clean in the app's colours or the night stages (owner 2026-12-12: remembered per device)",
   tg_ah_snd: "device sound", tg_col3d: "test / gfx switch", tg_ranch3d: "test / gfx switch", tg_fpv: "device view mode", tg_ux2: "device ui switch",
@@ -156,7 +158,9 @@ const LOCAL_WHY: Record<string, string> = {
   tg_piano_tune_v1: "this piano and room", tg_charGender: "legacy key", tg_pa_cal_: "this device's input latency (prefix)",
   tg_pa_last_: "prefix: the compact report of the last Play Along run of one song on THIS device (bars, hand, speed), read once for 'compared with last time'; a run on another instrument or screen is not comparable, and it is not progress (stars, medals and bests travel in their own packs)",
 };
-const LOCAL_PREFIX = ["tg_pa_cal_", "tg_pa_last_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
+// Device-specific controls, session-only wave snapshot, and local-only
+// practice records scoped to learner IDs. Never send another player's keys.
+const LOCAL_PREFIX = ["tg_wave_v1:", "tg_pb_v1:", "tg_arena_form_", "tg_pa_cal_", "tg_pa_last_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
 // has its own home on the server (chat_threads RLS per user, learning_* tables)
 const SERVER_HOMED = ["tg_chat_idx", "tg_chat_history", "tg_learning_queue", "tg_learning_session"];
 const SERVER_PREFIX = ["tg_chat_t_"];
@@ -1040,6 +1044,7 @@ async function runRound(wantPush: boolean, opts: CycleOpts): Promise<void> {
   if (uid === my) {
     if (ok) { failCount = 0; nextTryAt = 0; } else { failCount++; nextTryAt = Date.now() + Math.min(300000, 20000 * Math.pow(2, failCount - 1)); }
     settleReady();
+    try { window.dispatchEvent(new Event("tiga-sync-end")); } catch {}
   }
   inFlight = false;
   if (rerun && uid === my) {
@@ -1287,6 +1292,9 @@ export function flushCloudSync(): Promise<void> {
   return Promise.resolve();
 }
 /** One full round right now (poll, pull, push): for tests, and for a screen that wants the cloud settled before it goes on. */
+export function syncSnapshot() {
+  return {active:!!uid, lastPullAt, pending:dirty.size, failed:failCount>0, ready:firstPullDone};
+}
 export async function cloudSyncNow(): Promise<void> {
   if (!uid) return;
   poll(); nextTryAt = 0;

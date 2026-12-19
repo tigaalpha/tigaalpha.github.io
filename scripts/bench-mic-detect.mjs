@@ -58,7 +58,7 @@ for (const [soft, rms] of [["loud", 0.05], ["soft", 0.014]]) {
     const sig = new Float32Array(Math.round(1.2 * SR)), r = rng(ms[0] * 7 + ms.length);
     ms.forEach((m, i) => pianoNote(sig, mtof(m), 0.2 + i * 0.012 * (r() > 0.5 ? 1 : 0), 0.9, 0.7 + 0.3 * r(), r));      // not perfectly together, not equally loud
     level(sig, 0.2, 300, rms, 0.004, 123 + ms[0]);
-    const got = new Set(); for (const off of [0.155, 0.23]) polySnapshot(ME, sig, 0.2 + off).forEach(x => got.add(x));
+    const got = new Set(ME.chordEvidence(polySnapshot(ME, sig, 0.2 + 0.155), polySnapshot(ME, sig, 0.2 + 0.23)).notes);
     const want = new Set(ms.map(nameOf)); b.n++; b.want += want.size;
     for (const w of want) if (got.has(w)) b.found++;
     const extra = [...got].filter(x => !want.has(x)), wantPc = new Set([...want].map(x => x.replace(/\d+$/, "")));

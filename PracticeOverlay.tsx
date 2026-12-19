@@ -701,7 +701,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
               {/* plan 27 · P1-1: the "heard" box appears only once there is something heard, so until then
                   the key to press is alone on the screen and as big as it can be */}
               {practiceHeard && <div className="practicenow-box">
-                <div className="practicenow-lbl">{lc.practiceHeard}</div>
+                <div className="practicenow-lbl">{practiceHeard.doubt ? pickT(lang,"ฟังไม่ชัด ลองอีกครั้ง","Unclear · play again","请再弹一次") : lc.practiceHeard}</div>
                 <div className={`practicenow-note heard${practiceHeard ? (practiceHeard.ok ? " ok" : practiceHeard.doubt ? " doubt" : " bad") : ""}`}>
                   {practiceHeard ? (practiceHeard.doubt ? "👂" : dispPc(practiceHeard.note, practiceTarget)) : "–"}
                 </div>

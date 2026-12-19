@@ -48,6 +48,8 @@ const TITLE = { fontSize: 17, color: "var(--text)", fontWeight: 700, lineHeight:
 const LINE = { fontSize: 12.5, color: "var(--text2)", marginTop: 6, lineHeight: 1.7 };
 const QUIET = { fontSize: 12, color: "var(--muted)", marginTop: 4, lineHeight: 1.6 };
 
+import { coachingStep } from "./learning-feedback";
+
 export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, skillLabel, onNavigate, onGoStep }: Props) {
   const T = (th: string, en: string, zh: string) => pickT(lang, th, en, zh);
   const [, setTick] = useState(0);   // bumped after Skip / Show again write localStorage
@@ -156,6 +158,14 @@ export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, s
       </>
     );
   } else if (state === "mission" && act) {
+    const stepKey = coachingStep(act, rows, now);
+    const drill = stepKey && {
+      pulse: T("ตบจังหวะ 4 ครั้ง แล้วเล่นช้าลงหนึ่งรอบก่อนเพิ่มความเร็ว","Clap four beats. Play one slow round before speeding up.","先拍四拍，再慢练一遍，然后提速。"),
+      isolate: T("แยกจุดที่พลาด ฝึกช้า ๆ ให้ถูก 2 ครั้ง แล้วลองทั้งช่วง","Isolate the tricky part. Get it right twice slowly, then try the whole phrase.","先慢练难点，连续弹对两次再练整句。"),
+      recall: T("ลองทำจากความจำก่อน 1 รอบ แล้วเปิดคำใบ้เฉพาะจุดที่ติด","Try once from memory. Use hints only where you get stuck.","先凭记忆练一次，只在卡住时看提示。"),
+      transfer: T("สองรอบล่าสุดถูกทั้งหมด ลองอีกครั้งโดยไม่ดูคำใบ้","Two clean rounds. Try once without hints.","最近两轮全对。试试不看提示。"),
+      repeat: T("ทำซ้ำ 2 รอบ รักษาความเร็วเดิมแล้วเทียบจำนวนครั้งที่พลาด","Try two rounds at the same pace and compare mistakes.","保持速度练两轮，比较错误次数。"),
+    }[stepKey];
     body = (
       <>
         <div style={KICKER}>{T("วันนี้ควรฝึก", "Today's focus", "今日重点")}</div>
@@ -165,6 +175,7 @@ export function MentorCard({ lang, act, actTitle, actWhy, proof, log, labelOf, s
           {" · "}
           {/* the reason always has its evidence (UX rule 4 of plan 18): no number, no line */}
           {actWhy}
+          {drill && <div data-drill={stepKey} style={LINE}>{drill}</div>}
         </div>
         {/* the measured before/after of the last advice (plan 18 §P4): one line, only when it was really measured */}
         {proof && (

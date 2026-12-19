@@ -1,3 +1,4 @@
+import { guestUsesLeft } from "./guest-uses";
 import { useState, useEffect } from "react";
 import { pickT, xl, by } from "./lang-extra";
 import { logUsage } from "./shared-infra";
@@ -20,7 +21,7 @@ const HERO_TITLE: any = {
 };
 let shownLogged = false;   // one "shown" row per page load (StrictMode runs an effect twice in development)
 
-export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () => void }) {
+export function GuestHeroStrips({ lang, onTrial, onSongs }: { onSongs?: () => void; lang: string; onTrial: () => void }) {
   const T = (th: string, en: string, zh: string) => pickT(lang, th, en, zh);
   const [closed, setClosed] = useState(() => { try { return localStorage.getItem(HERO_KEY) === "1"; } catch (e) { return false; } });
   const [inApp] = useState(() => inAppBrowser());
@@ -32,7 +33,8 @@ export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () =
   const price = trialPriceFor(lang || "th");
   const days = String(TRIAL_DAYS_STANDARD);
   const title = by(HERO_TITLE, lang);
-  const tryLabel = T("ลองเล่นทันที", "Try it now", "马上试玩");
+  const left = guestUsesLeft();
+  const tryLabel = T("ลองบทเรียน", "Try a lesson", "试一节课");
   const trialLabel = T("ทดลอง Premium ฟรี " + days + " วัน", xl(lang, "Try Premium free for {0} days").split("{0}").join(days), "免费试用 Premium " + days + " 天");
   const fine = lang === "th" ? "จากนั้น " + price + " บาท/เดือน ไม่ต้องผูกบัตร"
     : lang === "zh" ? "之后每月 " + price + "，无需绑定银行卡"
@@ -43,7 +45,7 @@ export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () =
   function tryNow() {
     logUsage("guesthero", "try");
     const card = document.querySelector(".pathpage .pcard.current") || document.getElementById("pcard-scale");
-    if (card) { try { (card as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} (card as HTMLElement).click(); }
+    if (card) { try { (card as HTMLElement).scrollIntoView({ block: "center", behavior: "smooth" }); } catch (e) {} if (!card.classList.contains("active")) (card as HTMLElement).click(); }
   }
   function close() {
     logUsage("guesthero", "close");
@@ -75,9 +77,10 @@ export function GuestHeroStrips({ lang, onTrial }: { lang: string; onTrial: () =
           <div className="ghero-t">{title}</div>
           <div className="ghero-act">
             <button type="button" className="ghero-try" data-guest-hero-try onClick={tryNow}>{tryLabel}</button>
+            {onSongs && <button type="button" className="ghero-try" onClick={onSongs}>{T("เลือกเพลงแรก","Pick a first song","选择第一首歌")}</button>}
             <button type="button" className="ghero-trial" data-guest-hero-trial onClick={() => { logUsage("guesthero", "trial"); onTrial(); }}>{trialLabel}</button>
           </div>
-          <div className="ghero-fine">{fine}</div>
+          <div className="ghero-fine">{left < 99 && <span>{T("สิทธิ์เล่นฟรีที่เหลือ","Free plays left","剩余免费次数")} {left} · </span>}{fine}</div>
         </div>
       )}
     </>

@@ -24,12 +24,12 @@ export function drainPower(adminTier = 0): boolean {
 }
 const KEY = "tg_game_power", SEEN = "tg_gp_seen";
 
-type PowerState = { v: number; d: string; today: number };
+type PowerState = { v: number; d: string; today: number; mastery?: boolean };
 const dayKey = () => { const z = new Date(); return z.getFullYear() + "-" + String(z.getMonth() + 1).padStart(2, "0") + "-" + String(z.getDate()).padStart(2, "0"); };
 function load(): PowerState {
   try {
     const j = JSON.parse(localStorage.getItem(KEY) || "null");
-    if (j && typeof j.v === "number") return { v: Math.max(0, Math.min(POWER_MAX, j.v)), d: j.d || dayKey(), today: j.d === dayKey() ? (j.today || 0) : 0 };
+    if (j && typeof j.v === "number") return { v: Math.max(0, Math.min(POWER_MAX, j.v)), d: dayKey(), mastery: j.d === dayKey() && j.mastery === true, today: j.d === dayKey() ? (j.today || 0) : 0 };
   } catch (e) {}
   return { v: POWER_START, d: dayKey(), today: 0 };
 }
@@ -83,6 +83,9 @@ export function powerFromEntry(e: { k?: string; id?: string; ok?: number; miss?:
     default: return { n: 0, why: "" };
   }
 }
+// One accuracy mission per local day, inside the existing daily and tank caps.
+export const MASTERY_BONUS = 5;
+export function masteryDone() { return !!load().mastery; }
 export function powerFromActivity(e: any): number {
   if (!GAME_POWER_ENABLED || !e) return 0;
   let seen: Set<string>;
@@ -90,5 +93,17 @@ export function powerFromActivity(e: any): number {
   const r = powerFromEntry(e, seen);
   const id = String(e.k) + ":" + String(e.id || "");
   if ((e.k === "lesson" || e.k === "read-chapter") && !seen.has(id)) { seen.add(id); try { localStorage.setItem(SEEN, JSON.stringify([...seen].slice(-800))); } catch (err) {} }
-  return r.n ? earnPower(r.n * EARN_MULT, r.why) : 0;
+  const earned = r.n ? earnPower(r.n * EARN_MULT, r.why) : 0;
+  const notes = e.ok + e.miss;
+  if (!e.skill && (e.k === "drill" || e.k === "game") && notes >= 8 && e.ok / notes >= .8) {
+    const s = load();
+    if (!s.mastery && POWER_MAX - s.v >= MASTERY_BONUS && POWER_DAILY_EARN_CAP - s.today >= MASTERY_BONUS) {
+      s.mastery = true;
+      s.v += MASTERY_BONUS;
+      s.today += MASTERY_BONUS;
+      save(s, MASTERY_BONUS, "mastery");
+      return earned + MASTERY_BONUS;
+    }
+  }
+  return earned;
 }

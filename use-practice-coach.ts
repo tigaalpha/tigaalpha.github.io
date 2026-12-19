@@ -223,6 +223,7 @@ export function buildPracticeCoachData(args) {
    snapshot (school_roster → profiles.progress) instead of this device's
    localStorage. No storage access at all — the caller hands the snapshot
    in, so it stays tenant-safe by construction. Same honest-null contract. */
+import {weekStats} from "./learning-feedback";
 export function buildParentReportData(pr, { days = 14 } = {}) {
   try {
     if (!pr || typeof pr !== "object") return null;
@@ -231,23 +232,21 @@ export function buildParentReportData(pr, { days = 14 } = {}) {
     const sum = pr.summary || {};
     const series = [];
     const today = new Date(); today.setHours(0, 0, 0, 0);
-    let wkAcc = [], prevAcc = [];
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * 86400000);
+      const d = new Date(today); d.setDate(d.getDate()-i);
       const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const e = plog[k];
       const acc = e && e.n > 0 ? Math.round(e.accSum / e.n) : null;
       series.push({ day: k, acc, sessions: e ? e.n : 0 });
-      if (acc != null) { (i < 7 ? wkAcc : prevAcc).push(acc); }
     }
-    const avg = xs => xs.length ? Math.round(xs.reduce((s2, x) => s2 + x, 0) / xs.length) : null;
-    const thisWeek = avg(wkAcc), lastWeek = avg(prevAcc);
+    const weeks = [weekStats(plog,today,7),weekStats(plog,today)];
+    const thisWeek = weeks[1].accuracy, lastWeek = weeks[0].accuracy;
     const topMiss = (mem.noteMisses || []).slice().sort((a, b) => (b.count || 0) - (a.count || 0))[0] || null;
     const improvements = (mem.struggles || [])
       .filter(s2 => s2.acc != null && s2.acc >= 65 && s2.last && Date.now() - s2.last <= 7 * 86400000)
       .map(s2 => ({ label: s2.label, delta: null }));
     return {
-      series, weeklyAvg: thisWeek, prevAvg: lastWeek,
+      series, weeks, weeklyAvg: thisWeek, prevAvg: lastWeek,
       trend: (thisWeek != null && lastWeek != null) ? thisWeek - lastWeek : null,
       sessions7: series.slice(-7).reduce((s2, d) => s2 + d.sessions, 0),
       avgAcc: sum.avgAcc || null, games: sum.games || null,
@@ -290,21 +289,20 @@ export function buildParentReport({ days = 14, lang = "th" } = {}) {
     const dayMs = 86400000;
     const today = new Date(); today.setHours(0, 0, 0, 0);
     const series = [];
-    let wkAcc = [], prevAcc = [], minutes7 = 0;
+    let minutes7 = 0;
     for (let i = days - 1; i >= 0; i--) {
-      const d = new Date(today.getTime() - i * dayMs);
+      const d = new Date(today); d.setDate(d.getDate()-i);
       const k = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
       const e = plog[k];
       const acc = e && e.n > 0 ? Math.round(e.accSum / e.n) : null;
       series.push({ day: k, acc, sessions: e ? e.n : 0 });
-      if (acc != null) { (i < 7 ? wkAcc : prevAcc).push(acc); }
     }
-    const cutoff = Date.now() - 7 * dayMs;
-    for (const a of act) { if (a && a.t >= cutoff) minutes7 += Math.round(a.sec || 0) / 60; }
+    const cutoff = new Date(today); cutoff.setDate(cutoff.getDate()-6);
+    for (const a of act) { if (a && a.t >= cutoff.getTime() && a.t <= Date.now()) minutes7 += Math.round(a.sec || 0) / 60; }
 
     /* honest trend: needs both weeks present to speak */
-    const avg = xs => xs.length ? Math.round(xs.reduce((s, x) => s + x, 0) / xs.length) : null;
-    const thisWeek = avg(wkAcc), lastWeek = avg(prevAcc);
+    const weeks = [weekStats(plog,today,7),weekStats(plog,today)];
+    const thisWeek = weeks[1].accuracy, lastWeek = weeks[0].accuracy;
     const trend = (thisWeek != null && lastWeek != null) ? thisWeek - lastWeek : null;
 
     /* what actually improved — real signals only */
@@ -330,7 +328,7 @@ export function buildParentReport({ days = 14, lang = "th" } = {}) {
 
     return {
       series,
-      weeklyAvg: thisWeek, prevAvg: lastWeek, trend,
+      weeks, weeklyAvg: thisWeek, prevAvg: lastWeek, trend,
       minutes7: Math.round(minutes7),
       sessions7: series.slice(-7).reduce((s, d) => s + d.sessions, 0),
       improvements: improvements.slice(0, 4),

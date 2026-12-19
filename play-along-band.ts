@@ -590,7 +590,17 @@ export function createBand(opts) {
   let chain = null, nextHalf = null;        // the run's audio chain; next half-beat to book
   let wasFever = false, lastTempo = 0;
   const log = [];                           // what was booked on the beat grid (the test hook reads it)
-  const state = { combo: 0, fever: false, mega: false, pitched: true, soft: false, micOpen: false, recent: null };   // recent: how the last ten judgements went, 0..1 (null = the caller does not say)
+  const state = { combo: 0, fever: false, mega: false, pitched: true, soft: false, micOpen: false, recent: null };
+  // Ease into microphone monitoring without a discontinuity on the audio bus.
+  const bandGain = () => BAND_LEVELS[level] * MASTER * TRIM * (state.soft && state.micOpen ? .74 : 1);
+  function rampBand() {
+    if (!chain) return;
+    const gain = chain.master.gain, t = chain.ac.currentTime;
+    if (typeof gain.setTargetAtTime === "function") {
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(bandGain(), t, level ? .025 : .006);
+    } else gain.value = bandGain();
+  }   // recent: how the last ten judgements went, 0..1 (null = the caller does not say)
   /* the last pump: where the song clock was, when (audio time), and how to turn a song time into an audio time. A stinger asks it
      for the next eighth note of the grid; a miss asks it how long a beat is. `dipUntil`: while a miss has the pitched voices
      dulled, the audio time at which they are open again. */
@@ -805,7 +815,7 @@ export function createBand(opts) {
        over is the exact failure Play Along exists to avoid — so the master sits
        where the mask gate allows, not where the loudness wants it. */
     const master = ac.createGain();
-    master.gain.value = BAND_LEVELS[level] * MASTER * TRIM;
+    master.gain.value = bandGain();
     if (sat) { mix.connect(air); air.connect(sat); sat.connect(comp); }
     else mix.connect(comp);
     /* 2026-12-11 · `top`: a second way into the same chain that the exciter does not listen to (the recorded cymbals: DRUM_HP) */
@@ -2488,8 +2498,8 @@ export function createBand(opts) {
     phraseOffset: PO,                       // the bars the phrase grid is moved by, so that it ends where the tune rests (0: counted from the first bar)
     ending: FIN,                            // the beat the ending is struck on (null: the first beat of the last chord)
     chordAt,
-    setState(s) { Object.assign(state, s); },
-    setLevel(l) { level = l; if (chain) chain.master.gain.value = BAND_LEVELS[level] * MASTER * TRIM; },
+    setState(s) { const before=bandGain(); Object.assign(state, s); if (before!==bandGain()) rampBand(); },
+    setLevel(l) { if (l!==level) { level = l; rampBand(); } },
     /* Stop what is booked (pause, a new pass, the end): the master fades and
        is dropped, so notes already booked go silent with it. */
     cut() {

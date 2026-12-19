@@ -1948,6 +1948,15 @@ export function roomGate() {
   };
 }
 
+// A short-lived upper partial of a sustained key is not a second strike.
+// Preserve late arrivals (rolled chords), real octaves, and all single-note inputs.
+export function chordEvidence(first: string[], last: string[]) {
+  const stable = new Set(last.filter(n => first.includes(n)));
+  const notes = [...new Set([...last, ...first])].filter(n =>
+    last.includes(n) || !stable.has(midiToNoteName(noteToMidi(n)-12)));
+  return { notes, weak: notes.filter(n => !stable.has(n)) };
+}
+
 export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) {
   let onset = 0;
   const gate = roomGate();
@@ -1998,6 +2007,9 @@ export function createMonoDetector(sampleRate, onDetect, getDb, opts: any = {}) 
     }
     if (note) {
       silence = 0;
+      // Start a new median at a pitch transition. Never average a legato
+      // note with its predecessor, but still require two matching frames.
+      if (last != null && Math.abs(1200 * Math.log2(f / last)) >= 30) recent.length = 0;
       recent.push(f); if (recent.length > 4) recent.shift();
       // piano-guard: how far the raw pitch drifts across this window — a
       // ringing string holds steady (<~15c); speech/vibrato glides (50c+)
@@ -2125,12 +2137,14 @@ export async function startMicListener(onDetect, onReady, onError, opts) {
             if (mono) mono = makeFeed();
           }
         }
-        if (pending && !first && t - onset >= 155) first = captureNotes();
+        if (pending && !first && t - onset >= 155) {
+          // After a long frame stall the same FFT cannot count as two observations.
+          first = t - onset >= 220 ? [] : captureNotes();
+        }
         if (pending && t - onset >= 230) {
           const last = captureNotes();
-          const all = [...new Set([...first, ...last])];
+          const {notes: all, weak} = chordEvidence(first, last);
           chordTail = true;
-          const weak = all.filter(n => !first.includes(n) || !last.includes(n));
           pending = false;
           first = null;
           if (all.length && t - onset < 450) onDetect({

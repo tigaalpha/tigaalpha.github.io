@@ -153,16 +153,17 @@ import {
   guestHasProgress, mergeGuestProgressIntoProfile, consumeSkipOnboard,
   readLandingOrigin, clearLandingOrigin, anonId,
 } from "./shared-infra";
+import { SyncIndicator } from "./SyncIndicator";
 import { startCloudSync, stopCloudSync, wipeAfterSignOut, cloudSyncReady, onCloudPulled } from "./cloud-sync";
 import { Splash, BannedScreen, GuestGateScreen, TrialInviteModal, ProfileForm, LangPickerScreen, CountUp, LoginModal, SafeZone, inAppBrowser, withExternalBrowserFlag } from "./app-shell";
 import { AUTH_RETURN_ERROR, AuthReturnNotice, likelyBot } from "./auth-return";
 import { GuestHeroStrips, GuestValueCard, TrialReminderStrip, valueSeen, markValueSeen } from "./guest-strips";
 import { shareUrl, SHARE_HOST } from "./share-links";
-import { PricingOverlay } from "./PricingOverlay";
+const PricingOverlay = lazy(() => import("./PricingOverlay").then(m => ({default:m.PricingOverlay})));
 import { PracticeOverlay } from "./PracticeOverlay";
 import { SongPlayOverlay } from "./SongPlayOverlay";
-import { SightReadingOverlay } from "./SightReadingOverlay";
-import { CameraCoachOverlay } from "./CameraCoachOverlay";
+const SightReadingOverlay = lazy(() => import("./SightReadingOverlay").then(m => ({default:m.SightReadingOverlay})));
+const CameraCoachOverlay = lazy(() => import("./CameraCoachOverlay").then(m => ({default:m.CameraCoachOverlay})));
 import { SkinThemeSettings } from "./SkinThemeSettings";
 import { SfxMetronomeSettings } from "./SfxMetronomeSettings";
 import { LanguageSettings } from "./LanguageSettings";
@@ -177,7 +178,7 @@ const TigamodelLab = lazy(() => import("./TigamodelLab").then(m => ({ default: m
 const TigamodelBackoffice = lazy(() => import("./TigamodelBackoffice").then(m => ({ default: m.TigamodelBackoffice })));
 import { ProfileDashboardPanel } from "./ProfileDashboardPanel";
 import { SenseiView } from "./SenseiView";
-import { VoiceTutorOverlay } from "./VoiceTutorOverlay";
+const VoiceTutorOverlay = lazy(() => import("./VoiceTutorOverlay").then(m => ({default:m.VoiceTutorOverlay})));
 import { usePayment } from "./use-payment";
 import { useGamification } from "./use-gamification";
 import { useKeyboard } from "./use-keyboard";
@@ -735,6 +736,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
+  const [expandedGroups, setExpandedGroups] = useState({});
+  const currentGroup = groups.find(g => STAGES_BY_GROUP[g.id]?.some(st => st.id === currentId));
   function chooseKey(stage, key) {
     const t = selectedType;
     if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
@@ -981,7 +984,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
       {top}
-
+      {currentGroup && currentGroup !== groups[0] && !initialOpenStageId &&
+        <button type="button" className="lesson-jump" onClick={()=>{
+          const card = document.getElementById("pcard-"+currentId);
+          if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
+        }}>{lc.pathHere} · {tr(currentStage.title,lang)} ↓</button>}
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
         const cells = groupCells(g.id);
@@ -989,6 +996,9 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
+        const complete = stages.length > 0 && stages.length === nDone;
+        const folded = complete && (expandedGroups[g.id] === false ||
+          (expandedGroups[g.id] == null && !!currentId && !openStage && !cells.some(c=>c.id === progPickId)));
         return (
           <Fragment key={g.id}>
           <section className="pgroup pisland" style={{ "--gc": gc }}>
@@ -996,8 +1006,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               <span className="pgbar" style={{ background: gc }} />
               <span className="pgicon"><Ico e={g.icon} size={22} /></span>
               <div className="pginfo">
-                <div className="pglabel">{g.label}</div>
-                <div className="pgdesc">{g.desc}</div>
+                {complete ? <button type="button" className="group-fold" aria-controls={"lessons-"+g.id}
+                  aria-expanded={!folded} onClick={()=>setExpandedGroups(prev=>({...prev,[g.id]:folded}))}>
+                  <span className="pglabel">{g.label}</span> <span aria-hidden="true">{folded ? "＋" : "−"}</span>
+                </button> : <div className="pglabel">{g.label}</div>}
+                {!folded && <div className="pgdesc">{g.desc}</div>}
               </div>
               {gi === 0 && onMentor && (
                 <button type="button" className="pgmentor" onClick={onMentor}>
@@ -1017,7 +1030,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               <span className="pgmeter-n" aria-hidden="true">{nDone}/{stages.length}</span>
             </div>
 
-            <div className="pgrid" style={{ display: "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "10px" }}>
+            <div id={"lessons-"+g.id} className="pgrid" hidden={folded} style={{ display: folded ? "none" : "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "10px" }}>
               {cells.map((cell, pos) => {
                 const rowStart = pos - (pos % 2);
                 const rowEnd = pos % 2 === 1 || pos === cells.length - 1;
@@ -1094,7 +1107,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
               as a group finished; ChallengingPage now owns both, indexed by
               group so nothing here needs to know their claim/fight state. */}
 
-          {gi < groups.length - 1 && (
+          {!folded && gi < groups.length - 1 && (
             <div className="ptrail" aria-hidden="true">
               <span className="ptrail-line" style={{ background: `linear-gradient(180deg, ${gc}, ${STAGES_BY_GROUP[groups[gi + 1].id][0].color})` }} />
               <span className="ptrail-node" style={{ borderColor: STAGES_BY_GROUP[groups[gi + 1].id][0].color }}><Ico e={groups[gi + 1].icon} size={18} /></span>
@@ -11263,6 +11276,26 @@ export default function App() {
 }
 
 
+function FamilyReview({lang, checkout, cancel, children}) {
+  const [ready,setReady] = useState(false);
+  const dialog = useRef(null);
+  useEffect(() => {
+    const el = dialog.current;
+    if (el.showModal) el.showModal();
+    else el.setAttribute("open","");
+    return () => el.close?.();
+  }, []);
+  if (ready) return children;
+  const T = (th,en,zh) => pickT(lang,th,en,zh);
+  return <dialog className="family-review" ref={dialog} aria-labelledby="review-title" onCancel={cancel}>
+    <h2 id="review-title">{T("สำหรับผู้ปกครองหรือผู้ซื้อ","Parent or purchaser review","请家长或购买者确认")}</h2>
+    <p>{checkout.plan} · {checkout.days} {T("วัน","days","天")} · <b>{fmtPrice(checkout.cur,checkout.disp)}</b></p>
+    <p>{T("ตรวจสอบแพ็กเกจและราคาก่อนดำเนินการ ขั้นตอนนี้ยังไม่เรียกเก็บเงิน","Check the plan and price. No charge at this step.","请核对套餐和价格。此步骤不会扣款。")}</p>
+    <button className="songbtn go" onClick={()=>setReady(true)}>{T("ยืนยันและไปหน้าชำระเงิน","Confirm and continue to checkout","确认并前往结账")}</button>
+    <button className="songbtn" onClick={cancel}>{T("ยกเลิก","Cancel","取消")}</button>
+  </dialog>;
+}
+
 function PianoApp({ session, profile, setProfile, onSignOut }) {
   const cssReady = useInjectCSS();
   const isGuest = !session; // no Supabase session at all — synthetic local profile, see loadGuestProfile()
@@ -11430,7 +11463,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [profile, plan, isGuest]);
   const [d5Strip, setD5Strip] = useState<any>(null);   // Step 3.2: the day-5 / day-6 inline reminder of a member on the trial who has no proof to quote (use-conversion.convDay5)
   useEffect(() => { if (isGuest || PLAY_BUILD) { setD5Strip(null); return; } if (!convPopup) { const n = convDay5(profile, plan); if (n) setD5Strip(n); } }, [profile, plan, isGuest, convPopup]);
-  const guestTop = useMemo(() => (isGuest && !PLAY_BUILD) ? <GuestHeroStrips lang={lang} onTrial={() => setLoginModalOpen(true)} />
+  const guestTop = useMemo(() => (isGuest && !PLAY_BUILD) ? <GuestHeroStrips lang={lang} onSongs={() => { setSongsFromPath(false); setStudioView("songs"); setPage("studio"); }} onTrial={() => setLoginModalOpen(true)} />
     : (!isGuest && !PLAY_BUILD && d5Strip) ? <TrialReminderStrip lang={lang} daysLeft={Math.max(1, trialDaysLeft(profile))} onKeep={() => { markConvSeen("d5strip"); setD5Strip(null); startCheckout(convCheckoutTier(plan), billCycle); }} onClose={() => { markConvSeen("d5strip"); setD5Strip(null); }} /> : null,
     [isGuest, PLAY_BUILD, lang, d5Strip, catTick]);   // catTick: the strip is a memoised element, so without it an extra-language guest kept the English labels after the catalog arrived
   function dismissConvPopup() {
@@ -14565,20 +14598,20 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} shareCard={shareCard} shareLine={shareLine} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} pvpOnline={pvpOnline} codeInput={codeInput} setCodeInput={setCodeInput} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songLook={songLook} setSongLook={setSongLook} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}
 
       {/* SIGHT-READING overlay */}
-      {sightOpen && <SightReadingOverlay lang={lang} exitSight={exitSight} sightDone={sightDone} sightIdx={sightIdx} SIGHT_ROUND={SIGHT_ROUND} sightScore={sightScore} sightClef={sightClef} pickSightClef={pickSightClef} sightFeedback={sightFeedback} sightTarget={sightTarget} sightHint={sightHint} sightNoteClef={sightNoteClef} sightHandlerRef={sightHandlerRef} sightSrc={sightSrc} openSight={openSight} sightStreak={sightStreak} sightPhrasePos={sightPhrasePos} sightPhraseLen={sightPhraseLen} sightMode={sightMode} pickSightMode={pickSightMode} sightSprintLeft={sightSprintLeft} sightSprintSecs={sightSprintSecs} sightTip={sightTip} sightBelts={sightBelts} sightBestStreakMap={sightBestStreakMap} sightBestSprintMap={sightBestSprintMap} sightTotalRead={sightTotalRead} />}
+      {sightOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><SightReadingOverlay lang={lang} exitSight={exitSight} sightDone={sightDone} sightIdx={sightIdx} SIGHT_ROUND={SIGHT_ROUND} sightScore={sightScore} sightClef={sightClef} pickSightClef={pickSightClef} sightFeedback={sightFeedback} sightTarget={sightTarget} sightHint={sightHint} sightNoteClef={sightNoteClef} sightHandlerRef={sightHandlerRef} sightSrc={sightSrc} openSight={openSight} sightStreak={sightStreak} sightPhrasePos={sightPhrasePos} sightPhraseLen={sightPhraseLen} sightMode={sightMode} pickSightMode={pickSightMode} sightSprintLeft={sightSprintLeft} sightSprintSecs={sightSprintSecs} sightTip={sightTip} sightBelts={sightBelts} sightBestStreakMap={sightBestStreakMap} sightBestSprintMap={sightBestSprintMap} sightTotalRead={sightTotalRead} /></Suspense>}
 
       {/* HAND-POSTURE COACH overlay (camera) */}
       {!(levelUp || badgeUp || eduTip) && <PowerToast lang={lang} />}
-      {camOpen && <SafeZone label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><CameraCoachOverlay lang={lang} exitCamera={exitCamera} camVideoRef={camVideoRef} camCanvasRef={camCanvasRef} camStatus={camStatus} camMsg={camMsg} camCoach={camCoach} retryCamera={retryCamera} setCamCoach={setCamCoach} analyzeHands={analyzeHands} premium={premium} camRecap={camRecap} camSpeaking={camSpeaking} camStreakInfo={camStreakInfo} closeCameraAfterRecap={closeCameraAfterRecap} camGame={camGame} camPraise={camPraise} camMission={camMission} /></SafeZone>}
+      {camOpen && <SafeZone label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} exitCamera={exitCamera} camVideoRef={camVideoRef} camCanvasRef={camCanvasRef} camStatus={camStatus} camMsg={camMsg} camCoach={camCoach} retryCamera={retryCamera} setCamCoach={setCamCoach} analyzeHands={analyzeHands} premium={premium} camRecap={camRecap} camSpeaking={camSpeaking} camStreakInfo={camStreakInfo} closeCameraAfterRecap={closeCameraAfterRecap} camGame={camGame} camPraise={camPraise} camMission={camMission} /></Suspense></SafeZone>}
 
       {/* AI VOICE TUTOR overlay */}
-      {vmOpen && <VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={() => { exitVoice(); setPage("studio"); }} vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} />}
+      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={() => { exitVoice(); setPage("studio"); }} vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
 
       {/* PRICING / UPGRADE */}
-      {pricingOpen && <PricingOverlay plan={plan} profile={profile} billCycle={billCycle} setBillCycle={setBillCycle} lang={lang} startCheckout={startCheckout} choosePlan={choosePlan} setPricingOpen={setPricingOpen} setSchoolCheckout={setSchoolCheckout} />}
+      {pricingOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><PricingOverlay plan={plan} profile={profile} billCycle={billCycle} setBillCycle={setBillCycle} lang={lang} startCheckout={startCheckout} choosePlan={choosePlan} setPricingOpen={setPricingOpen} setSchoolCheckout={setSchoolCheckout} /></Suspense>}
 
       {/* CHECKOUT — Stripe / PromptPay / Alipay / WeChat */}
-      {checkout && <CheckoutModal lang={lang} checkout={checkout} payCfg={payCfg} session={session} isAdmin={!!(profile && profile.is_admin)} onClose={() => setCheckout(null)} playUi={playUi} />}
+      {checkout && <FamilyReview key={checkout.plan+checkout.cycle} lang={lang} checkout={checkout} cancel={()=>setCheckout(null)}><CheckoutModal lang={lang} checkout={checkout} payCfg={payCfg} session={session} isAdmin={!!(profile && profile.is_admin)} onClose={() => setCheckout(null)} playUi={playUi} /></FamilyReview>}
       {schoolCheckout && <SchoolCheckoutModal lang={lang} schoolCheckout={schoolCheckout} payCfg={payCfg} session={session} onClose={() => setSchoolCheckout(null)} playUi={playUi} />}
 
       {/* AI WEEKLY REPORT / AI PRACTICE PLAN MODAL (Max exclusive) */}
@@ -14684,7 +14717,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         const nm = (profile && profile.full_name) || meta.full_name || meta.name || "TiGA";
         let sess = 0, accSum = 0, accN = 0;
         for (let i = 0; i < 7; i++) { const d = new Date(); d.setDate(d.getDate() - i); const e = plog[dayKey(d)]; if (e) { sess += e.n; accSum += (e.accSum || 0); accN += e.n; } }
-        const wkAcc = accN ? Math.round(accSum / accN) : 0;
+        const wkAcc = accN ? Math.round(accSum / accN) : null;
         const heat = [];
         for (let i = 41; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); const n = plog[dayKey(d)] ? plog[dayKey(d)].n : 0; heat.push(n === 0 ? 0 : n === 1 ? 1 : n <= 3 ? 2 : 3); }
         return (
@@ -14696,7 +14729,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                 <div className="pd-stats">
                   <div className="pd-stat"><div className="pd-num">{st.count || 0}🔥</div><div className="pd-lbl">{lc.dhStreak}</div></div>
                   <div className="pd-stat"><div className="pd-num">{sess}</div><div className="pd-lbl">{lc.pdSessions}</div></div>
-                  <div className="pd-stat"><div className="pd-num">{wkAcc}%</div><div className="pd-lbl">{lc.pdAcc}</div></div>
+                  <div className="pd-stat"><div className="pd-num">{wkAcc == null ? "—" : wkAcc+"%"}</div><div className="pd-lbl">{lc.pdAcc}</div></div>
                   <div className="pd-stat"><div className="pd-num">{(profile && profile.lessons_done) || 0}</div><div className="pd-lbl">{lc.profLessonsStat}</div></div>
                 </div>
                 <div className="pd-sec">{lc.pdActivity}</div>
@@ -14719,8 +14752,12 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                     <>
                       <div className="pd-sec">{T("ความแม่นยำ 14 วันล่าสุด", "Accuracy — last 14 days", "近14天准确率")}{rep.trend != null && (
                         <span style={{ marginLeft: 8, fontWeight: 800, color: rep.trend > 0 ? "var(--ok,#3f9d63)" : rep.trend < 0 ? "var(--bad,#c4423a)" : "var(--muted)" }}>
-                          {rep.trend > 0 ? "▲" : rep.trend < 0 ? "▼" : "▬"} {Math.abs(rep.trend)}%
+                          {rep.trend > 0 ? "▲" : rep.trend < 0 ? "▼" : "▬"} {Math.abs(rep.trend)} {T("จุดเปอร์เซ็นต์","pp","个百分点")}
                         </span>)}</div>
+                      <table className="week-compare">
+                        <thead><tr><th>{T("สัปดาห์","Week","周")}</th><th>{T("วันฝึก","Days","天数")}</th><th>{lc.pdSessions}</th><th>{lc.pdAcc}</th></tr></thead>
+                        <tbody>{rep.weeks.map((w,i)=><tr key={i}><th>{i ? T("7 วันล่าสุด","Last 7 days","近7天") : T("7 วันก่อนหน้า","Previous 7","前7天")}</th><td>{w.days}</td><td>{w.sessions}</td><td>{w.accuracy==null?"—":w.accuracy+"%"}</td></tr>)}</tbody>
+                      </table>
                       {bars.length > 0 && (
                         <svg viewBox="0 0 140 46" style={{ width: "100%", height: 92, display: "block" }} preserveAspectRatio="none">
                           {rep.series.map((d, i) => {
@@ -14781,7 +14818,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                 {mem.struggles && mem.struggles.length > 0 && <><div className="pd-sec">{lc.pdFocus}</div><div className="pd-tags">{mem.struggles.slice(0, 5).map((s, i) => <span key={i} className="pd-tag focus">{s.label}</span>)}</div></>}
                 {mem.mastered && mem.mastered.length > 0 && <><div className="pd-sec">{lc.pdMastered}</div><div className="pd-tags">{mem.mastered.slice(0, 6).map((s, i) => <span key={i} className="pd-tag good">{s}</span>)}</div></>}
                 <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                  <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => shareCard({ title: nm, big: (st.count || 0) + "🔥", sub: lc.profLevelWord + " " + li.level, lines: [`${sess} ${lc.pdSessions} · ${wkAcc}% ${lc.pdAcc}`] })}>📤 {lc.shareBtn}</button>
+                  <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => shareCard({ title: nm, big: (st.count || 0) + "🔥", sub: lc.profLevelWord + " " + li.level, lines: [`${sess} ${lc.pdSessions} · ${wkAcc == null ? "—" : wkAcc+"%"} ${lc.pdAcc}`] })}>📤 {lc.shareBtn}</button>
                   {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
                   {false && <button className="songbtn ghost" style={{ flex: 1, borderColor: "#06c755", color: "#06c755" }} onClick={() => shareLine(`🎹 ${nm} ${lc.profLevelWord} ${li.level} · ${(st.count || 0)}🔥 streak — TIGA ALPHA ${shareUrl("line")}`)}>🟢 LINE</button>}
                 </div>
@@ -14847,6 +14884,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                 <label>📊 {lang === "th" ? "โหมดละเอียด (เปอร์เซ็นต์ความแม่นยำ จำนวนที่พลาด)" : lang === "zh" ? "详细模式（准确率、错误次数）" : xl(lang, "Detailed mode (accuracy %, misses)")}</label>
                 <button className={`settoggle${detailOn ? " on" : ""}`} disabled={kidOn} onClick={toggleDetail}>{detailOn ? lc.setOn : lc.setOff}</button>
               </div>
+              {!isGuest && <SyncIndicator lang={lang}/>}
               <button className="setbtn wide" style={{ width: "100%" }} onClick={() => { setSettingsOpen(false); premium ? setParentOpen(true) : setPricingOpen(true); }}>👨‍👩‍👧 {lc.pdTitle}{!premium && " 🔒"}</button>
               <div className="setdiv" />
               {premium && (
