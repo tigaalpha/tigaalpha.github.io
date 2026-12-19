@@ -978,8 +978,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   return (
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
-      <PearlPath lang={lang} title={lc.navPath} night={night} toggle={toggle} parents={parents}
-        done={PATHWAY.filter(st => pathDone.has(st.id)).length} total={PATHWAY.length}/>
+      <PearlPath lang={lang} title={lc.navPath} night={night} toggle={toggle} parents={parents}/>
       {top}
 
       {groups.map((g, gi) => {

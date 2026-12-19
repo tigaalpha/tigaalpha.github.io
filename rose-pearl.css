@@ -9,21 +9,12 @@
 html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#ffffff26),var(--pearl-sky)}
 #root .tg[data-screen=pathway]{padding-inline-start:0}
 #root .tg[data-screen=pathway]>.pathpage{padding-top:0;scroll-padding-block:15px 54px}
-.pearl-path{position:relative;isolation:isolate;display:grid;justify-items:center;text-align:center;padding:8px 17px 18px;max-width:1080px;margin:auto;color:var(--text)}
-.pearl-heading{display:grid;align-items:center;gap:10px;grid-template-columns:44px 1fr 44px;width:100%;position:relative}
-.pearl-heading h1{font:600 clamp(20px,5.7vw,28px)/1.3 var(--f-app);margin:0;text-wrap:balance}
-.pearl-path small{font:500 12px/1.5 var(--f-app);color:var(--muted)}
-.pearl-heading button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;font:500 16px var(--f-app);border-radius:28px;min-height:44px}
-.pearl-heading button{color:var(--text);border:1px solid var(--rim);background:var(--glass);box-shadow:var(--sh1)}
-.pearl-scene{grid-row:2;width:min(100vw,44dvh,425px);aspect-ratio:1;z-index:-1;pointer-events:none;
-  margin:-10% 0 -9%;background:var(--crystal) 100% 0 / 304% 204%;
-  mask-image:radial-gradient(ellipse 53% 50%,#000 63%,transparent 98%)}
 #root .tg .hdr{background:transparent;border:none;box-shadow:none;min-height:60px}
 #root .tg .hdr .lmark-tx{font:800 14px/1 Arial,sans-serif;letter-spacing:-.035em;color:var(--text)}
 #root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #root .tg[data-room] .hdr .hdrgo{display:none}
 #root .tg .hdr :is(.flagbtn,.guestloginpill,.shopbtn){background:var(--glass);border:1px solid var(--rim);border-radius:26px;color:var(--clay-ink);box-shadow:var(--sh1)}
-#root .tg :is(.room-dock,.room-hero,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
+#root .tg :is(.room-dock,.room-hero,.pearl-path,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
   background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2)
 }
 #root .tg .room-dock{border-radius:34px;padding:6px;width:min(94%,820px);margin-bottom:max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
@@ -39,24 +30,12 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 #root .tg:is([data-screen=profile],[data-screen=coach]) .room-art{background:var(--rooms) 0 100% / 201% 201%}
 #root .tg[data-screen=coach] .room-art{background-position:100% 100%}
 #root .tg .room-actions button{background:var(--mist);color:var(--text);border-color:var(--rim)}
-@media(min-width:700px),(max-height:520px) and (min-width:500px){
-  .pearl-path{grid-template-columns:42% 1fr;grid-template-rows:auto;align-items:center;gap:14px;padding:18px 4% 22px}
-  .pearl-heading{grid-area:1/2;max-width:500px}
-  .pearl-scene{grid-area:1/1/2/2;width:min(110%,380px);margin:-11% 0}
-}
 @media(max-width:390px){
   #root .tg .hdr .lmark-tx{font-size:12px}
   #root .tg .hdr .guestloginpill-tx{display:none}
   #root .tg .hdr .guestloginpill{padding:6px}
 }
-@media(max-width:699px){
-  .pearl-path{grid-template-columns:minmax(0,1fr);overflow:hidden}
-  .pearl-scene{margin-block:-4dvh -3dvh}
-}
 @media(max-height:520px) and (min-width:500px){
-  .pearl-path{grid-template-columns:33% 1fr;gap:6px;padding:4px 4% 10px}
-  .pearl-scene{margin:0;width:min(100%,210px)}
-  .pearl-heading h1{font-size:18px}
   #root .tg .hdr{min-height:44px}
 }
 
@@ -129,7 +108,6 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
   #root .tg[data-room] .room-dock svg{width:17px}
 }
 @media(max-width:699px) and (orientation:portrait){
-  .pearl-scene{width:min(99vw,43dvh);margin-block:-4dvh -3dvh}
   #root .tg .hdr{min-height:55px}
 }
 @media(prefers-reduced-transparency:reduce){
@@ -150,12 +128,22 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 #root .tg .note-panel :is(.note-head,.note-go){color:#ffdbb9}
 #root .tg .shopitem-nm,#root .tg .pd-num{color:var(--clay-ink)}
 #root .tg .prtier.max{border-color:var(--clay-ln)}
-@media(min-width:700px) and (min-height:521px){
-  .pearl-scene{margin:-6% 0;width:min(100%,340px)}
-  .pearl-path{padding-block:12px 18px}
-}
 @media(max-width:360px){
   #root .tg .hdr .lmark-tx{font-size:11px;letter-spacing:-.05em}
   #root .tg .hdr .lmark svg{width:22px}
   #root .tg .room-dock button{font-size:10px}
 }
+
+/* Keep the pathway header in the scroll flow even when studios use a side rail. */
+#root .tg .pearl-path{
+  isolation:isolate;position:relative;overflow:hidden;border-radius:27px;
+  margin:8px 12px 16px;min-height:clamp(108px,14dvh,146px);
+  display:flex;flex-direction:column;justify-content:space-between;flex-shrink:0
+}
+#root .tg .pearl-path .room-art{
+  inset-inline:auto 4%;top:54%;width:min(43%,clamp(126px,16dvh,166px));
+  background-position:100% 0
+}
+.pearl-path .room-actions{padding:8px 10px 0}
+.pearl-path .room-caption{max-width:58%;padding:6px 16px 16px;text-align:start}
+.pearl-path .room-caption h1{font-size:clamp(18px,4.6vw,28px);margin:0}
