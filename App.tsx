@@ -11006,7 +11006,7 @@ function holdReload() {
 }
 
 import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon } from "lucide-react";
-import { AcademyHome, AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
+import { AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
 
 export default function App() {
   useInjectCSS();
@@ -11883,13 +11883,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // Pathway is the app's one and only starting screen — free navigation via the
   // drawer. Navigation stays drawer-only — a bottom tab bar was tried and
   // removed after it read as more confusing, not less.
-  // A reload (OTA SW_UPDATED / SW_RELOAD / crash recovery) used to dump the
-   // owner back to pathway AND out of the Admin Console they were mid-work in —
-   // both states lived only in React memory. sessionStorage keeps the last page
-   // and the admin unlock for the tab session only (a new tab or an explicit
-   // sign-out still starts clean).
+  // Fresh visits and legacy home links start on the learning path.
+  // Keep an in-progress room across an OTA refresh in the same tab.
   const [page, setPage] = useState(() => {
-    try { const p = sessionStorage.getItem("tiga_page"); return p && p !== "myclass" && p !== "pathway" ? p : "academy"; } catch (e) { return "academy"; }
+    try {
+      const saved = sessionStorage.getItem("tiga_page");
+      if (saved === "admin") return saved;
+      const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+      if (nav?.type === "reload" && saved && !["academy", "home", "myclass"].includes(saved)) return saved;
+    } catch {}
+    return "pathway";
   });
   useEffect(() => { if (page !== "studio") setSongsFromPath(false); }, [page]);   // (declared after `page`: a dependency array is read during render)
   /* The premium interface (ux2.ts): the tab bar, one icon language, motion, large titles. Behind one switch — on for the admin
@@ -14145,7 +14148,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       })()}
 
       {/* HEADER — hidden on the video feed so it plays truly full-screen (a floating ☰ replaces it there) */}
-      {page !== "academy" && page !== "videos" && page !== "pvp" && <div className="hdr">
+      {page !== "videos" && page !== "pvp" && <div className="hdr">
         <div className="logo">
           <button className="hamb" onClick={() => { playUi("click"); setNavOpen(true); }} aria-label={xl(lang, "Menu")}>
             <span /><span /><span />
@@ -14244,24 +14247,11 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {inRoom && <RoomHero lang={lang} lc={lc} page={page} studioView={studioView}
-        night={mode === "dark"} toggle={toggleAppearance} home={() => roomGo("academy")}
+        night={mode === "dark"} toggle={toggleAppearance} home={() => roomGo("pathway")}
+        parents={() => premium ? setParentOpen(true) : setPricingOpen(true)}
         level={levelInfo(profile?.exp || 0).level} total={PATHWAY.length}
         done={page === "pathway" ? countCompletedStages() : 0}/>}
-      {/* ─── PAGE: HOME (new landing page — UX refactor) ─── */}
-      {/* ─── PAGE: PATHWAY ─── */}
-      {page === "academy" && (() => {
-        const done = pathDoneSet();
-        const index = PATHWAY.findIndex(st => !done.has(st.id));
-        const next = PATHWAY[index];
-        return <AcademyHome night={mode === "dark"} toggle={toggleAppearance} lang={lang} setLang={setLang}
-          stage={index + 1} title={next ? tr(next.title, lang) : lc.navPath}
-          subtitle={next?.subtitle ? tr(next.subtitle, lang) : ""}
-          count={PATHWAY.filter(st => done.has(st.id)).length} total={PATHWAY.length}
-          menu={() => setNavOpen(true)}
-          parents={() => premium ? setParentOpen(true) : setPricingOpen(true)}
-          resume={openNextLesson}
-          go={roomGo} />;
-      })()}
+      {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop} member={!isGuest} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
@@ -14457,7 +14447,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
       {inRoom && <AcademyDock lang={lang} page={page} studioView={studioView} go={roomGo}/>}
-      {!inRoom && uxOn && page !== "academy" && page !== "videos" && page !== "admin" && page !== "pvp" && (
+      {!inRoom && uxOn && page !== "videos" && page !== "admin" && page !== "pvp" && (
         <TabBar page={page} lang={lang} onGo={tabGo} />
       )}
 
@@ -14465,7 +14455,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {navOpen && <div className="drawer-scrim" onClick={() => setNavOpen(false)} />}
       <nav className={`drawer${navOpen ? " open" : ""}`} aria-hidden={!navOpen}>
         <div className="drawer-tools">
-          <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("academy"); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
+          <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("pathway"); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
           <button aria-label={themeLabel(lang)} aria-pressed={mode === "dark"} onClick={toggleAppearance}>{mode === "dark" ? <DayIcon size={21}/> : <NightIcon size={21}/>}</button>
         </div>
         {[

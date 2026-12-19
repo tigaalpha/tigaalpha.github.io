@@ -1,9 +1,6 @@
 import React from "react";
-import { House as HomeIcon, ChevronDown, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2, Play, Menu, Check } from "lucide-react";
-import { ALL_LANGS, LANG_META, pickT } from "./lang-extra";
-import dayArt from "./home-art/day.webp";
-import nightArt from "./home-art/night.webp";
-import "./academy.css";
+import { House as HomeIcon, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
+import { pickT } from "./lang-extra";
 import "./aurora.css";
 
 const messages = {
@@ -35,43 +32,6 @@ function destinations(lang) {
   ] as const;
 }
 
-export function AcademyHome({lang, setLang, stage, title, subtitle, count, total, go, resume, parents, menu, night, toggle}) {
-  const [languages, level, play, path, , , , profile, parent, completed, theme, more] =
-    (messages[lang] || messages.en).split("|");
-  return <main className="academy" data-night={night} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"}>
-    <svg className="ac-art" aria-hidden="true" viewBox="0 0 1536 1024" preserveAspectRatio="xMidYMid slice">
-      {/* Both scenes share the exact face, in the original illustration coordinates. */}
-      <defs><clipPath id="academy-face">
-        <path d="M550 426 Q535 410 541 377 L562 332 L609 322 Q650 299 713 307 L733 301 L773 335 L808 381 Q842 409 804 448 Q763 490 684 492 L607 495 Q554 486 550 426Z"/>
-      </clipPath></defs>
-      <image href={night ? nightArt : dayArt} width="1536" height="1024"/>
-      {night && <image href={dayArt} width="1536" height="1024" clipPath="url(#academy-face)"/>}
-    </svg>
-    <header>
-      <button aria-label={more} onClick={menu}><Menu/></button>
-      <strong dir="ltr">TIGA ALPHA</strong>
-      <button aria-label={theme} aria-pressed={night} onClick={toggle}>{night ? <Sun/> : <Moon/>}</button>
-      <button aria-label={parent} onClick={parents}><Lock size={18}/><span>{parent}</span></button>
-      <button className="ac-profile" aria-label={profile} onClick={() => go("profile")}><UserRound/></button>
-      <label className="ac-flag" title={LANG_META[lang].name}>
-        <span aria-hidden="true">{LANG_META[lang].flag}</span><ChevronDown size={13} aria-hidden="true"/>
-        <select aria-label={ALL_LANGS.length + " " + languages} value={lang} onChange={e => setLang(e.target.value)}>
-          {ALL_LANGS.map(code => <option key={code} value={code} lang={code}>{LANG_META[code].flag} {LANG_META[code].name}</option>)}
-        </select>
-      </label>
-    </header>
-    <section>
-      <b>{stage ? level + " " + stage : completed}</b>
-      <h1>{title}</h1>
-      <div>{subtitle}</div>
-      <button className="ac-play" onClick={stage ? resume : () => go("pathway")}><Play fill="currentColor"/>{stage ? play : path}</button>
-      <small><Check size={18}/> {completed} {count} / {total}</small>
-      <progress aria-label={completed} value={count} max={total}/>
-    </section>
-    <nav>{destinations(lang).map(([Icon, name, page]) => <button key={page} onClick={() => go(page)}><Icon/>{name}</button>)}</nav>
-  </main>;
-}
-
 // The same five destinations remain within reach from every learning room.
 export function AcademyDock({lang, page, studioView, go}) {
   const active = page === "studio" && studioView === "songs" ? "songs"
@@ -83,8 +43,8 @@ export function AcademyDock({lang, page, studioView, go}) {
   </nav>;
 }
 
-export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,home}) {
-  const [, , , path, practice, songs, challenges, profile] = (messages[lang] || messages.en).split("|");
+export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,home,parents}) {
+  const [, , , path, practice, songs, challenges, profile, parent] = (messages[lang] || messages.en).split("|");
   const names = {
     pathway:lc.navPath || path, today:practice, studio:studioView === "songs" ? lc.studioPlayAlong : lc.studioTitle,
     challenging:challenges,profile,coach:"AI Daily Mentor",blog:pickT(lang,"บล็อก","Blog","博客"),
@@ -99,7 +59,9 @@ export function RoomHero({page,studioView,lang,lc,level,done,total,night,toggle,
   return <aside className="room-hero" data-scene={scene}>
     <div className="room-art" aria-hidden="true"/>
     <div className="room-actions">
-      <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>
+      {page === "pathway" ?
+        <button type="button" onClick={parents} aria-label={parent}><Lock size={18}/><span>{parent}</span></button> :
+        <button type="button" onClick={home} aria-label="TIGA ALPHA"><HomeIcon size={18}/><span>TIGA ALPHA</span></button>}
       <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>{night ? <Sun size={18}/> : <Moon size={18}/>}</button>
     </div>
     <div className="room-caption">
