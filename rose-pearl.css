@@ -8,13 +8,13 @@
 }
 html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#ffffff26),var(--pearl-sky)}
 #root .tg[data-screen=pathway]{padding-inline-start:0}
-#root .tg[data-screen=pathway]>.pathpage{padding-top:0;scroll-padding-block:15px 54px}
+#root .tg[data-screen=pathway]>.pathpage{padding-top:10px;scroll-padding-block:15px 54px}
 #root .tg .hdr{background:transparent;border:none;box-shadow:none;min-height:60px}
 #root .tg .hdr .lmark-tx{font:800 14px/1 Arial,sans-serif;letter-spacing:-.035em;color:var(--text)}
 #root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #root .tg[data-room] .hdr .hdrgo{display:none}
 #root .tg .hdr :is(.flagbtn,.guestloginpill,.shopbtn){background:var(--glass);border:1px solid var(--rim);border-radius:26px;color:var(--clay-ink);box-shadow:var(--sh1)}
-#root .tg :is(.room-dock,.room-hero,.pearl-path,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
+#root .tg :is(.room-dock,.room-hero,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
   background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2)
 }
 #root .tg .room-dock{border-radius:34px;padding:6px;width:min(94%,820px);margin-bottom:max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
@@ -134,16 +134,8 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
   #root .tg .room-dock button{font-size:10px}
 }
 
-/* Keep the pathway header in the scroll flow even when studios use a side rail. */
-#root .tg .pearl-path{
-  isolation:isolate;position:relative;overflow:hidden;border-radius:27px;
-  margin:8px 12px 16px;min-height:clamp(108px,14dvh,146px);
-  display:flex;flex-direction:column;justify-content:space-between;flex-shrink:0
-}
-#root .tg .pearl-path .room-art{
-  inset-inline:auto 4%;top:54%;width:min(43%,clamp(126px,16dvh,166px));
-  background-position:100% 0
-}
-.pearl-path .room-actions{padding:8px 10px 0}
-.pearl-path .room-caption{max-width:58%;padding:6px 16px 16px;text-align:start}
-.pearl-path .room-caption h1{font-size:clamp(18px,4.6vw,28px);margin:0}
+.shopstage-fig .alpha-model{position:absolute;left:50%;transform:translateX(-50%);height:110%;bottom:-4%;aspect-ratio:1;pointer-events:none!important}
+.shopstage-fig .alpha-model canvas{display:block;width:100%;height:100%}
+.shopstage-fig .alpha-model[data-ready=true]+svg.ca{visibility:hidden}
+.shopstage .model-switch{position:absolute;inset-inline-start:10px;top:10px;z-index:9}
+.mdv-body .robot-view-toggle{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:40px;min-width:86px;padding:6px 16px;margin-bottom:8px;border-radius:24px;border:1px solid var(--rim);background:var(--clay-btn);color:white;font:600 14px/1.2 var(--f-app);cursor:pointer;box-shadow:var(--sh1)}

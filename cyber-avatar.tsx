@@ -899,7 +899,13 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
      caller equips. A caller that equips nothing gets the frame's own
      factory colours rather than the same cyan-and-violet every other
      frame used to fall back to. */
-  const SK = MODEL_SKIN[v] || MODEL_SKIN.vanguard;
+  const factory = MODEL_SKIN[v] || MODEL_SKIN.vanguard;
+  // Repaint the actual facets, including their reflections, without changing the rig.
+  const SK = armorAIn && armorBIn ? { ...factory, glow: glowIn || factory.glow, s: [
+    mixc(armorAIn,"#ffffff",.72), mixc(armorAIn,factory.s[1],.24),
+    mixc(armorAIn,"#ffffff",.4), mixc(armorAIn,armorBIn,.39),
+    mixc(armorBIn,armorAIn,.14), mixc(armorBIn,"#03081a",.58)
+  ] } : factory;
   const armorA = armorAIn || SK.s[4], armorB = armorBIn || SK.s[1];
   const glow = glowIn || SK.glow, accent = accentIn || SK.accent;
   /* The room light a silhouette catches is still cool, but it picks up the
@@ -913,8 +919,8 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
      fill on the other, and the frame's own emissive colour in between. Changing the colour of
      the lights rather than adding passes is what keeps this free: every plate
      already paints the key, the fill and the graze; they just glow now. */
-  const NEON_K = mixc("#8f6dff", SK.glow, .18);   // electric-violet key, upper left
-  const NEON_F = mixc("#39d8ff", SK.glow, .22);   // cyan fill, lower right
+  const NEON_K = mixc("#a7baff", glow, .35);   // electric-violet key, upper left
+  const NEON_F = mixc("#70ecff", glow, .42);   // cyan fill, lower right
   const grazeC = mixc(NEON_F, SK.glow, .35);
   const fresC = mixc("#9a7bff", SK.glow, .35);
   /* Panel lines are the alloy's own darkest tone taken most of the way to
@@ -4386,6 +4392,13 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                     {plate(P.main, { lw: 1.2 })}
                     {plate(P.lame, { fill: bTrim, line: glow, lw: 1 })}
                     {groove(P.gr, 1.2, .5)}
+                    {!chibi && v!=="vanguard" && bd.pa!=="bare" && <>
+                      {plate("M34 97 L16 82 L-5 88 L-10 109 L8 119 L30 109 Z",{fill:bPlate,lw:1})}
+                      <path d="M-7 105 7 91 27 96 32 101 10 98Z" fill={armorA} stroke={inkC}/>
+                      <path d="M-6 106 8 95 27 99 12 101Z" fill={glow}/>
+                      <path d="M-3 109 9 103 24 104 10 112Z" fill={armorB} stroke={armorA}/>
+                      <path d="M-3 89 16 83 30 95" stroke="#fff" opacity=".78" strokeWidth="1.6" fill="none"/>
+                    </>}
                     {v==="vanguard" && <>
                       {plate("M33 88 L8 65 L-6 62 L-19 96 L-10 121 L-4 96 L12 88 Z",{fill:bTrim,lw:1})}
                       <path d="M-12 94 L-3 67 L4 70 L-3 91Z" fill={glow} className="ca-optic"/>
@@ -4530,6 +4543,14 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                   {/* the light this core throws onto the plates around it */}
                   <circle cx="60" cy="131" r="46" fill={`url(#${id}-${term ? "bloomR" : "bloom"})`} />
                   <circle cx="60" cy="131" r="18" fill="none" stroke={CC} strokeWidth="1.6" opacity=".7" />
+                  {/* Split ceramic wings leave each chassis' original core visible. */}
+                  {[-1,1].map(side => <g key={side} transform={`translate(60 131) scale(${side} 1)`}>
+                    <path d="M14 -10 36 -19 30 -6 17 1Z" fill={armorB} stroke={inkC} strokeWidth="1.4"/>
+                    <path d="M17 -9 34 -16 30 -10 19 -5Z" fill={armorA}/>
+                    <path d="M18 -9 32 -15" stroke="white" strokeWidth="1.1" opacity=".85"/>
+                    <path d="M19 -3 29 -8 27 -5 19 -1Z" fill={term ? "#ff2d46" : glow}/>
+                    <path d="M15 7 28 1 20 10 12 13Z" fill={armorA} stroke={inkC}/>
+                  </g>)}
                   {/* bezel notches at the cardinals — a machined mount rather than
                       a ring drawn round a shape */}
                   <g stroke={CC} strokeWidth="2.2" strokeLinecap="round" opacity=".75">

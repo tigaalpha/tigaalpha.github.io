@@ -1,3 +1,5 @@
+import { robotFinish, COLORWAYS, COLORWAY_KEY, colorwayOf, readColorwayKey } from "./robot-finish";
+export { COLORWAYS, colorwayOf, readColorwayKey };
 import { AlphaDisplay } from "./alpha-display";
 import { PersonalBest } from "./personal-best";
 /* ── pvp-arena.tsx ──
@@ -63,11 +65,11 @@ const FIGHT_SHOTS = [["ready", 26], ["attack", 42], ["hit", 14], ["kick", 42], [
   // the wider strike set (poses in cyber-avatar.tsx); a missing picture just falls back to the live drawing
   ["wind", 26], ["jab", 42], ["hook", 42], ["upper", 42], ["front", 42], ["round", 42], ["sweep", 42],
   ["jab", 26], ["hook", 26], ["upper", 26], ["front", 26], ["round", 26], ["sweep", 26]];
-const gearSig = (gear) => (gear || []).filter(g => g && g.id && /^(wpn|hat|acc)-/.test(String(g.id)))
+const gearSig = (gear) => (gear || []).filter(g => g && g.id && /^(wpn|hat|acc|out)-/.test(String(g.id)))
   .map(g => `${g.id}:${g.art}:${(g.sw || []).join(",")}`).sort().join("~");
-const meKey = (me, pose, yaw, glow, accent, gsig) => `${ART_KEY}|me|${me}|${pose}|${yaw}|${glow}|${accent}|${gsig}`;
-const opKey = (model, pose, yaw) => `${ART_KEY}|op|${model}|${pose}|${yaw}`;
-const petKey = (species, lv, sad) => `${ART_KEY}|pet|${species}|${lv}|${sad ? 1 : 0}`;
+const meKey = (me, pose, yaw, glow, accent, gsig) => `${ART_KEY}|plate2|me|${me}|${pose}|${yaw}|${glow}|${accent}|${gsig}`;
+const opKey = (model, pose, yaw) => `${ART_KEY}|plate2|op|${model}|${pose}|${yaw}`;
+const petKey = (species, lv, sad) => `${ART_KEY}|pet2|${species}|${lv}|${sad ? 1 : 0}`;
 import { AnswerReveal } from "./note-reveal";
 import { FpvVisor, FpvFightHands } from "./fpv";
 import { NoteBreak } from "./arena-training";
@@ -1163,28 +1165,11 @@ const VALOR_KEY = "tg_pvp_valor";
 export function readValor() { try { return Math.max(0, parseInt(localStorage.getItem(VALOR_KEY) || "0", 10) || 0); } catch (e) { return 0; } }
 function addValor(n) { const v = Math.max(0, readValor() + Math.round(n)); try { localStorage.setItem(VALOR_KEY, String(v)); } catch (e) {} return v; }
 function spendValor(n) { const v = readValor(); if (v < n) return false; try { localStorage.setItem(VALOR_KEY, String(v - n)); } catch (e) {} return true; }
-export const COLORWAYS = [
-  { key: "default", cost: 0,  glow: "#00b8d4", accent: "#7c4dff", th: "มาตรฐาน", en: "Standard", zh: "标准" },
-  { key: "inferno", cost: 30, glow: "#ff5a1f", accent: "#ffd23f", th: "อัคคี",    en: "Inferno",  zh: "烈焰" },
-  { key: "toxic",   cost: 30, glow: "#3ddc84", accent: "#c8ff3d", th: "พิษเขียว", en: "Toxic",    zh: "剧毒" },
-  { key: "royal",   cost: 45, glow: "#b98cff", accent: "#ff66c4", th: "ราชวงศ์",  en: "Royal",    zh: "皇室" },
-  { key: "arctic",  cost: 45, glow: "#7fe8ff", accent: "#e9f6ff", th: "อาร์กติก", en: "Arctic",   zh: "极地" },
-  { key: "crimson", cost: 60, glow: "#ff2d55", accent: "#0b0d14", th: "เลือดเข้ม", en: "Crimson",  zh: "赤红" },
-  /* The trials pay out roughly 129 Valor once, which would have bought the
-     five above outright and left the currency with nothing to be for. These
-     three are the sink that one-time payout is aimed at — priced so a full
-     trial sweep is a real head start on them and not a purchase of them. */
-  { key: "solaris", cost: 90,  glow: "#ffd23f", accent: "#ff8a3c", th: "สุริยะ",   en: "Solaris",  zh: "耀阳" },
-  { key: "abyss",   cost: 120, glow: "#2b6cff", accent: "#00f0ff", th: "เหวลึก",  en: "Abyss",    zh: "深渊" },
-  { key: "prism",   cost: 160, glow: "#ff66c4", accent: "#7fe8ff", th: "ปริซึม",  en: "Prism",    zh: "棱镜" },
-];
-const COLORWAY_KEY = "tg_pvp_colorway";
-export function readColorwayKey() { try { return localStorage.getItem(COLORWAY_KEY) || "default"; } catch (e) { return "default"; } }
 function saveColorwayKey(k) { try { localStorage.setItem(COLORWAY_KEY, k); } catch (e) {} }
 const COLORWAYS_OWNED_KEY = "tg_pvp_colorways_owned";
 function readOwnedColorways() { try { const v = JSON.parse(localStorage.getItem(COLORWAYS_OWNED_KEY) || "[\"default\"]"); return Array.isArray(v) ? v : ["default"]; } catch (e) { return ["default"]; } }
 function ownColorway(key) { try { const v = readOwnedColorways(); if (!v.includes(key)) { v.push(key); localStorage.setItem(COLORWAYS_OWNED_KEY, JSON.stringify(v)); } } catch (e) {} }
-export const colorwayOf = (key) => COLORWAYS.find(c => c.key === key) || COLORWAYS[0];
+
 
 /* ── class-specific win poses/lines ──
    A rank-6+ chassis gets its "ultimate" line instead of the base one — a
@@ -1323,7 +1308,8 @@ export const PvpPage = memo(function PvpPage({
   const lobbyFs = useFs();
   const [ownedCw, setOwnedCw] = useState(() => readOwnedColorways());
   const [practiceMode, setPracticeMode] = useState(false);
-  const colorway = colorwayOf(colorwayKey);
+  const colorway = useMemo(() => robotFinish(MODEL_SKIN[normalizeModel(charModel)] || MODEL_SKIN.vanguard,
+    gear?.find(it => it?.id?.startsWith("out-")), colorwayKey), [charModel, gear, colorwayKey]);
   /* ── who goes in ──
      The robot alone, the pet alone, or both together. Remembered between
      visits, and held on the robot while there is no pet to send. */
@@ -1364,6 +1350,8 @@ export const PvpPage = memo(function PvpPage({
      per idle moment, and only the first time; after that they come out of
      the store. The fight itself only has the opponent left to draw. */
   const lobbyGearSig = gearSig(gear);
+  const adventureLook = useMemo(() => ({...colorway, hat:lobbyHat, acc:lobbyAcc, gearKey:lobbyGearSig}),
+    [colorway,lobbyHat,lobbyAcc,lobbyGearSig]);
   const petLvNow = petNow ? petLevel(petNow.bond).lv : 0;
   useEffect(() => {
     if (!PICS || phase !== "lobby") return;
@@ -1377,7 +1365,7 @@ export const PvpPage = memo(function PvpPage({
       }
       if (squadUsed !== "pet") for (const [pose, yaw] of FIGHT_SHOTS) {
         jobs.push({ key: meKey(me, pose, yaw, colorway.glow, colorway.accent, lobbyGearSig), kind: "bot",
-          el: () => <Bot model={me} yaw={yaw} pose={pose} glow={colorway.glow} accent={colorway.accent} armorA="#1b2436" armorB="#41608a" held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} /> });
+          el: () => <Bot model={me} yaw={yaw} pose={pose} {...colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} /> });
       }
       prepareFigures(jobs);
     }, 1200);
@@ -1616,21 +1604,21 @@ export const PvpPage = memo(function PvpPage({
   if (phase === "lobby" && raOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>Robot Adventure 3D…</div>}>
-        <RobotAdventure3DPage learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <RobotAdventure3DPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
   if (phase === "lobby" && ahOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#07060c", color: "#ffb06a", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>👾 Alien Hunt…</div>}>
-        <AlienHuntPage learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <AlienHuntPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
   if (phase === "lobby" && advOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2400, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>🪐 Adventure…</div>}>
-        <AdventurePage learner={learner} lang={lang} me={me} colorway={colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={() => setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
+        <AdventurePage learner={learner} lang={lang} me={me} colorway={adventureLook} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={() => setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
       </Suspense>
     );
   }
@@ -1638,7 +1626,7 @@ export const PvpPage = memo(function PvpPage({
     const openDuels = (duels || []).filter(d => d.song_id === "arena");
     return (
       <div className="pvppage x3 pvplobby3" ref={lobbyRoot}>
-        {lesson && <NoteBreak lang={lang} robot={<CyberAvatar model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
+        {lesson && <NoteBreak lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
         <div className="pvphdr">
           <button className="stgback" onClick={onBack} aria-label="back">←</button>
@@ -1713,8 +1701,8 @@ export const PvpPage = memo(function PvpPage({
             </div>
           )}
             {squadUsed !== "pet" && (
-              <AlphaDisplay model={me} glow={colorway.glow} accent={colorway.accent} lang={lang} high={gfx==="high"}>
-              <CyberAvatar model={me} yaw={24} pose="ready" glow={colorway.glow} accent={colorway.accent}
+              <AlphaDisplay model={me} {...colorway} lang={lang} high={gfx==="high"}>
+              <CyberAvatar model={me} yaw={24} pose="ready" {...colorway}
                 held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} />
               </AlphaDisplay>
             )}
@@ -2146,7 +2134,7 @@ export const PvpPage = memo(function PvpPage({
                   <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={result.win ? 100 : 30} />
                 </span>
               ) : (
-                <CyberAvatar model={me} yaw={0} pose={result.win ? "win" : "down"} glow={colorway.glow} accent={colorway.accent} />
+                <CyberAvatar model={me} yaw={0} pose={result.win ? "win" : "down"} {...colorway} />
               )}
             </div>
             <div className="pvpres-score">{result.score}</div>
@@ -2822,7 +2810,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const gsig = gearSig(gear);
   const petLv = petPic ? petLevel(petPic.bond).lv : 1;
   const meShot = (pose, yaw) => ({ key: meKey(me, pose, yaw, myGlow, myAccent, gsig), kind: "bot",
-    el: () => <Bot model={me} yaw={yaw} pose={pose} glow={myGlow} accent={myAccent} armorA="#1b2436" armorB="#41608a" held={heldGear} hat={hatGear} acc={accGear} /> });
+    el: () => <Bot model={me} yaw={yaw} pose={pose} glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} /> });
   const opShot = (pose, yaw) => ({ key: opKey(oppModel, pose, yaw), kind: "bot",
     el: () => <Bot model={oppModel} yaw={yaw} pose={pose} mirror glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e" /> });
   const petShot = (sad) => ({ key: petKey(petPic ? petPic.species : "", petLv, sad), kind: "pet",
@@ -4822,7 +4810,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
               (() => {
                 const y = lunge === "me" ? 42 : myPose === "hit" ? 14 : 26;
                 const live = <Bot model={me} yaw={y} pose={myPose}
-                  glow={myGlow} accent={myAccent} armorA="#1b2436" armorB="#41608a" held={heldGear} hat={hatGear} acc={accGear} />;
+                  glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} />;
                 return PICS ? <FigurePic fkey={meShot(myPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
               })()
             )}

@@ -6,26 +6,30 @@ type XY = [number, number];
 type XYZ = [number, number, number];
 type Paint = THREE.Color;
 
-export function createAlphaMecha(model: string, glow: string, accent: string) {
+export function createAlphaMecha(model: string, glow: string, accent: string, armorA?: string, armorB?: string,
+  rig?: {bw:number; hs:number; bh?:number; chibi?:boolean},
+  build?: {core:string; back:string; pa:string}, factoryPaint?:string) {
   const root = new THREE.Group();
   root.name = "Tiga / " + model;
   const frame = new THREE.Group();
-  frame.scale.setScalar(.01);
+  frame.scale.set(.01 * (1 + ((rig?.bw ?? 1) - 1)*.72), .01 * (rig?.bh ?? 1), .01);
   root.add(frame);
 
   const heavy = /^(atlas|sentinel|magnus|keeper|bastion|forge|sentry)$/.test(model);
   const stealth = /^(wraith|specter|phantom|reaper|nyx|korax)$/.test(model);
   const racing = /^(ronin|saber|talon|tempest|scout)$/.test(model);
-  const tiny = /^(pixel|mochi|pip|pebble|pudding|acorn|cocoa|blossom|pengu|bubbly|poppy|honey|snowbun|plushy)$/.test(model);
-  const navy = new THREE.Color("#101b31"), black = new THREE.Color("#050c19");
+  const tiny = rig?.chibi || /^(pixel|mochi|pip|pebble|pudding|acorn|cocoa|blossom|pengu|bubbly|poppy|honey|snowbun|plushy)$/.test(model);
+  const navy = new THREE.Color(armorB || "#101b31"), black = new THREE.Color("#050c19");
   const steel = new THREE.Color("#496282"), edge = new THREE.Color("#9ebbd1");
   const white = new THREE.Color("#f3faff"), gold = new THREE.Color("#ffbb4e");
   const stripe = new THREE.Color(accent || "#435ee6");
   const neon = new THREE.Color(glow || "#0ae8ff").multiplyScalar(1.8);
   const ice = new THREE.Color("#ebffff");
-  const shell = stealth ? steel : white.clone().lerp(stripe, tiny ? .34 : heavy ? .26 : .055);
-  const trim = racing ? stripe : gold;
-  const enamel = new THREE.MeshStandardMaterial({vertexColors:true, metalness:.39, roughness:.29});
+  const primary = new THREE.Color(armorA || factoryPaint || accent);
+  const shell = armorA ? primary.clone().lerp(white, stealth ? .06 : .18)
+    : stealth ? steel.clone().lerp(primary,.45) : white.clone().lerp(primary, tiny ? .7 : heavy ? .58 : .32);
+  const trim = racing ? stripe : gold.clone().lerp(stripe, .18);
+  const enamel = new THREE.MeshStandardMaterial({vertexColors:true, metalness:.48, roughness:.255});
   const light = new THREE.MeshBasicMaterial({vertexColors:true, toneMapped:false});
   const parts: THREE.BufferGeometry[] = [];
   const pivots = new Map<THREE.Group,XYZ>([[frame,[0,0,0]]]);
@@ -134,6 +138,21 @@ export function createAlphaMecha(model: string, glow: string, accent: string) {
   }
   for(const side of [-1,1]){
     const armor=(c:Paint,z:number,d:number,p:XY[],rise=1)=>chest.plate(c,z,d,p,rise,side);
+    // Silhouette and light piping follow each frame's original equipment class.
+    const back=build?.back;
+    if(back && back!=="none"){
+      const count=back==="array"?3:back==="wing"?2:1;
+      for(let i=0;i<count;i++){
+        const x=(back==="wing"?118:back==="fin"?94:back==="array"?77:61)+i*13;
+        const y=(back==="thruster"?260:back==="wing"?280:287)-i*21;
+        const w=back==="thruster"?22:back==="wing"?17:10;
+        const z=-32-i*4;
+        armor(navy,z,15,[[23,188],[28,226],[x-w,y],[x,y+5],[x-6,y-33],[47,193]],2);
+        armor(shell,z+4,6,[[32,216],[x-w+1,y-1],[x-1,y+3],[x-7,y-29]],2);
+        armor(neon,z+7,2,[[x-w*.72,y-4],[x-3,y-1],[x-7,y-19]],0);
+        armor(neon,z-14,3,[[32,212],[x-w*.75,y-3],[x-5,y],[43,209]],0);
+      }
+    }
     armor(steel,-21,21,[[16,183],[39,168],[56,200],[50,242],[19,238]],3);
     armor(trim,-18,12,[[27,222],[51,239],[heavy?57:67,heavy?242:257],[43,210]],1);
     armor(navy,27,17,[[6,204],[47,222],[42,188],[21,175],[0,179]],3);
@@ -141,15 +160,31 @@ export function createAlphaMecha(model: string, glow: string, accent: string) {
     armor(shell,37,32,[[2,223],[33,235],[51,220],[42,207],[13,199],[3,206]],5);
     armor(navy,42,5,[[14,215],[44,225],[38,217],[19,211]],1);
     armor(neon,44,2,[[17,215],[39,222],[35,218],[19,213]],0);
+    armor(trim,43,2,[[21,224],[33,232],[47,220],[33,228]],.4);
+    armor(neon,35,2,[[17,191],[36,197],[29,192],[20,189]],0);
     armor(white,31,14,[[12,190],[42,199],[34,184],[10,172]],2);
     armor(steel,33,6,[[12,184],[29,191],[22,185],[13,181]]);
   }
   // Recessed turbine with concentric ceramic, gold and illuminated rings.
   for(const [i,c] of [navy,trim,black,steel,neon,ice].entries())
     chest.hub(c,0,201,40+i*1.55,[19,16,13,11,8.5,4.6][i],i?3:25,i<3?8:16);
+  const glyph=build?.core || "orb";
+  chest.hub(black,0,201,50,7.3,2,12);
+  const bars = glyph==="cross"?2:glyph==="slit"?1:0;
+  if(bars){
+    chest.plate(ice,51,2,[[-6,199],[6,199],[6,203],[-6,203]]);
+    if(bars===2) chest.plate(ice,51.4,2,[[-2,195],[2,195],[2,207],[-2,207]]);
+  } else {
+    const n=({diamond:4,star:10,tri:3,hex:6})[glyph] || 16;
+    chest.plate(ice,51,2,Array.from({length:n},(_,i):XY=>{
+      const r=glyph==="star" && i%2 ? 3.1 : 6.4;
+      return [r*Math.sin(i*2*Math.PI/n),201+r*Math.cos(i*2*Math.PI/n)];
+    }));
+  }
   chest.finish();
 
   const head=joint(spine,"Tiger helm",0,235,0);
+  head.scale.setScalar(tiny ? 1.24 : 1+((rig?.hs ?? 1.15)-1.15)*.5);
   const helm=batch(head);
   helm.plate(steel,19,48,[[-31,275],[-25,286],[-13,293],[13,293],[25,286],[31,275],[28,250],[14,239],[-14,239],[-28,250]],5);
   helm.plate(shell,24,38,[[-29,274],[-21,288],[0,296],[21,288],[29,274],[19,266],[-19,266]],4);
@@ -191,13 +226,23 @@ export function createAlphaMecha(model: string, glow: string, accent: string) {
     pauldron(steel,15,30,[[41,215],[67,221],[78,181],[54,170]],3);
     pauldron(edge,19,11,[[49,203],[71,210],[73,190],[59,180],[50,188]],3);
     pauldron(navy,22,7,[[51,197],[69,201],[67,194],[55,191]],1);
-    const tip=heavy?99:racing?95:90;
+    const tip=build?.pa==="bare"?78:build?.pa==="spike"?103:heavy?99:racing?95:90;
     pauldron(stripe,10,31,[[45,228],[tip-6,racing?254:241],[tip,213],[80,203]],2);
     pauldron(trim,19,37,[[42,226],[61,239],[tip-8,230],[tip,201],[75,193],[48,209]],3);
     pauldron(shell,26,33,[[42,226],[61,242],[tip-8,232],[tip,207],[73,201],[49,211]],5);
     pauldron(navy,31,8,[[50,218],[68,226],[tip-5,217],[tip-5,210],[69,216],[55,211]],1);
     pauldron(neon,33,4,[[55,217],[68,222],[tip-9,216],[69,218],[57,215]],0);
     pauldron(steel,30,6,[[60,211],[70,214],[80,209],[72,206]],.5);
+    // Swept twin stabilisers, lit vents and a bright chamfer on the shoulder.
+    const fin = heavy ? 246 : tiny ? 240 : stealth ? 261 : 254;
+    pauldron(navy,6,13,[[58,228],[tip-4,fin],[tip-9,226],[73,218]],2);
+    pauldron(trim,9,5,[[65,230],[tip-6,fin-4],[tip-11,231]],1);
+    pauldron(neon,11,2,[[71,232],[tip-9,fin-7],[tip-13,233]],0);
+    pauldron(white,31,2,[[45,226],[61,241],[tip-9,231],[61,237]],0);
+    for(let j=0;j<3;j++){
+      const x=61+5*j;
+      pauldron(navy,33,2,[[x,228],[x+3,228],[x+6,233],[x+3,233]],0);
+    }
     arm.finish();
     const fore=batch(lower);
     const cuff=(c:Paint,z:number,d:number,p:XY[],rise=1)=>fore.plate(c,z,d,p,rise,side);

@@ -88,7 +88,7 @@ export const AH_COIN_DAY_CAP = 600;
 const ahDayKey = () => new Date().toISOString().slice(0, 10);
 const readAhDayCoins = () => { try { const v = JSON.parse(localStorage.getItem("tg_ah_coin_day") || "null"); return v && v.d === ahDayKey() ? Number(v.n) || 0 : 0; } catch (e) { return 0; } };
 const addAhDayCoins = (n: number) => { try { localStorage.setItem("tg_ah_coin_day", JSON.stringify({ d: ahDayKey(), n: readAhDayCoins() + n })); } catch (e) {} };
-export function AlienHuntPage({ learner="guest", lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null, ra = null }: { learner?:string; lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null; ra?: { data: RaLevel; hasNext?: () => boolean; onNext?: () => void; onWin: () => void; onBack: () => void; net?: any } | null }) {   // ra: Robot Adventure 3D plays this engine on one of its own levels (plan 39)
+export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null, ra = null }: { learner?:string; lang: string; me: string; skin?: import("./robot-finish").RobotFinish; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null; ra?: { data: RaLevel; hasNext?: () => boolean; onNext?: () => void; onWin: () => void; onBack: () => void; net?: any } | null }) {   // ra: Robot Adventure 3D plays this engine on one of its own levels (plan 39)
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const host = useRef<HTMLDivElement>(null), rdr = useRef<Render | null>(null), S = useRef<State>(newState(Date.now() & 0xffff, readTune()));
   const inp = useRef<Input>(noInput()), look = useRef({ x: 0, y: 0 }), keys = useRef<Record<string, boolean>>({}), stick = useRef({ id: -1, x0: 0, y0: 0, mx: 0, mz: 0 }), lookId = useRef(-1);
@@ -159,7 +159,7 @@ export function AlienHuntPage({ learner="guest", lang, me, adminTier = 0, onBack
   /* renderer + loop */
   useEffect(() => {
     if (phase !== "play" || !host.current) return undefined;
-    let r: Render; try { r = createRender(host.current, high, S.current.lv, ra ? ra.data.level : null); } catch (e) { setBanner("WebGL"); return undefined; }
+    let r: Render; try { r = createRender(host.current, high, S.current.lv, ra ? ra.data.level : null, skin); } catch (e) { setBanner("WebGL"); return undefined; }
     rdr.current = r; let raf = 0, last = performance.now(), acc = 0, slow = 0, hudT = 0, netT = 0;
     const onResize = () => r.resize(); window.addEventListener("resize", onResize);
     const loop = (now: number) => {

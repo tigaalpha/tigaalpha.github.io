@@ -1150,7 +1150,7 @@ export const AdventureCine = memo(function AdventureCine({ P, lang, me, colorway
       {cap && kind !== "objective" && <div key={"c" + idx} className={"ac-cap" + (ek === "lore" || ek === "contact" || ek === "mind" ? " low" : "")}>{cap}</div>}
       {kind === "objective" && (
         <div className="ac-obj">
-          <div className="ac-hero"><CyberAvatar model={me} yaw={22} pose="ready" glow={colorway && colorway.glow} accent={colorway && colorway.accent} held={null} hat={null} acc={null} /></div>
+          <div className="ac-hero"><CyberAvatar model={me} yaw={22} pose="ready" {...colorway} held={null} /></div>
           <div className="ac-goal"><small>{t("ภารกิจ", "MISSION", "任务")}</small><b>{T3(lang, P.th, P.en, P.zh).split(" · ")[0]}</b>
             <ul>{goals.map((g, i) => <li key={i} style={{ animationDelay: 0.25 * i + "s" }}>{T3(sl, g[0], g[1], g[2])}</li>)}</ul>
             <button className="adv-btn go" autoFocus onClick={() => onDone()}>▶ {t("เริ่มภารกิจ", "START MISSION", "开始任务")}</button></div>

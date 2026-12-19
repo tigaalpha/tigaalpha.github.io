@@ -1340,6 +1340,14 @@ export const PetArt = memo(function PetArt({ species, level, stage, mood = 80, s
   return (
     <svg className={`pa pa-${build} ${className}`} viewBox="-12 -18 144 156" width={size || "100%"} height={size || "100%"} aria-hidden="true">
       <defs>
+        <linearGradient id={`${uid}-alloy`} x1="0" y1="0" x2=".35" y2="1">
+          <stop stopColor="#ffffff"/>
+          <stop offset=".23" stopColor={mixc(A,"#ecfaff",.48)}/>
+          <stop offset=".47" stopColor={B}/>
+          <stop offset=".51" stopColor={mixc(B,"#081329",.72)}/>
+          <stop offset=".84" stopColor={mixc(B,A,.64)}/>
+          <stop offset="1" stopColor={T.c}/>
+        </linearGradient>
         {/* The old first stop was pure white at 90% covering the top quarter
             of every shape, which blew the head out to a glass bauble and took
             the colour with it. It is the creature's own colour lifted toward
@@ -1556,6 +1564,11 @@ export const PetArt = memo(function PetArt({ species, level, stage, mood = 80, s
                 strokeLinejoin="round" opacity={i ? .34 : .5} />
             </g>));
         })()}
+        <g transform={`translate(${cx} ${coreY}) scale(${cw/60} ${ch/60})`}>
+          <path d="M-26 -10 -20 -13 0 -4 20 -13 26 -10 19 2 0 12 -19 2Z" fill={`url(#${uid}-alloy)`} stroke="#102139" strokeWidth="1.4"/>
+          <path d="M-22 -8 -14 -4 M22 -8 14 -4" stroke={T.c} strokeWidth="3"/>
+          <path d="M-22 -10 -12 -5 M22 -10 12 -5" stroke="#fff" strokeWidth="1.2"/>
+        </g>
         {/* the chest hatch is there from the start; what changes is what is in
             it. Cut down from half the torso, because at that size it WAS the
             torso and the creature's colour never got a look in. */}
@@ -1672,6 +1685,21 @@ export const PetArt = memo(function PetArt({ species, level, stage, mood = 80, s
             like. Half the sweep and a quarter of the lip, and it goes back to
             being a face. */}
         <g transform={mv(hdx)}>{P((HEADS[sp.head] || HEADS.round)(cx, hy, hr), F, { spec: .4, bev: .12 })}</g>
+        {/* Head-mounted transducers turn with the temples, leaving eyes and ears clear. */}
+        {[-1,1].map(side => {
+          const x = cx + side * hr * .94, y = hy + hr * .08;
+          const fit = onHead(x,y);
+          const fin = sp.type === "volt" ? -39 : sp.type === "flora" ? -19 : -29;
+          return <g key={side} transform={fit.tf} opacity={fit.op}>
+            <g transform={`translate(${x} ${y}) scale(${side*hr/100} ${hr/100})`}>
+              <path d={`M-12 -13 14 ${fin} 19 9 4 26 -11 16Z`} fill={`url(#${uid}-alloy)`} stroke="#182438" strokeWidth="3" strokeLinejoin="round"/>
+              <circle r="15" fill="#09182a" stroke={A} strokeWidth="2.5"/>
+              <circle r="10" fill="none" stroke={T.c} strokeWidth="4" strokeDasharray="46 5 7 5"/>
+              <path d="M-4 1 0 -6 5 1 0 7Z" fill="#f5ffff"/>
+              <path d="M-8 -15 12 -24" stroke="#fff" strokeWidth="2.5"/>
+            </g>
+          </g>;
+        })}
         {/* ── the face has to have MASS in it ──
             A big smooth sphere with two dots on it reads as a balloon however
             well it is lit, because a gradient describes a surface and not a

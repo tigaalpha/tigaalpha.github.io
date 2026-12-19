@@ -381,8 +381,8 @@ function glowSprite(rgb, r) { return layer(r * 2, r * 2, (x, w, h) => { const g 
 /** All of the planet's backdrop, baked once for this canvas size. Layers are tiles that repeat sideways. */
 const ART = typeof __ART__ !== "undefined" ? __ART__ : "dev";
 const POSE_V = 4;   // bump when heroPoseOf changes: the stills are cached on the device under this key
-const advBotKey = (me: any, cw: any, po: string) => `${ART}|p${POSE_V}|advme|${me}|${po}|${cw && cw.glow}|${cw && cw.accent}`;
-const advPetKey = (pet: any) => `${ART}|advpet|${pet ? pet.species : ""}|${pet ? petLevel(pet.bond).lv : 0}|${pet ? (pet.mood < 35 ? 1 : 0) : 0}`;
+const advBotKey = (me: any, cw: any, po: string) => `${ART}|p${POSE_V}|advme|${me}|${po}|${cw && cw.glow}|${cw && cw.accent}|${cw?.armorA}|${cw?.armorB}|${cw?.gearKey}`;
+const advPetKey = (pet: any) => `${ART}|advpet2|${pet ? pet.species : ""}|${pet ? petLevel(pet.bond).lv : 0}|${pet ? (pet.mood < 35 ? 1 : 0) : 0}`;
 /** Queue the robot's three poses and the pet as stored pictures (the same cache PvP uses on phones). Called when the Adventure menu opens, so they are ready before a map starts. */
 /** The hero's frames (owner, 2026-10-12: "walking looks funny, punches and kicks are not realistic"): a walk and a run cycle of eight stills each, driven by the
     distance walked so the feet never slide, a jump tuck, and a real move per strike (jab / hook / uppercut, front / roundhouse kick, sweep, shoot, beam, throw). */
@@ -404,7 +404,7 @@ export const heroPoseOf = (name: string): any => {
 const HERO_FRAMES = ["ready", "attack", "kick", "jump", "jab", "hook", "upper", "front", "round", "sweep", "shoot", "beam", "throw", "down", ...Array.from({ length: WALK_N }, (_, i) => "walk" + i), ...Array.from({ length: WALK_N }, (_, i) => "run" + i)];
 function warmAdvFigures(me: any, cw: any, pet: any) {
   if (!FIGURES_OK) return; pauseFigures(false);
-  const jobs: any[] = HERO_FRAMES.map(po => ({ key: advBotKey(me, cw, po), kind: "bot", el: () => <CyberAvatar model={me} yaw={52} pose={heroPoseOf(po)} glow={cw && cw.glow} accent={cw && cw.accent} held={null} hat={null} acc={null} /> }));
+  const jobs: any[] = HERO_FRAMES.map(po => ({ key: advBotKey(me, cw, po), kind: "bot", el: () => <CyberAvatar model={me} yaw={52} pose={heroPoseOf(po)} {...cw} held={null} /> }));
   if (pet) jobs.push({ key: advPetKey(pet), kind: "pet", el: () => <PetArt species={pet.species} level={petLevel(pet.bond).lv} mood={pet.mood} /> });
   prepareFigures(jobs, true);
 }
@@ -1244,7 +1244,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense>
         : planet.mission === "farm" ? <Suspense fallback={<div className="adv-cine" />}><AdventureFarm key={planet.id + farmKey} P={planet} lang={lang} onRetry={() => setFarmKey(k => k + 1)} onExit={() => { setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(240 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
-        ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole"].includes(planet.mission) ? <Suspense fallback={<div className="adv-cine" />}><AdventureShip key={planet.id} ctl={shipCtl} P={planet} lang={lang} ups={shipUps.current} upgrade={(close: any) => <UpgradePanel me={me} petNow={petNow} lang={lang} playUi={playUi} shopOnly onStats={() => { Object.assign(shipUps.current, readUps()); }} onClose={close} />} glow={colorway && colorway.glow ? colorway.glow : "127,232,255"} onExit={() => { settleShip(null, planet, onReward); setPlanet(null); }}
+        ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole"].includes(planet.mission) ? <Suspense fallback={<div className="adv-cine" />}><AdventureShip skin={colorway} key={planet.id} ctl={shipCtl} P={planet} lang={lang} ups={shipUps.current} upgrade={(close: any) => <UpgradePanel me={me} petNow={petNow} lang={lang} playUi={playUi} shopOnly onStats={() => { Object.assign(shipUps.current, readUps()); }} onClose={close} />} glow={colorway && colorway.glow ? colorway.glow : "127,232,255"} onExit={() => { settleShip(null, planet, onReward); setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
         <Run learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
@@ -1554,7 +1554,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
     // who is fighting decides how it sounds and how its attacks look (fx-voice.ts): per robot id + class, per pet element
     const sfx = createAdvSfx(); sfxRef.current = sfx; sfx.setOn(musicOnRef.current);
     const hashOf = (x: string) => String(x || "x").split("").reduce((h, c) => ((h << 5) - h + c.charCodeAt(0)) | 0, 17) >>> 0;
-    const rid = hashOf(me), rGlow: string = ((MODEL_SKIN as any)[me] && (MODEL_SKIN as any)[me].glow) || "#7fe8ff";
+    const rid = hashOf(me), rGlow: string = colorway?.glow || ((MODEL_SKIN as any)[me] && (MODEL_SKIN as any)[me].glow) || "#7fe8ff";
     const BOLT_STYLE = (rid >>> 3) % 4, NOVA_STYLE = (rid >>> 5) % 5;
     const rv = voiceOf(me, cls);
     const petType: string = petNow ? ((petById(petNow.species) as any).type || "steel") : "steel", petCol: string = (PET_TYPES as any)[petType] ? (PET_TYPES as any)[petType].c : "#8fa6c8";
@@ -2378,7 +2378,11 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
         } else if (hs && base && hs.style.display !== "none") { hs.style.display = "none"; base.style.display = ""; }
         const stepBob = moving ? Math.abs(Math.sin((heroDist / STRIDE_PX) * Math.PI / 4 * 2)) * 2.2 * cssK : 0;
         const we = wpnRef.current; if (we) {   // the weapon in the hero's hands
-          const wid = LOAD.gun; if (we.dataset.w !== wid) { we.dataset.w = wid; we.innerHTML = WPN_SVG[wid] || WPN_SVG.pulse; }
+          const wid = LOAD.gun; if (we.dataset.w !== wid) { we.dataset.w = wid; we.innerHTML = WPN_SVG[wid] || WPN_SVG.pulse;
+            // Keep the active Adventure weapon and recolour its receiver, never the damage cues.
+            const stops = we.querySelectorAll<SVGStopElement>("linearGradient#wm stop");
+            stops[0]?.style.setProperty("stop-color","var(--gun-shell,#f2f6fc)");
+            stops[1]?.style.setProperty("stop-color","var(--gun-base,#6f7f99)"); }
           const sw = pl.swing > 0 ? 1 - Math.min(1, pl.swing / 0.3) : 0;
           we.style.transform = wid === "sword" ? `rotate(${pl.swing > 0 ? -70 + sw * 150 : -52}deg)` : `rotate(${pl.swing > 0 ? -6 : 12}deg) translateX(${pl.swing > 0 ? -3 : 0}px)`;
         }
@@ -2456,11 +2460,11 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       <div ref={petRef} className="adv-px" aria-hidden="true">{petNow ? (() => { const live = <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />; return FIGURES_OK ? <FigurePic fkey={petKeyOf()} kind="pet" el={live} cls="fig-pet" vb="-12 -18 144 156" /> : live; })() : null}</div>
       <div ref={pxRef} className="adv-px" aria-hidden="true">
         {(() => {   // profiled 2026-10-11: the live SVG robot cost half the frame on a slow CPU; a stored picture per pose costs almost nothing (same cache PvP uses on phones)
-          const live = <CyberAvatar model={me} yaw={52} pose={pose} glow={colorway && colorway.glow} accent={colorway && colorway.accent} held={null} hat={null} acc={null} />;
+          const live = <CyberAvatar model={me} yaw={52} pose={pose} {...colorway} held={null} />;
           return FIGURES_OK ? <FigurePic fkey={botKey(pose)} kind="bot" el={live} cls="ca" vb="-20 -16 160 416" /> : live;
         })()}
         <svg ref={heroSvgRef} className="ca" viewBox="-20 -16 160 416" overflow="visible" aria-hidden="true" style={{ display: "none" }}><image ref={heroImgRef} preserveAspectRatio="none" /></svg>
-        <div ref={wpnRef} className="adv-wpn" aria-hidden="true" />
+        <div ref={wpnRef} className="adv-wpn" style={{"--gun-shell":colorway?.armorA,"--gun-base":colorway?.armorB} as any} aria-hidden="true" />
       </div>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => { playUi && playUi("click"); onExit(); }} aria-label="map">←</button>

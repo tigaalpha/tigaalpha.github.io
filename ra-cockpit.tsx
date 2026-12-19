@@ -25,7 +25,7 @@ const addCrystals = (n: number) => { try { localStorage.setItem("tg_adv_crystals
 type Quiz = { q: Question; phase: "gate" | "ask" | "done"; ok: boolean | null; sel: number[]; armed: boolean; lit: number };
 const parseNote = (n: string) => { const m = /^([A-G])([#b♯♭]?)(-?\d)/.exec(n); if (!m) return -1; const pc = ({ C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 } as any)[m[1]] + (m[2] === "#" || m[2] === "♯" ? 1 : m[2] ? -1 : 0); return ((pc % 12) + 12) % 12; };
 
-export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWin, onBack, net = null }: { learner?:string; lang: string; me: string; adminTier?: number; def: ShipDef; onWin: () => void; onBack: () => void; net?: any }) {
+export function RaShipPage({ learner="guest", lang, me, skin, adminTier = 0, def, onWin, onBack, net = null }: { learner?:string; lang: string; me: string; skin?: import("./robot-finish").RobotFinish; adminTier?: number; def: ShipDef; onWin: () => void; onBack: () => void; net?: any }) {
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const host = useRef<HTMLDivElement>(null), S = useRef<Ship>(newShip(def.kind, def.P.hard || 2, (Date.now() & 0xffff) | 1)), inp = useRef<SInput>({ sx: 0, sy: 0, fire: false, boost: false });
   const [hud, setHud] = useState<any>({}), [quiz, setQuiz] = useState<Quiz | null>(null), [res, setRes] = useState<any>(null), [paused, setPaused] = useState(false), [powerNeed, setPowerNeed] = useState<number | null>(null), [banner, setBanner] = useState("");
@@ -243,7 +243,7 @@ export function RaShipPage({ learner="guest", lang, me, adminTier = 0, def, onWi
       <style>{CSS}</style>
       {powerNeed != null && <NoteBreak lang={lang} onResume={()=>setPowerNeed(null)} onExit={onBack}/>}
       <div className="rs-host" ref={host} onPointerDown={pd} onPointerMove={pm} onPointerUp={pu} onPointerCancel={pu} />
-      <div className="rs-cockpit" aria-hidden="true"><i className="l" /><i className="r" /><i className="b" /></div>
+      <div className="rs-cockpit" style={{"--shell":skin?.armorA,"--under":skin?.armorB,"--pulse":skin?.glow} as any} aria-hidden="true"><i className="l" /><i className="r" /><i className="b" /></div>
       {hud.guide && !paused && !quiz && !res && !powerNeed && (
         <div className="rs-guide" data-rs-guide={hud.guide.retry?"return":hud.guide.ask?"quiz":"gate"}>
           <i className={hud.guide.linedUp?"aligned":""} style={{transform:"rotate("+hud.guide.angle+"deg)"}}/>
@@ -315,9 +315,9 @@ const CSS = `
 @media (max-height:360px),(max-width:360px){.rs-root .rs-banner{bottom:12%;font-size:11px;padding:4px 8px;max-width:34%}.rs-root .rs-obj{font-size:11px;padding:3px 7px}}
 .flight-meter{position:absolute;bottom:5%;left:50%;transform:translateX(-50%);background:#011b32da;border:1px solid #73fff5aa;pointer-events:none;width:min(24vw,180px);text-align:center;letter-spacing:2px;font:700 12px monospace;color:#aafff5;padding:5px 8px;clip-path:polygon(0 0,100% 0,92% 100%,8% 100%)}
 .flight-meter i{display:block;height:5px;background:repeating-linear-gradient(90deg,#61ffee 0 6px,transparent 6px 8px);transition:width .12s}
-.rs-cockpit i.l,.rs-cockpit i.r{background:linear-gradient(115deg,#334464,#070d1e 44%,#40658b 70%,#142741)}
-.rs-cockpit i:before{content:"";position:absolute;inset:6% 38%;background:repeating-linear-gradient(0deg,#74fcff 0 2px,transparent 2px 14px);opacity:.65}
-.rs-cockpit i.b:before{inset:15% 12%;background:linear-gradient(90deg,#3affff,transparent 28% 72%,#3affff);height:3px}
+.rs-cockpit i.l,.rs-cockpit i.r{background:linear-gradient(115deg,var(--shell,#334464),var(--under,#070d1e) 44%,var(--shell,#40658b) 70%,#142741)}
+.rs-cockpit i:before{content:"";position:absolute;inset:6% 38%;background:repeating-linear-gradient(0deg,var(--pulse,#74fcff) 0 2px,transparent 2px 14px);opacity:.65}
+.rs-cockpit i.b:before{inset:15% 12%;background:linear-gradient(90deg,var(--pulse,#3affff),transparent 28% 72%,var(--pulse,#3affff));height:3px}
 .rs-cockpit{position:absolute;inset:0;pointer-events:none}
 .rs-cockpit i{position:absolute;background:linear-gradient(#0b1220,#05080f);box-shadow:0 0 24px #000}
 .rs-cockpit .l{left:-3%;top:0;bottom:0;width:11%;clip-path:polygon(0 0,70% 0,100% 100%,0 100%);opacity:.92}

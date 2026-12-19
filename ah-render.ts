@@ -1977,7 +1977,7 @@ function buildGun(id: string): THREE.Group {
 
 export type Render = { aspect:()=>number; draw: (s: State, dt: number) => void; resize: () => void; dispose: () => void; setHigh: (h: boolean) => void; events: (ev: Ev[]) => void; shake: number; info: () => any; mates: (list: { id: string; x: number; z: number; yaw: number; glow: string }[]) => void; canvas: HTMLCanvasElement };
 
-export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvObj: Level | null = null): Render {
+export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvObj: Level | null = null, skin?: import("./robot-finish").RobotFinish): Render {
   let high = startHigh; const LV = lvObj || (lv > 0 ? LEVELS[Math.min(lv, LEVELS.length) - 1] : null), KIT = LV && LV.kit ? LV.kit : "", JUNGLE = KIT === "jungle", TH = LV ? LV.theme : null, TINT = LV ? LV.tint : 0;
   const renderer = new THREE.WebGLRenderer({ antialias: high, powerPreference: "high-performance", preserveDrawingBuffer: false });
   renderer.shadowMap.enabled = high; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05;
@@ -2113,9 +2113,35 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   /* the gun in hand */
   const guns: Record<string, THREE.Group> = { pistol: buildGun("pistol"), rifle: buildGun("rifle"), shotgun: buildGun("shotgun"), launcher: buildGun("launcher"), laser: buildGun("laser"), rail: buildGun("rail"), arc: buildGun("arc"), beam: buildGun("beam"), pulsar: buildGun("pulsar"), nova: buildGun("nova"), storm: buildGun("storm"), cryo: buildGun("cryo"), rpg: buildGun("rpg"), salvo: buildGun("salvo") };
   const hold = new THREE.Group(); hold.position.set(0.2, -0.2, -0.38); hold.scale.setScalar(0.72); cam.add(hold);
-  const handM = MAT(0xc79a76, { roughness: 0.8 }), sleeve = MAT(0x2c3a30);
+  // Reuse the receiver materials on all weapons. No per-frame traversal.
+  const paint = new THREE.Color(skin?.armorA || skin?.accent || "#95afcd");
+  const lining = new THREE.Color(skin?.armorB || "#172538");
+  const wristLight = new THREE.Color(skin?.glow || "#55edff");
+  for (const weapon of Object.values(guns)) {
+    const seen = new Set<THREE.Material>();
+    weapon.traverse(node => {
+      if (!(node instanceof THREE.Mesh)) return;
+      const m = node.material;
+      if (!(m instanceof THREE.MeshStandardMaterial) || seen.has(m)) return;
+      seen.add(m);
+      const hex = m.color.getHex();
+      if (hex === 0x2b3038 || hex === 0xd9dde6) m.color.lerp(paint,.72);
+      if (hex === 0x101318 || hex === 0x1a1c20) m.color.lerp(lining,.78);
+    });
+  }
+  const handM = MAT(lining.getHex(), {metalness:.58,roughness:.36});
+  const sleeve = MAT(paint.getHex(), {metalness:.44,roughness:.26});
   const hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.14), handM); hand.position.set(0.0, -0.075, 0.02); hold.add(hand);
   const fore = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.5), sleeve); fore.position.set(0.06, -0.1, 0.32); fore.rotation.x = -0.12; hold.add(fore);
+  // A faceted wrist guard and two illuminated power bands follow recoil.
+  const guard = new THREE.Mesh(new THREE.CylinderGeometry(.072,.06,.165,8),handM);
+  guard.rotation.x = Math.PI/2; guard.position.set(.041,-.091,.14); hold.add(guard);
+  const bandGeo = new THREE.CylinderGeometry(.073,.073,.011,8);
+  const bandMat = GLOW(wristLight.getHex());
+  for (const z of [.105,.135]) {
+    const band = new THREE.Mesh(bandGeo,bandMat);
+    band.rotation.x = Math.PI/2; band.position.set(.041,-.091,z); hold.add(band);
+  }
   for (const k of Object.keys(guns)) { guns[k].visible = false; hold.add(guns[k]); }
   const mflash = new THREE.Mesh(new THREE.PlaneGeometry(0.35, 0.35), new THREE.MeshBasicMaterial({ map: canvasTex(64, 64, g => { const r = g.createRadialGradient(32, 32, 0, 32, 32, 32); r.addColorStop(0, "#fff"); r.addColorStop(0.3, "#ffd070"); r.addColorStop(1, "rgba(255,120,0,0)"); g.fillStyle = r; g.fillRect(0, 0, 64, 64); }), transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   mflash.visible = false; hold.add(mflash);

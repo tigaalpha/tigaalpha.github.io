@@ -11,6 +11,8 @@ import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
 import { chatAsks, personalAsks } from "./chat-starters";
 import { SONGS, SONG_GENRES, SONG_TIMESIG, SONG_ERAS, CLASSICAL_IDS } from "./songs-data";
 import { useInjectCSS } from "./app-styles";
+import { AlphaDisplay } from "./alpha-display";
+import { robotFinish } from "./robot-finish";
 import { CyberAvatar, HeadThumb, CHAR_MODELS, MODEL_RIG, MODEL_SKIN, MODEL_COMBAT, COMBAT_TOTAL, RobotGlyph, combatOf, normalizeModel, wrapYaw, itemLv, setItemLv, upgradeCost, ITEM_MAX_LV } from "./cyber-avatar";
 import { ItemArt, holdOf, hatMountOf, accMountOf } from "./item-art";
 import { MODEL_CLASS, TIER_LABEL, classOf, skillsOf } from "./model-skills";
@@ -656,7 +658,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, night, toggle, parents, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -978,7 +980,6 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   return (
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
-      <PearlPath lang={lang} title={lc.navPath} night={night} toggle={toggle} parents={parents}/>
       {top}
 
       {groups.map((g, gi) => {
@@ -7108,8 +7109,6 @@ const CharacterStage = memo(function CharacterStage({ lang, model, charHat, char
   // The OUTFIT re-plates the armour rather than being pasted on as a garment
   // sprite — which is what used to make the shirt read as a second body
   // floating in front of the first.
-  const armorA = (out && out.sw && out.sw[0]) || undefined;
-  const armorB = (out && out.sw && out.sw[1]) || undefined;
   const power = combatOf(model, [wpn, out, hat, acc]).total;
 
   /* The gear is WORN now, not orbited round the figure as loose pictures: the
@@ -7122,7 +7121,7 @@ const CharacterStage = memo(function CharacterStage({ lang, model, charHat, char
   const accG = useMemo(() => (acc ? { at: accMountOf(acc.art), node: <ItemArt art={acc.art} sw={acc.sw} size={64} /> } : null), [acc && acc.id]);
 
   const figure = (
-    <span className="cs-av"><CyberAvatar model={model} yaw={yaw} armorA={armorA} armorB={armorB} glow={keyA} accent={keyB}
+    <span className="cs-av"><CyberAvatar model={model} yaw={yaw} {...robotFinish(MSK, out)}
       held={heldG} hat={hatG} acc={accG} hand="right" /></span>
   );
 
@@ -7281,6 +7280,7 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
   const fig = useRef(null);
   const turn = usePetTurn(null, 18);
   useEffect(() => { prefetchSpace(); }, []);
+  const [threeView, setThreeView] = useState(true);
   const slot = kind === "charWeapon" ? "wpn" : kind === "charHat" ? "hat" : kind === "charAccessory" ? "acc" : kind === "charOutfit" ? "out" : null;
   const pick = (k) => (slot === k ? item : worn[k]);
   const wpn = pick("wpn"), hat = pick("hat"), acc = pick("acc"), out = pick("out");
@@ -7289,8 +7289,6 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
   const accG = useMemo(() => (acc && acc.art ? { at: accMountOf(acc.art), node: <ItemArt art={acc.art} sw={acc.sw} size={64} /> } : null), [acc && acc.id]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!item) return null;
   const MSK = MODEL_SKIN[model] || MODEL_SKIN.vanguard;
-  const armorA = (out && out.sw && out.sw[0]) || undefined;
-  const armorB = (out && out.sw && out.sw[1]) || undefined;
   const now = combatOf(model, [worn.wpn, worn.out, worn.hat, worn.acc]).total;
   const next = combatOf(model, [wpn, out, hat, acc]).total;
   const afford = item.gem ? true : coins >= item.cost;
@@ -7303,10 +7301,17 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
           {item.art && <span className="gdv-ic"><ItemArt art={item.art} sw={item.sw} /></span>}
         </div>
         <div className="mdv-body">
+          {slot === "out" && <button className="robot-view-toggle" aria-pressed={threeView} onClick={() => setThreeView(v=>!v)}>{threeView ? "PvP" : "3D"} ↻</button>}
           <ShopStage shot="shop-bot" figRef={fig} turn={turn} foot="0.018" deg={turn.yaw}
             hint={T("ลองสวมบนหุ่นของคุณ · ลากเพื่อหมุน", "On your chassis · drag to turn", "穿在你的机体上 · 拖动旋转")}>
-            <CyberAvatar model={model} yaw={turn.yaw} armorA={armorA} armorB={armorB} glow={MSK.glow} accent={MSK.accent}
-              held={heldG} hat={hatG} acc={accG} hand="right" />
+            {(() => {
+              const finish = robotFinish(MSK, out);
+              const avatar = <CyberAvatar model={model} yaw={turn.yaw} {...finish}
+                held={heldG} hat={hatG} acc={accG} hand="right" />;
+              return slot === "out" && threeView
+                ? <AlphaDisplay model={model} {...finish} lang={lang} high={false} previewYaw={turn.yaw}>{avatar}</AlphaDisplay>
+                : avatar;
+            })()}
           </ShopStage>
           <div className="mdv-sec">
             <div className="mdv-sec-h"><span>{T("พลังรวมของหุ่น", "Chassis power", "机体总战力")}</span><b>{next}</b></div>
@@ -7346,6 +7351,7 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
 const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, running, coins, onBuy, onClose }) {
   const [yaw, setYaw] = useState(-24);
   const mdvFig = useRef(null);
+  const [threeView, setThreeView] = useState(true);
   const [spin, setSpin] = useState(() => {
     try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return true; }
   });
@@ -7394,7 +7400,12 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
         <div className="mdv-body">
           <div className="mdv-stage shopstage shop-bot">
             <SpaceStage variant="shop-bot" anchor={mdvFig} />
-            <div className="shopstage-fig" ref={mdvFig} data-foot="0.018"><CyberAvatar model={model} yaw={yaw} /></div>
+            <button className="robot-view-toggle model-switch" aria-pressed={threeView} onClick={() => setThreeView(v=>!v)}>{threeView ? "PvP" : "3D"} ↻</button>
+            <div className="shopstage-fig" ref={mdvFig} data-foot="0.018">
+              {threeView ? <AlphaDisplay model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} lang={lang} high={false} previewYaw={yaw}>
+                <CyberAvatar model={model} yaw={yaw}/>
+              </AlphaDisplay> : <CyberAvatar model={model} yaw={yaw}/>}
+            </div>
             <div className="mdv-drag" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}
               role="slider" aria-label={T("หมุนโมเดล", "Rotate model", "旋转模型")} aria-valuenow={Math.round(wrapYaw(yaw))} aria-valuemin={-180} aria-valuemax={180} tabIndex={0}
               onKeyDown={(e) => { if (e.key === "ArrowLeft") { setSpin(false); setYaw(y => wrapYaw(y - 15)); } else if (e.key === "ArrowRight") { setSpin(false); setYaw(y => wrapYaw(y + 15)); } }} />
@@ -10983,8 +10994,8 @@ function holdReload() {
   return !!(document.querySelector(".pvppage.fight") || document.querySelector(".admstu") || document.querySelector(".adminpay"));
 }
 
-import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon } from "lucide-react";
-import { AcademyDock, RoomHero, PearlPath, themeLabel } from "./AcademyHome";
+import { Sun as DayIcon, Moon as NightIcon, House as HomeIcon, Lock as ParentLock } from "lucide-react";
+import { AcademyDock, RoomHero, themeLabel } from "./AcademyHome";
 
 export default function App() {
   useInjectCSS();
@@ -14229,8 +14240,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         level={levelInfo(profile?.exp || 0).level}/>}
       {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
-        <PathwayPage lang={lang} top={guestTop} night={mode === "dark"} toggle={toggleAppearance}
-          parents={() => premium ? setParentOpen(true) : setPricingOpen(true)} onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
+        <PathwayPage lang={lang} top={guestTop}
+          onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
@@ -14433,6 +14444,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       <nav className={`drawer${navOpen ? " open" : ""}`} aria-hidden={!navOpen}>
         <div className="drawer-tools">
           <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("pathway"); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
+          <button aria-label={lc.pdTitle} onClick={() => { setNavOpen(false); premium ? setParentOpen(true) : setPricingOpen(true); }}><ParentLock size={19}/></button>
           <button aria-label={themeLabel(lang)} aria-pressed={mode === "dark"} onClick={toggleAppearance}>{mode === "dark" ? <DayIcon size={21}/> : <NightIcon size={21}/>}</button>
         </div>
         {[

@@ -32,7 +32,7 @@ const posOf = (n: number): [number, number][] => { const rows = n > 10 ? 3 : 2, 
 const SIZE: Record<string, number> = { star: 52, saturn: 50, jupiter: 48, earth: 38, venus: 34, mars: 30, titan: 30, blackhole: 40, moon: 26, mercury: 24, rock: 26, generic: 30 };
 const shortName = (s: string) => s.split(" · ")[0];
 
-export function RobotAdventure3DPage({ learner="guest", lang, me, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null }: { learner?:string; lang: string; me: string; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null }) {
+export function RobotAdventure3DPage({ learner="guest", lang, me, skin, adminTier = 0, onBack, playUi, onReward = null, shopWeapon = null }: { learner?:string; lang: string; me: string; skin?: import("./robot-finish").RobotFinish; adminTier?: number; onBack: () => void; playUi?: (k: string) => void; onReward?: any; shopWeapon?: ShopW | null }) {
   const t = (th: string, en: string, zh: string) => T3(lang, th, en, zh);
   const [screen, setScreen] = useState<"hub" | "film" | "play">("hub"), [done, setDone] = useState<string[]>(() => readDone());
   const firstOpen = () => { const d = readDone(); const k = RA_PLANETS.findIndex(p => !d.includes(p.id)); return k < 0 ? RA_PLANETS[0].id : RA_PLANETS[k].id; };
@@ -43,7 +43,7 @@ export function RobotAdventure3DPage({ learner="guest", lang, me, adminTier = 0,
   const [coop, setCoop] = useState(false), [net, setNet] = useState<Net | null>(null), [peers, setPeers] = useState<Peer[]>([]), [codeIn, setCodeIn] = useState(""), [coErr, setCoErr] = useState("");
   const netRef = useRef<Net | null>(null), goRef = useRef<(id: string) => void>(() => {});
   const joinRoom = async (code: string | null) => {
-    setCoErr(""); try { const n = await openAdvRoom(code, { name: me || "Pilot", model: "", glow: "#7fe8ff" }); n.on({ onPeers: l => setPeers(l), onStart: pid => { if (n.host) return; goRef.current(pid); }, onLeave: () => {} }); netRef.current = n; setNet(n); setPeers([...n.peers.values()]); try { logUsage("ra", "coop:" + (code ? "join" : "create")); } catch (e) {} }
+    setCoErr(""); try { const n = await openAdvRoom(code, { name: me || "Pilot", model: me, glow: skin?.armorA || skin?.glow || "#7fe8ff" }); n.on({ onPeers: l => setPeers(l), onStart: pid => { if (n.host) return; goRef.current(pid); }, onLeave: () => {} }); netRef.current = n; setNet(n); setPeers([...n.peers.values()]); try { logUsage("ra", "coop:" + (code ? "join" : "create")); } catch (e) {} }
     catch (e) { setCoErr(t("เข้าห้องไม่ได้ ตรวจรหัสแล้วลองใหม่", "Could not join. Check the code and try again.", "无法加入，请检查房间码。")); }
   };
   const leaveRoom = () => { try { netRef.current && netRef.current.leave(); } catch (e) {} netRef.current = null; setNet(null); setPeers([]); };
@@ -109,12 +109,12 @@ export function RobotAdventure3DPage({ learner="guest", lang, me, adminTier = 0,
   );
   if (screen === "play" && dfn && dfn.kind === "ship") return (
     <Suspense fallback={<div className="ra-load"><style>{CSS}</style>…</div>}>
-      <RaShipPage learner={learner} net={net} lang={lang} me={me} adminTier={adminTier} def={dfn.data} onWin={() => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }} onBack={() => { setDone(readDone()); setScreen("hub"); }} />
+      <RaShipPage skin={skin} learner={learner} net={net} lang={lang} me={me} adminTier={adminTier} def={dfn.data} onWin={() => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }} onBack={() => { setDone(readDone()); setScreen("hub"); }} />
     </Suspense>
   );
   if (screen === "play" && dfn && dfn.kind === "foot") return (
     <Suspense fallback={<div className="ra-load"><style>{CSS}</style>…</div>}>
-      <AlienHuntPage learner={learner + ":planet:"+sel} key={sel} lang={lang} me={me} adminTier={adminTier} onBack={onBack} playUi={playUi} onReward={onReward} shopWeapon={shopWeapon}
+      <AlienHuntPage skin={skin} learner={learner + ":planet:"+sel} key={sel} lang={lang} me={me} adminTier={adminTier} onBack={onBack} playUi={playUi} onReward={onReward} shopWeapon={shopWeapon}
         ra={{ net, data: dfn.data, hasNext: () => !!nextAfter(sel), onNext: () => { const n = nextAfter(sel); if (n) { setDone(readDone()); go(n); } }, onWin: () => { markDone(sel); setDone(readDone()); try { logUsage("ra", "clear:" + sel); } catch (e) {} }, onBack: () => { setDone(readDone()); setScreen("hub"); } }} />
     </Suspense>
   );

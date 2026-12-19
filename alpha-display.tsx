@@ -1,12 +1,14 @@
 import {useEffect, useRef, useState} from "react";
+import { MODEL_BUILD, MODEL_RIG, MODEL_SKIN } from "./cyber-avatar";
 import {pickT} from "./lang-extra";
 
 // Retain the original layered avatar for equipment, accessibility and WebGL fallback.
-export function AlphaDisplay({model,glow,accent,lang,high,children}) {
+export function AlphaDisplay({model,glow,accent,armorA,armorB,lang,high,children,previewYaw=undefined}) {
   const mount=useRef<HTMLDivElement>(null);
   const [mode,choose]=useState<"armor"|"gear"|"fallback">("armor");
   const [ready,setReady]=useState(false);
   const rotation=useRef(.32);
+  if(previewYaw!=null) rotation.current=previewYaw*Math.PI/180;
   const drag=useRef<number|null>(null);
   useEffect(()=>{
     const host=mount.current;
@@ -18,21 +20,23 @@ export function AlphaDisplay({model,glow,accent,lang,high,children}) {
       const renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
       const canvas=renderer.domElement;
       dispose=()=>renderer.dispose();
-      const rig=createAlphaMecha(model,glow,accent);
+      const rig=createAlphaMecha(model,glow,accent,armorA,armorB,MODEL_RIG[model],MODEL_BUILD[model],MODEL_SKIN[model]?.s[1]);
       const scene=new T.Scene(), camera=new T.PerspectiveCamera(31,1,.1,30);
       scene.add(rig.root);
       const pm=new T.PMREMGenerator(renderer), room=new RoomEnvironment();
       const env=pm.fromScene(room,.04);
       room.dispose();pm.dispose();
       scene.environment=env.texture;
-      scene.environmentIntensity=.88;
+      scene.environmentIntensity=.78;
       renderer.toneMapping=T.ACESFilmicToneMapping;
-      renderer.toneMappingExposure=1.14;
+      renderer.toneMappingExposure=1.03;
       const key=new T.DirectionalLight(0xffecd9,2.35);
       key.position.set(4,6,4);
       const edge=new T.DirectionalLight(0x5efaff,3.9);
       edge.position.set(-3,2,-3);
-      scene.add(key,edge,new T.HemisphereLight(0xe4f6ff,0x4b6699,1.1));
+      const kicker=new T.DirectionalLight(0xffb68c,2.15);
+      kicker.position.set(3,2,-4);
+      scene.add(key,edge,kicker,new T.HemisphereLight(0xe4f6ff,0x4b6699,1.1));
       const bounds=new T.Box3().setFromObject(rig.root);
       const height=bounds.max.y-bounds.min.y;
       camera.position.set(0,height*.54+bounds.min.y,height*2.03);
@@ -43,7 +47,7 @@ export function AlphaDisplay({model,glow,accent,lang,high,children}) {
       const resize=new ResizeObserver(size);resize.observe(host);size();
       host.appendChild(canvas);
       const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-      let frame=0, prev=-Infinity, visible=true, slow=0;
+      let frame=0, prev=-Infinity, visible=true, slow=0, yaw=rotation.current;
       const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting});
       observer.observe(host);
       canvas.addEventListener("webglcontextlost",fail);
@@ -61,13 +65,14 @@ export function AlphaDisplay({model,glow,accent,lang,high,children}) {
         if(slow>25) {fail();return;}
         const time=reduced.matches?0:now*.001;
         rig.update(time);
-        rig.root.rotation.y=rotation.current+.09*Math.sin(time*.86);
+        yaw += Math.atan2(Math.sin(rotation.current-yaw),Math.cos(rotation.current-yaw))*(reduced.matches ? 1 : 1-Math.exp(-elapsed/47));
+        rig.root.rotation.y=yaw+.09*Math.sin(time*.86);
         renderer.render(scene,camera);
       };
       draw(performance.now());setReady(true);
     }).catch(fail);
     return ()=>{stopped=true;dispose();setReady(false)};
-  },[mode,model,glow,accent,high]);
+  },[mode,model,glow,accent,armorA,armorB,high]);
   const active=ready && mode==="armor";
   return <>
     <div ref={mount} className="alpha-model" data-ready={active}
@@ -75,7 +80,7 @@ export function AlphaDisplay({model,glow,accent,lang,high,children}) {
       onPointerMove={e=>{if(drag.current!==null){rotation.current+=(e.clientX-drag.current)*.022;drag.current=e.clientX}}}
       onLostPointerCapture={()=>{drag.current=null}}/>
     {children}
-    {mode!=="fallback" && <button className="alpha-switch" type="button"
+    {previewYaw==null && mode!=="fallback" && <button className="alpha-switch" type="button"
       aria-label={pickT(lang,"สลับภาพหุ่นและชุดอุปกรณ์","Switch robot and equipment view","切换机甲和装备视图")}
       onClick={()=>choose(mode==="armor"?"gear":"armor")}>{active?"⚙":"3D"}</button>}
   </>;

@@ -107,7 +107,7 @@ function drawForm(x: CanvasRenderingContext2D, F: any, CAR: any, t: number) {
   else { x.globalCompositeOperation = "lighter"; for (let i = 0; i < 3; i++) { const L = 70 + 25 * F.rk + 14 * Math.sin(t * 25 + i); x.fillStyle = "rgba(" + col + "," + (0.55 - i * 0.15) + ")"; x.beginPath(); x.moveTo(-26, -6 + i * 2); x.lineTo(-26 - L, 0); x.lineTo(-26, 6 - i * 2); x.fill(); } }
   x.restore();
 }
-function drawPlayer(x: CanvasRenderingContext2D, glow: string, t: number) {
+function drawPlayer(x: CanvasRenderingContext2D, glow: string, t: number, skin?: import("./robot-finish").RobotFinish) {
   const L = -46, N = 30, R = 12;   // tail x, where the nose starts, body half-height
   // exhaust: long, flickering, with bright mach diamonds
   x.globalCompositeOperation = "lighter";
@@ -118,7 +118,7 @@ function drawPlayer(x: CanvasRenderingContext2D, glow: string, t: number) {
   flap([[-24, -R + 2], [-44, -R + 2], [-50, -33], [-30, -29]], "#c9d2de", "#6a7486"); flap([[-24, R - 2], [-44, R - 2], [-50, 33], [-30, 29]], "#4a5262", "#242a36");
   flap([[18, -R + 2], [28, -R + 2], [24, -23], [14, -21]], "#d7dee8", "#7a8496"); flap([[18, R - 2], [28, R - 2], [24, 23], [14, 21]], "#4a5262", "#242a36");
   // hull: brushed stainless, bright on top, shadowed beneath
-  const hg = x.createLinearGradient(0, -R, 0, R); hg.addColorStop(0, "#f4f7fb"); hg.addColorStop(0.25, "#cfd6e0"); hg.addColorStop(0.6, "#8f99a9"); hg.addColorStop(1, "#505968");
+  const hg = x.createLinearGradient(0, -R, 0, R); hg.addColorStop(0, "#f4f7fb"); hg.addColorStop(0.25, skin?.armorA || "#cfd6e0"); hg.addColorStop(0.6, "#8f99a9"); hg.addColorStop(1, skin?.armorB || "#505968");
   x.fillStyle = hg; x.beginPath(); x.moveTo(L, -R); x.lineTo(N, -R); x.quadraticCurveTo(N + 24, -R + 1, N + 40, 0); x.quadraticCurveTo(N + 24, R - 1, N, R); x.lineTo(L, R); x.closePath(); x.fill();
   x.strokeStyle = "rgba(14,20,30,.85)"; x.lineWidth = 1; x.stroke();
   // heat shield: the dark tiled belly
@@ -234,7 +234,7 @@ const POW_ICO: any = { cell: "☀", nuke: "☢", h2: "H₂" };
 const LOOTK = ["scrap", "ore", "gold", "core"] as const;
 
 const toRgb = (g: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(g || ""); if (m) { const n = parseInt(m[1], 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; } return /^\d+,\s*\d+,\s*\d+$/.test(g || "") ? g : "127,232,255"; };
-export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, onWin, onExit, ctl }: any) {
+export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin, onWin, onExit, ctl }: any) {
   try { if (localStorage.getItem("tg_adv_crash") === "1") throw new Error("test crash"); } catch (e) { if (e && (e as any).message === "test crash") throw e; }   // a test-only switch for the map guard
 
   const [gear, setGear] = useState(false), [upOpen, setUpOpen] = useState(false), pausedRef = useRef(false), fitRef = useRef<any>(null), musRef = useRef<any>(null);
@@ -503,7 +503,7 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, onWi
         bar(ty + 8, prog, "#7ab8ff", "day " + eaten + "/600"); bar(ty + 26, left / 600, left > 0 ? "#6ee59a" : "#ff6a5a", left > 0 ? "food " + left : "no food"); bar(ty + 44, ARKST.gravity / 1.0, ARKST.health >= 1 ? "#8cffdc" : "#ffc060", ARKST.gravity + " g");
         x.restore();
       }
-      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else drawPlayer(x, glow, S.t); drawForm(x, S.form, CAR, S.t); x.restore(); }
+      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else drawPlayer(x, glow, S.t, skin); drawForm(x, S.form, CAR, S.t); x.restore(); }
       drawWarpLaser(x, S, W, H); drawMega(x, S, W, H);
       if (HI()) { try {   // High only (plan 40 E): the engine's warm light falls on nearby rocks and enemies, a fresnel-style shield bubble, a lensing ring round the black hole
         x.save(); x.globalCompositeOperation = "lighter";

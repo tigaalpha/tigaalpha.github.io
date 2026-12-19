@@ -1,5 +1,5 @@
 import React from "react";
-import { House as HomeIcon, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
+import { House as HomeIcon, Sun, Moon, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
 import { pickT } from "./lang-extra";
 import "./aurora.css";
 import "./rose-pearl.css";
@@ -70,18 +70,4 @@ export function RoomHero({page,studioView,lang,lc,level,night,toggle,home}) {
       </div>
     </div>
   </aside>;
-}
-
-export function PearlPath({lang, title, night, toggle, parents}) {
-  const [, , , path, , , , , parent] = (messages[lang] || messages.en).split("|");
-  return <section className="pearl-path" aria-label={title || path}>
-    <div className="room-art" aria-hidden="true" />
-    <div className="room-actions">
-      <button type="button" aria-label={parent} onClick={parents}><Lock size={18}/></button>
-      <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>
-        {night ? <Sun size={20}/> : <Moon size={20}/>}
-      </button>
-    </div>
-    <div className="room-caption"><h1>{title || path}</h1></div>
-  </section>;
 }

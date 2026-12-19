@@ -248,6 +248,7 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
      picks the room back up along every edge that turns away from the camera. */
   const P = (d, f, o = {}) => (
     <g key={o.k}>
+      <path d={d} transform="translate(.45 1.25)" fill={edgeB} stroke={edgeB} strokeWidth={o.lw || 1.4} strokeLinejoin="round" opacity=".72"/>
       <path d={d} fill={f} />
       <path d={d} fill={`url(#${uid}-occ)`} opacity={o.occ == null ? 1 : o.occ} />
       <path d={d} fill={`url(#${uid}-spec)`} opacity={o.spec == null ? 1 : o.spec} />
@@ -1693,18 +1694,28 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
       <defs>
         <linearGradient id={`${uid}-a`} x1="0.12" y1="0" x2="0.85" y2="1">
           <stop offset="0%" stopColor={lite(A, .62)} />
-          <stop offset="34%" stopColor={lite(A, .16)} />
+          <stop offset="21%" stopColor={lite(A,.15)} />
+          <stop offset="33%" stopColor={lite(A,.45)} />
+          <stop offset="39%" stopColor={A} />
+          <stop offset="52%" stopColor={dim(A,.29)} />
+          <stop offset="56%" stopColor={mix(A,C,.28)} />
           <stop offset="72%" stopColor={A} />
           <stop offset="100%" stopColor={dim(A, .42)} />
         </linearGradient>
         <linearGradient id={`${uid}-b`} x1="0.12" y1="0" x2="0.85" y2="1">
           <stop offset="0%" stopColor={lite(B, .48)} />
-          <stop offset="40%" stopColor={B} />
+          <stop offset="28%" stopColor={lite(B,.12)} />
+          <stop offset="37%" stopColor={mix(B,A,.32)} />
+          <stop offset="42%" stopColor={B} />
+          <stop offset="73%" stopColor={dim(B,.28)} />
+          <stop offset="88%" stopColor={mix(B,C,.17)} />
           <stop offset="100%" stopColor={dim(B, .45)} />
         </linearGradient>
         <linearGradient id={`${uid}-c`} x1="0.1" y1="0" x2="0.8" y2="1">
           <stop offset="0%" stopColor={lite(C, .7)} />
-          <stop offset="45%" stopColor={C} />
+          <stop offset="32%" stopColor={C} />
+          <stop offset="48%" stopColor={lite(C,.42)} />
+          <stop offset="54%" stopColor={C} />
           <stop offset="100%" stopColor={dim(C, .35)} />
         </linearGradient>
         <linearGradient id={`${uid}-sky`} x1="0" y1="0" x2="0.15" y2="1">
@@ -1751,6 +1762,15 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
         </linearGradient>
       </defs>
       {draw ? draw() : SHAPES.orb()}
+      {/^(out|pp)-/.test(art) && <g strokeLinejoin="round">
+        {[-1,1].map(side => <g key={side} transform={`translate(32 0) scale(${side} 1)`}>
+          <path d="M4 32 26 19 22 30 6 39Z" fill={GB} stroke={edge}/>
+          <path d="M6 33 23 23 20 28 6 36Z" fill={A}/>
+          <path d="M6 33 22 24" stroke="white" strokeWidth="1.2"/>
+        </g>)}
+        <path d="M32 24 41 29 41 38 32 43 23 38 23 29Z" fill={GB} stroke={A} strokeWidth="1.6"/>
+        <path d="M32 27 37 33 32 40 27 33Z" fill={A} stroke="white"/>
+      </g>}
     </svg>
   );
 });
