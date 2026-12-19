@@ -733,13 +733,6 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
-  function continueHere() {
-    logUsage("pathway", "continue");
-    const card = currentId ? document.getElementById("pcard-" + currentId) : null;
-    if (!card) return;
-    try { card.scrollIntoView({ block: "center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); } catch (e) {}
-    if (openStageId !== currentId) card.click();
-  }
   function chooseKey(stage, key) {
     const t = selectedType;
     if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
@@ -986,9 +979,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
       <PearlPath lang={lang} title={lc.navPath} night={night} toggle={toggle} parents={parents}
-        stage={currentStage && { title: tr(currentStage.title, lang), subtitle: currentStage.subtitle ? tr(currentStage.subtitle, lang) : "" }}
-        number={cardNo[currentId]} done={PATHWAY.filter(st => pathDone.has(st.id)).length} total={PATHWAY.length}
-        resume={continueHere}/>
+        done={PATHWAY.filter(st => pathDone.has(st.id)).length} total={PATHWAY.length}/>
       {top}
 
       {groups.map((g, gi) => {

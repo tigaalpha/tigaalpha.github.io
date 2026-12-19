@@ -1,5 +1,5 @@
 import React from "react";
-import { House as HomeIcon, Sun, Moon, Play, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
+import { House as HomeIcon, Sun, Moon, Lock, UserRound, Route, Piano, Music, Trophy, Gamepad2 } from "lucide-react";
 import { pickT } from "./lang-extra";
 import "./aurora.css";
 import "./rose-pearl.css";
@@ -72,10 +72,8 @@ export function RoomHero({page,studioView,lang,lc,level,night,toggle,home}) {
   </aside>;
 }
 
-// The lesson card stays in the same scroll container as the course.
-// The caller supplies the existing stage action, including unlock rules.
-export function PearlPath({lang, title, night, toggle, parents, stage, number, done, total, resume}) {
-  const [, level, play, path, , , , , parent, completed] = (messages[lang] || messages.en).split("|");
+export function PearlPath({lang, title, night, toggle, parents, done, total}) {
+  const [, , , path, , , , , parent, completed] = (messages[lang] || messages.en).split("|");
   return <section className="pearl-path" aria-label={title || path}>
     <div className="pearl-scene" aria-hidden="true" />
     <div className="pearl-heading">
@@ -84,14 +82,6 @@ export function PearlPath({lang, title, night, toggle, parents, stage, number, d
       <button type="button" onClick={toggle} aria-label={themeLabel(lang)} aria-pressed={night}>
         {night ? <Sun size={20}/> : <Moon size={20}/>}
       </button>
-    </div>
-    <div className="pearl-lesson">
-      {stage ? <>
-        <small>{level} {String(number).padStart(2,"0")}</small>
-        <h2>{stage.title}</h2>
-        {stage.subtitle && <p>{stage.subtitle}</p>}
-        <button type="button" onClick={resume}><Play size={16} fill="currentColor"/>{play}</button>
-      </> : <><Trophy size={34}/><h2>{completed} {done} / {total}</h2></>}
     </div>
   </section>;
 }

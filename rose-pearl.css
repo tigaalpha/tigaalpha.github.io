@@ -1,31 +1,29 @@
 /* The piano and the three studio illustrations share one WebP. */
 #root .tg {
-  --skywash:radial-gradient(ellipse at 96% 14%,var(--haze),transparent 48%),
+  --skywash:var(--pearl-sky);
+  --pearl-sky:
+    radial-gradient(ellipse at 96% 14%,var(--haze),transparent 48%),
     radial-gradient(ellipse at 0 85%,var(--glint),transparent 48%),
     radial-gradient(ellipse at 97% 105%,var(--rose-wash),transparent 55%),var(--bg);
 }
+html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#ffffff26),var(--pearl-sky)}
 #root .tg[data-screen=pathway]{padding-inline-start:0}
 #root .tg[data-screen=pathway]>.pathpage{padding-top:0;scroll-padding-block:15px 54px}
 .pearl-path{position:relative;isolation:isolate;display:grid;justify-items:center;text-align:center;padding:8px 17px 18px;max-width:1080px;margin:auto;color:var(--text)}
 .pearl-heading{display:grid;align-items:center;gap:10px;grid-template-columns:44px 1fr 44px;width:100%;position:relative}
 .pearl-heading h1{font:600 clamp(20px,5.7vw,28px)/1.3 var(--f-app);margin:0;text-wrap:balance}
 .pearl-path small{font:500 12px/1.5 var(--f-app);color:var(--muted)}
-.pearl-heading button,.pearl-lesson button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;font:500 16px var(--f-app);border-radius:28px;min-height:44px}
+.pearl-heading button{display:flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;font:500 16px var(--f-app);border-radius:28px;min-height:44px}
 .pearl-heading button{color:var(--text);border:1px solid var(--rim);background:var(--glass);box-shadow:var(--sh1)}
 .pearl-scene{grid-row:2;width:min(100vw,44dvh,425px);aspect-ratio:1;z-index:-1;pointer-events:none;
-  margin:-10% 0 -20%;background:var(--crystal) 100% 0 / 304% 204%;
+  margin:-10% 0 -9%;background:var(--crystal) 100% 0 / 304% 204%;
   mask-image:radial-gradient(ellipse 53% 50%,#000 63%,transparent 98%)}
-.pearl-lesson{width:100%;max-width:500px;box-sizing:border-box;border-radius:28px;padding:15px 19px 18px;background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2);backdrop-filter:blur(22px) saturate(125%);-webkit-backdrop-filter:blur(22px) saturate(125%)}
-.pearl-lesson h2{font:600 clamp(20px,5.6vw,27px)/1.35 var(--f-app);margin:3px 0;text-wrap:balance}
-.pearl-lesson p{font:400 14px/1.48 var(--f-app);margin:3px 0;color:var(--text2);text-wrap:balance}
-.pearl-lesson button{margin-top:14px;background:var(--clay-btn);border:1px solid var(--clay-ln);width:100%;color:white;min-height:49px;box-shadow:inset 0 1px #fff4,0 6px 14px #71332524}
-.pearl-lesson button:active{transform:scale(.98)}
 #root .tg .hdr{background:transparent;border:none;box-shadow:none;min-height:60px}
 #root .tg .hdr .lmark-tx{font:800 14px/1 Arial,sans-serif;letter-spacing:-.035em;color:var(--text)}
 #root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
 #root .tg[data-room] .hdr .hdrgo{display:none}
 #root .tg .hdr :is(.flagbtn,.guestloginpill,.shopbtn){background:var(--glass);border:1px solid var(--rim);border-radius:26px;color:var(--clay-ink);box-shadow:var(--sh1)}
-#root .tg :is(.room-dock,.room-hero,.pearl-lesson,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
+#root .tg :is(.room-dock,.room-hero,.drawer-tools button,.flagbtn,.setbtn:not(.on,.active,.danger)){
   background:var(--glass);border:1px solid var(--rim);box-shadow:inset 0 1px var(--shine-line),var(--sh2)
 }
 #root .tg .room-dock{border-radius:34px;padding:6px;width:min(94%,820px);margin-bottom:max(10px,env(safe-area-inset-bottom));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
@@ -42,10 +40,9 @@
 #root .tg[data-screen=coach] .room-art{background-position:100% 100%}
 #root .tg .room-actions button{background:var(--mist);color:var(--text);border-color:var(--rim)}
 @media(min-width:700px),(max-height:520px) and (min-width:500px){
-  .pearl-path{grid-template-columns:42% 1fr;grid-template-rows:auto 1fr;align-items:center;gap:14px;padding:18px 4% 22px}
+  .pearl-path{grid-template-columns:42% 1fr;grid-template-rows:auto;align-items:center;gap:14px;padding:18px 4% 22px}
   .pearl-heading{grid-area:1/2;max-width:500px}
-  .pearl-scene{grid-area:1/1/3/2;width:min(110%,380px);margin:-11% 0}
-  .pearl-lesson{grid-area:2/2}
+  .pearl-scene{grid-area:1/1/2/2;width:min(110%,380px);margin:-11% 0}
 }
 @media(max-width:390px){
   #root .tg .hdr .lmark-tx{font-size:12px}
@@ -54,14 +51,12 @@
 }
 @media(max-width:699px){
   .pearl-path{grid-template-columns:minmax(0,1fr);overflow:hidden}
-  .pearl-scene{margin-block:-4dvh -8dvh}
+  .pearl-scene{margin-block:-4dvh -3dvh}
 }
 @media(max-height:520px) and (min-width:500px){
   .pearl-path{grid-template-columns:33% 1fr;gap:6px;padding:4px 4% 10px}
   .pearl-scene{margin:0;width:min(100%,210px)}
-  .pearl-heading h1,.pearl-lesson h2{font-size:18px}
-  .pearl-lesson{padding:6px 12px}
-  .pearl-lesson button{min-height:40px;margin-top:5px}
+  .pearl-heading h1{font-size:18px}
   #root .tg .hdr{min-height:44px}
 }
 
@@ -134,13 +129,12 @@
   #root .tg[data-room] .room-dock svg{width:17px}
 }
 @media(max-width:699px) and (orientation:portrait){
-  .pearl-scene{width:min(99vw,43dvh);margin-block:-4dvh -10dvh}
+  .pearl-scene{width:min(99vw,43dvh);margin-block:-4dvh -3dvh}
   #root .tg .hdr{min-height:55px}
-  .pearl-lesson{padding:12px 16px 15px}
 }
 @media(prefers-reduced-transparency:reduce){
   #root .tg{--glass:var(--card);--mist:var(--card)}
-  #root .tg :is(.pearl-lesson,.room-dock,.room-actions button){backdrop-filter:none}
+  #root .tg :is(.room-dock,.room-actions button){backdrop-filter:none}
 }
 #root .tg :is(.heatgrid,.pd-stats){padding:8px;border-radius:16px;background:var(--glass)}
 #root .tg .heatgrid{max-width:240px;margin:10px auto;gap:5px}
