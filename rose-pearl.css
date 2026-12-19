@@ -130,9 +130,8 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 .shopstage-fig .alpha-model[data-ready=true]+svg.ca{visibility:hidden}
 .shopstage .model-switch{position:absolute;inset-inline-start:10px;top:10px;z-index:9}
 .mdv-body .robot-view-toggle{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:40px;min-width:86px;padding:6px 16px;margin-bottom:8px;border-radius:24px;border:1px solid var(--rim);background:var(--clay-btn);color:white;font:600 14px/1.2 var(--f-app);cursor:pointer;box-shadow:var(--sh1)}
-.tg .group-fold,.tg .lesson-jump{font:inherit;color:var(--clay-ink);font-weight:600;border:0;background:transparent;cursor:pointer;min-height:44px;text-align:start}
+.tg .group-fold{font:inherit;color:var(--clay-ink);font-weight:600;border:0;background:transparent;cursor:pointer;min-height:44px;text-align:start}
 .tg .group-fold{display:flex;align-items:center;gap:8px;padding:0;width:100%}
-.tg .lesson-jump{padding:6px 14px;text-wrap:balance}
 .tg .pgroup:has(.pgrid[hidden]){padding-block:4px}
 .tg .pgrid[hidden]{display:none!important}
 .tg .week-compare{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}

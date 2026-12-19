@@ -736,8 +736,11 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
-  const [expandedGroups, setExpandedGroups] = useState({});
-  const currentGroup = groups.find(g => STAGES_BY_GROUP[g.id]?.some(st => st.id === currentId));
+  const [expandedGroups, setExpandedGroups] = useState(() => {
+    // Only an explicit lesson link or Change key should open a section on arrival.
+    const target = initialOpenStageId && groups.find(g => STAGES_BY_GROUP[g.id]?.some(st => st.id === initialOpenStageId));
+    return target ? { [target.id]: true } : {};
+  });
   function chooseKey(stage, key) {
     const t = selectedType;
     if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
@@ -984,14 +987,6 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
       {top}
-      {currentGroup && ((currentGroup !== groups[0] && !initialOpenStageId) || expandedGroups[currentGroup.id] === false) &&
-        <button type="button" className="lesson-jump" onClick={()=>{
-          setExpandedGroups(prev=>({...prev,[currentGroup.id]:true}));
-          requestAnimationFrame(()=>{
-            const card = document.getElementById("pcard-"+currentId);
-            if (card) { card.focus({preventScroll:true}); card.scrollIntoView({block:"center"}); }
-          });
-        }}>{lc.pathHere} · {tr(currentStage.title,lang)} ↓</button>}
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
         const cells = groupCells(g.id);
@@ -999,9 +994,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
-        const complete = stages.length > 0 && stages.length === nDone;
-        const folded = expandedGroups[g.id] === false ||
-          (complete && expandedGroups[g.id] == null && !!currentId && !openStage && !cells.some(c=>c.id === progPickId));
+        const folded = !expandedGroups[g.id];
         return (
           <Fragment key={g.id}>
           <section className="pgroup pisland" style={{ "--gc": gc }}>
@@ -12521,6 +12514,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // Which Pathway topic is currently being studied on the Sensei page, so a
   // "back" button can jump straight to that topic's key picker re-opened —
   // instead of the ☰ menu → Pathway → find-the-card-again round trip.
+  const [pathTarget, setPathTarget] = useState(null);
+  useEffect(() => { if (page !== "pathway" && pathTarget) setPathTarget(null); }, [page, pathTarget]);
   const [activeStageId, setActiveStageId] = useState(null);
   const [activeStageType, setActiveStageType] = useState(null); // chosen chord/interval type, if any — lets "Change Key" reopen straight at the key picker
 
@@ -12935,7 +12930,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (!cell) return;
     playUi("click"); logUsage("nav", "practice-next-" + cell.id);
     exitPractice(); clearSeq();
-    if (cell.kind === "stage") { setActiveStageId(cell.id); setActiveStageType(null); setPage("pathway"); }
+    if (cell.kind === "stage") { setPathTarget(cell.id); setActiveStageId(cell.id); setActiveStageType(null); setPage("pathway"); }
     else if (cell.pc.cat === "chords-major" || cell.pc.cat === "chords-minor") learnProgression(cell.pc, 4, null);
     else { setSongsCat(cell.pc.cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }
   }
@@ -14278,7 +14273,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
-          initialOpenStageId={activeStageId} initialSelectedType={activeStageType} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
+          initialOpenStageId={pathTarget} initialSelectedType={pathTarget ? activeStageType : null} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
       )}
 
       {/* ─── PAGE: CHALLENGING (certificates + Group Boss Challenges) ─── */}
@@ -14463,7 +14458,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       )}
 
       {/* ─── PAGE: SENSEI (default) ─── */}
-      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) setPage("pathway"); else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} seqNotes={seqNotes} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); setDisplaySpelling(null); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
+      {page === "sensei" && <div className="sensei-scroll"><SenseiView scaleSeq={teacherScaleSeq()} onScalePractice={startScaleRound} guideReady={typeof practiceGuide === "string"} onPlayBeat={progBeatSong() ? playProgBeat : null} chatHistory={{ count: threads.length, onHistory: () => { playUi("click"); setHistoryOpen(true); }, onNew: () => { playUi("click"); newChat(); } }} lang={lang} activeStageId={activeStageId} setPage={setPage} onBack={() => { playUi("click"); if (activeStageId) { setPathTarget(activeStageId); setPage("pathway"); } else setPage(pageTrackRef.current && pageTrackRef.current !== "sensei" ? pageTrackRef.current : "pathway"); }} recommendNext={recommendNext} pianoOct={pianoOct} setPianoOct={setPianoOct} seqNotes={seqNotes} replayLast={replayLast} seqIsChord={seqIsChord} chordStyle={chordStyle} toggleChordStyle={toggleChordStyle} litNote={litNote} litSet={litSet} fingerMap={fingerMap} handleMainKey={handleMainKey} recording={recording} toggleRecord={toggleRecord} hasSeq={hasSeq} togglePlayPause={togglePlayPause} seqPlaying={seqPlaying} hasClip={hasClip} playingClip={playingClip} playClip={playClip} critiqueRecording={critiqueRecording} fingerChart={fingerChart} hand={hand} setHand={setHand} startPractice={startPractice} startOctavePractice={startOctavePractice} stopDemo={clearSeq} msgs={msgs} activeSpk={activeSpk} setActiveSpk={setActiveSpk} playSequence={playSequence} loading={loading} slow={slow} endRef={endRef} input={input} setInput={setInput} send={send} retryLast={retryLast} setModal={setModal} chatStarters={chatStarters} onStarterTap={readChapter} chatNote={chatNote} chatNoteOut={chatLeft === 0} onMore={chatBusy ? null : askMore} speakMode={speakMode} onSpeakLocked={onSpeakLocked} onMark={markUnderstood} onGoStep={handleCoachNavigate} chatProg={chatProg} todayPlan={todayPlan} todayTags={by(TODAY_TAGS, lang)} onTodayOpen={() => { playUi("click"); logUsage("nav", "studio-today"); setPage("today"); }} resumeCard={resumeCard} onResumeDrill={(d) => { playUi("click"); logUsage("practice", "resume-drill"); setDisplaySpelling(null); replayDrill(d); }} missCard={missCard} sessionDone={sessionDone} /></div>}
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
