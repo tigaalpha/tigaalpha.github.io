@@ -127,7 +127,7 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 
 .shopstage-fig .alpha-model{position:absolute;left:50%;transform:translateX(-50%);height:110%;bottom:-4%;aspect-ratio:1;pointer-events:none!important}
 .shopstage-fig .alpha-model canvas{display:block;width:100%;height:100%}
-.shopstage-fig .alpha-model[data-ready=true]+svg.ca{visibility:hidden}
+.shopstage-fig .alpha-model[data-view]:not([data-view=gear])+svg.ca{visibility:hidden!important;transition:none!important}
 .shopstage .model-switch{position:absolute;inset-inline-start:10px;top:10px;z-index:9}
 .mdv-body .robot-view-toggle{display:inline-flex;align-items:center;justify-content:center;white-space:nowrap;min-height:40px;min-width:86px;padding:6px 16px;margin-bottom:8px;border-radius:24px;border:1px solid var(--rim);background:var(--clay-btn);color:white;font:600 14px/1.2 var(--f-app);cursor:pointer;box-shadow:var(--sh1)}
 .tg .group-fold{font:inherit;color:var(--clay-ink);font-weight:600;border:0;background:transparent;cursor:pointer;min-height:44px;text-align:start}
@@ -145,3 +145,7 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 .pathpage .ghero-act {flex-wrap:wrap}
 .pathpage .ghero-act button {min-height:44px}
 .pathpage :is(button,summary):focus-visible,.family-review button:focus-visible {outline:3px solid currentColor;outline-offset:2px}
+.alpha-model[aria-busy=true]::before{content:"";position:absolute;inset:0;margin:auto;width:30px;height:30px;border-radius:50%;border:3px solid #54d9eb55;border-top-color:#20bed8;animation:alpha-wait .85s linear infinite}
+@keyframes alpha-wait{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.alpha-model[aria-busy=true]::before{animation:none}}
+.alpha-model .alpha-retry{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:auto;min-height:44px;border-radius:22px;background:#102a42;color:white;border:1px solid #62e4f3;padding:8px 16px;cursor:pointer}

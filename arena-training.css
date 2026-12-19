@@ -94,7 +94,12 @@
 .alpha-model canvas{display:block;width:100%;height:100%}
 .alpha-model[data-ready=true]{pointer-events:auto;cursor:grab}
 .alpha-model[data-ready=true]:active{cursor:grabbing}
-.alpha-model[data-ready=true]+svg.ca{visibility:hidden}
+.alpha-model[data-view]:not([data-view=gear])+svg.ca{visibility:hidden!important;transition:none!important}
 #root .pvplobby3 .alpha-switch{position:absolute;top:5%;left:calc(50% + 12vh);z-index:4;pointer-events:auto;border-radius:50%;height:36px;width:36px;background:#0d2946df;color:white;box-shadow:0 2px 10px #1b375555;border:1px solid #9bebff;cursor:pointer;font:bold 16px system-ui}
 @media (orientation:portrait){#root .pvplobby3 .alpha-switch{left:calc(50% + 13vw);top:-6%}.alpha-model{max-width:46vw;height:103%;bottom:-2%}}
 @media (orientation:landscape) and (max-height:560px){#root .pvplobby3 .alpha-switch{left:calc(50% + 12vw)}}
+.pvpfighter .alpha-fighter{position:relative;height:100%;aspect-ratio:.42;pointer-events:none}
+.pvpfighter .alpha-fighter .alpha-model{height:109%;bottom:-4%;max-width:none;pointer-events:none}
+.alpha-fighter .alpha-item{position:absolute;z-index:2;transform:translate(-50%,-50%);width:24%;height:auto;overflow:visible}
+.alpha-fighter .alpha-item.weapon{width:45%}
+.alpha-fighter .alpha-item.accessory{width:17%}

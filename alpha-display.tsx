@@ -2,13 +2,16 @@ import {useEffect, useRef, useState} from "react";
 import { MODEL_BUILD, MODEL_RIG, MODEL_SKIN } from "./cyber-avatar";
 import {pickT} from "./lang-extra";
 
-// Retain the original layered avatar for equipment, accessibility and WebGL fallback.
-export function AlphaDisplay({model,glow,accent,armorA,armorB,lang,high,children,previewYaw=undefined}) {
+// The layered avatar sizes the stage but is visible only in the explicit gear view.
+export function AlphaDisplay({model,glow,accent,armorA,armorB,lang,high=false,children=null,battle=false,pose="idle",held=null,hat=null,acc=null,previewYaw=undefined}) {
   const mount=useRef<HTMLDivElement>(null);
   const [mode,choose]=useState<"armor"|"gear"|"fallback">("armor");
   const [ready,setReady]=useState(false);
   const rotation=useRef(.32);
   if(previewYaw!=null) rotation.current=previewYaw*Math.PI/180;
+  const action=useRef(pose);
+  action.current=pose;
+  const weapon=useRef<SVGSVGElement>(null), helmet=useRef<SVGSVGElement>(null), accessory=useRef<SVGSVGElement>(null);
   const drag=useRef<number|null>(null);
   useEffect(()=>{
     const host=mount.current;
@@ -56,31 +59,52 @@ export function AlphaDisplay({model,glow,accent,armorA,armorB,lang,high,children
         canvas.removeEventListener("webglcontextlost",fail);canvas.remove();
         env.dispose();rig.dispose();renderer.dispose();
       };
+      const point=new T.Vector3();
+      function anchor(el,bone,x,y,z){
+        if(!el)return;
+        point.set(x,y,z).applyMatrix4(bone.matrixWorld).project(camera);
+        el.style.left=(50+50*point.x)+"%";
+        el.style.top=(50-50*point.y)+"%";
+      }
       const draw=(now:number)=>{
         if(stopped) return;
         frame=requestAnimationFrame(draw);
         if(!visible || document.hidden || now-prev<(drag.current!==null?16:high?32:49))return;
         const elapsed=now-prev;prev=now;
         if(elapsed>125 && elapsed<500) slow++; else slow=Math.max(0,slow-1);
-        if(slow>25) {fail();return;}
+        if(slow>25 && renderer.getPixelRatio()>1) {renderer.setPixelRatio(1);size();slow=0;}
         const time=reduced.matches?0:now*.001;
-        rig.update(time);
+        rig.update(time,action.current,rotation.current<0?-1:1,battle?1-Math.exp(-elapsed/42):1);
         yaw += Math.atan2(Math.sin(rotation.current-yaw),Math.cos(rotation.current-yaw))*(reduced.matches ? 1 : 1-Math.exp(-elapsed/47));
         rig.root.rotation.y=yaw+.09*Math.sin(time*.86);
         renderer.render(scene,camera);
+        if(battle){
+          anchor(weapon.current,rig.wrist,-5,-47,14);
+          anchor(helmet.current,rig.head,0,hat?.at==="face"?33:64,19);
+          anchor(accessory.current,rig.spine,-32,acc?.at==="hip"?0:56,14);
+        }
       };
       draw(performance.now());setReady(true);
     }).catch(fail);
     return ()=>{stopped=true;dispose();setReady(false)};
-  },[mode,model,glow,accent,armorA,armorB,high]);
+  },[mode,model,glow,accent,armorA,armorB,high,battle,hat?.at,acc?.at]);
   const active=ready && mode==="armor";
   return <>
-    <div ref={mount} className="alpha-model" data-ready={active}
+    <div ref={mount} className="alpha-model" data-pose={pose} data-model={model} data-ready={active} data-view={mode} aria-busy={mode==="armor" && !ready}
       onPointerDown={e=>{drag.current=e.clientX;e.currentTarget.setPointerCapture(e.pointerId)}}
       onPointerMove={e=>{if(drag.current!==null){rotation.current+=(e.clientX-drag.current)*.022;drag.current=e.clientX}}}
-      onLostPointerCapture={()=>{drag.current=null}}/>
+      onLostPointerCapture={()=>{drag.current=null}}>
+      {battle && active && <>
+        {held && <svg ref={weapon} className="alpha-item weapon" viewBox="0 0 64 64"><g transform={`translate(32 32) rotate(${(pose==="ready"?-52:-12)-(held.ax??-90)}) translate(${-(held.g?.[0]??32)} ${-(held.g?.[1]??44)})`}>{held.node}</g></svg>}
+        {hat && <svg ref={helmet} className="alpha-item helmet" viewBox="0 0 64 64">{hat.node}</svg>}
+        {acc && <svg ref={accessory} className="alpha-item accessory" viewBox="0 0 64 64">{acc.node}</svg>}
+      </>}
+      {mode==="fallback" && <button type="button" className="alpha-retry" onClick={()=>choose("armor")}>
+        {pickT(lang,"โหลดโมเดล 3D อีกครั้ง","Retry 3D model","重新加载 3D 模型")}
+      </button>}
+    </div>
     {children}
-    {previewYaw==null && mode!=="fallback" && <button className="alpha-switch" type="button"
+    {previewYaw==null && (active || mode==="gear") && <button className="alpha-switch" type="button"
       aria-label={pickT(lang,"สลับภาพหุ่นและชุดอุปกรณ์","Switch robot and equipment view","切换机甲和装备视图")}
       onClick={()=>choose(mode==="armor"?"gear":"armor")}>{active?"⚙":"3D"}</button>}
   </>;

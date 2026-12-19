@@ -101,7 +101,12 @@ export function createAlphaMecha(model: string, glow: string, accent: string, ar
   legs.plate(navy,17,40,[[-32,150],[32,150],[30,131],[12,115],[-12,115],[-30,131]],3);
   legs.plate(steel,24,9,[[-23,148],[23,148],[14,128],[0,120],[-14,128]],2);
   legs.plate(trim,27,5,[[-12,145],[12,145],[0,132]],1);
+  legs.finish();
+  const hips:THREE.Group[]=[];
   for(const side of [-1,1]){
+    const hip=joint(frame,"Hip",side*25,130,0);
+    hips.push(hip);
+    const legs=batch(hip);
     const armor=(c:Paint,z:number,d:number,p:XY[],rise=1)=>legs.plate(c,z,d,p,rise,side);
     // Two-piece boots, toe guards and insulated soles.
     armor(black,36,58,[[12,0],[55,0],[55,9],[44,19],[18,19],[12,10]]);
@@ -126,8 +131,8 @@ export function createAlphaMecha(model: string, glow: string, accent: string, ar
     armor(navy,24,7,[[12,132],[28,123],[32,101],[25,106]],2);
     armor(shell,24,38,[[22,147],[40,148],[50,124],[42,110],[28,118]],3);
     armor(trim,28,6,[[28,128],[47,123],[43,118],[30,122]]);
+    legs.finish();
   }
-  legs.finish();
   const spine=joint(frame,"Upper chassis",0,145,0);
   const chest=batch(spine);
   chest.plate(navy,20,47,[[-25,143],[25,143],[45,194],[48,218],[32,234],[-32,234],[-48,218],[-45,194]],3);
@@ -264,22 +269,32 @@ export function createAlphaMecha(model: string, glow: string, accent: string, ar
     fore.finish();
   }
 
-  function update(seconds:number){
+  function update(seconds:number,pose="idle",direction=1,blend=1){
+    const kick=/^(kick|front|sweep|round)$/.test(pose);
+    const strike=/^(attack|jab|hook|upper|shoot|beam|throw)$/.test(pose);
+    const guard=pose==="guard", hit=pose==="hit", down=pose==="down";
+    const ease=(a:number,b:number)=>a+(b-a)*blend;
+    hips.forEach((h,i)=>{
+      const lead=(i===0?-1:1)===direction;
+      h.rotation.x=ease(h.rotation.x,kick&&lead?(pose==="sweep"?-.84:-1.45):down?-.92:0);
+    });
+    spine.rotation.x=ease(spine.rotation.x,down?.76:hit?-.39:kick?-.22:guard?.23:strike?.15:0);
     const breath=Math.sin(seconds*2.1);
     spine.position.y=145+breath*.85;
-    spine.rotation.y=.035*Math.sin(seconds*.97);
+    spine.rotation.y=ease(spine.rotation.y,.035*Math.sin(seconds*.97)+direction*(strike?.48:pose==="wind"?-.44:0));
     head.rotation.y=.12*Math.sin(seconds*.93+.4);
     head.rotation.x=.025*Math.sin(seconds*1.7);
     for(const {side,upper,lower} of arms){
       upper.rotation.z=side*(.025+breath*.018);
-      upper.rotation.x=side*.085+.02*breath;
-      lower.rotation.x=-.27-.08*side+.032*Math.sin(seconds*1.7+side);
+      const punch=strike && (side===-direction || pose==="beam");
+      upper.rotation.x=ease(upper.rotation.x,punch?(pose==="upper"?-1.7:-1.32):guard?-.55:pose==="win"?-2.38:pose==="wind"?.58:side*.085+.02*breath);
+      lower.rotation.x=ease(lower.rotation.x,guard?-1.86:punch?(pose==="hook"?-.84:-.2):pose==="ready"?-.69:-.27-.08*side+.032*Math.sin(seconds*1.7+side));
       lower.rotation.z=-side*.055;
     }
     light.color.setScalar(.93+.07*breath);
   }
   update(0);
-  return { root, update, dispose() {
+  return { root, update, head, wrist:arms[0].lower, spine, dispose() {
     for(const geo of parts) geo.dispose();
     enamel.dispose(); light.dispose();
   }};

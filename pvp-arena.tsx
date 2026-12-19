@@ -56,19 +56,9 @@ import { SpaceStage, wantsRoom, prefetchSpace, isLowEnd } from "./space-stage";
    itself (__ART__, fingerprinted at build time), model, pose, turn, colours
    and gear — so a picture is only ever reused for exactly what it shows. */
 const ART_KEY = typeof __ART__ !== "undefined" ? __ART__ : "dev";
-const BOT_VB = "-20 -16 160 416", PET_VB = "-12 -18 144 156";
-/* every pose and turn a fight puts a fighter in, the most seen first: the
-   stance, a lunge, taking a hit, a kick, each strike's recovery once the
-   lunge has ended, the specials, and the last word */
-const FIGHT_SHOTS = [["ready", 26], ["attack", 42], ["hit", 14], ["kick", 42], ["attack", 26], ["kick", 26],
-  ["shoot", 26], ["beam", 26], ["throw", 26], ["win", 26], ["down", 26],
-  // the wider strike set (poses in cyber-avatar.tsx); a missing picture just falls back to the live drawing
-  ["wind", 26], ["jab", 42], ["hook", 42], ["upper", 42], ["front", 42], ["round", 42], ["sweep", 42],
-  ["jab", 26], ["hook", 26], ["upper", 26], ["front", 26], ["round", 26], ["sweep", 26]];
+const PET_VB = "-12 -18 144 156";
 const gearSig = (gear) => (gear || []).filter(g => g && g.id && /^(wpn|hat|acc|out)-/.test(String(g.id)))
   .map(g => `${g.id}:${g.art}:${(g.sw || []).join(",")}`).sort().join("~");
-const meKey = (me, pose, yaw, glow, accent, gsig) => `${ART_KEY}|plate2|me|${me}|${pose}|${yaw}|${glow}|${accent}|${gsig}`;
-const opKey = (model, pose, yaw) => `${ART_KEY}|plate2|op|${model}|${pose}|${yaw}`;
 const petKey = (species, lv, sad) => `${ART_KEY}|pet2|${species}|${lv}|${sad ? 1 : 0}`;
 import { AnswerReveal } from "./note-reveal";
 import { FpvVisor, FpvFightHands } from "./fpv";
@@ -1362,10 +1352,6 @@ export const PvpPage = memo(function PvpPage({
       if (squadUsed !== "bot" && petNow) {
         const sad = petNow.mood < 35, sp0 = petNow.species;
         jobs.push({ key: petKey(sp0, petLvNow, sad), kind: "pet", el: () => <PetArt species={sp0} level={petLvNow} mood={sad ? 20 : 80} /> });
-      }
-      if (squadUsed !== "pet") for (const [pose, yaw] of FIGHT_SHOTS) {
-        jobs.push({ key: meKey(me, pose, yaw, colorway.glow, colorway.accent, lobbyGearSig), kind: "bot",
-          el: () => <Bot model={me} yaw={yaw} pose={pose} {...colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} /> });
       }
       prepareFigures(jobs);
     }, 1200);
@@ -2674,7 +2660,7 @@ const X_MIN = 0.08, X_MAX = 0.92, GAP_MIN = 0.16;
 
 // two full-body SVGs re-rendering on every HP tick would be the whole frame
 // budget; they only actually change when a pose or an angle does
-const Bot = memo(CyberAvatar);
+
 
 const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, myRank: myRankIn, tier, oppKind, oppName, onDone, onBack, playUi, initHpFrac = 1, sp = null, colorway = null, practice = false, objectives = [], squad = "both" }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -2804,30 +2790,13 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     [myHat && myHat.id]);
   const accGear = useMemo(() => (myAcc ? { at: accMountOf(myAcc.art), node: <ItemArt art={myAcc.art} sw={myAcc.sw} size={64} /> } : null),
     [myAcc && myAcc.id]);
-  /* the stills this fight will show (see PICS), queued the moment it opens:
-     each one is made in an idle moment and a pose that is not ready yet is
-     simply drawn live, as every pose used to be */
-  const gsig = gearSig(gear);
   const petLv = petPic ? petLevel(petPic.bond).lv : 1;
-  const meShot = (pose, yaw) => ({ key: meKey(me, pose, yaw, myGlow, myAccent, gsig), kind: "bot",
-    el: () => <Bot model={me} yaw={yaw} pose={pose} glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} /> });
-  const opShot = (pose, yaw) => ({ key: opKey(oppModel, pose, yaw), kind: "bot",
-    el: () => <Bot model={oppModel} yaw={yaw} pose={pose} mirror glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e" /> });
   const petShot = (sad) => ({ key: petKey(petPic ? petPic.species : "", petLv, sad), kind: "pet",
     el: () => <PetArt species={petPic.species} level={petLv} mood={sad ? 20 : 80} /> });
   useEffect(() => {
     if (!PICS) return;
-    /* the opponent is the one side the lobby could not draw: its six most seen
-       poses go first, and the intro does not wait for a quiet page (nobody is
-       touching the screen while FIGHT! is announced) — otherwise the fight
-       starts on ~1,400 live SVG nodes and the pictures are made mid-round */
-    const jobs = [];
-    FIGHT_SHOTS.slice(0, 6).forEach(([pose, yaw]) => jobs.push(opShot(pose, -yaw)));
-    if (petPic) jobs.push(petShot(petPic.mood < 35));
-    FIGHT_SHOTS.forEach(([pose, yaw], i) => {
-      if (!petOnly) jobs.push(meShot(pose, yaw));
-      if (i >= 6) jobs.push(opShot(pose, -yaw));
-    });
+    if (!petPic) return;
+    const jobs = [petShot(petPic.mood < 35)];
     figuresEager(4500);
     prepareFigures(jobs, true);
     // whatever the fight left paused, the pages after it may carry on
@@ -4809,9 +4778,11 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             ) : (
               (() => {
                 const y = lunge === "me" ? 42 : myPose === "hit" ? 14 : 26;
-                const live = <Bot model={me} yaw={y} pose={myPose}
-                  glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} />;
-                return PICS ? <FigurePic fkey={meShot(myPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+                return <div className="alpha-fighter">
+                  <AlphaDisplay battle lang={lang} model={me} previewYaw={y} pose={guarding?"guard":myPose}
+                    glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB}
+                    held={heldGear} hat={hatGear} acc={accGear}/>
+                </div>;
               })()
             )}
             {/* ── the thing you actually paid for ──
@@ -4855,9 +4826,10 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           <div className="pvpfighter-in">
           {(() => {
             const y = lunge === "op" ? -42 : opPose === "hit" ? -14 : -26;
-            const live = <Bot model={oppModel} yaw={y} pose={opPose} mirror
-              glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e" />;
-            return PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+            return <div className="alpha-fighter">
+              <AlphaDisplay battle lang={lang} model={oppModel} previewYaw={y} pose={botGuard?"guard":opPose}
+                glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e"/>
+            </div>;
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}
           {/* the wind-up has to be READABLE or blocking is a coin flip */}
