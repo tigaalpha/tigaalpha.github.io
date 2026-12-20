@@ -1,3 +1,4 @@
+import { machined } from "./redline-geometry";
 /* The colony's buildings as real 3D (owner, 2026-10-17: "use three.js so the graphics are prettier").
    An orthographic three.js layer lies over the 2D backdrop (sky, skyline, terrain) and draws ONLY the buildings, with lights, soft shadows,
    glass and lit windows. The camera is set so a plot lands exactly where the 2D projection `ptW` puts it (2:1 isometric, 30 degree
@@ -48,7 +49,7 @@ export function createColony3D(host: HTMLElement): Col3D | null {
   const rust = () => mk("rust", () => std(0xc2653a, 0.65, 0.1)), glass = () => mk("glass", () => new THREE.MeshPhysicalMaterial({ color: 0xaee4ff, roughness: 0.08, metalness: 0, transmission: 0.0, transparent: true, opacity: 0.45, clearcoat: 1, side: THREE.DoubleSide }));
   const solar = () => mk("solar", () => std(0x1b3f86, 0.25, 0.6, { emissive: 0x0a1c44, emissiveIntensity: 0.35 })), green = () => mk("green", () => std(0x4fae5a, 0.8, 0)), glow = (c: number) => mk("glow" + c, () => new THREE.MeshBasicMaterial({ color: c }));
   const shadowed = (m: THREE.Mesh) => { m.castShadow = true; m.receiveShadow = true; return m; };
-  const box = (w: number, h: number, d: number, mat: THREE.Material, y = 0, x = 0, z = 0) => { const m = shadowed(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat)); m.position.set(x, y + h / 2, z); return m; };
+  const box = (w: number, h: number, d: number, mat: THREE.Material, y = 0, x = 0, z = 0) => { const m = shadowed(new THREE.Mesh((mat as THREE.MeshStandardMaterial).map ? new THREE.BoxGeometry(w,h,d) : machined("panel",w,h,d), mat)); m.position.set(x, y + h / 2, z); return m; };
   const cyl = (rt: number, rb: number, h: number, mat: THREE.Material, y = 0, x = 0, z = 0, seg = 20) => { const m = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat)); m.position.set(x, y + h / 2, z); return m; };
   const dome = (r: number, mat: THREE.Material, y = 0, x = 0, z = 0) => { const m = new THREE.Mesh(new THREE.SphereGeometry(r, 24, 14, 0, Math.PI * 2, 0, Math.PI / 2), mat); m.castShadow = false; m.position.set(x, y, z); return m; };
   const tower = (w: number, h: number, d: number, seed: number, era: number, y = 0, x = 0, z = 0) => {   // a block with lit windows on every side
@@ -104,7 +105,7 @@ export function createColony3D(host: HTMLElement): Col3D | null {
     if (id === "tower" || (id === "hab" && era >= 1) || id === "lab") { const top = id === "tower" ? (era === 0 ? 1.55 : era === 1 ? 2.15 : 2.85) : id === "hab" ? (era === 1 ? 1.6 : 2.3) : 0.95; const b = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff3a3a })); b.position.set(0.1, top + 0.4, 0.1); b.userData.beacon = seed; w.add(b);
       const hs = new THREE.Sprite(haloMat.clone()); hs.position.set(0, top * 0.5 + 0.05, 0); hs.scale.set(0.9 + top * 0.55, 0.9 + top * 0.8, 1); hs.userData.halo = 1; hs.visible = false; hs.renderOrder = 3; w.add(hs); }
     else if (id === "market" || id === "med" || id === "school") { const hs = new THREE.Sprite(haloMat.clone()); hs.position.set(0, 0.32, 0); hs.scale.set(1.2, 0.9, 1); hs.userData.halo = 1; hs.visible = false; hs.renderOrder = 3; w.add(hs); }
-    if (era >= 2 && (id === "hab" || id === "tower" || id === "lab")) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.1), new THREE.MeshStandardMaterial({ color: 0xbfe9ff, emissive: 0x5ab4ff, emissiveIntensity: 1.2, roughness: 0.1, metalness: 0.5 })); c.position.y = 3.3; c.userData.float = seed; w.add(c); }
+    if (era >= 2 && (id === "hab" || id === "tower" || id === "lab")) { const c = new THREE.Mesh(machined("cell",.1), new THREE.MeshStandardMaterial({ color: 0xbfe9ff, emissive: 0x5ab4ff, emissiveIntensity: 1.2, roughness: 0.1, metalness: 0.5 })); c.position.y = 3.3; c.userData.float = seed; w.add(c); }
     if (id === "reactor") w.traverse((o: any) => { if (o.material && o.material.isMeshBasicMaterial) o.userData.pulse = 1; });
     return w;
   };
@@ -114,7 +115,7 @@ export function createColony3D(host: HTMLElement): Col3D | null {
   const hash = (n: number) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
   const steam: THREE.Sprite[] = []; for (let i = 0; i < 48; i++) { const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: puffTex, transparent: true, depthWrite: false, opacity: 0 })); sp.visible = false; world.add(sp); steam.push(sp); }
   let emitters: { x: number; z: number; y: number; hot: boolean }[] = [];
-  const drones: THREE.Mesh[] = []; for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x66d0ff, emissiveIntensity: 0.9 })); d.castShadow = true; d.visible = false; world.add(d); drones.push(d); }
+  const courier = machined("drone",.105); const drones: THREE.Mesh[] = []; for (let i = 0; i < 5; i++) { const d = new THREE.Mesh(courier, new THREE.MeshStandardMaterial({ color: 0xeaf6ff, roughness:.27, metalness:.56, emissive: 0x43bbff, emissiveIntensity: .28 })); d.castShadow = true; d.visible = false; world.add(d); drones.push(d); }
   const placed = new Map<number, { key: string; g: THREE.Group }>();
   let curW = 0, curH = 0, curDpr = 0, nightK = 0, fxOn = true, fxFr = 0, fxSlow = 0, fxLast = -1;   // fxOn: the night effects (pools, halos, the painted backdrop's grade); the frame watchdog turns them off first if frames stay slow
   const cHemiSky = new THREE.Color(0xcfe0ff), cHemiSkyN = new THREE.Color(0x3b4f94), cHemiGnd = new THREE.Color(0x6a5a48), cHemiGndN = new THREE.Color(0x1a1626), cRim = new THREE.Color(0x9cc8ff), cRimN = new THREE.Color(0x7b8cff), cMoon = new THREE.Color(0xa9bcff);

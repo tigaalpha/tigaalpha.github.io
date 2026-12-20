@@ -1,3 +1,4 @@
+import { machined } from "./redline-geometry";
 import { nextWaypoint, stickAxes } from "./ra-flight-guide";
 import { PersonalBest } from "./personal-best";
 /* Robot Adventure 3D cockpit (plan 39 P4): the Adventure's ship episodes flown in first person. The rules are ra-ship.ts; this is the picture, the controls and the music-question card
@@ -97,9 +98,9 @@ export function RaShipPage({ learner="guest", lang, me, skin, adminTier = 0, def
       } catch (e) { dust = null; }
     }
     /* High (owner 2026-11-17): round soft stars, a nebula sky, a painted planet with an atmosphere and rocks with relief, from ra-cockpit-hi.ts (its own chunk, fetched only here) */
-    let hi: any = null, nRock = 0; const gRock = new THREE.IcosahedronGeometry(1, 1);
+    let hi: any = null, nRock = 0; const gRock = machined("rock");
     const M = (c: number, e = 0.5) => new THREE.MeshStandardMaterial({ color: c, emissive: c, emissiveIntensity: e, roughness: 0.4, metalness: 0.3 });
-    const gGate = new THREE.TorusGeometry(15, .68, 8, 48), gBolt = new THREE.SphereGeometry(0.55, 6, 6), gPick = new THREE.OctahedronGeometry(1.8), gRelay = new THREE.TorusGeometry(16, 1.1, 8, 32), gRing = new THREE.TorusGeometry(1, 0.06, 8, 40);
+    const gGate = high ? machined("portal",15) : new THREE.TorusGeometry(15,.68,8,48), gBolt = new THREE.SphereGeometry(0.55, 6, 6), gPick = machined("cell",1.8), gRelay = high ? machined("portal",16,16,23) : new THREE.TorusGeometry(16,1.1,8,32), gRing = new THREE.TorusGeometry(1, 0.06, 8, 40);
     const mGate = M(0x5affc8, 0.9), mGateDone = M(0x335544, 0.1), mRock = new THREE.MeshStandardMaterial({ color: 0x6a625a, roughness: 1, flatShading: true }), mFoe = M(0xff4466, 0.7), mBoss = M(0xff2288, 0.8), mBolt = M(0xffee88, 2), mEBolt = M(0xff5533, 2), mOre = M(0xffc84a, 0.9), mSol = M(0x66ccff, 0.9), mRelay = M(0xb06aff, 1.2), mRing = M(0x66ffcc, 0.8);
     // Share geometry across gates and interceptors, including the low quality path.
     const rim = new THREE.TorusGeometry(17,.38,6,48);
@@ -121,7 +122,7 @@ export function RaShipPage({ learner="guest", lang, me, skin, adminTier = 0, def
     hull.setAttribute("position",new THREE.Float32BufferAttribute(panels,3));
     hull.computeVertexNormals();
     const shell=new THREE.MeshStandardMaterial({color:0x95b7dd,metalness:.62,roughness:.27,side:THREE.DoubleSide});
-    const visor=new THREE.OctahedronGeometry(1);
+    const visor=machined("cell");
     const makeFoe=(f: Ship["foes"][number])=>{
       const body=new THREE.Mesh(hull,shell);
       const canopy=new THREE.Mesh(visor,f.boss?mBoss:mFoe);

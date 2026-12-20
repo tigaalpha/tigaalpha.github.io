@@ -1,0 +1,134 @@
+@font-face{font-family:Redline;src:url("./redline.woff2") format("woff2");font-weight:900;font-style:italic;font-display:swap}
+#root .redline{--rl:Redline,"Prompt",sans-serif;--race:url("./redline.webp");background:#0c0d15!important;overflow-y:auto!important;display:block!important;overscroll-behavior:contain}
+#root .redline .rl-stage{isolation:isolate;position:relative;overflow:hidden;height:100dvh;min-height:555px;box-sizing:border-box;padding:max(0px,env(safe-area-inset-top)) 4% max(16px,env(safe-area-inset-bottom));display:grid;grid-template-columns:41% 59%;grid-template-rows:9% 10% 19% 40% 10% 12%;color:#fff;direction:ltr;background:#0b0b12}
+.rl-road,.rl-road:after{position:absolute;inset:0;z-index:-1;pointer-events:none}
+.rl-road{background:var(--race) left center/200% 100% no-repeat}
+.rl-road:after{content:"";background:linear-gradient(#060710d9 0%,#06071070 16%,transparent 35%,#18031111 69%,#06071186 80%,#04050bd9)}
+#root .redline .rl-stage button{cursor:pointer;touch-action:manipulation;text-transform:uppercase}
+#root .redline .rl-stage button:active{filter:brightness(.82)}
+#root .redline .rl-stage button:focus-visible{outline:3px solid #41ecff;outline-offset:-4px}
+#root .redline .rl-top{position:relative!important;inset:auto!important;grid-column:1/-1;display:flex!important;align-items:center;flex-wrap:nowrap;gap:clamp(3px,1.2vw,14px);margin:0 -4.4%;padding:0 4%;background:linear-gradient(165deg,#181922ed,#050609ed)!important;border-bottom:1px solid #ffffff42;box-shadow:0 3px 12px #0009;z-index:3}
+#root .redline .rl-top :is(button,.arena-language){display:flex;align-items:center;justify-content:center;min-width:0;flex:none;position:relative;inset:auto;width:clamp(32px,9vw,45px);height:clamp(36px,9vw,45px);padding:0;background:transparent!important;color:white!important;border:0!important;box-shadow:none!important;border-radius:0!important;font:italic 900 21px/1 var(--rl)}
+#root .redline .rl-top .rl-brand{gap:6px;width:auto;margin-right:auto;text-align:left;line-height:.84;font-size:clamp(17px,5vw,27px);letter-spacing:.03em}
+.rl-brand svg{width:clamp(32px,9vw,50px)}
+#root .redline .rl-top .pvpshop-hdr{width:auto;gap:6px;padding:0 14px;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);background:linear-gradient(140deg,#ff3241,#a80018)!important;font-size:clamp(14px,4vw,20px)}
+.rl-top .pvpshop-hdr svg{display:block}
+.rl-status,.rl-tools{display:flex;align-items:center;justify-content:space-between;grid-column:1/-1;min-width:0}
+#root .redline .rl-stage .arena-quest,.rl-train,.rl-difficulty{border:1px solid #ff566a;border-radius:4px;background:linear-gradient(145deg,#1c1824,#38020e);box-shadow:inset 0 -3px #f20c31,0 2px 12px #ff143248;color:#fff;padding:0 4%;height:64%;min-height:40px;transform:skewX(-8deg);font:italic 900 clamp(15px,4.5vw,24px)/1.1 var(--rl);text-transform:uppercase}
+.arena-quest em{color:#ff5966;margin-left:5px}
+.rl-energy{width:54%;max-width:315px}
+#root .redline .rl-energy .gpbar{display:flex!important;align-items:center;position:relative!important;inset:auto!important;width:100%!important;min-width:0!important;height:auto!important;max-width:none!important;transform:skewX(-6deg);padding:5px 9px!important;border-radius:5px!important;border:1px solid #ff6a75!important;background:linear-gradient(150deg,#151525,#27030b)!important;box-shadow:0 2px 9px #f1013044!important;color:white!important}
+#root .redline .rl-energy .gpbar-main{display:flex;flex:1;flex-direction:column;min-width:0;gap:2px}
+#root .redline .rl-energy .gpbar-k{display:block;color:white;font-size:9px;letter-spacing:.1em}
+#root .redline .rl-energy :is(.gpbar-k i,.gpbar-v u){display:none}
+#root .redline .rl-energy .gpbar-ic{background:none;box-shadow:none}
+#root .redline .rl-energy .gpbar-segs b.on{background:#fff!important;box-shadow:0 0 6px 1px red}
+#root .redline .rl-energy .gpbar-v{color:white;font-size:13px}
+.rl-id{grid-area:3/1/4/3;align-self:center;justify-self:end;position:relative;transform:rotate(-7deg);text-align:right;max-width:94%;padding:0 3% 2%;background:linear-gradient(100deg,transparent,#080914eb 28%,#1a0b11ee);text-shadow:1px 2px 3px black}
+.rl-id .hx-n{display:block;color:white;font:italic 900 clamp(40px,min(13vw,7vh),90px)/1.08 var(--rl);text-transform:uppercase;letter-spacing:.01em}
+.rl-id .hx-k{font:600 clamp(9px,2.4vw,14px)/1.2 sans-serif;letter-spacing:.14em;color:#ffe7e7;text-transform:uppercase}
+.rl-id .hx-l{display:block;height:6px;transform:skewX(-24deg);background:linear-gradient(90deg,transparent,#ff102d 20% 70%,transparent 70%),repeating-linear-gradient(90deg,#ff1633 0 10px,#13101c 10px 15px)}
+.rl-id .hx-m{display:none}
+.rl-figure{position:relative;grid-area:4/1;align-self:end;height:116%;width:100%;touch-action:pan-y;cursor:grab;isolation:isolate}
+#root .redline .rl-figure>svg.ca{width:100%;height:100%;overflow:visible;pointer-events:none;filter:contrast(1.14) saturate(1.18) drop-shadow(1px 0 1px #88e6ff) drop-shadow(-2px 2px 1px #ff2542) drop-shadow(0 9px 4px #030612)}
+.rl-figure:before{content:"";position:absolute;bottom:1%;left:-5%;width:106%;height:7%;border-radius:50%;box-shadow:0 2px 4px #ff202c,0 8px 18px #fd0a2d99;background:#090710b5;z-index:-1}
+#root .redline .rl-figure .pvphero-pet{position:absolute;bottom:1%;left:-7%;width:37%;height:auto;z-index:3;pointer-events:none}
+#root .redline .rl-figure .pvphero-pet.solo{width:100%;left:0}
+.rl-modes{grid-area:4/2;display:grid;grid-template-rows:repeat(3,1fr);gap:4%;padding:4% 0 3%}
+.rl-mode{--slice:100%;display:flex;position:relative;isolation:isolate;align-items:center;justify-content:start;border:0;padding:0 0 0 11%;background:linear-gradient(110deg,#fff,#ff4552);clip-path:polygon(10% 0,100% 0,90% 100%,0 100%);color:#080815;text-align:left}
+.rl-mode.alien{--slice:0%}
+.rl-mode.online{--slice:50%}
+.rl-mode:before,.rl-mode:after{content:"";position:absolute;inset:2px;clip-path:inherit;z-index:-1}
+.rl-mode:before{background:var(--race) right var(--slice)/200% 300% no-repeat;left:32%}
+.rl-mode:after{background:linear-gradient(115deg,#fff 9%,#fa0b26 9% 12%,white 12% 14%,#ff1023 14% 16%,#fff 16% 35%,#fffc 45%,transparent 71%)}
+.rl-mode b{font:italic 900 clamp(17px,min(5.3vw,3vh),36px)/.99 var(--rl);max-width:60%;text-shadow:0 1px 3px white;transform:translateX(7%)}
+.rl-mode span,.rl-mode i{display:none}
+#root .redline .rl-train{width:42%;padding:0 2%;background:linear-gradient(120deg,#fff,#d5dbe7);color:#11111d;border-color:white;font-size:clamp(13px,3.9vw,21px)}
+.rl-difficulty{width:54%;display:grid;align-content:center;padding:0 4%;font-size:clamp(12px,3.4vw,18px);border-color:#a4a4b4;box-shadow:none;background:#10111cdb}
+.rl-difficulty span{display:flex;justify-content:space-between;align-items:center}
+.rl-difficulty b{color:white;text-shadow:0 0 8px red;font-size:1.23em}
+.rl-difficulty input{width:100%;height:16px;margin:2px 0 0;cursor:pointer;accent-color:#ff1835}
+#root .tg .redline .rl-go.pvpgo-hero{min-height:0!important;position:relative!important;inset:auto!important;display:flex!important;align-items:center;justify-content:center;flex-direction:column;grid-column:1/-1;align-self:center;width:100%!important;height:86%!important;padding:0!important;gap:0;clip-path:polygon(8% 0,100% 0,92% 100%,0 100%);background:linear-gradient(113deg,#08081a 9%,#fff 9% 10%,#ff1637 10% 12%,#fff 12% 14%,transparent 14% 86%,#ff4555 86% 88%,#fff 88% 90%,#12091a 90%),linear-gradient(170deg,#ff7781,#f10a20 39%,#b1001d 82%,#ff253f)!important;border:2px solid white!important;border-radius:0!important;color:white!important;box-shadow:inset 0 0 12px #ff7386!important;text-shadow:0 2px 4px #65000b;z-index:2!important}
+#root .redline .rl-go b{display:flex;align-items:center;gap:10px;font:italic 900 clamp(27px,5.3vh,56px)/1 var(--rl);letter-spacing:.06em}
+.rl-go svg{width:.8em;height:.8em}
+#root .redline .rl-go span{font:600 10px/1.2 sans-serif;letter-spacing:.07em}
+.rl-controls,.rl-meta{max-width:960px;margin:auto;padding:10px 16px;text-align:center}
+#root .redline .rl-meta .pvplvl-r{color:#dedfea;font-size:13px;display:block}
+.rl-tabs{display:flex;gap:10px;justify-content:center}
+#root .redline .rl-tabs button{background:#191c28;color:white;min-height:44px;border:1px solid #64677a}
+#root .redline .rl-tabs button.on{background:#cf1025;color:#fff}
+#root .redline .rl-pick{display:flex!important;position:relative!important;inset:auto!important;width:100%;overflow:auto;gap:8px;margin:12px 0;transform:none!important}
+#root .redline .rl-controls .pvppop-btns{position:static!important;margin:10px auto}
+#root .tg .redline.pvppage.pvplobby3{background:#0c0d15!important}
+#root .tg .redline .rl-stage .rl-top{background:linear-gradient(140deg,#1e202b,#08080d)!important}
+#root .tg .redline .rl-top .pvpshop-hdr{background:linear-gradient(135deg,#ff1f39,#ab0018)!important}
+@media (orientation:landscape){
+#root .redline .rl-stage{padding:0 5% 2vh;min-height:350px;grid-template-rows:14% 19% 42% 12% 13%;grid-template-columns:45% 55%}
+#root .redline .rl-top{margin:0 -5.6%;padding-inline:5%;max-height:80px}
+.rl-road{background-size:200% 186%;background-position:left 53%}
+.rl-status{grid-area:2/1;align-items:center;padding-right:6%}
+.rl-figure{grid-area:3/1/6;align-self:center;height:98%;width:79%;justify-self:center}
+.rl-modes{grid-area:3/2;gap:5%;padding:0 0 1%}
+.rl-tools{grid-area:4/2}
+#root .tg .redline .rl-go.pvpgo-hero{min-height:0!important;grid-area:5/2}
+.rl-id{grid-area:2/2;justify-self:center;transform:rotate(-4deg);padding-bottom:0}
+.rl-id .hx-n{font-size:clamp(29px,8vh,78px)}
+.rl-id .hx-k{font-size:10px}
+.rl-mode b{font-size:clamp(16px,3.9vh,34px)}
+.rl-mode:before{left:42%;background-size:200% 350%}
+.rl-mode.alien{--slice:3%}
+.rl-mode:not(.alien,.online){--slice:97%}
+#root .redline .rl-go b{font-size:clamp(21px,5.6vh,49px)}
+#root .redline .rl-train,.rl-difficulty,#root .redline .rl-stage .arena-quest{font-size:clamp(13px,2.1vw,21px);min-height:34px}
+}
+@media(max-width:370px){
+#root .redline .rl-top .pvpshop-hdr{padding:0 9px}
+#root .redline .rl-top .rl-brand{font-size:15px}
+}
+#root .redline .rl-stats{display:flex;justify-content:center;flex-wrap:wrap;gap:14px;margin:6px 0}
+#root .redline .rl-stats .hx-m{display:flex;align-items:center;color:white;font-size:13px;gap:5px}
+.rl-stats i{color:#fea6ad}
+#root .redline .rl-id .hx-l{display:block;width:100%;height:5px;background:linear-gradient(90deg,#fa0023 64%,transparent 64%),repeating-linear-gradient(90deg,#ff1633 0 11px,#13101c 11px 16px)}
+#root .redline .rl-id .hx-n{font:italic 900 clamp(35px,min(14vw,8vh),87px)/1 var(--rl);color:white}
+#root .redline .rl-figure{height:109%;transform:translateX(3%)}
+#root .redline .rl-mode b{max-width:54%;overflow-wrap:normal;line-height:1}
+#root .redline .rl-mode:after{background:linear-gradient(112deg,#fff 9%,#f01 9% 12%,white 12% 14%,#f01 14% 16%,#fff 16% 41%,#fffd 49%,transparent 68%)}
+#root .redline .rl-top .rl-brand:focus-visible{outline:2px solid white}
+#root .redline .rl-mode:focus-visible{filter:brightness(1.23)}
+#root .redline .rl-stage .rl-go:before,#root .redline .rl-stage .rl-go:after{display:none}
+@media(orientation:landscape){
+#root .redline .rl-figure{height:96%;transform:none}
+.rl-mode:before{left:41%;background-size:200% 510%}
+.rl-mode.alien{--slice:8%}
+.rl-mode:not(.alien,.online){--slice:92%}
+#root .redline .rl-id .hx-n{font-size:min(9vh,7.5vw)}
+#root .redline .rl-mode b{font-size:min(4.1vh,3.5vw)}
+}
+@media(orientation:landscape) and (max-height:560px){
+#root .redline .rl-controls .pvppop-btns{align-items:center;flex-direction:row;justify-content:center}
+#root .redline .rl-id .hx-k{display:none}
+#root .redline #root .redline .rl-go span{font-size:9px}
+}
+#root .redline .pvpbody:not([data-pop="robot"],[data-pop="skill"]){background:var(--skywash);border-radius:20px 20px 0 0}
+#root .redline .rl-top button[data-gfx-gear]{border-radius:50%!important;width:44px;height:44px}
+#root .redline .rl-stats .hx-m i{color:#ffc5c6}
+#root .redline .rl-stats .hx-m b{color:white}
+#root .redline .rl-controls .pvppop-btns button{color:white;background:#282b3b;border-color:#a4a5b2}
+#root .redline .rl-controls .pvppick-b{background:#232739;border-color:#535968}
+#root .redline .rl-controls .pvppick-b.on{border-color:#ff344b;box-shadow:0 0 8px #ff182d60}
+#root .redline .rl-top .arena-language{font-style:normal}
+@media(max-width:360px){
+ #root .redline .rl-top{gap:2px}
+}
+/* Keep the game launch hooks shared with earlier builds while using grid-sized tiles. */
+#root .tg .redline .rl-modes>.rl-mode.pvpadv{
+  position:relative!important;inset:auto!important;display:flex!important;min-height:0!important;
+  height:auto!important;width:100%!important;padding:0 0 0 11%!important;box-shadow:none!important;
+  background:linear-gradient(110deg,#fff,#ff4552)!important;color:#090916!important;
+  border:0!important;border-radius:0!important;z-index:1!important;letter-spacing:0;line-height:1
+}
+.rl-mode.alien{grid-row:1}
+.rl-mode.online{grid-row:2}
+.rl-mode:not(.online,.alien){grid-row:3}
+#root .redline .rl-mode b{letter-spacing:0;color:#090916!important}
+#root .redline .rl-mode :is(i,span){display:none!important}

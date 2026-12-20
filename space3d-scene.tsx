@@ -1,3 +1,4 @@
+import { machined } from "./redline-geometry";
 /* ── space3d-scene.tsx ──
    The real-time room the arena, the pet sanctuary and the shop are staged in.
    This module is the scene itself and nothing else: it never touches the
@@ -377,7 +378,7 @@ function Architecture({ mats, tier, tone, variant }) {
    itself is a showroom before a single card has been read */
 function DisplayPieces({ mats, list }) {
   const ref = useRef();
-  const geo = useMemo(() => new THREE.OctahedronGeometry(0.2, 0), []);
+  const geo = useMemo(() => machined("cell",.2), []);
   useEffect(() => () => geo.dispose(), [geo]);
   const o = useMemo(() => new THREE.Object3D(), []);
   useFrame((st) => {
@@ -698,6 +699,8 @@ void main(){
   gl_FragColor = vec4(c * uI, 1.);
 }`;
 function ArenaSet({ mats, tone, hi = false }) {
+  const gate=useMemo(()=>hi ? machined("portal",2.68) : null,[hi]);
+  useEffect(()=>()=>gate?.dispose(),[gate]);
   const box = useMemo(() => new THREE.BoxGeometry(1, 1, 1), []);
   const haze = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: UV_VS, fragmentShader: HAZE_FS,
@@ -715,6 +718,10 @@ function ArenaSet({ mats, tone, hi = false }) {
   const foot = useMemo(() => [[0, 0.075, -8.12, 17.6, 0.014, 0.02]], []);
   return (
     <group>
+      {gate && <group position={[0,3.15,-7.96]}>
+        <mesh geometry={gate} material={mats.titanium}/>
+        <mesh material={mats.lineB}><torusGeometry args={[2.55,.021,6,96]}/></mesh>
+      </group>}
       <mesh position={[0, 3.5, -8.4]} material={haze}><planeGeometry args={[20, 7]} /></mesh>
       <Instances geo={box} mat={mats.titaniumDark} list={mull} />
       <Instances geo={box} mat={mats.blade} list={cols} />

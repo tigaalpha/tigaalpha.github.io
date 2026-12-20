@@ -1,3 +1,4 @@
+import "./redline.css";
 import { robotFinish, COLORWAYS, COLORWAY_KEY, colorwayOf, readColorwayKey } from "./robot-finish";
 export { COLORWAYS, colorwayOf, readColorwayKey };
 
@@ -1626,20 +1627,17 @@ export const PvpPage = memo(function PvpPage({
   if (phase === "lobby") {
     const openDuels = (duels || []).filter(d => d.song_id === "arena");
     return (
-      <div className="pvppage x3 pvplobby3" ref={lobbyRoot}>
+      <div className="pvppage x3 pvplobby3 redline" ref={lobbyRoot}>
         {lesson && <NoteBreak lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
-        <div className="pvphdr">
-          <button className="stgback" onClick={onBack} aria-label={T("กลับ","Back","返回")}>←</button>
-          <button type="button" className="pvphdr-t arena-quest" onClick={onPracticeWeakness}
-            title={questTitle}>♫ {T("เควส","Quests","任务")}</button>
-          {onOpenShop && <button type="button" className="pvpshop-hdr" onClick={() => { if (playUi) playUi("click"); onOpenShop(); }}><span aria-hidden="true">🛍️</span> <span>{T("ร้านค้า", "Shop", "商店")}</span></button>}
-          <span className="gpbar-hdr"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></span>
-          <span className="mdv-cls" style={{ "--cc": clsInfo.c }}>
-            <span className="mdv-cls-ic"><ItemArt art={clsInfo.art} sw={[clsInfo.c, "#22283a"]} /></span>{tr3(clsInfo, lang)}
-          </span>
-          {/* the same control on the lobby, so a player who went fullscreen for
-              a fight is never left without a way back out of it */}
+        <section className="rl-stage" aria-label="PvP Arena">
+          <div className="rl-road" aria-hidden="true"/>
+          <div className="pvphdr rl-top">
+            <button type="button" className="stgback rl-brand" onClick={onBack} aria-label={T("เส้นทางเรียนรู้","Learning path","学习路径")}>
+              <svg viewBox="0 0 48 40" aria-hidden="true"><path fill="#ff2139" d="M0 38 20 2H31L11 38ZM16 38 32 10 48 38H36L31 29 26 38Z"/></svg>
+              <span>TIGA<br/>ALPHA</span>
+            </button>
+          {onOpenShop && <button type="button" className="pvpshop-hdr" onClick={() => { if (playUi) playUi("click"); onOpenShop(); }}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 3h4l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span> <span>{T("ร้านค้า", "Shop", "商店")}</span></button>}
           {FS_OK && (
             <button className={`pvpfs${lobbyFs ? " on" : ""}`} onPointerDown={toggleFs}
               aria-label={lobbyFs ? T("ออกจากเต็มจอ", "Exit full screen", "退出全屏")
@@ -1652,26 +1650,71 @@ export const PvpPage = memo(function PvpPage({
           {/* the graphics level (Low / High), far right of the header (owner, 2026-11-05) */}
           <GfxGear lang={lang} className="pvpgfxbtn-hdr" />
           {languagePicker}
-        </div>
 
-        {/* ── the hero ── the robot, on its plinth in the room, and the few
-            numbers that say who it is. Everything else scrolls up over it. */}
-        <section className="pvphero">
-          <button className={"arena-learn"+(trained?" played":"")} onClick={()=>setLesson(true)}>♫ {T("ลองสู้ 60 วิ","60s training","60 秒训练")}</button>
-          <SpaceStage variant="lobby" anchor={heroFig} scroller={lobbyRoot} gfx={gfx} />
-          <div className="arena-deck" aria-hidden="true">
-            <svg viewBox="0 0 500 500" fill="none" stroke="currentColor">
-              <circle cx="250" cy="250" r="172" strokeDasharray="1 6" strokeWidth="12"/>
-              <circle cx="250" cy="250" r="186"/>
-              <circle cx="250" cy="250" r="198" strokeDasharray="170 12 8 10 90 21" strokeWidth="5"/>
-              <circle cx="250" cy="250" r="212" strokeDasharray="14 32" strokeWidth="2"/>
-              <path d="M22 220V120L120 22H220M478 220V120L380 22H280M217 56L233 72H267L283 56Z" strokeWidth="2"/>
-            </svg>
           </div>
-          <div className={`pvphero-fig${squadUsed === "pet" ? " petonly" : ""}`} ref={heroFig} data-foot="0.018" {...(squadUsed==="pet"?{}:turn.handlers)}>
-          <div className="pvptabs pvptabs-hero" role="tablist">
+          <div className="rl-status">
+            <button type="button" className="arena-quest" onClick={onPracticeWeakness} title={questTitle}>♫ {T("เควส","Quests","任务")} <em>›</em></button>
+          <div className="rl-energy"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></div>
+          </div>
+          <div className="rl-id">
+            {squadUsed === "pet" ? (<>
+              <span className="hx-k">{T("สัตว์เลี้ยง", "PET", "宠物")} · {tr3(PET_TYPES[petSpecNow.type] || PET_TYPES.steel, lang)}</span>
+              <b className="hx-n">{tr3(petSpecNow, lang)}</b>
+              <span className="hx-l" />
+            </>) : (<>
+              <span className="hx-k">{T("ยูนิต", "UNIT", "机体")} · {tr3(clsInfo, lang)}{squadUsed === "both" && petSpecNow ? " + " + tr3(petSpecNow, lang) : ""}</span>
+              <b className="hx-n">{CHAR_MODELS.find(m => m.id === me)?.en || me}</b>
+              <span className="hx-l" />
+            </>)}
+          </div>
+          <div className={`rl-figure${squadUsed === "pet" ? " petonly" : ""}`} ref={heroFig} data-foot="0.018" {...(squadUsed==="pet"?{}:turn.handlers)}>
+            {squadUsed !== "pet" && (
+
+              <CyberAvatar model={me} yaw={turn.yaw} pose="ready" {...colorway}
+                held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} />
+
+            )}
+            {squadUsed !== "bot" && petNow && (
+              <span className={`pvphero-pet${squadUsed === "pet" ? " solo" : ""}`}>
+                <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />
+              </span>
+            )}
+          </div>
+
+          <div className="rl-modes">
+          <button type="button" className="rl-mode pvpadv" onClick={() => { if (playUi) playUi("click"); setAdvOnline(false); setAdvOpen(true); }} aria-label="Adventure Mode">
+            <span aria-hidden="true">🪐</span><b>Adventure</b><i>{T("ผจญภัยดาวต่างดาว", "Alien planets", "外星冒险")}</i></button>
+          <button type="button" className="rl-mode pvpadv online" data-robot3d="1" onClick={() => { if (playUi) playUi("click"); setRaOpen(true); }} aria-label="Robot Adventure 3D">
+            <span aria-hidden="true">🤖</span><b>Robot Adventure 3D</b><i>{T("ผจญภัยมุมมองบุคคลที่ 1", "First-person adventure", "第一人称冒险")}</i></button>
+          <button type="button" className="rl-mode pvpadv alien" data-alien-hunt="1" onClick={() => { if (playUi) playUi("click"); setAhOpen(true); }} aria-label="Alien Hunt">
+            <span aria-hidden="true">👾</span><b>Alien Hunt</b><i>{T("ไล่ยิงเอเลี่ยน มุมมองบุคคลที่ 1", "First-person alien shooter", "第一人称打外星人")}</i></button>
+          </div>
+          <div className="rl-tools">
+          <button className={"rl-train"+(trained?" played":"")} onClick={()=>setLesson(true)}>♫ {T("ลองสู้ 60 วิ","60s training","60 秒训练")}</button>
+            <label className="rl-difficulty"><span>{T("ระดับความยาก","Difficulty","难度")} <b>{tierIdx+1}/{BOT_TIERS.length}</b></span>
+          <input type="range" min={0} max={BOT_TIERS.length - 1} step={1} value={tierIdx} onChange={e => { pickTier(parseInt(e.target.value, 10)); }}
+            aria-label={T("ระดับความยาก", "Difficulty", "难度")} />
+
+            </label>
+          </div>
+          <button type="button" className="rl-go pvpgo pvpgo-hero" onClick={() => startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === chassisFor(BOT_TIERS[tierIdx].key + Date.now())) || {}, lang))}>
+            <b><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="M3 2l6 2 16 18 3-3 2 2-9 9-2-2 3-3L4 8zM29 2l-6 2-6 7 4 4 7-7zM12 17l-5 5-3-3-2 2 9 9 2-2-3-3 6-5z"/></svg> {T("สู้เลย", "Fight", "开战")}</b>
+            <span>{tr3(BOT_TIERS[tierIdx], lang)}</span>
+          </button>
+
+        </section>
+        <div className="rl-meta">
+          <div className="rl-stats">
+            {squadUsed==="pet" ? (<span className="hx-m"><i>{T("เลเวล", "LEVEL", "等级")}</i><b>{String(petLevel(petNow.bond).lv).padStart(2, "0")}</b></span>) : (<span className="hx-m"><i>{T("แรงก์สกิล", "SKILL RANK", "技能等级")}</i><b>{String(myRank).padStart(2, "0")}</b></span>)}
+            <span className="hx-m"><i>{T("ลีก", "LEAGUE", "段位")}</i><b>{tr3(rank.tier, lang)}</b></span>
+            <span className="hx-m"><i>{T("ซีซัน", "SEASON", "赛季")}</i><b>S{season.id}</b></span>
+          </div>
+          <div className="pvplvl-r">{T("ความแม่นบอท", "Bot accuracy", "机器人命中率")} {Math.round(BOT_TIERS[tierIdx].acc * 100)}% · 🪙 {BOT_TIERS[tierIdx].coins} · ✦ {BOT_TIERS[tierIdx].xp} · SP {BOT_TIERS[tierIdx].sp}</div>
+        </div>
+        <div className="rl-controls">
+          <div className="rl-tabs" role="tablist">
             {[["fight", T("สู้", "Fight", "对战")], ["friends", T("เพื่อน", "Friends", "好友")], ["me", T("หุ่นของฉัน", "My Robot", "我的机器人")]].filter(([k]) => k !== "friends" || PVP_FRIENDS_TAB).map(([k, lb]) => (
-              <button key={k} role="tab" aria-selected={lobbyTab === k} className={"pvptab" + (lobbyTab === k ? " on" : "")} onClick={() => { pickTab(k); if (window.innerWidth > window.innerHeight) return; setTimeout(() => { try { const el = document.querySelector(".pvpbody"); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); } catch (e) {} }, 60); }}>
+              <button key={k} role="tab" aria-selected={lobbyTab === k} className={"pvptab" + (lobbyTab === k ? " on" : "")} onClick={() => pickTab(k)}>
                 {lb}{k === "friends" && openDuels.length > 0 && <i className="pvptab-dot">{openDuels.length}</i>}
               </button>
             ))}
@@ -1683,7 +1726,7 @@ export const PvpPage = memo(function PvpPage({
             </div>
           )}
           {lobbyTab === "me" && (
-            <div className="pvppick pvppick-hero" ref={heroPickRef} aria-label={T("ลงสนาม", "Who fights", "出战")}>
+            <div className="pvppick rl-pick" ref={heroPickRef} aria-label={T("ลงสนาม", "Who fights", "出战")}>
               {[["bot", "\ud83e\udd16", T("หุ่นยนต์", "Robot", "机器人")], ["pet", "\ud83d\udc3e", T("สัตว์เลี้ยง", "Pet", "宠物")], ["both", "\ud83e\udd16\ud83d\udc3e", T("คู่หู", "Both", "搭档")]].map(([k, ic, lb]) => (
                 <button key={k} type="button" title={lb} className={`pvppick-b sq${squadUsed === k ? " on" : ""}`} disabled={k !== "bot" && !petNow} onClick={() => setSquad(k)}>{ic}</button>
               ))}
@@ -1703,76 +1746,8 @@ export const PvpPage = memo(function PvpPage({
               ))}
             </div>
           )}
-            {squadUsed !== "pet" && (
 
-              <CyberAvatar model={me} yaw={turn.yaw} pose="ready" {...colorway}
-                held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} />
-
-            )}
-            {squadUsed !== "bot" && petNow && (
-              <span className={`pvphero-pet${squadUsed === "pet" ? " solo" : ""}`}>
-                <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />
-              </span>
-            )}
-          </div>
-          <GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} />
-          <button type="button" className="pvpadv" onClick={() => { if (playUi) playUi("click"); setAdvOnline(false); setAdvOpen(true); }} aria-label="Adventure Mode">
-            <span aria-hidden="true">🪐</span><b>Adventure</b><i>{T("ผจญภัยดาวต่างดาว", "Alien planets", "外星冒险")}</i>
-          </button>
-          <button type="button" className="pvpadv online" data-robot3d="1" onClick={() => { if (playUi) playUi("click"); setRaOpen(true); }} aria-label="Robot Adventure 3D">
-            <span aria-hidden="true">🤖</span><b>Robot Adventure 3D</b><i>{T("ผจญภัยมุมมองบุคคลที่ 1", "First-person adventure", "第一人称冒险")}</i>
-          </button>
-          <button type="button" className="pvpadv alien" data-alien-hunt="1" onClick={() => { if (playUi) playUi("click"); setAhOpen(true); }} aria-label="Alien Hunt">
-            <span aria-hidden="true">👾</span><b>Alien Hunt</b><i>{T("ไล่ยิงเอเลี่ยน มุมมองบุคคลที่ 1", "First-person alien shooter", "第一人称打外星人")}</i>
-          </button>
-          <button type="button" className="pvpgo pvpgo-hero" onClick={() => startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === chassisFor(BOT_TIERS[tierIdx].key + Date.now())) || {}, lang))}>
-            <b>▶ {T("สู้เลย", "Fight", "开战")}</b>
-            <span>{tr3(BOT_TIERS[tierIdx], lang)}</span>
-          </button>
-        <div className="pvplvl pvplvl-hero">
-          <input type="range" min={0} max={BOT_TIERS.length - 1} step={1} value={tierIdx} onChange={e => { pickTier(parseInt(e.target.value, 10)); }}
-            aria-label={T("ระดับความยาก", "Difficulty", "难度")} />
-          <div className="pvplvl-t"><span>{T("ง่าย", "Easy", "简单")}</span><b>{tierIdx + 1}/{BOT_TIERS.length}</b><span>{T("นรก", "Hell", "地狱")}</span></div>
-          <div className="pvplvl-r">{T("ความแม่นบอท", "Bot accuracy", "机器人命中率")} {Math.round(BOT_TIERS[tierIdx].acc * 100)}% · 🪙 {BOT_TIERS[tierIdx].coins} · ✦ {BOT_TIERS[tierIdx].xp} · SP {BOT_TIERS[tierIdx].sp}</div>
         </div>
-          <div className="pvphero-hud">
-            {squadUsed === "pet" ? (<>
-              <span className="hx-k">{T("สัตว์เลี้ยง", "PET", "宠物")} · {tr3(PET_TYPES[petSpecNow.type] || PET_TYPES.steel, lang)}</span>
-              <b className="hx-n">{tr3(petSpecNow, lang)}</b>
-              <span className="hx-l" />
-              <span className="hx-m"><i>{T("เลเวล", "LEVEL", "等级")}</i><b>{String(petLevel(petNow.bond).lv).padStart(2, "0")}</b></span>
-            </>) : (<>
-              <span className="hx-k">{T("ยูนิต", "UNIT", "机体")} · {tr3(clsInfo, lang)}{squadUsed === "both" && petSpecNow ? " + " + tr3(petSpecNow, lang) : ""}</span>
-              <b className="hx-n">{tr3(CHAR_MODELS.find(m => m.id === me) || {}, lang)}</b>
-              <span className="hx-l" />
-              <span className="hx-m"><i>{T("แรงก์สกิล", "SKILL RANK", "技能等级")}</i><b>{String(myRank).padStart(2, "0")}</b></span>
-            </>)}
-            <span className="hx-m"><i>{T("ลีก", "LEAGUE", "段位")}</i><b>{tr3(rank.tier, lang)}</b></span>
-            <span className="hx-m"><i>{T("ซีซัน", "SEASON", "赛季")}</i><b>S{season.id}</b></span>
-          </div>
-        </section>
-
-        {/* the fight picker sits straight under the robot: the first thing to do here */}
-        <div className="pvpbody pvpbody-top">
-          <button className="pvpgo" onClick={() => startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === chassisFor(BOT_TIERS[tierIdx].key + Date.now())) || {}, lang))}>
-            <b>▶ {T("สู้เลย", "Fight", "开战")}</b>
-            <span>{tr3(BOT_TIERS[tierIdx], lang)}</span>
-          </button>
-          <div className="pvplvl">
-            <input type="range" min={0} max={BOT_TIERS.length - 1} step={1} value={tierIdx} onChange={e => { pickTier(parseInt(e.target.value, 10)); }}
-              aria-label={T("ระดับความยาก", "Difficulty", "难度")} />
-            <div className="pvplvl-t"><span>{T("ง่าย", "Easy", "简单")}</span><b>{tierIdx + 1}/{BOT_TIERS.length}</b><span>{T("นรก", "Hell", "地狱")}</span></div>
-            <div className="pvplvl-r">{T("ความแม่นบอท", "Bot accuracy", "机器人命中率")} {Math.round(BOT_TIERS[tierIdx].acc * 100)}% · 🪙 {BOT_TIERS[tierIdx].coins} · ✦ {BOT_TIERS[tierIdx].xp} · SP {BOT_TIERS[tierIdx].sp}</div>
-          </div>
-          <div className="pvptabs" role="tablist">
-            {[["fight", T("สู้", "Fight", "对战")], ["friends", T("เพื่อน", "Friends", "好友")], ["me", T("หุ่นของฉัน", "My Robot", "我的机器人")]].filter(([k]) => k !== "friends" || PVP_FRIENDS_TAB).map(([k, lb]) => (
-              <button key={k} role="tab" aria-selected={lobbyTab === k} className={"pvptab" + (lobbyTab === k ? " on" : "")} onClick={() => pickTab(k)}>
-                {lb}{k === "friends" && openDuels.length > 0 && <i className="pvptab-dot">{openDuels.length}</i>}
-              </button>
-            ))}
-          </div>
-        </div>
-
         <div className={"pvpbody" + (lobbyTab === "me" ? " pvpbody-me" : "")} data-pop={lobbyTab === "me" && lobbyPop ? lobbyPop : ""}>
           <button type="button" className="pvppop-x" aria-label="close" onClick={() => setLobbyPop(null)}>✕</button>
           {lobbyTab === "fight" && (<>

@@ -1,3 +1,4 @@
+import { machined } from "./redline-geometry";
 import {buildHorizon} from "./hunt-world";
 /* Alien Hunt renderer (plan 38): three.js scene, first-person camera, the gun in hand, procedural insect aliens, tracers and goo.
    High = shadows, device pixel ratio up to 2, more particles; Lite = no shadows, pixel ratio 1, fewer lights. Everything is drawn from code, nothing is downloaded. */
@@ -1900,7 +1901,7 @@ const GUN_MUZZLE: Record<string, number> = { pistol: -0.34, rifle: -0.9, laser: 
 function buildGun(id: string): THREE.Group {
   const g = new THREE.Group();
   const steel = MAT(0x2b3038, { metalness: 0.85, roughness: 0.28 }), dark = MAT(0x101318, { metalness: 0.7, roughness: 0.4 }), carbon = MAT(0x1a1c20, { metalness: 0.3, roughness: 0.55 }), white = MAT(0xd9dde6, { metalness: 0.5, roughness: 0.3 }), grip = MAT(0x1b1f25, { roughness: 0.85 });
-  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, rx = 0) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
+  const box = (w: number, h: number, d: number, m: THREE.Material, x: number, y: number, z: number, rx = 0) => { const b = new THREE.Mesh(Math.min(w,h,d) >= .019 && !(m as THREE.MeshStandardMaterial).map ? machined("panel",w,h,d) : new THREE.BoxGeometry(w,h,d), m); b.position.set(x, y, z); b.rotation.x = rx; g.add(b); return b; };
   const cyl = (rt: number, rb: number, l: number, m: THREE.Material, x: number, y: number, z: number, seg = 14) => { const c = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, l, seg), m); c.rotation.x = Math.PI / 2; c.position.set(x, y, z); g.add(c); return c; };
   const tor = (r: number, t: number, m: THREE.Material, x: number, y: number, z: number, ry = 0) => { const o = new THREE.Mesh(new THREE.TorusGeometry(r, t, 8, 22), m); o.position.set(x, y, z); o.rotation.y = ry; g.add(o); return o; };
   const sph = (r: number, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(new THREE.SphereGeometry(r, 14, 10), m); o.position.set(x, y, z); g.add(o); return o; };
@@ -2131,10 +2132,10 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   }
   const handM = MAT(lining.getHex(), {metalness:.58,roughness:.36});
   const sleeve = MAT(paint.getHex(), {metalness:.44,roughness:.26});
-  const hand = new THREE.Mesh(new THREE.BoxGeometry(0.075, 0.085, 0.14), handM); hand.position.set(0.0, -0.075, 0.02); hold.add(hand);
-  const fore = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.5), sleeve); fore.position.set(0.06, -0.1, 0.32); fore.rotation.x = -0.12; hold.add(fore);
+  const hand = new THREE.Mesh(machined("panel",.075,.085,.14), handM); hand.position.set(0.0, -0.075, 0.02); hold.add(hand);
+  const fore = new THREE.Mesh(machined("panel",.09,.09,.5), sleeve); fore.position.set(0.06, -0.1, 0.32); fore.rotation.x = -0.12; hold.add(fore);
   // A faceted wrist guard and two illuminated power bands follow recoil.
-  const guard = new THREE.Mesh(new THREE.CylinderGeometry(.072,.06,.165,8),handM);
+  const guard = new THREE.Mesh(machined("booster",.069,.165,.069),handM);
   guard.rotation.x = Math.PI/2; guard.position.set(.041,-.091,.14); hold.add(guard);
   const bandGeo = new THREE.CylinderGeometry(.073,.073,.011,8);
   const bandMat = GLOW(wristLight.getHex());
@@ -2197,7 +2198,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
   const burst = (x: number, y: number, z: number, n: number, col: number, spd: number) => { if (hiL && hiL.softBurst(x, y, z, n, col, spd)) return; let k = 0; for (const p of parts) { if (p.life > 0) continue; if (k++ >= n) break; (p.m.material as THREE.MeshBasicMaterial).color.setHex(col); p.m.position.set(x, y, z); p.v.set((Math.random() - 0.5) * spd, Math.random() * spd * 0.8, (Math.random() - 0.5) * spd); p.life = 0.5 + Math.random() * 0.4; p.m.visible = true; p.m.scale.setScalar(0.6 + Math.random()); } };
   const arcs: { m: THREE.Mesh[]; life: number }[] = []; const arcMat = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false, fog: false });
   for (let i = 0; i < 3; i++) { const segs: THREE.Mesh[] = []; for (let j = 0; j < 24; j++) { const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1, 4), arcMat); m.visible = false; scene.add(m); segs.push(m); } arcs.push({ m: segs, life: 0 }); }
-  const pkMeshes = new Map<number, THREE.Group>(); const pkGeo = new THREE.OctahedronGeometry(0.42);
+  const pkMeshes = new Map<number, THREE.Group>(); const pkGeo = machined("cell",.42);
   const rkPool: THREE.Object3D[] = []; const rkGeo = new THREE.SphereGeometry(0.16, 8, 6), rkMat = new THREE.MeshBasicMaterial({ color: 0x66ffb0, fog: false });
   let rkFrame = 0;
   const mkRocket = (rt: string): THREE.Object3D => {   // along +z (lookAt turns it to its velocity); the flame trails behind
@@ -2258,7 +2259,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
           if (mine) { for (let i = 0; i < 4; i++) { const c = new THREE.Mesh(new THREE.OctahedronGeometry(0.5 + (i % 2) * 0.3, 0), GLOW(col)); c.position.set(Math.cos(i * 1.6) * 0.6, 0.6 + (i % 2) * 0.3, Math.sin(i * 1.6) * 0.6); c.rotation.set(i, i * 2, 0); g.add(c); } const rk = new THREE.Mesh(new THREE.DodecahedronGeometry(1.1, 0), MAT(0x2a3a4c)); rk.position.y = 0.5; g.add(rk); }
           else { const ring = new THREE.Mesh(new THREE.TorusGeometry(it.r, 0.1, 8, 40), GLOW(col)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.08; g.add(ring); const disc = new THREE.Mesh(new THREE.CircleGeometry(it.r, 32), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.18, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })); disc.rotation.x = -Math.PI / 2; disc.position.y = 0.05; g.add(disc);
             const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.25, 14, 10, 1, true), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide })); beam.position.y = 7; beam.name = "beam"; g.add(beam);
-            const pil = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 1.4, 8), MAT(0x2a3038, { metalness: 0.8 })); pil.position.y = 0.7; g.add(pil);
+            const pil = new THREE.Mesh(machined("tower",.5,1.4,.5), MAT(0x2a3038, { metalness: 0.8 })); pil.position.y = 0.7; g.add(pil);
             if (s.ms.type === "task") { const st = new THREE.Mesh(new THREE.BoxGeometry(1.8, 3.2, 1.8), MAT(0x9aaac0, { metalness: 0.6, roughness: 0.35 })); st.position.y = 1.6; st.name = "built"; st.visible = false; g.add(st); const top = new THREE.Mesh(new THREE.SphereGeometry(0.5, 10, 8), GLOW(0xffd060)); top.position.y = 3.5; top.name = "built"; top.visible = false; g.add(top); } }
           g.position.set(it.x, 0, it.z); (g as any).userData = { it, col }; scene.add(g); msMarks.push(g); }
       }
@@ -2327,7 +2328,7 @@ export function createRender(host: HTMLElement, startHigh: boolean, lv = 0, lvOb
       if (blT > 0) { blT -= dt; bl.intensity = Math.max(0, blT / 0.25) * 9; } else bl.intensity = 0;
       for (const a of arcs) if (a.life > 0) { a.life -= dt; if (a.life <= 0) a.m.forEach(m => { m.visible = false; }); }
       const live = new Set<number>(); const now = performance.now() / 1000;
-      for (const k of s.pk) { live.add(k.id); let g = pkMeshes.get(k.id); if (!g) { g = new THREE.Group(); const col = k.w === "ammo" ? 0xffd34a : WCOL[k.w as string] || 0x58e8ff; const core = new THREE.Mesh(pkGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 2.4, roughness: 0.3 })); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ring.rotation.x = Math.PI / 2; ring.position.y = -0.55; const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); beam.position.y = 2.6; g.add(core, ring, beam); scene.add(g); pkMeshes.set(k.id, g); }
+      for (const k of s.pk) { live.add(k.id); let g = pkMeshes.get(k.id); if (!g) { g = new THREE.Group(); const col = k.w === "ammo" ? 0xffd34a : WCOL[k.w as string] || 0x58e8ff; const core = new THREE.Mesh(pkGeo, new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: .85, roughness: .23, metalness: .46 })); const ring = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.04, 6, 24), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ring.rotation.x = Math.PI / 2; ring.position.y = -0.55; const beam = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 6, 8), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); beam.position.y = 2.6; g.add(core, ring, beam); scene.add(g); pkMeshes.set(k.id, g); }
         g.position.set(k.x, 1.0 + Math.sin(now * 2.5 + k.id) * 0.12, k.z); g.children[0].rotation.y = now * 1.6; g.children[0].rotation.x = now * 0.7; }
       for (const [id, g] of pkMeshes) if (!live.has(id)) { scene.remove(g); pkMeshes.delete(id); }
       // acid blobs
