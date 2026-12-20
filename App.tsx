@@ -7482,17 +7482,28 @@ function ChestIcon({ size = 16, className = "" }) {
    so an arena duel is stored, listed and resolved exactly like a song duel,
    with no backend change at all. `song_id` is unconstrained text server-side,
    which is what makes "arena" a legal subject. */
-const PvpArenaMount = memo(function PvpArenaMount({ learner, lang, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
+const PvpArenaMount = memo(function PvpArenaMount({ learner, lang, onLanguage, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
   const [friends, setFriends] = useState(null);
   const [duels, setDuels] = useState(null);
+  const quest = useMemo(() => {
+    const done = pathDoneSet();
+    const next = PATHWAY.find(st => !done.has(st.id));
+    return { next, title: next ? tr(next.title,lang) : pickT(lang,"ทบทวนบทเรียน","Review lessons","复习课程") };
+  }, [learner,lang]);
   const load = useCallback(() => {
+    if (learner === "guest") { setFriends([]); setDuels([]); return; }
     sb.rpc("friend_list").then(({ data, error }) => setFriends(error ? [] : ((data && data.friends) || [])));
     sb.rpc("duel_list").then(({ data, error }) => setDuels(error ? [] : (data || [])));
-  }, []);
+  }, [learner]);
   useEffect(() => { load(); }, [load]);
   return (
     <Suspense fallback={<LazyBits tall />}>
-    <PvpPage learner={learner} lang={lang} charModel={charModel} gear={gear} onBack={onBack} onReward={onReward} coinApi={coinApi} playUi={playUi} onPracticeWeakness={onPracticeWeakness}
+    <PvpPage languagePicker={<label className="arena-language">
+        <span aria-hidden="true">{FLAGS[lang]}</span>
+        <select aria-label={xl(lang,"Language")} value={lang} onChange={e=>onLanguage(e.target.value)}>
+          {ALL_LANGS.map(lg=><option key={lg} value={lg}>{FLAGS[lg]} {FLAG_NAMES[lg]}</option>)}
+        </select>
+      </label>} learner={learner} lang={lang} charModel={charModel} gear={gear} onBack={onBack} onReward={onReward} coinApi={coinApi} playUi={playUi} questTitle={quest.title} onPracticeWeakness={()=>onPracticeWeakness(quest.next?.id)}
       friends={friends} duels={duels} onApplyLoadout={onApplyLoadout}
       ownedModels={ownedModels} onPickModel={onPickModel} onOpenShop={onOpenShop} modelCost={MODEL_COST} adminTier={adminTier}
       onChallenge={async (friend, score) => {
@@ -11889,19 +11900,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
 
   // ── routing + secret admin unlock ──
-  // Pathway is the app's one and only starting screen — free navigation via the
-  // drawer. Navigation stays drawer-only — a bottom tab bar was tried and
-  // removed after it read as more confusing, not less.
-  // Fresh visits and legacy home links start on the learning path.
-  // Keep an in-progress room across an OTA refresh in the same tab.
+  // Root visits start in the arena. Preserve explicit learning links and active tools on OTA reload.
   const [page, setPage] = useState(() => {
     try {
+      if (window.location.hash === "#pathway") return "pathway";
       const saved = sessionStorage.getItem("tiga_page");
-      if (saved === "admin") return saved;
       const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
-      if (nav?.type === "reload" && saved && !["academy", "home", "myclass"].includes(saved)) return saved;
+      if (nav?.type === "reload" && saved && !["academy","home","myclass","pathway"].includes(saved)) return saved;
     } catch {}
-    return "pathway";
+    return "pvp";
   });
   useEffect(() => { if (page !== "studio") setSongsFromPath(false); }, [page]);   // (declared after `page`: a dependency array is read during render)
   /* The premium interface (ux2.ts): the tab bar, one icon language, motion, large titles. Behind one switch — on for the admin
@@ -12603,9 +12610,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [frStep, setFrStep] = useState<null | "welcome" | "song" | "tip">(null);
   const frUid = session && session.user ? session.user.id : null;
   useEffect(() => {
-    if (isGuest || !frUid) return;
+    if (isGuest || !frUid || page !== "pathway" || pathTarget) return;
     try { if (localStorage.getItem("tg_firstrun") === "pending:" + frUid && !frStep) { setFrStep("welcome"); logUsage("onboard", "start"); trackEvent("tutorial_begin", {}); } } catch (e) {}
-  }, [isGuest, frUid]);
+  }, [isGuest, frUid, page, pathTarget]);
   function frFinish(how: string) {
     try { localStorage.setItem("tg_firstrun", "done:" + frUid); } catch (e) {}
     markConvSeen("d0");   // the day-1 welcome sales pop-up must not stack on top of this
@@ -14398,7 +14405,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           the arena so the page never owns a network call of its own: it is
           handed data and two callbacks, exactly like every other page. */}
       {page === "pvp" && (
-        <PvpArenaMount learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
+        <PvpArenaMount onLanguage={setLang} learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
           gear={equippedGear}
           coinApi={{
             // the one wallet: same tg_coins store and profiles.coins write the shop uses, so a farm purchase shows everywhere at once
@@ -14415,7 +14422,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           onBack={() => { setPage(arenaReturnPage.current); arenaReturnPage.current = "pathway"; playUi("click"); }}
           playUi={playUi}
           onApplyLoadout={applyLoadout}
-          onPracticeWeakness={() => { setPage("pathway"); playUi("click"); }}
+          onPracticeWeakness={(stageId) => {
+            setPathTarget(stageId || null);
+            setActiveStageId(stageId || null);
+            setActiveStageType(null);
+            setPage("pathway");
+            playUi("click");
+          }}
           
           onReward={(xp, c, res) => {
             // the arena pays its own SP; gainExp is Learning EXP only now

@@ -1217,7 +1217,7 @@ function LiveLazyHead({ model, rootRef }) {
 }
 
 export const PvpPage = memo(function PvpPage({
-  learner = "guest", lang, charModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null,
+  learner = "guest", lang, charModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null, questTitle = "", languagePicker = null,
   ownedModels = null, onPickModel = null, onOpenShop = null, modelCost = null, adminTier = 0,
 }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -1630,8 +1630,9 @@ export const PvpPage = memo(function PvpPage({
         {lesson && <NoteBreak lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
         <div className="pvphdr">
-          <button className="stgback" onClick={onBack} aria-label="back">←</button>
-          <span className="pvphdr-t">{T("สนามประลอง", "PvP Arena", "竞技场")}</span>
+          <button className="stgback" onClick={onBack} aria-label={T("กลับ","Back","返回")}>←</button>
+          <button type="button" className="pvphdr-t arena-quest" onClick={onPracticeWeakness}
+            title={questTitle}>♫ {T("เควส","Quests","任务")}</button>
           {onOpenShop && <button type="button" className="pvpshop-hdr" onClick={() => { if (playUi) playUi("click"); onOpenShop(); }}><span aria-hidden="true">🛍️</span> <span>{T("ร้านค้า", "Shop", "商店")}</span></button>}
           <span className="gpbar-hdr"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></span>
           <span className="mdv-cls" style={{ "--cc": clsInfo.c }}>
@@ -1650,6 +1651,7 @@ export const PvpPage = memo(function PvpPage({
           )}
           {/* the graphics level (Low / High), far right of the header (owner, 2026-11-05) */}
           <GfxGear lang={lang} className="pvpgfxbtn-hdr" />
+          {languagePicker}
         </div>
 
         {/* ── the hero ── the robot, on its plinth in the room, and the few
@@ -2162,11 +2164,10 @@ export const PvpPage = memo(function PvpPage({
             {result.practice && (
               <div className="pvpres-flawless">🎓 {T("โหมดซ้อม — ไม่มีรางวัล", "Practice mode — no rewards", "陪练模式 — 无奖励")}</div>
             )}
-            {/* Loss → practice hand-off (owner plan 2026-09-19 point 5): turn a
-                defeat into the REASON to practice — the arena's wrong answers
-                came from real note-reading, so point straight back at it. */}
-            {!result.win && !result.practice && onPracticeWeakness && (
-              <button className="pvpres-practice" onClick={onPracticeWeakness}>{T("💪 ใกล้แล้ว! กลับไปซ้อมแล้วมาแก้มือ — หุ่นคุณมีสัตว์เลี้ยงช่วย", "💪 So close! Go practice, then rematch — your pet has your back", "💪 就差一点！先去练，再来复仇——你的宠物会帮你")}</button>
+            {onPracticeWeakness && (
+              <button type="button" className="pvpres-practice" onClick={onPracticeWeakness}>
+                ♫ {T("เควสดนตรีต่อไป","Next music quest","下一个音乐任务")} · {questTitle} →
+              </button>
             )}
             {result.flawless && (
               <div className="pvpres-flawless">✨ {T("ไร้ที่ติ — ตอบถูกครบทุกข้อ", "FLAWLESS — every question right", "完美无瑕 — 全部答对")}</div>
