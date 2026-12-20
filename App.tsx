@@ -11,7 +11,6 @@ import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
 import { chatAsks, personalAsks } from "./chat-starters";
 import { SONGS, SONG_GENRES, SONG_TIMESIG, SONG_ERAS, CLASSICAL_IDS } from "./songs-data";
 import { useInjectCSS } from "./app-styles";
-import { AlphaDisplay } from "./alpha-display";
 import { robotFinish } from "./robot-finish";
 import { CyberAvatar, HeadThumb, CHAR_MODELS, MODEL_RIG, MODEL_SKIN, MODEL_COMBAT, COMBAT_TOTAL, RobotGlyph, combatOf, normalizeModel, wrapYaw, itemLv, setItemLv, upgradeCost, ITEM_MAX_LV } from "./cyber-avatar";
 import { ItemArt, holdOf, hatMountOf, accMountOf } from "./item-art";
@@ -7289,7 +7288,6 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
   const fig = useRef(null);
   const turn = usePetTurn(null, 18);
   useEffect(() => { prefetchSpace(); }, []);
-  const [threeView, setThreeView] = useState(true);
   const slot = kind === "charWeapon" ? "wpn" : kind === "charHat" ? "hat" : kind === "charAccessory" ? "acc" : kind === "charOutfit" ? "out" : null;
   const pick = (k) => (slot === k ? item : worn[k]);
   const wpn = pick("wpn"), hat = pick("hat"), acc = pick("acc"), out = pick("out");
@@ -7310,16 +7308,13 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
           {item.art && <span className="gdv-ic"><ItemArt art={item.art} sw={item.sw} /></span>}
         </div>
         <div className="mdv-body">
-          {slot === "out" && <button className="robot-view-toggle" aria-pressed={threeView} onClick={() => setThreeView(v=>!v)}>{threeView ? "PvP" : "3D"} ↻</button>}
           <ShopStage shot="shop-bot" figRef={fig} turn={turn} foot="0.018" deg={turn.yaw}
             hint={T("ลองสวมบนหุ่นของคุณ · ลากเพื่อหมุน", "On your chassis · drag to turn", "穿在你的机体上 · 拖动旋转")}>
             {(() => {
               const finish = robotFinish(MSK, out);
               const avatar = <CyberAvatar model={model} yaw={turn.yaw} {...finish}
                 held={heldG} hat={hatG} acc={accG} hand="right" />;
-              return slot === "out" && threeView
-                ? <AlphaDisplay model={model} {...finish} lang={lang} high={false} previewYaw={turn.yaw}>{avatar}</AlphaDisplay>
-                : avatar;
+              return avatar;
             })()}
           </ShopStage>
           <div className="mdv-sec">
@@ -7360,7 +7355,6 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
 const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, running, coins, onBuy, onClose }) {
   const [yaw, setYaw] = useState(-24);
   const mdvFig = useRef(null);
-  const [threeView, setThreeView] = useState(true);
   const [spin, setSpin] = useState(() => {
     try { return !window.matchMedia("(prefers-reduced-motion: reduce)").matches; } catch (e) { return true; }
   });
@@ -7409,11 +7403,8 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
         <div className="mdv-body">
           <div className="mdv-stage shopstage shop-bot">
             <SpaceStage variant="shop-bot" anchor={mdvFig} />
-            <button className="robot-view-toggle model-switch" aria-pressed={threeView} onClick={() => setThreeView(v=>!v)}>{threeView ? "PvP" : "3D"} ↻</button>
             <div className="shopstage-fig" ref={mdvFig} data-foot="0.018">
-              {threeView ? <AlphaDisplay model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} lang={lang} high={false} previewYaw={yaw}>
-                <CyberAvatar model={model} yaw={yaw}/>
-              </AlphaDisplay> : <CyberAvatar model={model} yaw={yaw}/>}
+              <CyberAvatar model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} yaw={yaw}/>
             </div>
             <div className="mdv-drag" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}
               role="slider" aria-label={T("หมุนโมเดล", "Rotate model", "旋转模型")} aria-valuenow={Math.round(wrapYaw(yaw))} aria-valuemin={-180} aria-valuemax={180} tabIndex={0}

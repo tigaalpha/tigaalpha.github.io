@@ -270,7 +270,8 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
   const lit = (cx, cy, r, col = C) => (
     <g>
       <circle cx={cx} cy={cy} r={r * 2.4} fill={GLOW} />
-      <circle cx={cx} cy={cy} r={r} fill={lite(col, .3)} />
+      <circle cx={cx} cy={cy} r={r} fill={lite(col,.24)} stroke={edgeB} strokeWidth={r*.19}/>
+      <path d={`M${cx-r*.78} ${cy-r*.42}q${r*.47} ${-r*.78} ${r*1.2} ${-r*.32}`} stroke="#fff" strokeWidth={r*.21} fill="none" opacity=".85"/>
       <circle cx={cx} cy={cy} r={r * .45} fill="#fff" opacity=".95" />
     </g>
   );
@@ -1695,18 +1696,24 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
         <linearGradient id={`${uid}-a`} x1="0.12" y1="0" x2="0.85" y2="1">
           <stop offset="0%" stopColor={lite(A, .62)} />
           <stop offset="21%" stopColor={lite(A,.15)} />
-          <stop offset="33%" stopColor={lite(A,.45)} />
+          <stop offset="29%" stopColor={lite(A,.32)} />
+          <stop offset="32%" stopColor={lite(A,.74)} />
+          <stop offset="34%" stopColor={lite(A,.38)} />
           <stop offset="39%" stopColor={A} />
-          <stop offset="52%" stopColor={dim(A,.29)} />
+          <stop offset="47%" stopColor={mix(A,B,.16)} />
+          <stop offset="50%" stopColor={mix(dim(A,.46),B,.28)} />
           <stop offset="56%" stopColor={mix(A,C,.28)} />
-          <stop offset="72%" stopColor={A} />
+          <stop offset="73%" stopColor={dim(A,.12)} />
+          <stop offset="86%" stopColor={mix(A,"#b4e4fc",.24)} />
           <stop offset="100%" stopColor={dim(A, .42)} />
         </linearGradient>
         <linearGradient id={`${uid}-b`} x1="0.12" y1="0" x2="0.85" y2="1">
           <stop offset="0%" stopColor={lite(B, .48)} />
           <stop offset="28%" stopColor={lite(B,.12)} />
           <stop offset="37%" stopColor={mix(B,A,.32)} />
-          <stop offset="42%" stopColor={B} />
+          <stop offset="40%" stopColor={lite(B,.42)} />
+          <stop offset="43%" stopColor={dim(B,.32)} />
+          <stop offset="55%" stopColor={B} />
           <stop offset="73%" stopColor={dim(B,.28)} />
           <stop offset="88%" stopColor={mix(B,C,.17)} />
           <stop offset="100%" stopColor={dim(B, .45)} />
@@ -1750,10 +1757,10 @@ export const ItemArt = memo(function ItemArt({ art = "module", sw = [], size, cl
           <stop offset="100%" stopColor={mix("#39d8ff", C, .15)} stopOpacity=".62" />
         </linearGradient>
         <linearGradient id={`${uid}-nrim`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={mix("#a992ff", C, .12)} stopOpacity=".95" />
-          <stop offset="38%" stopColor={mix("#a992ff", C, .12)} stopOpacity="0" />
-          <stop offset="62%" stopColor={mix("#5fe0ff", C, .12)} stopOpacity="0" />
-          <stop offset="100%" stopColor={mix("#5fe0ff", C, .12)} stopOpacity="1" />
+          <stop offset="0%" stopColor={mix("#fff6dc", A, .18)} stopOpacity=".95" />
+          <stop offset="38%" stopColor={mix("#fff6dc", A, .18)} stopOpacity="0" />
+          <stop offset="62%" stopColor={mix("#91ddff", C, .38)} stopOpacity="0" />
+          <stop offset="100%" stopColor={mix("#91ddff", C, .38)} stopOpacity="1" />
         </linearGradient>
         <linearGradient id={`${uid}-spec`} x1="0.06" y1="0" x2="0.7" y2="0.9">
           <stop offset="0%" stopColor="#ffffff" stopOpacity=".6" />

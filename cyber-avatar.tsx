@@ -911,18 +911,11 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   /* The room light a silhouette catches is still cool, but it picks up the
      frame's own signature — which is what stops forty machines sharing one
      white-blue edge and reading as the same silhouette in a thumbnail. */
-  /* ── neon split light ──
-     The figure used to stand in a white photo studio: a warm key from the
-     upper left, a pale blue bounce off the floor. That is the right rig for a
-     product shot and the wrong one for the obsidian arena, where every
-     surface is lit by the room — an electric-violet key on one side, a cyan
-     fill on the other, and the frame's own emissive colour in between. Changing the colour of
-     the lights rather than adding passes is what keeps this free: every plate
-     already paints the key, the fill and the graze; they just glow now. */
-  const NEON_K = mixc("#a7baff", glow, .35);   // electric-violet key, upper left
-  const NEON_F = mixc("#70ecff", glow, .42);   // cyan fill, lower right
+  // Softbox above, cool floor reflection below. Keep the finish visible under coloured emitters.
+  const NEON_K = mixc("#fff4df", glow, .13);
+  const NEON_F = mixc("#92bcdf", glow, .32);
   const grazeC = mixc(NEON_F, SK.glow, .35);
-  const fresC = mixc("#9a7bff", SK.glow, .35);
+  const fresC = mixc("#d2e7ff", glow, .32);
   /* Panel lines are the alloy's own darkest tone taken most of the way to
      black, not one blue-black for everything: a bronze outlined in blue reads
      as a bronze sticker on a steel drawing. */
@@ -1014,33 +1007,39 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   const HEAD = {
     /* ── VANGUARD · split visor ── */
     vanguard: {
-      skull: "M60 3 L75 7 L84 19 L85 38 L79 54 L68 67 L60 71 L52 67 L41 54 L35 38 L36 19 L45 7 Z",
-      fill: "chrome", line: "#b4d0ec",
-      side: SIDE_HELM,
-      sideArt: <>
-        <path d="M51 12 L74 10 L83 22 L61 25Z" fill={bTrim} />
-        <path d="M55 24 L85 21 L82 42 L73 51 L59 39Z" fill="#07152d" />
-        <path d="M63 29 L84 27 L81 34 L68 35Z" fill={glow} className="ca-optic"/>
-        <path d="M63 43 L81 48 L76 60 L68 63Z" fill={bTrim} stroke="#aecde6"/>
-        <path d="M65 47 L76 51 M66 51 L74 54" stroke={accent} strokeWidth="1.7"/>
+      skull: "M60 3 Q80 3 84 20 L84 37 78 53 69 67 60 70 51 67 42 53 36 37 36 20 Q40 3 60 3Z",
+      fill:"chrome", line:"#b4d0ec", side:SIDE_HELM,
+      prof:{brow:22,nose:34,lip:54,chin:68},
+      sideArt:<>
+        <path d="M48 18 Q67 22 84 19 L83 39 72 44 54 37Z" fill="#071222" stroke={bTrim}/>
+        <circle cx="61" cy="36" r="9" fill={bTrim} stroke="#0b1526" strokeWidth="2"/>
+        <circle cx="61" cy="36" r="5" fill="#122036" stroke={glow}/>
+        <path d="M75 27 84 26 82 34 76 34Z" fill={glow} className="ca-optic"/>
+        <path d="M62 45 75 40 80 50 69 62Z" fill={bTrim} stroke="#bdcfe5"/>
+        <path d="M67 47 75 45 M68 51 76 49 M69 55 75 53" stroke="#081729" strokeWidth="2"/>
       </>,
-      prof: { brow: 22, nose: 34, lip: 54, chin: 68 },
-      shellArt: <>
-        <path d="M45 9 L60 4 L75 9 L69 17 L60 25 L51 17Z" fill="#152840" stroke="#d0eaff"/>
-        <path d="M55 9 L65 9 L60 20Z" fill={glow}/>
+      shellArt:<>
+        <path d="M47 8 Q60 3 73 8 L68 17 52 17Z" fill={`url(#${id}-plate)`} stroke="#cad6ea"/>
+        <path d="M56 7 57 16 M64 7 63 16" stroke="#1a314a" strokeWidth="1.4"/>
       </>,
-      art: <>
-        {face(60, <g strokeLinejoin="round">
-          <path d="M37 21 L51 23 L60 28 L69 23 L83 21 L81 41 L70 54 L60 61 L50 54 L39 41Z" fill="#071325" stroke="#789fc7" strokeWidth="1.4"/>
-          {[0,1].map(side => <g key={side} transform={side ? "translate(120 0) scale(-1 1)" : undefined}>
-            <path d="M39 25 L57 31 L59 39 L43 36Z" fill={glow} className="ca-optic"/>
-            <path d="M42 28 L56 33 L57 35 L44 32Z" fill="#edffff"/>
-            <path d="M39 38 L50 41 L57 54 L55 62 L44 51Z" fill={bTrim} stroke="#b2d6f0"/>
-            <path d="M44 43 L50 46 M46 47 L52 50" stroke={accent} strokeWidth="2"/>
+      art:<>
+        {face(60,<g strokeLinejoin="round">
+          <path d="M36 22 Q60 16 84 22 L81 39 68 44 52 44 39 39Z" fill="#030b15" stroke={bTrim} strokeWidth="2"/>
+          <path d="M39 23 Q60 18 81 23 L79 28 Q57 23 40 30Z" fill="#779ec0" opacity=".58"/>
+          <path d="M46 47 60 39 74 47 68 62 60 67 52 62Z" fill="#0a1626" stroke={bTrim} strokeWidth="2"/>
+          {[0,1].map(side=><g key={side} transform={side?"translate(120 0) scale(-1 1)":undefined}>
+            <circle cx="49" cy="32" r="8" fill="#06101c" stroke="#4d657b" strokeWidth="1.3"/>
+            <circle cx="49" cy="32" r="5.7" fill={glow} className="ca-optic"/>
+            <circle cx="49" cy="32" r="3.3" fill="#102b42"/>
+            <circle cx="48" cy="31" r="2" fill="#fff"/>
+            <path d="M39 39 51 43 54 48 50 58 43 51Z" fill={bTrim} stroke="#d5edff"/>
+            <path d="M43 44 49 46 47 51Z" fill="#243445"/>
+            <circle cx="46" cy="54" r="2.3" fill="#0e1b2a" stroke={bTrim}/>
           </g>)}
-          <path d="M60 41 L70 54 L66 63 L60 67 L54 63 L50 54Z" fill="#12233c" stroke="#c4e3ff"/>
-          <path d="M56 53 L60 50 L64 53 M57 58 L63 58" fill="none" stroke={glow} strokeWidth="2"/>
-        </g>, "visor")}
+          <path d="M60 33 65 44 60 47 55 44Z" fill={bTrim}/>
+          {[50,54,58].map(y=><path key={y} d={`M54 ${y}h12`} stroke={bTrim} strokeWidth="1.8"/>)}
+          <path d="M57 62h6" stroke={glow} strokeWidth="2"/>
+        </g>,"visor")}
       </>,
       rear: <>
         <path d="M44 16 Q60 10 76 16 L74 46 Q60 54 46 46 Z" fill={`url(#${id}-chrome)`} stroke="#9fb4d8" strokeWidth=".8" strokeLinejoin="round" />
@@ -3601,7 +3600,10 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           <stop offset="17%" stopColor={mixc("#93a8cc", SK.s[1], .45)} />
           <stop offset="28%" stopColor={mixc("#ffffff", SK.s[2], .12)} />
           <stop offset="33%" stopColor={mixc("#b8c6de", SK.s[2], .3)} />
-          <stop offset="52%" stopColor={mixc("#46557a", SK.s[3], .5)} />
+          <stop offset="46%" stopColor={mixc("#b4c8dc",SK.s[2],.36)}/>
+          <stop offset="49%" stopColor={mixc("#142031",SK.s[4],.34)}/>
+          <stop offset="54%" stopColor={mixc("#435570",SK.s[3],.5)}/>
+          <stop offset="64%" stopColor={mixc("#8da3b8",SK.s[1],.38)}/>
           <stop offset="74%" stopColor={mixc("#28344c", SK.s[4], .5)} />
           <stop offset="100%" stopColor={mixc("#0b111c", SK.s[5], .4)} />
         </linearGradient>
@@ -4047,7 +4049,9 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           <stop offset="0%" stopColor={mixc(SK.s[0], "#0a0e16", .12)} />
           <stop offset="18%" stopColor={mixc(SK.s[1], "#0a0e16", .3)} />
           <stop offset="34%" stopColor={mixc(SK.s[2], "#0a0e16", .18)} />
-          <stop offset="56%" stopColor={mixc(SK.s[3], "#0a0e16", .32)} />
+          <stop offset="43%" stopColor={mixc(SK.s[2],"#ffffff",.26)} />
+          <stop offset="47%" stopColor={mixc(SK.s[3],"#111a23",.18)}/>
+          <stop offset="61%" stopColor={mixc(SK.s[3],SK.s[1],.27)} />
           <stop offset="78%" stopColor={mixc(SK.s[4], SK.s[3], .25)} />
           <stop offset="100%" stopColor={mixc(SK.s[5], "#000000", .3)} />
         </linearGradient>
@@ -4057,7 +4061,8 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           <stop offset="0%" stopColor={mixc(SK.s[1], "#0a0e16", .38)} />
           <stop offset="26%" stopColor={mixc(SK.s[2], "#0a0e16", .1)} />
           <stop offset="52%" stopColor={mixc(SK.s[3], "#0a0e16", .24)} />
-          <stop offset="82%" stopColor={mixc(SK.s[4], SK.s[3], .25)} />
+          <stop offset="73%" stopColor={SK.s[4]}/>
+          <stop offset="86%" stopColor={mixc(SK.s[3],NEON_F,.27)}/>
           <stop offset="100%" stopColor={mixc(SK.s[5], "#000000", .22)} />
         </linearGradient>
         <linearGradient id={`${id}-hair`} x1="0" y1="0" x2="0.16" y2="0.05" spreadMethod="reflect">
@@ -4085,7 +4090,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           <stop offset="100%" stopColor={armorA} />
         </linearGradient>
         <linearGradient id={`${id}-rim`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stopColor={term ? "#ff2d46" : glow} stopOpacity=".9" />
+          <stop offset="0%" stopColor={glow} stopOpacity=".9" />
           <stop offset="55%" stopColor={glow} stopOpacity=".15" />
           <stop offset="100%" stopColor={accent} stopOpacity=".75" />
         </linearGradient>
@@ -4314,11 +4319,11 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {plate("M46 96 L36 104 L36 128 L48 122 Z", { fill: bTrim, line: glow, lw: 1 })}
                 {groove("M44 132 Q60 140 80 134 M46 160 Q60 166 78 160", 1, .5)}
                 {plate("M68 108 C77 110 84 122 84 140 L80 164 L68 160 Z", { fill: bTrim, lw: .9, deep: .8 })}
-                {vein("M79 118 L81 154", .8, term ? "#ff2d46" : glow)}
+                {vein("M79 118 L81 154", .8, glow)}
                 {groove("M46 176 L72 176 M46 120 L66 118", .9, .4)}
                 <path d="M38 100 L52 98 L54 192 L40 192 Z" fill={`url(#${id}-occ)`} opacity=".6" />
-                <circle cx="80" cy="128" r="5" fill="none" stroke={term ? "#ff2d46" : glow} strokeWidth="1.2" opacity=".85" />
-                <circle cx="80" cy="128" r="2" fill={term ? "#ff2d46" : glow} className="ca-optic" />
+                <circle cx="80" cy="128" r="5" fill="none" stroke={glow} strokeWidth="1.2" opacity=".85" />
+                <circle cx="80" cy="128" r="2" fill={glow} className="ca-optic" />
               </g>
             </g>
           )}
@@ -4335,10 +4340,10 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                     {B.plates.map((d, i) => <g key={"p" + i}>{plate(d, { lw: 1, lite: 1 })}</g>)}
                     {(B.trim || []).map((d, i) => <g key={"t" + i}>{plate(d, { fill: bTrim, lw: .9, lite: 1 })}</g>)}
                     {(B.lit || []).map((d, i) => (
-                      <path key={"l" + i} d={d} fill={term ? "#ff2d46" : glow} opacity=".6" className="ca-optic" />
+                      <path key={"l" + i} d={d} fill={glow} opacity=".6" className="ca-optic" />
                     ))}
                     {(B.lamps || []).map((c, i) => (
-                      <circle key={"m" + i} cx={c[0]} cy={c[1]} r="2.8" fill={term ? "#ff2d46" : glow} className="ca-optic" />
+                      <circle key={"m" + i} cx={c[0]} cy={c[1]} r="2.8" fill={glow} className="ca-optic" />
                     ))}
                   </>
                 );
@@ -4526,6 +4531,22 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {groove("M38 100 L50 98 M38 105 L50 103 M38 110 L50 108", .9, .4)}
                 {groove("M82 100 L70 98 M82 105 L70 103 M82 110 L70 108", .9, .4)}
                 {groove("M29 164 L91 164 M32 181 L88 181", 1.1, .45)}
+                {/* Recessed actuator rails and overlapping ribs follow the torso, not the hip pivots. */}
+                {FRm && !F.claw && <g strokeLinejoin="round">
+                  <path d="M35 155 60 161 85 155 80 194 60 201 40 194Z" fill="#071220" stroke={bTrim} strokeWidth="1.7"/>
+                  {[0,1].map(side=><g key={side} transform={side?"translate(120 0) scale(-1 1)":undefined}>
+                    <path d="M37 157 43 192" stroke="#02060e" strokeWidth="8"/>
+                    <path d="M37 157 43 192" stroke={bTrim} strokeWidth="5"/>
+                    <path d="M36 158 42 191" stroke="#f5fbff" strokeWidth="1.25"/>
+                    <path d="M34 155 41 154 43 166 36 167Z" fill={bPlate} stroke="#132138"/>
+                    <circle cx="39" cy="161" r="2" fill={glow}/>
+                  </g>)}
+                  {[0,1,2].map(i=><g key={i} transform={`translate(60 ${156+12*i}) scale(${1-i*.095} 1)`}>
+                    <path d="M-17 0 0 5 17 0 15 10 0 15 -15 10Z" fill={bPlate} stroke="#030918" strokeWidth="1.4"/>
+                    <path d="M-16 1 0 6 16 1" fill="none" stroke={bTrim} strokeWidth="2"/>
+                    <path d="M-4 10H4" stroke={i===0?glow:"#0b1421"} strokeWidth="1.8"/>
+                  </g>)}
+                </g>}
                 {term && [0, 1].map(side => (
                   <g key={side} transform={side ? "translate(120 0) scale(-1 1)" : undefined}>
                     {plate("M26 100 L49 103 L58 112 L48 123 L26 114Z", {fill:bTrim, lw:1})}
@@ -4541,14 +4562,14 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {vein("M38 170 L38 186 M82 170 L82 186", 1)}
                 <g className="ca-core">
                   {/* the light this core throws onto the plates around it */}
-                  <circle cx="60" cy="131" r="46" fill={`url(#${id}-${term ? "bloomR" : "bloom"})`} />
+                  <circle cx="60" cy="131" r="46" fill={`url(#${id}-bloom)`} />
                   <circle cx="60" cy="131" r="18" fill="none" stroke={CC} strokeWidth="1.6" opacity=".7" />
                   {/* Split ceramic wings leave each chassis' original core visible. */}
                   {[-1,1].map(side => <g key={side} transform={`translate(60 131) scale(${side} 1)`}>
                     <path d="M14 -10 36 -19 30 -6 17 1Z" fill={armorB} stroke={inkC} strokeWidth="1.4"/>
                     <path d="M17 -9 34 -16 30 -10 19 -5Z" fill={armorA}/>
                     <path d="M18 -9 32 -15" stroke="white" strokeWidth="1.1" opacity=".85"/>
-                    <path d="M19 -3 29 -8 27 -5 19 -1Z" fill={term ? "#ff2d46" : glow}/>
+                    <path d="M19 -3 29 -8 27 -5 19 -1Z" fill={glow}/>
                     <path d="M15 7 28 1 20 10 12 13Z" fill={armorA} stroke={inkC}/>
                   </g>)}
                   {/* bezel notches at the cardinals — a machined mount rather than
@@ -4558,18 +4579,18 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                     <path d="M39 131 L44.5 131" /><path d="M75.5 131 L81 131" />
                   </g>
                   <circle cx="60" cy="131" r="14.5" fill="#00060f" opacity=".55" />
-                  <circle cx="60" cy="131" r="13" fill="none" stroke={term ? "#ff2d46" : glow} strokeWidth="1.4" opacity=".9" />
-                  <circle cx="60" cy="131" r="10" fill={term ? "#ff2d46" : glow} opacity=".16" />
+                  <circle cx="60" cy="131" r="13" fill="none" stroke={glow} strokeWidth="1.4" opacity=".9" />
+                  <circle cx="60" cy="131" r="10" fill={glow} opacity=".16" />
                   {/* the glyph is the model's signature: the same lamp in every
                       chest is the loudest way to say "these are recolours" */}
                   {CORE_GLYPH[bd.core] ? (
-                    <path d={CORE_GLYPH[bd.core]} fill={term ? `url(#${id}-red)` : `url(#${id}-visor)`} />
+                    <path d={CORE_GLYPH[bd.core]} fill={`url(#${id}-visor)`} />
                   ) : (
-                    <circle cx="60" cy="131" r="11" fill={term ? `url(#${id}-red)` : `url(#${id}-visor)`} />
+                    <circle cx="60" cy="131" r="11" fill={`url(#${id}-visor)`} />
                   )}
                   <circle cx="60" cy="131" r="4" fill={mixc("#ffffff", glow, .25)} opacity=".85" />
                   <circle cx="57.2" cy="127.6" r="1.5" fill="#fff" opacity=".7" />
-                  <circle cx="60" cy="131" r="62" fill={`url(#${id}-${term ? "bloomR" : "bloom"})`} opacity=".55" />
+                  <circle cx="60" cy="131" r="62" fill={`url(#${id}-bloom)`} opacity=".55" />
                 </g>
                 {groove("M40 254 L54 254 M66 254 L80 254", 1, .45)}
                 {groove("M34 372 L54 372 M66 372 L86 372", 1, .4)}

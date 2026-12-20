@@ -11,7 +11,7 @@
 .note-keys button+button:before{content:"";position:absolute;left:-13%;top:0;width:25%;height:54%;background:#102339;border-radius:0 0 6px 6px}
 .note-keys .lit{background:#69ffe6;box-shadow:0 4px 18px #44eddaaa}
 #root .pvplobby3 .pvphero{background:radial-gradient(ellipse at 50% 65%,#51daee38,transparent 46%),linear-gradient(115deg,#adc6da24,transparent 70%,#8191ff21)}
-#root .pvplobby3 .pvphero-fig svg.ca{height:100%!important;filter:contrast(1.13) saturate(1.17) drop-shadow(0 9px 7px #02133840) drop-shadow(0 0 6px #30eaff66)}
+#root .pvplobby3 .pvphero-fig svg.ca{height:100%!important;filter:contrast(1.07) saturate(1.06) drop-shadow(0 5px 3px #02133844)}
 #root .pvplobby3 .pvphero-fig:after{content:"";position:absolute;pointer-events:none;width:130%;height:10%;bottom:-3%;left:-15%;border:2px solid #5ce6ea;border-radius:50%;box-shadow:0 2px 0 3px #10335e80,0 0 20px #52fbff99,inset 0 0 12px #35cfdf99;z-index:-1}
 #root .pvplobby3 .arena-learn{position:absolute;bottom:12px;left:14px;z-index:34;pointer-events:auto;background:linear-gradient(115deg,#006e77,#134278);color:white;font:700 14px system-ui;box-shadow:0 5px 14px #00859444}
 #root .pvplobby3 .arena-learn.played{background:#183553}
@@ -103,3 +103,4 @@
 .alpha-fighter .alpha-item{position:absolute;z-index:2;transform:translate(-50%,-50%);width:24%;height:auto;overflow:visible}
 .alpha-fighter .alpha-item.weapon{width:45%}
 .alpha-fighter .alpha-item.accessory{width:17%}
+#root .pvplobby3 .pvphero-fig:not(.petonly){touch-action:pan-y;cursor:grab;pointer-events:auto}
