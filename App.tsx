@@ -14126,7 +14126,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </button>
           <div className="lbox lmark" onClick={handleLogoTap}
             style={{ cursor: "pointer" }} title="TIGA ALPHA" role="img" aria-label="TIGA ALPHA">
-            <svg width="28" height="28" viewBox="0 0 35 35" aria-hidden="true"><path fill="currentColor" d="M1 31L15 3H22L8 31ZM14 31L24 11L34 31Z"/></svg>
+            <img src={new URL("./titanium-red.webp", import.meta.url).href} width="38" height="38" alt="" style={{ flex: "none", width: "clamp(30px, 9vw, 38px)", height: "auto" }} />
             <span className="lmark-tx">TIGA ALPHA</span>
           </div>
           {/* one-tap shortcut straight into the PvP arena */}
