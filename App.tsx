@@ -642,9 +642,9 @@ const SIGHT_ROUND = 10; // notes per sight-reading round
 
 /* ── Pathway Page ── */
 /* the scale journey of card 01 (round 2, 2026-12-11): the marks and the next step come from scale-progress.ts, the surfaces from ScaleJourney.tsx */
-import { SCALE_PATH, scaleLevel, scaleNext, scaleCounts, scaleRewardOffer } from "./scale-progress";
+import { SCALE_PATH, scaleLevel } from "./scale-progress";
 import { readScaleMap, scaleName } from "./scale-progress-store";
-import { ScaleStartTile, ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, SCALE_PICK_KEY, foldOpened, rememberFold, scaleDrillLen, handWord, scalesFromMemory } from "./ScaleJourney";
+import { ScaleKeyMarks, ScaleMarksLegend, SCALE_CSS, handWord, scalesFromMemory } from "./ScaleJourney";
 /* The cards of one group in the order they are shown and numbered: its lessons
    (stages) and its Play Along doors, lessons first unless PATHWAY_ORDER names a
    different order for the group (foundation puts the song door second). */
@@ -658,7 +658,7 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null, onScaleStep = null, rewardOn = false }) {   // onScaleStep: starts one step of the scale journey (PianoApp's startScaleStep) · rewardOn: this build's practice engine is this round's (it pays the first-time reward of a mark and plays a scale as its lesson writes it), so the amount may be shown · top: the guest's inline strips (guest-strips.tsx), the first thing INSIDE the scrolling page, never over it
+const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   /* Card numbers run straight through the whole pathway — foundation 01-02,
@@ -710,29 +710,8 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const pathDone = pathDoneSet();
   const pathAcc = pathAccMap();   // { stageId: {best,last,lastAt,interval,nextDue} } — .best drives the bronze/silver/gold badge, layered on top of pathDone
   const keyDone = keyDoneMap();   // { stageId: ["c","g",...] } — keys already studied per topic
-  /* ── the scale journey on card 01 (round 2, 2026-12-11) ──
-     One guided step in a tile above the pickers (scaleNext: a check that is ready, else the next step of the ten-step path), the marks of the
-     chosen type on its key tiles, and "🌙 n from memory" on the card's face. Read from storage on every render, like pathDone and keyDone above:
-     the page is drawn again when a practice closes, so a mark earned a moment ago is already here.
-     Owner decision 4 (2026-12-11): while that guided step exists the type and key pickers are folded behind ONE quiet button, "Choose another
-     scale", until this device opens it once (tg_scale_pick_open; a key picked by hand opens it too). "Change key" on the Teacher page still
-     comes back to the key tiles, as before, without opening the fold for good. */
-  const scaleSt = PATHWAY.find(s => s.id === "scale") || null;
   const scaleMap = readScaleMap();
-  const scaleN = scaleCounts(scaleMap);
   const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
-  const scaleStep0 = scaleSt && scaleSt.types ? scaleNext(scaleMap, Date.now()) : null;
-  const scaleStep = scaleStep0 && scaleSt.types.some(t => t.id === scaleStep0.typeId) && KEYS_12.some(k => k.id === scaleStep0.keyId) ? scaleStep0 : null;   // a step the Pathway cannot open (an id from a newer build) offers nothing
-  const [pickShown, setPickShown] = useState(() => foldOpened(SCALE_PICK_KEY) || (initialOpenStageId === "scale" && !!initialSelectedType));
-  const scaleFolded = !!scaleStep && !pickShown;
-  function goScaleStep(step) { logUsage("scale", "tile:" + step.kind); if (onScaleStep) onScaleStep(step); }
-  /* the fold opens on the key tiles of the path's own type (Major), where the next key is one tap away; "← select a type" above them leads to the three minor forms */
-  function openScalePickers() {
-    logUsage("scale", "pickers");
-    rememberFold(SCALE_PICK_KEY);
-    setPickShown(true);
-    setSelectedType(scaleSt.types.find(t => t.id === SCALE_PATH[0].typeId) || scaleSt.types[0] || null);
-  }
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
   const [expandedGroups, setExpandedGroups] = useState(() => {
@@ -742,7 +721,6 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   });
   function chooseKey(stage, key) {
     const t = selectedType;
-    if (stage.id === "scale") rememberFold(SCALE_PICK_KEY);   // a scale picked by hand: this learner uses the pickers, so they stay out
     setOpenStageId(null);
     setSelectedType(null);
     onLearn(stage, key, t);
@@ -854,31 +832,6 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         </>
       )}
     </div>
-    );
-  }
-  /* Card 01 open: the guided step is its own full-width row ABOVE the panel and OUTSIDE .keypanel (three test scripts index `.keypanel button`),
-     then either the pickers as they always were or, while they are folded, one quiet button in their place. That button is the only
-     `.keypanel button` of the folded state and carries the key tile's class: it IS the way to the key tiles, and the scripts that walk
-     "card, first panel button, C" (verify-pathway-doors, smoke-guest-trial) reach the same C Major lesson through it. smoke-layout-a
-     taps the first `.keybtn`, which is this button, so its Practice round is now C Major where it was C natural minor: the same 15 notes
-     on the same screen (measured 2026-12-12: its numbers are identical on both routes). */
-  function renderOpenPanel(openStage) {
-    if (openStage.id !== "scale") return renderStagePanel(openStage);
-    const type = scaleStep ? scaleSt.types.find(t => t.id === scaleStep.typeId) : null;
-    return (
-      <Fragment>
-        {scaleStep && (
-          <ScaleStartTile step={scaleStep} lang={lang} fresh={scaleN.lit === 0} notes={scaleDrillLen(type && type.demo, !rewardOn)}
-            reward={rewardOn ? scaleRewardOffer(scaleMap, scaleStep, Date.now()).amount : 0} onGo={goScaleStep} />
-        )}
-        {scaleFolded ? (
-          <div className="keypanel sj-fold" style={{ "--ac": openStage.color }}>
-            <button type="button" className="keybtn sj-more" data-scale-more="1" aria-expanded="false" onClick={openScalePickers}>
-              <span>{pickT(lang, "เลือกสเกลอื่น", "Choose another scale", "选择其他音阶")}</span> <span aria-hidden="true">▾</span>
-            </button>
-          </div>
-        ) : renderStagePanel(openStage)}
-      </Fragment>
     );
   }
   /* The doors into Play Along, in the same grid as the lessons they practise —
@@ -1040,7 +993,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                 if (cell.kind === "door") return (
                   <Fragment key={cell.id}>
                     {renderDoor(cell.pc)}
-                    {panelHere && openStage && renderOpenPanel(openStage)}
+                    {panelHere && openStage && renderStagePanel(openStage)}
                   </Fragment>
                 );
                 const st = cell.st;
@@ -1077,7 +1030,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     </span>
                   </button>
 
-                  {panelHere && openStage && renderOpenPanel(openStage)}
+                  {panelHere && openStage && renderStagePanel(openStage)}
                   {/* row-to-row trail segment — was previously only between the 4 group
                       islands, leaving every stage inside a group visually disconnected */}
                   {trailHere && (() => {
@@ -14268,7 +14221,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {page === "pathway" && (
         <PathwayPage lang={lang} top={guestTop}
           onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
-          onScaleStep={(step) => handleCoachNavigate("scale_step", step)} rewardOn={typeof practiceGuide === "string"}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
           initialOpenStageId={pathTarget} initialSelectedType={pathTarget ? activeStageType : null} userName={(profile && profile.full_name) || ""} onMentor={() => { playUi("click"); logUsage("nav", "pathway-mentor"); stopPracticeListeners(); setPage("coach"); }} onUpgrade={(PLAY_BUILD || (isGuest && !pricingDoor()) || (premium && !isTrialPlan(plan))) ? null : () => { playUi("click"); logUsage("nav", "pathway-upgrade"); setPricingOpen(true); }} />
