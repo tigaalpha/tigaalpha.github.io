@@ -714,11 +714,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
   const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
   const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
   const currentId = currentStage ? currentStage.id : null;
-  const [expandedGroups, setExpandedGroups] = useState(() => {
-    // Only an explicit lesson link or Change key should open a section on arrival.
-    const target = initialOpenStageId && groups.find(g => STAGES_BY_GROUP[g.id]?.some(st => st.id === initialOpenStageId));
-    return target ? { [target.id]: true } : {};
-  });
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   function chooseKey(stage, key) {
     const t = selectedType;
     setOpenStageId(null);
@@ -946,7 +942,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
-        const folded = !expandedGroups[g.id];
+        const folded = expandedGroups[g.id] === false;
         return (
           <Fragment key={g.id}>
           <section className="pgroup pisland" style={{ "--gc": gc }}>

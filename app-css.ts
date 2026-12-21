@@ -4487,6 +4487,11 @@ html[data-theme="dark"] .atpopup-ok.prbig.prquiet{color:#f0a184}
 .tg .pathpage .pgmentor::after{content:"";position:absolute;inset:-4px 0}
 @media (max-width:380px){.tg .pathpage .pgmentor{padding:0 12px;font-size:12.5px}.tg .pathpage .pgrouphdr{gap:8px}}
 .tg .pathpage .pgrid{gap:12px!important}
+.tg .pathpage .pisland .pcard{padding:11px 12px 9px}
+.tg .pathpage .pisland .pcardicon{width:34px;height:34px;margin-bottom:7px}
+.tg .pathpage .pisland .pcardicon svg{width:22px;height:22px}
+.tg .pathpage .pisland .pcardsub{margin-bottom:4px}
+.tg .pathpage .pisland .pgicon{width:36px;height:36px}
 /* the card: a grid, so the icon, the tick and the number share one baseline row without touching the markup order */
 .tg .pathpage .pcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto 1fr auto auto;grid-template-areas:"icon badge level" "title title title" "sub sub sub" "keys keys keys" "go go go";
   column-gap:8px;align-items:start;text-align:start;padding:14px 14px 12px;border:1px solid var(--bd2);border-radius:16px;background:var(--card);box-shadow:var(--sh1);overflow:visible;transform:none;
