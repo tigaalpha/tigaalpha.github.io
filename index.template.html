@@ -88,11 +88,9 @@
         gap:clamp(10px,2.5vh,24px);font-family:system-ui,sans-serif;color:var(--type);
         background:radial-gradient(ellipse at 50% 42%,var(--aura),transparent 65%),var(--sky);transition:opacity .28s}
       #boot.gone {opacity:0;pointer-events:none}
-      .tiga-load .portrait {width:min(68vw,43vh,300px);aspect-ratio:1;border-radius:32%;
-        box-shadow:inset 0 0 0 1px #fff9,0 18px 60px var(--aura);
-        background:url('./home-art/rose-pearl.webp') 100% 0 / 304% 204%}
-      .tiga-load .mark::before {content:"";display:inline-block;width:.94em;height:.86em;margin-inline-end:.3em;background:var(--shine);
-        clip-path:polygon(0 100%,42% 0,63% 0,21% 100%,39% 100%,70% 29%,100% 100%)}
+      .tiga-load .portrait,.tiga-load .mark::before {background:url("./home-art/titanium-splash.webp") center/contain no-repeat}
+      .tiga-load .portrait {width:min(68vw,43vh,300px);aspect-ratio:1;filter:drop-shadow(0 12px 16px #72152533)}
+      .tiga-load .mark::before {content:"";display:inline-block;width:1.35em;height:1.35em;vertical-align:middle;margin-inline-end:.3em}
       .tiga-load .mark {font-size:clamp(22px,5vw,38px);font-weight:800;letter-spacing:.14em}
       .tiga-load .say {font-size:14px;text-align:center;max-width:92vw}
       .tiga-load .bar {width:min(52vw,220px);height:5px;overflow:hidden;border-radius:10px;background:#879ab83d}
