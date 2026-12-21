@@ -11900,15 +11900,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
 
   // ── routing + secret admin unlock ──
-  // Root visits start in the arena. Preserve explicit learning links and active tools on OTA reload.
+  // Root visits start on the learning path. Preserve explicit learning links and active tools on OTA reload.
   const [page, setPage] = useState(() => {
     try {
       if (window.location.hash === "#pathway") return "pathway";
       const saved = sessionStorage.getItem("tiga_page");
       const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
-      if (nav?.type === "reload" && saved && !["academy","home","myclass","pathway"].includes(saved)) return saved;
+      if (nav?.type === "reload" && saved && !["academy","home","myclass","pathway","pvp"].includes(saved)) return saved;
     } catch {}
-    return "pvp";
+    return "pathway";
   });
   useEffect(() => { if (page !== "studio") setSongsFromPath(false); }, [page]);   // (declared after `page`: a dependency array is read during render)
   /* The premium interface (ux2.ts): the tab bar, one icon language, motion, large titles. Behind one switch — on for the admin
