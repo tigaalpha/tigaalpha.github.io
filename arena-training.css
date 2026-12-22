@@ -118,3 +118,122 @@
  #root .pvplobby3 .pvphdr .pvpshop-hdr{padding:0;justify-content:center;width:40px;height:40px;min-width:40px}
  #root .pvplobby3 .pvphdr .pvpshop-hdr span+span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
 }
+
+.arc-phrase {
+  margin: 5px auto 0;
+  width: min(100%, 420px);
+  text-align: center;
+  font: 600 14px/1.5 system-ui;
+  color: #dafbff;
+}
+.arc-phrase strong {
+  padding: 0 4px;
+  color: #aec2d7;
+}
+.arc-phrase strong.played {
+  color: #75ffcf;
+}
+.arc-phrase strong.target {
+  color: #ffdb80;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.arc-pads {
+  display: flex;
+  gap: 6px;
+  margin-top: 6px;
+}
+.arc-pads button {
+  flex: 1;
+  min-height: 44px;
+  color: #e3fffa;
+  border: 1px solid #58eddf88;
+  border-radius: 10px;
+  background: linear-gradient(#226580, #13304b);
+  font: 700 16px system-ui;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.arc-pads button:active,
+.arc-pads button.lit {
+  color: #083745;
+  background: #75ffed;
+}
+.nrv > .arc-phrase {
+  grid-column: 1/-1;
+}
+.nrv:has(> .arc-phrase) .nrv-next {
+  grid-area: auto;
+  grid-column: 1/-1;
+}
+#root .note-training {
+  background: radial-gradient(ellipse at 50% 20%, #164268, #030917 72%);
+  align-items: safe center;
+}
+.note-training .note-panel {
+  padding: 16px;
+  width: min(420px, 95vw);
+}
+.note-training .note-head button {
+  padding-inline: 10px;
+  font-size: 14px;
+}
+.note-training .note-time {
+  height: 5px;
+  border-radius: 5px;
+  overflow: hidden;
+  background: #203654;
+  margin-top: 10px;
+}
+.note-time i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #52b9fd, #79fff2);
+}
+.note-training .note-line {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  margin-bottom: 7px;
+}
+.note-line b {
+  color: #a3bed6;
+  min-width: 25px;
+}
+.note-line .current {
+  color: #ffaa55;
+  font-size: 24px;
+}
+.note-line span {
+  color: #75ffed;
+  font-variant-numeric: tabular-nums;
+  font-size: 14px;
+}
+.note-training .note-keys button {
+  padding: 6px;
+  touch-action: manipulation;
+}
+.note-training .note-keys button:nth-child(4):before {
+  display: none;
+}
+.note-training .note-keys button:disabled {
+  opacity: 0.88;
+}
+@media (max-height: 460px) {
+  .note-training .note-panel {
+    padding: 6px 16px 12px;
+  }
+  .note-training .note-duel svg.ca {
+    height: 52px;
+  }
+  .note-training .note-panel h2,
+  .note-training .note-panel p {
+    font-size: 15px;
+    margin: 4px 0;
+  }
+  .note-training .note-line {
+    margin-bottom: 2px;
+  }
+}

@@ -16,6 +16,8 @@ import {
 import { by } from "./lang-extra";
 import { readLab, saveLab, day } from "./path-lab";
 import { labWords } from "./PathLab";
+import { journeyReport } from "./music-journey";
+import { journeyWords } from "./journey-copy";
 import "./lab-insights.css";
 
 const copy = {
@@ -354,6 +356,8 @@ export function LabReport({ lang, log = [], owner, topics }) {
   const now = Date.now();
   const current = insightPeriod(log, data.rounds, days, false, now);
   const previous = insightPeriod(log, data.rounds, days, true, now);
+  const games = journeyReport(data.rounds, days, now);
+  const q = journeyWords(lang);
   const played = topics.filter((t) => data[t.id]?.at);
   const { weak } = topicChoices(topics, data, now);
   const skill = weakest(current.scores);
@@ -428,6 +432,41 @@ export function LabReport({ lang, log = [], owner, topics }) {
         </table>
         <small>— {t[19]}</small>
       </details>
+      {games.worlds.length > 0 && (
+        <details className="li-games">
+          <summary>
+            {q[32]} · {q[34]} {games.total}
+          </summary>
+          <p>
+            {q[18]} ×{games.best} · {w[14]} · {q[17]}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>{q[32]}</th>
+                <th>{t[11]}</th>
+                <th>{t[10]}</th>
+                <th>{q[34]}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[
+                ...games.worlds,
+                { ...games.external, name: q[31] + " · MIDI / Mic" },
+                { ...games.songs, name: q[20] },
+              ].map((row) => (
+                <tr key={row.name}>
+                  <th>{row.name}</th>
+                  <td>{percent(row.before)}</td>
+                  <td>{percent(row.current)}</td>
+                  <td>{row.count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <small>— {q[39]}</small>
+        </details>
+      )}
       {played.length > 0 && (
         <details>
           <summary>

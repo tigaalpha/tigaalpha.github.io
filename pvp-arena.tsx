@@ -1,3 +1,4 @@
+import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import "./redline.css";
 import { robotFinish, COLORWAYS, COLORWAY_KEY, colorwayOf, readColorwayKey } from "./robot-finish";
 export { COLORWAYS, colorwayOf, readColorwayKey };
@@ -73,7 +74,7 @@ const opKey = (model, pose, yaw) => `${ART_KEY}|alloy3|op|${model}|${pose}|${yaw
 const petKey = (species, lv, sad) => `${ART_KEY}|pet2|${species}|${lv}|${sad ? 1 : 0}`;
 import { AnswerReveal } from "./note-reveal";
 import { FpvVisor, FpvFightHands } from "./fpv";
-import { NoteBreak } from "./arena-training";
+import { ArenaTraining, NoteBreak } from "./arena-training";
 import { nextForm, recommendTier } from "./arena-rules";
 import { GamePowerBar, PowerSheet, usePlayDrain } from "./game-power-ui";
 import { enterGame, COST as POWER_COST } from "./game-power";
@@ -1276,6 +1277,7 @@ export const PvpPage = memo(function PvpPage({
     window.addEventListener("resize", sync); window.addEventListener("orientationchange", sync);
     return () => { window.removeEventListener("resize", sync); window.removeEventListener("orientationchange", sync); };
   }, []);
+  const [lesson,setLesson] = useState(initialMode==="training");
   const [raOpen, setRaOpen] = useState(initialMode==="robot"); const [ahOpen, setAhOpen] = useState(initialMode==="alien"); const [advOpen, setAdvOpen] = useState(initialMode==="adventure"); const [advOnline, setAdvOnline] = useState(false);
   useEffect(() => {
     if (phase !== "lobby") return;
@@ -1284,18 +1286,18 @@ export const PvpPage = memo(function PvpPage({
     import("./adventure-music").then(mod => {
       if (dead) return;
       try { mod.warmAudio(); } catch (e) {}
-      if (ahOpen || advOpen || raOpen) return;
+      if (ahOpen || advOpen || raOpen || lesson) return;
       m = mod.createAdvMusic("lobby"); if (m) m.start();
     }).catch(() => {});
     return () => { dead = true; if (m) m.stop(); };
-  }, [phase, ahOpen, advOpen, raOpen]);
+  }, [phase, ahOpen, advOpen, raOpen, lesson]);
   const [rpgTick, setRpgTick] = useState(0);   // re-reads the robot's level after a fight or a point spent
   const [tierIdx, setTierIdx] = useState(() => { try { const v = parseInt(localStorage.getItem("tg_pvp_tier") || "3", 10); return v >= 0 && v < BOT_TIERS.length ? v : 3; } catch (e) { return 3; } });
-  const [lesson,setLesson] = useState(initialMode==="training");
   const [rest,setRest] = useState(false);
   const formKey = "tg_arena_form_" + learner;
   const [trained,setTrained] = useState(() => { try { return !!localStorage.getItem(formKey+"_trained"); } catch { return false; } });
-  const closeLesson = () => { if(initialMode==="training") onBack(); setLesson(false); setTrained(true); try { localStorage.setItem(formKey+"_trained","1"); } catch {} };
+  const closeLesson = () => initialMode === "training" ? onBack() : setLesson(false);
+  const markTrained = () => { setTrained(true); try { localStorage.setItem(formKey+"_trained","1"); } catch {} };
   const pickTier = (i) => { setTierIdx(i); try { localStorage.setItem("tg_pvp_tier", String(i)); } catch (e) {} };
   // the lobby's own throwaway timers, cleared if the page goes away under them
   const lobbyTimers = useRef([]);
@@ -1598,6 +1600,11 @@ export const PvpPage = memo(function PvpPage({
   }, [formKey, myCls, me, squadUsed, onReward, playUi, gauntlet, isWeekly, weekly, isRival, rival, practiceMode, lang, isGhost, objectives]);
 
   /* ── lobby ── */
+  if (phase === "lobby" && lesson) {
+    return <ArenaTraining lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>}
+      onExit={closeLesson} onComplete={markTrained}
+      backLabel={initialMode==="training" ? T("กลับคลังเกม","Back to games","返回游戏库") : T("กลับสนาม","Back to arena","返回竞技场")}/>;
+  }
   if (phase === "lobby" && raOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>Robot Adventure 3D…</div>}>
@@ -1623,7 +1630,6 @@ export const PvpPage = memo(function PvpPage({
     const openDuels = (duels || []).filter(d => d.song_id === "arena");
     return (
       <div className="pvppage x3 pvplobby3 redline">
-        {lesson && <NoteBreak lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
         <section className="rl-stage" aria-label="PvP Arena">
           <div className="rl-road" aria-hidden="true"/>
@@ -4460,12 +4466,12 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       // three staged hits, so a right answer is the loudest thing in the round
       const bonus = fast ? 1.35 : quick ? 1.15 : 1;
       [0, 260, 520].forEach((d, i) => later(() => hitOp(A.dmg * 4.5 * bonus, i === 2 ? "ult" : "crit", null, { noCounter: true }), d));
-      later(() => { setOverdrive(false); setBanner(null); setReveal({ q, chosen: choice }); }, 1500);
+      later(() => { setOverdrive(false); setBanner(null); setReveal({ q, chosen: choice, correct: isRight(choice,q) }); }, 1500);
     } else {
       setBanner(T("ตอบผิด! เสียหลัก", "WRONG! STAGGERED", "答错！踉跄"));
       audioRef.current.sfx("miss");
       later(() => punish(), 320);
-      later(() => { setBanner(null); setReveal({ q, chosen: choice }); }, 2100);
+      later(() => { setBanner(null); setReveal({ q, chosen: choice, correct: false }); }, 2100);
     }
   }
 
@@ -5055,9 +5061,18 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         /* The round holds on the answer. A tick and the next question tells a
            learner they were right; the keyboard and the staff tell them what
            the answer was, which is the only version of this that teaches. */
-        <AnswerReveal q={reveal.q} chosen={reveal.chosen} lang={lang}
+        <AnswerReveal q={reveal.q} chosen={reveal.chosen} correct={reveal.correct} lang={lang}
           onNext={() => { setReveal(null); nextWave(); }}
-          nextLabel={T("สู้ต่อ", "Back to the fight", "继续战斗")} />
+          nextLabel={T("สู้ต่อ", "Back to the fight", "继续战斗")}>
+          <ArcadePhrase lang={lang} notes={reveal.q.teach.notes.filter(n=>!reveal.q.teach.bad?.includes(n))}
+            power={oppKind==="bot" ? T("กัน 1 ครั้ง","Block one hit","格挡一次") : undefined}
+            onCharge={()=>{
+              if (oppKind!=="bot" || doneRef.current) return;
+              const next = {...buffRef.current,block:1};
+              buffRef.current=next; setBuffs(next);
+              G.shield("me","#75ffed");
+            }}/>
+        </AnswerReveal>
       ) : (
         <>
           {/* No clock — but speed is still worth something, so it still says so */}
@@ -5083,7 +5098,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 return (
                   <button key={k.n} type="button"
                     className={`pvpkey${k.b ? " blk" : ""}${dim ? " culled" : ""}${isAns ? " right" : ""}`}
-                    disabled={locked || dim} onClick={() => q.tag === "build" ? tapBuild(k.n) : answer(k.n)}
+                    disabled={locked || dim} onClick={() => { strikeNote(parseName(k.n).pc); q.tag === "build" ? tapBuild(k.n) : answer(k.n); }}
                     aria-label={k.b ? `${k.n} / ${FLAT_OF[k.n]}` : k.n}>
                     <span>{k.b ? <><em>{k.n}</em><em>{FLAT_OF[k.n]}</em></> : k.n}</span>
                   </button>

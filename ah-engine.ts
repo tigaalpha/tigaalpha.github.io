@@ -531,7 +531,15 @@ export function tuneResult(s: State, ok: boolean | null) {
   else s.tuneStreak = 0;
   s.frozen = false; s.grace = 1.5; s.tuneT = 0;
 }
-export function answerTune(s: State, ok: boolean | null) { if (s.ms && s.ms.ask >= 0) missionAnswer(s, ok); else tuneResult(s, ok); }
+export function answerTune(s: State, ok: boolean | null, charged = false) {
+  if (s.ms && s.ms.ask >= 0) missionAnswer(s, ok); else tuneResult(s, ok);
+  if (charged) {
+    // A played phrase is useful even after a miss. The usual boost decay,
+    // shield cap, mission requirements, tune streak and score still apply.
+    s.boost = Math.max(s.boost, .3);
+    s.p.shield = Math.min(50, s.p.shield + 10);
+  }
+}
 
 export function stats(s: State) {
   const acc = s.shots ? Math.round(s.hitsLanded / s.shots * 100) : 0;

@@ -14429,7 +14429,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           the arena so the page never owns a network call of its own: it is
           handed data and two callbacks, exactly like every other page. */}
       {page === "games" && (
-        <GamesLibrary position={gamesPosition} guestStart={guestStart} lang={lang} owner={uid||"guest"} topics={labTopics(lang)}
+        <GamesLibrary level={levelInfo((profile && profile.exp)||0).level}
+          onSongs={cat=>{setSongsCat(cat);setSongsFromPath(false);setStudioView("songs");setPage("studio")}}
+          position={gamesPosition} guestStart={guestStart} lang={lang} owner={uid||"guest"} topics={labTopics(lang)}
           onArena={mode=>{setArenaMode(mode);arenaReturnPage.current="games";setPage("pvp");}}
           onLesson={id=>{setPathTarget(id);setPage("pathway");}} />
       )}

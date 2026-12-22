@@ -261,13 +261,13 @@ const Keys = memo(function Keys({ notes, hi, bad }) {
     what the player pressed. Shows for both outcomes on purpose: being right
     by elimination and being right by knowing look identical on a scoreboard
     and are not the same thing. */
-export const AnswerReveal = memo(function AnswerReveal({ q, chosen, lang, onNext, nextLabel }) {
+export const AnswerReveal = memo(function AnswerReveal({ q, chosen, lang, onNext, nextLabel, children, correct }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
   const teach = (q && q.teach) || { notes: [q && q.ans].filter(Boolean), hi: [q && q.ans].filter(Boolean) };
   const notes = useMemo(() => layout(teach.notes), [teach.notes]);
   const hi = teach.hi || [];
   const bad = teach.bad || [];
-  const right = chosen === q.ans;
+  const right = correct ?? (chosen === q.ans);
 
   /* On a phone the fight fills the screen and the reveal opens below the
      fold, so the lesson would be a card the learner never scrolls down to. */
@@ -287,6 +287,7 @@ export const AnswerReveal = memo(function AnswerReveal({ q, chosen, lang, onNext
       {!right && <div className="nrv-you">{T("คุณตอบ", "You chose", "你选了")} <b>{chosen}</b></div>}
       <div className="nrv-staffwrap"><Staff notes={notes} hi={hi} bad={bad} /></div>
       <div className="nrv-keyswrap"><Keys notes={notes} hi={hi} bad={bad} /></div>
+      {children}
       {onNext && <button className="nrv-next" onClick={onNext}>{nextLabel || T("ต่อไป", "Continue", "继续")}</button>}
     </div>
   );

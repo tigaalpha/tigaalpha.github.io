@@ -7,19 +7,21 @@ import {
   Swords,
   Orbit,
   Shield,
+  Map as MapIcon,
+  Trophy,
+  Star,
 } from "lucide-react";
 import { by } from "./lang-extra";
 import { gameLabels } from "./AcademyHome";
-import { Gem, labWords, PathLab } from "./PathLab";
+import { journeyWords } from "./journey-copy";
+import { readLab } from "./path-lab";
+import { worlds, stageKey, medals } from "./music-journey";
+import { Gem, labWords } from "./PathLab";
 import "./games-library.css";
 
 // The catalogue owns order, preview artwork and routing. Keep game engines off the shelf.
-const music = [
-  { id: "scale", title: "Scale Rush", art: "rush", gem: 12 },
-  { id: "interval", title: "Echo Quest", art: "echo", gem: 2 },
-  { id: "blockchord", title: "Chord Forge", art: "forge", gem: 6 },
-  { id: "progression", title: "Bass Trail", art: "trail", gem: 5 },
-];
+const MusicJourney = React.lazy(() => import("./MusicJourney"));
+const music = worlds.slice(0, 4);
 const arcade = [
   { id: "alien", title: "Alien Hunt", art: "alien" },
   { id: "robot", title: "Robot Adventure 3D", art: "robot" },
@@ -59,7 +61,7 @@ function Clip({ item }) {
   return (
     <span className={"gc-clip gc-" + item.art} aria-hidden="true">
       <span className="gc-scene" />
-      {item.gem != null && <Gem n={item.gem} />}
+      {item.id === "training" && <Gem n={item.gem} />}
       {notes ? (
         <span className="gc-preview">
           {notes.map((note, i) => (
@@ -85,10 +87,18 @@ export function GamesLibrary({
   onArena,
   guestStart,
   position,
+  level,
+  onSongs,
 }) {
   const [game, select] = useState(null);
 
   const w = labWords(lang);
+  const t = journeyWords(lang);
+  const book = React.useMemo(() => readLab(owner).quest || {}, [owner, game]);
+  function launch(item) {
+    position.current = shelf.current.scrollTop;
+    select(item);
+  }
   const text = by(labels, lang).split("|");
   const shelf = useRef(null);
   useLayoutEffect(() => {
@@ -107,17 +117,20 @@ export function GamesLibrary({
   }, [game]);
   if (game)
     return (
-      <PathLab
-        guestStart={guestStart}
-        owner={owner}
-        lang={lang}
-        initial={game.id}
-        entry="game"
-        gameTitle={game.title}
-        topics={topics.filter((t) => t.id === game.id)}
-        onLesson={onLesson}
-        onClose={() => select(null)}
-      />
+      <React.Suspense
+        fallback={
+          <div className="room-loading" role="status">
+            •••
+          </div>
+        }
+      >
+        <MusicJourney
+          key={owner}
+          {...{ owner, lang, guestStart, topics, onLesson, level, onSongs }}
+          entry={game}
+          onClose={() => select(null)}
+        />
+      </React.Suspense>
     );
   return (
     <div
@@ -130,6 +143,24 @@ export function GamesLibrary({
           <h2>
             {index ? <Gamepad2 /> : <Music2 />}
             {text[index]}
+            {!index && (
+              <span className="gc-world-links">
+                <button
+                  onClick={() => launch({ screen: "map" })}
+                  aria-label={t[0]}
+                >
+                  <MapIcon size={17} />
+                  {t[0]}
+                </button>
+                <button
+                  onClick={() => launch({ screen: "collection" })}
+                  aria-label={t[1]}
+                >
+                  <Trophy size={17} />
+                  {medals(book).length}/5
+                </button>
+              </span>
+            )}
           </h2>
           <div className="gc-grid">
             {items.map((item) => (
@@ -144,8 +175,17 @@ export function GamesLibrary({
                 }}
               >
                 <Clip item={item} />
+                {!index && book.stars?.[stageKey(item.id, 0)] > 0 && (
+                  <span className="gc-earned">
+                    <Star size={11} fill="#ffbb4b" />{" "}
+                    {Array.from(
+                      { length: 6 },
+                      (_, n) => book.stars?.[stageKey(item.id, n)] || 0
+                    ).reduce((a, b) => a + b, 0)}
+                  </span>
+                )}
                 <strong>
-                  {item.title}
+                  {item.name || item.title}
                   {item.id === "training" ? " · " + w[15] : ""}
                 </strong>
                 {!index && (

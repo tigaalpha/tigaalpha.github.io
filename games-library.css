@@ -84,15 +84,27 @@
   background: url("./home-art/path-scenes.webp") 0 12%/200% 316% no-repeat;
   animation: gc-pan 6s ease-in-out infinite alternate;
 }
-.gc-trail .gc-scene,
-.gc-echo .gc-scene {
-  background-position: 0 89%;
+.gc-rush .gc-scene {
+  background: url("./music-art/scale.webp") center/cover no-repeat;
 }
 .gc-echo .gc-scene {
-  filter: hue-rotate(286deg);
+  background: url("./music-art/interval.webp") center/cover no-repeat;
 }
 .gc-forge .gc-scene {
-  filter: hue-rotate(185deg);
+  background: url("./music-art/blockchord.webp") center/cover no-repeat;
+}
+.gc-trail .gc-scene {
+  background: url("./music-art/progression.webp") center/cover no-repeat;
+}
+.gc-clip:is(.gc-rush, .gc-trail) .gc-preview {
+  bottom: auto;
+  top: 8%;
+  right: 6%;
+  gap: 2px;
+}
+.gc-clip:is(.gc-rush, .gc-trail) .gc-preview b {
+  min-width: 19px;
+  height: 18px;
 }
 .gc-training .gc-scene {
   filter: hue-rotate(45deg);
@@ -228,4 +240,41 @@
   .gc-clip * {
     animation: none !important;
   }
+}
+.gc-world-links {
+  margin-inline-start: auto;
+  display: flex;
+  gap: 5px;
+}
+.gc-world-links button {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  border-radius: 20px;
+  border: 1px solid var(--rim);
+  background: var(--glass);
+  color: var(--clay-ink);
+  font: 600 12px var(--f-app, sans-serif);
+  min-height: 38px;
+  padding: 4px 10px;
+  cursor: pointer;
+}
+.gc-grid .gc-tile {
+  position: relative;
+}
+.gc-earned {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  position: absolute;
+  top: 13px;
+  right: 12px;
+  background: #25151ece;
+  color: #fff;
+  padding: 4px 8px;
+  border-radius: 18px;
+  font-size: 11px;
+}
+.games-library h2 {
+  flex-wrap: wrap;
 }

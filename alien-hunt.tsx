@@ -1,3 +1,4 @@
+import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
 import { threatBearing, bossPhase } from "./ah-engine";
 /* Alien Hunt (plan 38): a first-person shooter against human-sized insect aliens, with a music question every 15 s of fighting.
@@ -66,7 +67,7 @@ function QStaff({ notes, hot }: { notes: { pos: number; acc: number }[]; hot?: b
   );
 }
 const WHITE2 = [0, 2, 4, 5, 7, 9, 11], BLACK2: [number, number][] = [[1, 0], [3, 1], [6, 3], [8, 4], [10, 5]];
-type Quiz = { q: Question; phase: "gate" | "ask" | "done"; ok: boolean | null; sel: number[]; selK?: number[]; armed: boolean; lit: number };
+type Quiz = { charged?: boolean; q: Question; phase: "gate" | "ask" | "done"; ok: boolean | null; sel: number[]; selK?: number[]; armed: boolean; lit: number };
 
 /** the minimap: the arena seen from above, north up, with the player marked by an arrow and a "YOU" ring */
 function drawMap(cv: HTMLCanvasElement | null, s: State, tint: string, mates: { x: number; z: number; glow: string }[] = []) {
@@ -244,11 +245,17 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
     if (!ok) { const n = c.q.teach.lit.length; let i = 0; const id = setInterval(() => { i++; setQuiz(q => (q ? { ...q, lit: Math.min(n, i) } : q)); if (i >= n) clearInterval(id); }, 450); }
   };
   const resume = (skipped = false) => {
-    const c = quizRef.current; if (!c) return; answerTune(S.current, skipped ? false : !!c.ok); AU.setDucked(false); AU.sfx("go"); setQuiz(null); setBanner(t("เตรียมสู้!", "GET READY", "准备")); bannerT.current = 1.2;
+    const c = quizRef.current; if (!c || c.phase !== "done") return;
+    const charged = c.charged && !ra?.net;
+    quizRef.current = null;
+    answerTune(S.current, skipped ? false : !!c.ok, charged);
+    AU.setDucked(false); AU.sfx("go"); setQuiz(null);
+    setBanner(charged ? "♫ ⚡ +" + Math.round(S.current.boost*100) + "% · 🛡 " + Math.round(S.current.p.shield) : t("เตรียมสู้!", "GET READY", "准备")); bannerT.current = 1.2;
     try { logUsage(ra ? "ra" : "ah", `tune:${c.q.topic}:${skipped ? "skip" : c.ok ? "ok" : "bad"}`); } catch (e) {}
   };
   const tapKey = (pc: number, idx: number) => {
     const c = quizRef.current; if (!c || c.phase !== "ask") return; const q = c.q;
+    strikeNote(pc,idx<12 ? 4 : 5);
     if (q.kind === "key") answer(judgeKeys(q, [pc]), { sel: [pc], selK: [idx] });
     else { const sk = c.selK || []; const nk = sk.includes(idx) ? sk.filter(x => x !== idx) : [...sk, idx]; setQuiz({ ...c, selK: nk, sel: Array.from(new Set(nk.map(k => k % 12))) }); }
   };
@@ -357,8 +364,11 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
               })()}
               {quiz.phase === "ask" && q.kind === "keys" && <button className="ah-go" data-check="1" disabled={!quiz.sel.length} onClick={() => answer(judgeKeys(q, quiz.sel))}>{t("ตรวจ", "CHECK", "检查")}</button>}
               {quiz.phase === "done" && <div className={"ah-verdict " + (quiz.ok ? "good" : "bad")} data-verdict={quiz.ok ? "good" : "bad"}>
-                <b>{quiz.ok ? t("ถูก! ได้โล่ + กระสุนเต็ม", "RIGHT! Shield + full reload", "答对！护盾+满弹药") : t("ยังไม่ใช่ — ดูคีย์ที่ถูกต้อง", "Not quite — watch the right keys", "不对——看正确的键")}</b>
+                <b>{quiz.ok ? (S.current.ms && S.current.ms.ask >= 0 ? t("สำเร็จอีกหนึ่งขั้น!", "Mission step cleared!", "任务步骤完成！") : t("ถูก! ได้โล่ + กระสุนเต็ม", "RIGHT! Shield + full reload", "答对！护盾+满弹药")) : t("ยังไม่ใช่ — ดูคีย์ที่ถูกต้อง", "Not quite — watch the right keys", "不对——看正确的键")}</b>
                 {!quiz.ok && <span>{q.teach.why}</span>}
+                <ArcadePhrase lang={lang} notes={q.teach.lit} names={q.teach.names}
+                  power={ra?.net ? undefined : t("เพิ่มพลังยิง + โล่","Boost + shield","火力 + 护盾")}
+                  onCharge={()=>setQuiz(c=>c && {...c,charged:true})}/>
                 <button className="ah-go" data-continue="1" onClick={() => resume(false)}>{t("สู้ต่อ", "BACK TO THE FIGHT", "继续战斗")}</button>
               </div>}
             </div>
