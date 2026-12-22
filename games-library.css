@@ -106,6 +106,29 @@
   min-width: 19px;
   height: 18px;
 }
+#root .gc-tile[data-game="training"] {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: min(44%, 154px) minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 12px;
+  padding-inline-end: 12px;
+}
+.gc-tile[data-game="training"] .gc-clip {
+  grid-row: 1 / 3;
+  width: 100%;
+}
+.gc-tile[data-game="training"] .gc-play {
+  margin: 0;
+}
+@media (min-width: 540px) {
+  #root .gc-tile[data-game="training"] {
+    grid-template-columns: 154px 1fr min(30%, 200px);
+  }
+  .gc-tile[data-game="training"] .gc-clip {
+    grid-row: auto;
+  }
+}
 .gc-training .gc-scene {
   filter: hue-rotate(45deg);
 }

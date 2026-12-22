@@ -21,13 +21,27 @@ import "./games-library.css";
 
 // The catalogue owns order, preview artwork and routing. Keep game engines off the shelf.
 const MusicJourney = React.lazy(() => import("./MusicJourney"));
-const music = worlds.slice(0, 4);
-const arcade = [
+type GameCard = {
+  id: string;
+  title: string;
+  art: string;
+  gem?: number;
+  journey?: boolean;
+};
+const arcade: GameCard[] = [
   { id: "alien", title: "Alien Hunt", art: "alien" },
   { id: "robot", title: "Robot Adventure 3D", art: "robot" },
   { id: "adventure", title: "Adventure", art: "adventure" },
   { id: "arena", title: "PvP Arena", art: "arena" },
+];
+const music: GameCard[] = [
   { id: "training", title: "60s", art: "training", gem: 3 },
+  ...worlds.slice(0, 4).map(({ id, name, art }) => ({
+    id,
+    title: name,
+    art,
+    journey: true,
+  })),
 ];
 const labels = {
   th: "เกมดนตรี|อาร์เคด|เล่นเลย",
@@ -100,6 +114,10 @@ export function GamesLibrary({
     select(item);
   }
   const text = by(labels, lang).split("|");
+  const sections = [
+    { id: "arcade", title: text[1], Icon: Gamepad2, items: arcade },
+    { id: "music", title: text[0], Icon: Music2, items: music },
+  ];
   const shelf = useRef(null);
   useLayoutEffect(() => {
     if (shelf.current) shelf.current.scrollTop = position.current;
@@ -138,12 +156,12 @@ export function GamesLibrary({
       aria-label={gameLabels[lang] || gameLabels.en}
       className="pathpage games-library"
     >
-      {[music, arcade].map((items, index) => (
-        <section key={index}>
+      {sections.map(({ id, title, Icon, items }) => (
+        <section key={id} aria-label={title}>
           <h2>
-            {index ? <Gamepad2 /> : <Music2 />}
-            {text[index]}
-            {!index && (
+            <Icon />
+            {title}
+            {id === "music" && (
               <span className="gc-world-links">
                 <button
                   onClick={() => launch({ screen: "map" })}
@@ -171,11 +189,11 @@ export function GamesLibrary({
                 data-game={item.id}
                 onClick={() => {
                   position.current = shelf.current.scrollTop;
-                  index ? onArena(item.id) : select(item);
+                  item.journey ? select(item) : onArena(item.id);
                 }}
               >
                 <Clip item={item} />
-                {!index && book.stars?.[stageKey(item.id, 0)] > 0 && (
+                {item.journey && book.stars?.[stageKey(item.id, 0)] > 0 && (
                   <span className="gc-earned">
                     <Star size={11} fill="#ffbb4b" />{" "}
                     {Array.from(
@@ -185,10 +203,10 @@ export function GamesLibrary({
                   </span>
                 )}
                 <strong>
-                  {item.name || item.title}
+                  {item.title}
                   {item.id === "training" ? " · " + w[15] : ""}
                 </strong>
-                {!index && (
+                {item.journey && (
                   <small>{topics.find((t) => t.id === item.id)?.title}</small>
                 )}
                 <span className="gc-play">
