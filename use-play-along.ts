@@ -2382,7 +2382,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // already right (kept separate from note-accuracy's own ok/miss so the
     // same failure is never double-counted across two skills), and MIDI
     // touch consistency when a velocity is available.
-    if (perfect) songTimingRef.current.ok++; else songTimingRef.current.miss++;
+    if (src !== "mic") {
+      if (perfect) songTimingRef.current.ok++; else songTimingRef.current.miss++;
+    }
     if (d.vel != null) songVelsRef.current.push(d.vel);
     if (bossOnRef.current) bossDamage(bossHit(grade, combo));
     if (perfect && !practice) maybeKnowledgeDrop(best.note);

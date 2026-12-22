@@ -783,6 +783,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
             {songResult.total > 0 && (
               <div className="pl-res-split" role="group" aria-label={T("ความแม่นแยกเป็นสองส่วน", "Accuracy in two parts", "准确率分两部分")}>
                 <span data-split="notes">🎯 {T("กดถูกโน้ต", "Right notes", "按对的音")} <b className="pl-num">{songResult.hits}/{songResult.total}</b></span>
+                {runRep?.jitterMs != null && <span>⏱ {T("ความแกว่งของจังหวะ","Timing variation","节拍波动")} <b>{runRep.jitterMs} ms</b></span>}
                 {beatPct != null && <span data-split="timing">⏱ {T("ตรงจังหวะ", "On the beat", "踩准节拍")} <b className="pl-num">{beatPct}%</b></span>}
               </div>
             )}

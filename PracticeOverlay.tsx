@@ -336,6 +336,7 @@ function PracticeResultView({ nextStep = null, guestSave = null, kid = false, pr
           </div>
           <div className="prbars" data-prbars="1">
             <div className="prbar"><span>{T3("โน้ต", "Notes", "音符")}</span><div className="prtrk"><i style={{ width: acc + "%", background: col }} /></div><b>{acc}%</b></div>
+            {r.chordSpreadMs != null && <div className="prprev">🎹 {T3("ช่วงห่างสูงสุดในคอร์ด","Widest chord spread","最大和弦间隔")} · {r.chordSpreadMs} ms {r.chordSpreadMs>200 && T3("ลองกดโน้ตพร้อมกันช้าลง","Slow down and land the keys together","放慢速度，同时按键")}</div>}
             {rhythmPct != null && <div className="prbar"><span>{T3("จังหวะ", "Rhythm", "节奏")}</span><div className="prtrk"><i style={{ width: rhythmPct + "%", background: rhythmPct >= 85 ? "#2f9e6b" : "#d99a1a" }} /></div><b>{starsOf(rhythmPct)}/3 ⭐</b></div>}
             <div className="prbar"><span>{T3("ถูกติดกัน", "In a row", "连对")}</span><div className="prtrk"><i style={{ width: Math.min(100, (r.bestStreak || 0) * 4) + "%", background: "#2f9e6b" }} /></div><b>{r.bestStreak || 0}</b></div>
             {r.prevBest && <div className="prprev">{T3("ดีที่สุดเดิม", "Previous best", "之前最佳")}: {r.prevBest.accuracy}%</div>}

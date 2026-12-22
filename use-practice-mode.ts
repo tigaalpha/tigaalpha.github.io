@@ -271,6 +271,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
   const practicePauseRef = useRef(0);  // gaps > 4 s between consecutive correct hits this drill — TIGA teaching-loop "hesitation" signal (see finishPractice)
   const practiceLastHitRef = useRef(0); // Date.now() of the previous correct hit, for the pause detection above
   const practiceVelsRef = useRef([]); // MIDI velocities of hit notes this drill — see scoreDynamics()
+  const chordTiming = useRef({ first:0, max:0, mic:false, groups:0 });
   const practiceTimesRef = useRef([]); // Date.now() of each correct hit this drill — see scoreRhythm()
   const practiceStreakRef = useRef(0);
   const practiceBestStreakRef = useRef(0);
@@ -538,6 +539,13 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // are struck, by their own index (a chord struck top-first must not show its root as done and its top as still to play).
         setPracticeHitIdxs(grp >= 0 ? Array.from({ length: lo }, (_, i) => i).concat(Array.from(hit).sort((a, b) => a - b)) : Array.from(hit));
         const chordDone = hit.size >= hi - lo;
+        const roll = chordTiming.current;
+        if (hit.size===1) roll.first=performance.now();
+        if (d.source==="mic" || d.freq!=null) roll.mic=true;
+        if (chordDone && roll.first && hi-lo>1) {
+          roll.groups++;
+          roll.max=Math.max(roll.max,Math.round(performance.now()-roll.first));
+        }
         // the chord, once, softly, below the learner's own keys (CHORD_DONE_VEL). Not for the drill's LAST chord: finishPractice ends the
         // drill with that chord in place of its click / reward (R1 review: the two used to sound together, a C major fanfare over D♭).
         if (chordDone && d.source !== "mic" && doneTotal < targets.length) {
@@ -828,6 +836,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     practicePauseRef.current = 0;   // TIGA loop signals reset with every fresh drill — same lifecycle as the counters above
     practiceLastHitRef.current = 0;
     practiceVelsRef.current = [];
+    chordTiming.current={ first:0, max:0, mic:false, groups:0 };
     practiceTimesRef.current = [];
     practiceStreakRef.current = 0;
     practiceBestStreakRef.current = 0;
@@ -918,6 +927,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     practicePauseRef.current = 0;   // TIGA loop signals reset with every fresh drill — same lifecycle as the counters above
     practiceLastHitRef.current = 0;
     practiceVelsRef.current = [];
+    chordTiming.current={ first:0, max:0, mic:false, groups:0 };
     practiceTimesRef.current = [];
     practiceStreakRef.current = 0;
     practiceBestStreakRef.current = 0;
@@ -1087,7 +1097,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     logActivity("drill", label || "drill", hits, miss, Math.max(20, total * 2));
     const dyn = scoreDynamics(practiceVelsRef.current);
     if (dyn) logActivity("drill", label || "drill", dyn.ok, dyn.miss, 0, "dynamics");
-    const rhythm = scoreRhythm(practiceTimesRef.current);
+    // Simultaneous attacks are not successive beats.
+    const rhythm = chordTiming.current.groups ? null : scoreRhythm(practiceTimesRef.current);
     if (rhythm) logActivity("drill", label || "drill", rhythm.ok, rhythm.miss, 0, "rhythm");
     // the tutor's spaced memory (SM-2-lite: an improving struggle's interval GROWS with every call) hears one round per startPractice, like the Pathway
     // schedule below: since replay rounds are recorded, calling it for each would stretch the interval x2 per round of one sitting
@@ -1376,7 +1387,8 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
     // D4 funnel; a number, never a name. Once per startPractice (a replay round is not a second lesson); `first` marks the very first drill ever finished on this device
     if (firstFinish) trackEvent("lesson_complete", { kind: "drill", guest: !!isGuest, accuracy: Math.round(Number(accuracy) || 0), ...(firstEver ? { first: true } : {}) });
     const aiNow = !isGuest && firstFinish;   // the AI flourish and the Jev call below: once per startPractice, never for a guest
-    setPracticeResult({ label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, aiText: null, aiLoading: aiNow, tigaTip, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun,
+    const roll = chordTiming.current;
+    setPracticeResult({ chordSpreadMs: roll.groups && !roll.mic ? roll.max : null, label, total, hits, miss, accuracy, bestStreak, dyn, rhythm, prevBest, isNewBest, pathUnlocked, bossDefeated, memoryStreak, aiText: null, aiLoading: aiNow, tigaTip, wrongByIdx: wrongByIdxSnap, spotUsed: isSpotRun,
       scale: scale || null, guide: guide === "off" ? "off" : "full", scaleBack: !!scaleBack, replay: !firstFinish });
 
     // Jev practice-next (admin ⚡ toggle): after the result reveals, one ~70-500ms

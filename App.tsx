@@ -658,9 +658,25 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
+import { PathLab, LabPlan, LabReport, labWords } from "./PathLab";
+import { readLab, saveLab } from "./path-lab";
+function labTopics(lang) {
+  const acc = pathAccMap(), done = pathDoneSet();
+  return PATHWAY.map(st => ({id:st.id, group:st.group, read:!!st.content, title:tr(st.title,lang), desc:tr(st.subtitle,lang), done:done.has(st.id), last:acc[st.id]?.last, due:acc[st.id]?.nextDue}));
+}
+const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
+  const [lab,setLab] = useState(null);
+  const topics = labTopics(lang), words = labWords(lang);
+  const history = useMemo(()=>readLab(owner),[owner,lab]);
+  function resume(st) {
+    if(st.content) {onRead(st);return;}
+    const saved = history['pick-'+st.id];
+    const k = KEYS_12.find(x=>x.id===saved?.key) || KEYS_12[0];
+    const type = st.types?.find(t=>t.id===saved?.type) || st.types?.[0] || null;
+    onResume(st,k,type,saved);
+  }
   /* Card numbers run straight through the whole pathway — foundation 01-02,
      then chords 03-04 — because each stage carries its own `level`. Slotting a
      practice card into foundation would hand it a number already in use two
@@ -827,6 +843,10 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
           )}
         </>
       )}
+      <div className="lablinks">
+        <button onClick={()=>setLab(openStage)}>⚡ {words[0]}</button>
+        <button onClick={()=>resume(openStage)}>▶ {words[10]} {history['pick-'+openStage.id]?.key}</button>
+      </div>
     </div>
     );
   }
@@ -935,6 +955,10 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
     <div className="pathpage">
       <style>{SCALE_CSS}</style>
       {top}
+      {lab && <PathLab key={owner} owner={owner} lang={lang} topics={topics.filter(t=>t.group===lab.group)} initial={lab.id}
+        onClose={()=>setLab(null)}
+        onLesson={id=>{setLab(null);resume(PATHWAY.find(st=>st.id===id));}}
+        onSongs={cat=>{setLab(null);onPlayAlong(cat,"lab-song");}} />}
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
         const cells = groupCells(g.id);
@@ -942,6 +966,9 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
+        const due = stages.filter(st=>pathAcc[st.id]?.nextDue<=Date.now()).sort((a,b)=>pathAcc[a.id].nextDue-pathAcc[b.id].nextDue)[0];
+        const mission = stages.find(st=>history[st.id]?.due<=Date.now()) || stages.find(st=>!history[st.id]?.rank) || stages[0];
+        const quick = due || stages.find(st=>st.id===history['recent-'+g.id]) || stages.find(st=>!pathDone.has(st.id)) || stages[0];
         const folded = expandedGroups[g.id] === false;
         return (
           <Fragment key={g.id}>
@@ -1014,7 +1041,7 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                     {st.id === currentId && <span className="pcardhere">{lc.pathHere}</span>}
                     <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
                     <span className="pcardicon" aria-hidden="true"><Ico e={st.icon} size={26} /></span>
-                    <span className="pcardtitle">{tr(st.title, lang)}</span>
+                    <span className="pcardtitle">{tr(st.title, lang)}{pathAcc[st.id]?.nextDue<=Date.now() && <small title={words[9]}> ↻</small>}</span>
                     <span className="pcardsub">{tr(st.subtitle, lang)}</span>
                     {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
                     {st.id === "scale" && scaleMemN > 0
@@ -1042,6 +1069,10 @@ const PathwayPage = memo(function PathwayPage({ lang, onLearn, onRead, onBoss, o
                   </Fragment>
                 );
               })}
+              {mission && <div className="lablinks">
+                <button onClick={()=>setLab(mission)}>{history["boss-"+g.id]?"🏆":stages.every(st=>history[st.id]?.rank)?"🏅":"⚡"} {history[mission.id]?.due<=Date.now()?words[9]:words[0]} · {stages.filter(st=>history[st.id]?.rank).length}/{stages.length}</button>
+                <button onClick={()=>resume(quick)}>▶ {due?words[9]:words[10]} · {tr(quick.title,lang)}</button>
+              </div>}
             </div>
           </section>
 
@@ -4065,7 +4096,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const showLock = (text) => { setLockMsg(text); clearTimeout(lockMsgT.current); lockMsgT.current = setTimeout(() => setLockMsg(null), 3200); };
   useEffect(() => () => clearTimeout(lockMsgT.current), []);
   const [filtersOpen, setFiltersOpen] = useState(false);   // level / favourites live behind one button
-  const [songQ, setSongQ] = useState("");                  // find a song by name: the field lives behind the same Filter button (never on the first screen: owner, 2026-10-01)
+  const [songQ, setSongQ] = useState(initialCat.startsWith("study:") ? initialCat.slice(6) : "");                  // find a song by name: the field lives behind the same Filter button (never on the first screen: owner, 2026-10-01)
   const [filter, setFilter] = useState(-1);   // -1 all · 0 favorites · 1/2/3 by difficulty
   const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_favs") || "[]"); } catch (e) { return []; } });
   const toggleFav = (id) => setFavs(prev => {
@@ -4104,7 +4135,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   // remounts each time and picks up whatever category sent the visitor here.
   /* "chords-major" / "chords-minor" used to be mapped to a category called "progression" that no tab and no list answers to, so a
      door that sent either one landed on an empty page; they are real categories (PROGRESSION_SONGS by chord count), opened as they are. */
-  const [cat, setCat] = useState(initialCat);
+  const [cat, setCat] = useState(initialCat.startsWith("study:") ? "songs" : initialCat);
   const [genreFilter, setGenreFilter] = useState("all");
   const [minorType, setMinorType] = useState("natural minor");
   const [triadQual, setTriadQual] = useState("major");
@@ -8146,7 +8177,7 @@ function actWhyBase(act, T) {
         `该技能得分${act.evidence[0].score}/100（共${act.evidence[0].n}次）`);
 }
 
-const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate, onGoStep, onUpsell, gainExp, earnCoins, onOpenAiReport }) {
+const CoachPage = memo(function CoachPage({ owner, lang, profile, plan = "", onNavigate, onGoStep, onUpsell, gainExp, earnCoins, onOpenAiReport }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
   const isMax = isMaxPlan(plan) || (profile && profile.is_admin);
   const stats = useMemo(() => computeCoachStats(profile, lang), [profile, lang]);
@@ -8234,6 +8265,7 @@ const CoachPage = memo(function CoachPage({ lang, profile, plan = "", onNavigate
         <MentorCard lang={lang} act={act} actTitle={actTitle} actWhy={actWhy} proof={proof} log={readActLog()}
           labelOf={e => actTopicLabel(e, lang)} skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
           onNavigate={onNavigate} onGoStep={onGoStep} />
+        <LabPlan owner={owner} lang={lang} topics={labTopics(lang)} onNavigate={onNavigate}/>
 
         {/* ── ทุกอย่างที่หน้านี้มีอยู่เดิม ย้ายมาอยู่ใต้ "ดูเพิ่มเติม" (แผน 18 §P2
             ข้อ 3 ของเจ้าของ): ไม่ลบอะไรทิ้ง แต่หน้าแรกเหลือคำตอบเดียว
@@ -12532,6 +12564,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
 
   const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale, scaleCell, scaleWarm } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
+  // Save only the matching lesson's controls, never a song or a free drill.
+  useEffect(() => {
+    if (!activeStageId || !practiceOpen || lastSeq.current?.stageId !== activeStageId) return;
+    const owner = uid || "guest", name = "pick-" + activeStageId;
+    const pick = readLab(owner)[name];
+    if (pick && (pick.bpm !== metroBpm || pick.hand !== hand)) saveLab(owner, {[name]:{...pick, hand, bpm:metroBpm}});
+  }, [activeStageId, practiceOpen, hand, metroBpm, uid]);
   /* ── the soft invitation after a guest's first value moment (Step 2.4, guest-strips.tsx GuestValueCard) ──
      A value moment: the first finished practice round / lesson drill (practiceResult appears) or the first finished song with at least one star (songPhase "done", stars >= 1). Once per browser
      (tg_guest_value_seen), a guest only, never in the Play build, never while the log-in card is up. It is shown while that result screen is open and goes with it. It spends no free use and
@@ -12743,6 +12782,11 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     else if (key === "ear_training") { logUsage("nav", "studio-eargym"); setEarGymInitialTab(tab || "int"); setPage("eargym"); }
     else if (key === "reading_course") { logUsage("nav", "studio-reading"); setPage("reading"); }
     else if (key === "challenging") { logUsage("nav", "coach-challenging"); setPage("challenging"); }
+    else if (key === "lab_topic") {
+      const stage=PATHWAY.find(s=>s.id===tab);
+      if(stage?.content) readChapter(stage);
+      else if(stage) { setActiveStageType(null); setPathTarget(tab); setPage("pathway"); }
+    }
     else if (key === "first_lesson") {
       /* the Mentor's button for a brand-new learner: straight into the first lesson of the Pathway (card 01), in C, its first type.
          learnTopic counts the guest's free use itself; a guest who has none left gets the invitation card and stays where they are. */
@@ -13640,7 +13684,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // part of learnTopic() that has nothing to do with teaching/chat, factored
   // out so reviewStage() (SRS deep-link, below) can reuse it to jump straight
   // to a graded practice session without re-running any of the AI-teaching path.
-  function buildStageDemoSeq(stage, key, chordType) {
+  function buildStageDemoSeq(stage, key, chordType, lessonHand = hand) {
     const keyId = key ? key.id : "C";
     const keyLabel = key ? key.name : "C";
     // Use chord-type's demo notes if a type was selected, otherwise stage defaults
@@ -13660,7 +13704,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         notes,
         spelled: spelled.length === notes.length ? spelled : null,
         mode: "prog",
-        fingers: chordType.romans.map(() => (hand === "left" ? PROG_FINGER_LH : PROG_FINGER_RH).slice()).flat(),
+        fingers: chordType.romans.map(() => (lessonHand === "left" ? PROG_FINGER_LH : PROG_FINGER_RH).slice()).flat(),
         chordSizes: chordType.romans.map(() => 3),
         chordLabels: labels,
         label: `${tr(chordType.label, lang)} ${tr(stage.title, lang)} · ${keyLabel}`,
@@ -13686,7 +13730,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       // unconditionally, so every minor scale was handed major fingering.
       const isMinor = String(scaleType).indexOf("minor") >= 0;
       const scaleKey = keyId.toLowerCase() + (isMinor ? " minor scale" : " major scale");
-      const map = hand === "left" ? FINGERINGS_LH : FINGERINGS_RH;
+      const map = lessonHand === "left" ? FINGERINGS_LH : FINGERINGS_RH;
       const fk = map[scaleKey];
       // Melodic minor's demo runs up AND back down, so it needs more numbers
       // than the ascending table holds: the descent is the ascent reversed,
@@ -13699,7 +13743,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       // Keep the key ONLY when we have verified data — then switching L/R hand
       // recomputes the correct fingering instead of keeping the other hand's.
       chartKey = fk ? scaleKey : null;
-    } else if (demoFingers && hand === "left") {
+    } else if (demoFingers && lessonHand === "left") {
       demoFingers = demoFingers.slice().reverse();   // triads/intervals mirror for the left hand
     }
     const sTitle = tr(stage.title, lang);
@@ -13866,14 +13910,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }
 
 
-  function learnTopic(stage, key, chordType = null) {
+  function learnTopic(stage, key, chordType = null, resumePick = null) {
     /* A guest's free preview: a lesson with no built-in text can only be answered by the live AI, which needs an account - the invitation shows at once and no use is spent; any other lesson is one
        use. Decided before anything opens, so a refused guest never sees a half-opened lesson. */
     if (isGuest) {
-      const gp = buildStageDemoSeq(stage, key, chordType);
+      const gp = buildStageDemoSeq(stage, key, chordType, resumePick?.hand || hand);
       if (!localPathwayLesson(stage, gp.keyId, gp.keyLabel, chordType, gp.spelled || gp.notes, gp.fullTitle, lang, gp.scaleType)) { requireLogin("ai"); return; }
       if (!guestStart("lesson")) return;
     }
+    saveLab(uid||"guest",{["recent-"+stage.group]:stage.id,["pick-"+stage.id]:{key:key?.id,type:chordType?.id,hand:resumePick?.hand||hand,bpm:resumePick?.bpm||metroBpm}});
     // NOTE: does NOT markPathDone here — opening/hearing the lesson isn't
     // demonstrated skill. The stage is marked done (and given a bronze/
     // silver/gold tier) from inside finishPractice() once the learner
@@ -13881,7 +13926,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     // stageId below, which use-practice-mode.ts reads back out of lastSeq.
     if (stage && stage.id) { if (key && key.id) markKeyDone(stage.id, key.id); setActiveStageId(stage.id); setActiveStageType(chordType); }
     const basePrompt = by(stage.learn, lang) || stage.learn.en;
-    const demoParsed = buildStageDemoSeq(stage, key, chordType);
+    const demoParsed = buildStageDemoSeq(stage, key, chordType, resumePick?.hand || hand);
     const { keyId, keyLabel, fullTitle, notes: demoNotes, spelled, scaleType } = demoParsed;
     const sTitle = tr(stage.title, lang);
     const typeName = chordType ? tr(chordType.label, lang) : null;
@@ -14215,7 +14260,12 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
-        <PathwayPage lang={lang} top={guestTop}
+        <PathwayPage lang={lang} top={guestTop} owner={uid||"guest"}
+          onResume={(stage,key,type,saved)=>{
+            if (saved?.hand==="left"||saved?.hand==="right") setHand(saved.hand);
+            if (saved?.bpm>=40&&saved.bpm<=240) setMetroBpm(saved.bpm);
+            learnTopic(stage,key,type,saved);
+          }}
           onLearn={learnTopic} onRead={readChapter} onBoss={startBossChallenge}
           onPlayAlong={(cat, id) => { playUi("click"); logUsage("nav", "pathway-" + id); setSongsCat(cat); setSongsFromPath(true); setStudioView("songs"); setPage("studio"); }}
           onProgression={(pc, len, keyId) => { playUi("click"); logUsage("nav", "pathway-" + pc.id + "-" + len + (keyId ? "-" + keyId : "")); learnProgression(pc, len, keyId); }}
@@ -14322,7 +14372,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               charModel={charModel} charHat={charHat} charOutfit={charOutfit} charWeapon={charWeapon} charAccessory={charAccessory} owned={owned} />}
 
       {/* ─── PAGE: COACH (free preview + Max plan) ─── */}
-      {page === "coach" && <CoachPage lang={lang} profile={profile} plan={plan} onNavigate={handleCoachNavigate} onGoStep={goToCoachStep} onUpsell={() => setPricingOpen(true)} gainExp={gainExp} earnCoins={earnCoins} onOpenAiReport={(type) => { logUsage("nav", type === "report" ? "coach-ai-report" : "coach-ai-plan"); setAiModalType(type); setAiModalText(""); setAiModalLoading(false); setAiModalOpen(true); }} />}
+      {page === "coach" && <CoachPage owner={uid||"guest"} lang={lang} profile={profile} plan={plan} onNavigate={handleCoachNavigate} onGoStep={goToCoachStep} onUpsell={() => setPricingOpen(true)} gainExp={gainExp} earnCoins={earnCoins} onOpenAiReport={(type) => { logUsage("nav", type === "report" ? "coach-ai-report" : "coach-ai-plan"); setAiModalType(type); setAiModalText(""); setAiModalLoading(false); setAiModalOpen(true); }} />}
 
       {/* ─── PAGE: MUSIC GAMES ─── */}
       {page === "blog" && <Suspense fallback={<LazyBits tall />}><BlogPage lang={lang} /></Suspense>}
@@ -14676,6 +14726,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <div className="sethdr"><span>👨‍👩‍👧 {lc.pdTitle}</span><button className="cbtn" onClick={() => setParentOpen(false)}>{lc.close}</button></div>
               <div className="setbody">
                 <div className="pd-head">{li.tier.icon} <b>{nm}</b> · {lc.profLevelWord} {li.level} · {tr(li.tier, lang)}</div>
+                <LabReport lang={lang} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
                 <div className="pd-stats">
                   <div className="pd-stat"><div className="pd-num">{st.count || 0}🔥</div><div className="pd-lbl">{lc.dhStreak}</div></div>
                   <div className="pd-stat"><div className="pd-num">{sess}</div><div className="pd-lbl">{lc.pdSessions}</div></div>

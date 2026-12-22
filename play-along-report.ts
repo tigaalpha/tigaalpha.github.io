@@ -215,6 +215,8 @@ export function buildRunReport(notes, wrongLog, meta, opts) {
     beatsPerBar: bpb, pickup, bpm,
     src: o.src || "tap", kind, hand: o.hand || "right", tempo: Number(o.tempo) > 0 ? Number(o.tempo) : 1,
     bars, hard, hardBars: hardBars.slice(0, 3), hands, pitch: pitchList, confusions, repeat,
+    // Median absolute deviation separates a stable device offset from inconsistent attacks.
+    jitterMs: !mic && offs.length>=G.TIMING_N ? Math.round(median(offs.map(x=>Math.abs(x-timing.medianMs/1000)))*1000) : null,
     timing, cause, rhythmScore,
     /* a drill (scale, arpeggio, chord path): the next key's name and the hands already played to 3 stars (play-along-progress
        drillNextInfo), so the stretch goal is "the other hand", then "both hands", then "the next key" and never "a new song" */

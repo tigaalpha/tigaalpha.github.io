@@ -1,0 +1,157 @@
+.plab,
+.labbox {
+  font: inherit;
+  font-size: 14px;
+  line-height: 1.5;
+  border: 1px solid var(--bd1);
+  border-radius: 20px;
+  padding: 16px;
+  color: var(--text);
+  background: var(--card);
+  margin-block: 12px;
+  box-sizing: border-box;
+}
+dialog.plab {
+  position: fixed;
+  margin: auto;
+  width: min(94vw, 510px);
+  max-height: 88dvh;
+  background: var(--sky, #fff6ee);
+  overscroll-behavior: contain;
+}
+.plab::backdrop {
+  background: #140b1566;
+  backdrop-filter: blur(5px);
+}
+.plab header,
+.labrow,
+.labkeys,
+.labtask,
+.lablinks {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.plab header,
+.labtask,
+.lablinks {
+  justify-content: space-between;
+}
+.plab p,
+.labbox p {
+  margin: 6px 0;
+}
+.plab button,
+.plab select,
+.labbox button,
+.lablinks button {
+  cursor: pointer;
+  background: var(--card2);
+  color: var(--text);
+  border: 1px solid var(--bd1);
+  border-radius: 12px;
+  padding: 7px 10px;
+  font: inherit;
+  font-weight: 600;
+  min-height: 42px;
+  touch-action: manipulation;
+}
+.plab select,
+.labtask,
+.labbox table {
+  width: 100%;
+}
+.labbox table {
+  text-align: start;
+  font-size: 13px;
+}
+.labbox th,
+.labbox td {
+  text-align: start;
+  padding: 4px;
+}
+.labrow button,
+.labkeys button {
+  flex: auto;
+}
+.lablinks {
+  grid-column: 1/-1;
+  font-size: 13px;
+}
+.lablinks button,
+.lablinks button:first-child {
+  flex: 1;
+}
+.labkeys button {
+  min-height: 82px;
+  background: white;
+  color: #24151d;
+  border-bottom: 5px solid #ddd;
+  user-select: none;
+}
+.labscore {
+  padding: 10px 0;
+  font-size: 17px;
+  font-weight: bold;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.labscore span {
+  padding: 4px;
+  border-radius: 7px;
+}
+.labrow button[aria-pressed="true"],
+.plab .lit,
+.labkeys button:active {
+  background: #a73f28;
+  color: white;
+}
+.plab label {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px;
+}
+.plab input[type="range"] {
+  flex: 1;
+  accent-color: #b8442b;
+}
+.plab section {
+  border-inline-start: 3px solid #da7456;
+  padding-inline-start: 10px;
+}
+.labranks {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-block: 8px;
+  font-size: 12px;
+}
+.labbeat i {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #de4824;
+  animation: labpulse var(--beat) linear infinite;
+}
+@keyframes labpulse {
+  0%,
+  15% {
+    transform: scale(1.25);
+    opacity: 1;
+  }
+  70%,
+  100% {
+    transform: scale(0.75);
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .labbeat i {
+    animation: none;
+  }
+}
