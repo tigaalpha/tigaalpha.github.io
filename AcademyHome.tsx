@@ -27,7 +27,7 @@ export const gameLabels = {
 function destinations(lang) {
   const [, , , path, practice, songs, , profile] = (messages[lang] || messages.en).split("|");
   return [
-    [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "songs"],
+    [Route, path, "pathway"], [Piano, practice, "studio"], [Music, songs, "songs"],
     [Gamepad2, gameLabels[lang] || gameLabels.en, "games"], [UserRound, profile, "profile"],
   ] as const;
 }
@@ -35,7 +35,7 @@ function destinations(lang) {
 // The same five destinations remain within reach from every learning room.
 export function AcademyDock({lang, page, studioView, go}) {
   const active = page === "studio" && studioView === "songs" ? "songs"
-    : ["today","studio","eargym","reading","myclass"].includes(page) ? "today" : page;
+    : ["today","eargym","reading","myclass"].includes(page) ? "studio" : page;
   return <nav className="room-dock">
     {destinations(lang).map(([Icon,name,target]) =>
       <button key={target} type="button" aria-current={active === target ? "page" : undefined}

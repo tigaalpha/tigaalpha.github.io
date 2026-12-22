@@ -14108,15 +14108,20 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       arenaReturnPage.current = page;
       logUsage("nav", "pvp-dock");
     }
-    const songs = target === "songs";
-    const dest = songs ? "studio" : target;
-    if (dest === page && (!songs || studioView === "songs")) {
+    // Practice and Songs share the studio page but open different views.
+    const studioTarget = target === "songs" ? "songs" : target === "studio" ? "menu" : null;
+    const dest = studioTarget ? "studio" : target;
+    if (dest === page && (!studioTarget || studioView === studioTarget)) {
       document.querySelector(".tg > :is(.pathpage,.profscroll)")?.scrollTo({top:0});
       return;
     }
     stopPracticeListeners();
     playUi("click");
-    if (songs) { setSongsFromPath(false); setStudioView("songs"); }
+    if (studioTarget) {
+      setSongsFromPath(false);
+      if (studioTarget === "menu") setSongsCat("songs");
+      setStudioView(studioTarget);
+    }
     setPage(dest);
   }
   return (
