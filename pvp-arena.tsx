@@ -36,7 +36,7 @@ import { voiceOf, robotFx, petFx } from "./fx-voice";
 import { CyberAvatar, HeadThumb, CHAR_MODELS, MODEL_COMBAT, MODEL_SKIN, combatOf, normalizeModel, RARITY_PTS, effRarityPts, itemLv, bestRarity, ITEM_MAX_LV } from "./cyber-avatar";
 import { MODEL_CLASS, TIER_LABEL, classOf, classKeyOf, skillsOf } from "./model-skills";
 import { ItemArt, holdOf, hatMountOf, accMountOf } from "./item-art";
-import { petBonusOf, petById, petLevel, petStage, readPet, allPets, carryPet, PetArt, usePetTurn, PetThumb, PET_TYPES, typeMatchup, TYPE_CMD } from "./pet-lab";
+import { petBonusOf, petById, petLevel, petStage, readPet, allPets, carryPet, PetArt, PetThumb, PET_TYPES, typeMatchup, TYPE_CMD } from "./pet-lab";
 import { hasSprite } from "./sprite";
 import { FigurePic, prepareFigures, pauseFigures, figuresEager, FIGURES_OK } from "./figure-cache";
 import { useGfx, resolveGfx, setGfx, gfxChosen } from "./pvp-gfx";
@@ -1218,6 +1218,7 @@ function LiveLazyHead({ model, rootRef }) {
 }
 
 export const PvpPage = memo(function PvpPage({
+  initialMode = null,
   learner = "guest", lang, charModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null, questTitle = "", languagePicker = null,
   ownedModels = null, onPickModel = null, onOpenShop = null, modelCost = null, adminTier = 0,
 }) {
@@ -1275,7 +1276,7 @@ export const PvpPage = memo(function PvpPage({
     window.addEventListener("resize", sync); window.addEventListener("orientationchange", sync);
     return () => { window.removeEventListener("resize", sync); window.removeEventListener("orientationchange", sync); };
   }, []);
-  const [raOpen, setRaOpen] = useState(false); const [ahOpen, setAhOpen] = useState(false); const [advOpen, setAdvOpen] = useState(false); const [advOnline, setAdvOnline] = useState(false);
+  const [raOpen, setRaOpen] = useState(initialMode==="robot"); const [ahOpen, setAhOpen] = useState(initialMode==="alien"); const [advOpen, setAdvOpen] = useState(initialMode==="adventure"); const [advOnline, setAdvOnline] = useState(false);
   useEffect(() => {
     if (phase !== "lobby") return;
     enterFs();
@@ -1290,11 +1291,11 @@ export const PvpPage = memo(function PvpPage({
   }, [phase, ahOpen, advOpen, raOpen]);
   const [rpgTick, setRpgTick] = useState(0);   // re-reads the robot's level after a fight or a point spent
   const [tierIdx, setTierIdx] = useState(() => { try { const v = parseInt(localStorage.getItem("tg_pvp_tier") || "3", 10); return v >= 0 && v < BOT_TIERS.length ? v : 3; } catch (e) { return 3; } });
-  const [lesson,setLesson] = useState(false);
+  const [lesson,setLesson] = useState(initialMode==="training");
   const [rest,setRest] = useState(false);
   const formKey = "tg_arena_form_" + learner;
   const [trained,setTrained] = useState(() => { try { return !!localStorage.getItem(formKey+"_trained"); } catch { return false; } });
-  const closeLesson = () => { setLesson(false); setTrained(true); try { localStorage.setItem(formKey+"_trained","1"); } catch {} };
+  const closeLesson = () => { if(initialMode==="training") onBack(); setLesson(false); setTrained(true); try { localStorage.setItem(formKey+"_trained","1"); } catch {} };
   const pickTier = (i) => { setTierIdx(i); try { localStorage.setItem("tg_pvp_tier", String(i)); } catch (e) {} };
   // the lobby's own throwaway timers, cleared if the page goes away under them
   const lobbyTimers = useRef([]);
@@ -1333,12 +1334,6 @@ export const PvpPage = memo(function PvpPage({
   // what the equipped gear actually does in a fight, not just its stat points
   const gearFx = itemEffectsOf(gear);
   const gearArchetypes = [...new Set(gearFx.archetypes)];
-  /* ── the lobby's room ──
-     The lobby opens on the same 3D space as the fight: the robot stands on a
-     plinth in it, wearing what it will fight in, and as the page scrolls the
-     hero rises away and the camera lifts with it. */
-  const turn = usePetTurn(null, 12);
-  const lobbyRoot = useRef(null), heroFig = useRef(null);
   useEffect(() => { prefetchSpace(); }, []);
   const gOf = (k) => (gear || []).find(g => g && g.id && String(g.id).startsWith(k));
   const lw = gOf("wpn-"), lh = gOf("hat-"), la = gOf("acc-");
@@ -1356,7 +1351,7 @@ export const PvpPage = memo(function PvpPage({
     [colorway,lobbyHat,lobbyAcc,lobbyGearSig]);
   const petLvNow = petNow ? petLevel(petNow.bond).lv : 0;
   useEffect(() => {
-    if (!PICS || phase !== "lobby") return;
+    if (!PICS || phase !== "lobby" || raOpen || advOpen || ahOpen || lesson) return;
     const t = setTimeout(() => {
       const jobs = [];
       /* the pet first: live, its idle bob repaints the whole animal every
@@ -1372,7 +1367,7 @@ export const PvpPage = memo(function PvpPage({
       prepareFigures(jobs);
     }, 1200);
     return () => clearTimeout(t);
-  }, [PICS, phase, me, colorwayKey, squadUsed, lobbyGearSig, petNow && petNow.species, petLvNow]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [PICS, phase, raOpen, advOpen, ahOpen, lesson, me, colorwayKey, squadUsed, lobbyGearSig, petNow && petNow.species, petLvNow]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // GAME POWER: a fight costs power, which only learning earns (game-power.ts). blockedFight() is the check that runs BEFORE the screen goes full size.
   const [powerSheet, setPowerSheet] = useState<any>(null);
@@ -1606,28 +1601,28 @@ export const PvpPage = memo(function PvpPage({
   if (phase === "lobby" && raOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>Robot Adventure 3D…</div>}>
-        <RobotAdventure3DPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <RobotAdventure3DPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={initialMode==="robot"?onBack:()=>setRaOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
   if (phase === "lobby" && ahOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2450, background: "#07060c", color: "#ffb06a", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>👾 Alien Hunt…</div>}>
-        <AlienHuntPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={() => setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
+        <AlienHuntPage skin={colorway} learner={learner} lang={lang} me={me} adminTier={adminTier} onBack={initialMode==="alien"?onBack:()=>setAhOpen(false)} playUi={playUi} onReward={onReward} shopWeapon={shopWeaponOf(gear, lang)} />
       </Suspense>
     );
   }
   if (phase === "lobby" && advOpen) {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2400, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>🪐 Adventure…</div>}>
-        <AdventurePage learner={learner} lang={lang} me={me} colorway={adventureLook} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={() => setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
+        <AdventurePage learner={learner} lang={lang} me={me} colorway={adventureLook} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={initialMode==="adventure"?onBack:()=>setAdvOpen(false)} online={advOnline} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
       </Suspense>
     );
   }
   if (phase === "lobby") {
     const openDuels = (duels || []).filter(d => d.song_id === "arena");
     return (
-      <div className="pvppage x3 pvplobby3 redline" ref={lobbyRoot}>
+      <div className="pvppage x3 pvplobby3 redline">
         {lesson && <NoteBreak lang={lang} robot={<CyberAvatar {...colorway} model={me} pose="ready"/>} onResume={closeLesson} onExit={closeLesson}/>}
         {powerSheet && <PowerSheet lang={lang} need={powerSheet.need} onClose={() => setPowerSheet(null)} />}
         <section className="rl-stage" aria-label="PvP Arena">
@@ -1667,20 +1662,11 @@ export const PvpPage = memo(function PvpPage({
               <span className="hx-l" />
             </>)}
           </div>
-          <div className={`rl-figure${squadUsed === "pet" ? " petonly" : ""}`} ref={heroFig} data-foot="0.018" {...(squadUsed==="pet"?{}:turn.handlers)}>
-            {squadUsed !== "pet" && (
-
-              <CyberAvatar model={me} yaw={turn.yaw} pose="ready" {...colorway}
-                held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} />
-
-            )}
-            {squadUsed !== "bot" && petNow && (
-              <span className={`pvphero-pet${squadUsed === "pet" ? " solo" : ""}`}>
-                <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />
-              </span>
-            )}
+          <div className="rl-league">
+            <span className="lv-gem" aria-hidden="true" style={{backgroundPosition:"100% 33.333%"}}/>
+            <strong>{tr3(rank.tier,lang)}</strong>
+            <span>{T("ซีซัน","Season","赛季")} {season.id}</span>
           </div>
-
           <div className="rl-modes">
           <button type="button" className="rl-mode pvpadv" onClick={() => { if (playUi) playUi("click"); setAdvOnline(false); setAdvOpen(true); }} aria-label="Adventure Mode">
             <span aria-hidden="true">🪐</span><b>Adventure</b><i>{T("ผจญภัยดาวต่างดาว", "Alien planets", "外星冒险")}</i></button>

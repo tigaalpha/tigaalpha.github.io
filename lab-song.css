@@ -1,0 +1,36 @@
+.lsong .lsong-head {
+  margin: 0;
+}
+.lsong-info b {
+  display: block;
+  margin-top: 4px;
+  color: var(--clay-ink);
+}
+.lsong-pick,
+.lsong-actions,
+.lsong-tempo,
+.lsong-tempo > div,
+.lsong-range,
+.lsong-chips {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.lsong-pick {
+  padding: 4px;
+}
+.lsong-actions button,
+.lsong-pick button,
+.lsong-chips button {
+  flex: 1 1 auto;
+}
+.lsong-notes .lab-staff {
+  margin-block: 7px;
+}
+.lsong-tempo {
+  flex-wrap: wrap;
+}
+.lsong .art-piano {
+  height: clamp(120px, 22dvh, 240px);
+}

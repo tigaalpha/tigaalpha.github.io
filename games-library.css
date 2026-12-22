@@ -1,0 +1,231 @@
+#root .tg > .games-library {
+  padding: 0 clamp(12px, 3.6vw, 32px) 110px;
+  overflow-y: auto;
+}
+.games-library section {
+  width: min(100%, 1040px);
+  margin: 0 auto 24px;
+}
+.games-library h2 {
+  font-size: clamp(17px, 4vw, 23px);
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin: 10px 0 14px;
+}
+.gc-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(10px, 2.8vw, 18px);
+}
+@media (min-width: 740px) {
+  .gc-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+#root .gc-tile {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  text-align: start;
+  gap: 4px;
+  border: 1px solid #ffffffa0;
+  border-radius: 21px;
+  padding: 6px;
+  background: #fff8;
+  color: inherit;
+  box-shadow: inset 0 2px 2px #fffa, 0 8px 24px #9e432315;
+  cursor: pointer;
+  transition: transform 0.23s;
+}
+#root .gc-tile:active {
+  transform: scale(0.97);
+}
+.gc-tile strong,
+.gc-tile small {
+  margin: 0 6px;
+  line-height: 1.3;
+}
+.gc-tile strong {
+  font-size: clamp(14px, 3.7vw, 17px);
+  padding-top: 4px;
+}
+.gc-tile small {
+  font-size: 12px;
+  padding-bottom: 3px;
+}
+.gc-play {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  font-weight: 600;
+  color: #fff;
+  background: linear-gradient(118deg, #bd4b30, #932f1c);
+  border-radius: 15px;
+  min-height: 37px;
+  margin-top: auto;
+}
+.gc-clip {
+  aspect-ratio: 1.58;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  position: relative;
+  border-radius: 16px;
+  overflow: hidden;
+  direction: ltr;
+}
+.gc-scene {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("./home-art/path-scenes.webp") 0 12%/200% 316% no-repeat;
+  animation: gc-pan 6s ease-in-out infinite alternate;
+}
+.gc-trail .gc-scene,
+.gc-echo .gc-scene {
+  background-position: 0 89%;
+}
+.gc-echo .gc-scene {
+  filter: hue-rotate(286deg);
+}
+.gc-forge .gc-scene {
+  filter: hue-rotate(185deg);
+}
+.gc-training .gc-scene {
+  filter: hue-rotate(45deg);
+}
+.gc-clip .lv-gem {
+  height: 59%;
+  margin-bottom: 14%;
+  width: auto;
+  aspect-ratio: 1;
+  animation: gc-hover 2.6s ease-in-out infinite alternate;
+}
+.gc-clip:is(.gc-alien, .gc-robot, .gc-adventure, .gc-arena) .gc-scene {
+  background-image: url("./redline.webp");
+  background-size: 200% 300%;
+  background-position: right 0;
+}
+.gc-clip.gc-robot .gc-scene {
+  background-position: right center;
+}
+.gc-clip.gc-adventure .gc-scene {
+  background-position: right bottom;
+}
+.gc-clip.gc-arena .gc-scene {
+  background-size: 200% 160%;
+  background-position: left center;
+}
+.gc-streak {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 42%, #fff6, transparent 57%);
+  animation: gc-scan 4s ease-in infinite;
+}
+@keyframes gc-pan {
+  to {
+    transform: scale(1.16) translateX(-3%);
+  }
+}
+@keyframes gc-hover {
+  from {
+    transform: translateY(6%) rotate(-6deg);
+  }
+  to {
+    transform: translateY(-6%) rotate(7deg);
+  }
+}
+@keyframes gc-scan {
+  from {
+    transform: translateX(-100%);
+  }
+  55%,
+  to {
+    transform: translateX(100%);
+  }
+}
+.gc-preview {
+  position: absolute;
+  bottom: 6%;
+  display: flex;
+  gap: 4px;
+  justify-content: center;
+  align-items: center;
+}
+.gc-preview b {
+  font: 700 clamp(11px, 2.6vw, 13px) / 1 Arial;
+  display: grid;
+  place-items: center;
+  background: #fffaf0e8;
+  color: #702919;
+  border-radius: 7px;
+  min-width: 23px;
+  height: 21px;
+  box-shadow: 0 1px 6px #2601154a;
+  animation: gc-note 2.2s linear infinite;
+}
+.gc-forge .gc-preview b {
+  animation-delay: 0s !important;
+}
+.gc-sight {
+  position: absolute;
+  left: 12%;
+  width: 25%;
+  height: auto;
+  color: #fff;
+  filter: drop-shadow(0 0 7px #8bc8ff);
+  animation: gc-hover 1.6s ease-in-out alternate infinite;
+}
+.gc-alien .gc-sight {
+  animation: gc-hunt 4s ease-in-out infinite;
+}
+.gc-rush .lv-gem {
+  animation: gc-run 3.3s ease-in-out infinite;
+}
+.gc-still * {
+  animation-play-state: paused !important;
+}
+@keyframes gc-note {
+  0%,
+  25%,
+  100% {
+    transform: none;
+  }
+  8%,
+  20% {
+    transform: translateY(-5px);
+    background: #a53922;
+    color: white;
+  }
+}
+@keyframes gc-run {
+  0%,
+  100% {
+    transform: translate(-42%, 10%) rotate(-10deg);
+  }
+  36% {
+    transform: translateY(-12%) scale(0.9);
+  }
+  68% {
+    transform: translate(48%, 5%) rotate(12deg);
+  }
+}
+@keyframes gc-hunt {
+  0%,
+  100% {
+    transform: translate(-15%, 20%);
+  }
+  65%,
+  82% {
+    transform: translate(140%, -20%);
+    color: #ff9aa4;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .gc-clip * {
+    animation: none !important;
+  }
+}

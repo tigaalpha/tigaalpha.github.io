@@ -135,6 +135,7 @@ const EXCLUDE_WHY: Record<string, string> = {
 const EXCLUDE = new Set(Object.keys(EXCLUDE_WHY));
 // device-local: preferences about THIS phone, caches, banners, calibration, test and cheat doors, other people's data
 const LOCAL_WHY: Record<string, string> = {
+  tg_lab2: "On-device exercise history and preferences, namespaced by learner",
   tg_ah_swap:"handedness on this screen", tg_wave_v1:"tab-only checkpoint prefix",
   tg_pb_v1:"device personal best prefix",
   tg_3d_dbg: "device gfx", tg_3d_tier: "device gfx", tg_3d_tier_auto: "device gfx", tg_gfx_tier: "device gfx", tg_adv_gfx: "device gfx",
@@ -160,7 +161,7 @@ const LOCAL_WHY: Record<string, string> = {
 };
 // Device-specific controls, session-only wave snapshot, and local-only
 // practice records scoped to learner IDs. Never send another player's keys.
-const LOCAL_PREFIX = ["tg_wave_v1:", "tg_pb_v1:", "tg_arena_form_", "tg_pa_cal_", "tg_pa_last_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
+const LOCAL_PREFIX = ["tg_lab2:", "tg_wave_v1:", "tg_pb_v1:", "tg_arena_form_", "tg_pa_cal_", "tg_pa_last_", "tg_bio_cred_", "tg_stitched_", "tiga_"];
 // has its own home on the server (chat_threads RLS per user, learning_* tables)
 const SERVER_HOMED = ["tg_chat_idx", "tg_chat_history", "tg_learning_queue", "tg_learning_session"];
 const SERVER_PREFIX = ["tg_chat_t_"];

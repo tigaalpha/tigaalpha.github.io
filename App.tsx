@@ -658,18 +658,31 @@ function groupCells(gid) {
   const rank = (id) => { const i = order.indexOf(id); return i < 0 ? order.length : i; };
   return cells.map((cell, i) => ({ cell, i })).sort((a, b) => rank(a.cell.id) - rank(b.cell.id) || a.i - b.i).map(x => x.cell);
 }
-import { PathLab, LabPlan, LabReport, labWords } from "./PathLab";
+import { GamesLibrary } from "./GamesLibrary";
+import { PathLab, Gem, labWords } from "./PathLab";
+import { LabPlan, LabReport } from "./LabInsights";
 import { readLab, saveLab } from "./path-lab";
 function labTopics(lang) {
   const acc = pathAccMap(), done = pathDoneSet();
   return PATHWAY.map(st => ({id:st.id, group:st.group, read:!!st.content, title:tr(st.title,lang), desc:tr(st.subtitle,lang), done:done.has(st.id), last:acc[st.id]?.last, due:acc[st.id]?.nextDue}));
 }
-const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
+const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestStart, onResume, lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
-  const [lab,setLab] = useState(null);
+  const [lab,setLab] = useState(()=>startLab||null);
+  const pathRef=useRef(null), savedY=useRef(0);
+  function launch(stage,view="play"){
+    savedY.current=pathRef.current?.scrollTop||0;
+    setLab({id:stage.id,group:stage.group,view});
+  }
+  function closeLab(){
+    setLab(null);
+    requestAnimationFrame(()=>{if(pathRef.current)pathRef.current.scrollTop=savedY.current;});
+  }
   const topics = labTopics(lang), words = labWords(lang);
   const history = useMemo(()=>readLab(owner),[owner,lab]);
+  const doorIcons={"play-songs":1,"play-scales":3,"play-chords-major":4,"play-chords-minor":5};
+  const stageIcons={scale:0,interval:2,triad:4,seventh:5,progression:7,blockchord:4,tension:6,slashchord:5,padchord:3};
   function resume(st) {
     if(st.content) {onRead(st);return;}
     const saved = history['pick-'+st.id];
@@ -844,7 +857,7 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
         </>
       )}
       <div className="lablinks">
-        <button onClick={()=>setLab(openStage)}>⚡ {words[0]}</button>
+        <button onClick={()=>launch(openStage,openStage.id==="triad"?"theory":"play")}>⚡ {words[0]}</button>
         <button onClick={()=>resume(openStage)}>▶ {words[10]} {history['pick-'+openStage.id]?.key}</button>
       </div>
     </div>
@@ -864,7 +877,7 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
             onClick={() => openProgPick(pc)}>
             <span className="pcardglow" aria-hidden="true" />
             <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-            <span className="pcardicon" aria-hidden="true"><Ico e={pc.icon} size={26} /></span>
+            <Gem n={doorIcons[pc.id]??5}/>
             <span className="pcardtitle">{tr(pc.title, lang)}</span>
             <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
             <span className="pcardgo">
@@ -929,11 +942,11 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
           )}
         </Fragment>
       ) : (
-        <button className="pcard pcard-play" style={{ "--ac": pc.color }}
-          onClick={() => onPlayAlong && onPlayAlong(pc.cat, pc.id)}>
+        <button className="pcard pcard-play" id={"pcard-" + pc.id} style={{ "--ac": pc.color }}
+          onClick={() => pc.id==="play-songs"?launch(PATHWAY.find(s=>s.id==="scale"),"song"):onPlayAlong && onPlayAlong(pc.cat, pc.id)}>
           <span className="pcardglow" aria-hidden="true" />
           <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-          <span className="pcardicon" aria-hidden="true"><Ico e={pc.icon} size={26} /></span>
+          <Gem n={doorIcons[pc.id]??5}/>
           <span className="pcardtitle">{tr(pc.title, lang)}</span>
           <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
           <span className="pcardgo">
@@ -951,14 +964,14 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
      the Concert Mode card that came off this page in September. Practice is
      still one tap away: card 02 on this very grid opens Play Along on the
      songs, so the offer was saying what the card beside it already says. */
+  if(lab) return <PathLab key={owner} owner={owner} lang={lang} level={level} guestStart={guestStart}
+    topics={topics.filter(t=>t.group===lab.group)} initial={lab.id} entry={lab.view||"play"}
+    onClose={closeLab} onLesson={id=>{closeLab();resume(PATHWAY.find(st=>st.id===id));}}
+    onSongs={cat=>{closeLab();onPlayAlong(cat,"lab-song");}} />;
   return (
-    <div className="pathpage">
+    <div className="pathpage path-v3" ref={pathRef}>
       <style>{SCALE_CSS}</style>
       {top}
-      {lab && <PathLab key={owner} owner={owner} lang={lang} topics={topics.filter(t=>t.group===lab.group)} initial={lab.id}
-        onClose={()=>setLab(null)}
-        onLesson={id=>{setLab(null);resume(PATHWAY.find(st=>st.id===id));}}
-        onSongs={cat=>{setLab(null);onPlayAlong(cat,"lab-song");}} />}
       {groups.map((g, gi) => {
         const stages = STAGES_BY_GROUP[g.id] || [];
         const cells = groupCells(g.id);
@@ -977,11 +990,11 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
               <span className="pgbar" style={{ background: gc }} />
               <span className="pgicon"><Ico e={g.icon} size={22} /></span>
               <div className="pginfo">
-                <button type="button" className="group-fold" aria-controls={"lessons-"+g.id}
+                <button type="button" className="group-fold" title={g.desc} aria-controls={"lessons-"+g.id}
                   aria-expanded={!folded} onClick={()=>setExpandedGroups(prev=>({...prev,[g.id]:folded}))}>
                   <span className="pglabel">{g.label}</span> <span aria-hidden="true">{folded ? "＋" : "−"}</span>
                 </button>
-                {!folded && <div className="pgdesc">{g.desc}</div>}
+
               </div>
               {gi === 0 && onMentor && (
                 <button type="button" className="pgmentor" onClick={onMentor}>
@@ -1033,25 +1046,22 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
                 const tierIcon = { bronze: "🥉", silver: "🥈", gold: "🥇" };
                 return (
                   <Fragment key={st.id}>
-                  <button id={"pcard-" + st.id} className={`pcard${isOpen ? " active" : ""}${pathDone.has(st.id) ? " done" : ""}${tier ? " tier-" + tier : ""}${st.id === currentId ? " current" : ""}`}
-                    style={{ "--ac": st.color }} aria-current={st.id === currentId ? "step" : undefined}
-                    onClick={() => isRead ? (BENEFIT_CASES[st.id] ? openCard(st) : onRead(st)) : openCard(st)}>
-                    <span className="pcardglow" aria-hidden="true" />
-                    {pathDone.has(st.id) && <span className="pcarddone">{tierIcon[tier] || "✓"}</span>}
-                    {st.id === currentId && <span className="pcardhere">{lc.pathHere}</span>}
-                    <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
-                    <span className="pcardicon" aria-hidden="true"><Ico e={st.icon} size={26} /></span>
-                    <span className="pcardtitle">{tr(st.title, lang)}{pathAcc[st.id]?.nextDue<=Date.now() && <small title={words[9]}> ↻</small>}</span>
-                    <span className="pcardsub">{tr(st.subtitle, lang)}</span>
-                    {/* card 01: once a scale has been played from memory (🌙), the keys line counts those instead of the keys merely opened */}
-                    {st.id === "scale" && scaleMemN > 0
-                      ? <span className="pcardkeys" data-scale-count={scaleMemN}>{pickT(lang, `🌙 จำได้ ${scaleMemN} สเกล`, `🌙 ${scaleMemN} from memory`, `🌙 凭记忆 ${scaleMemN} 个`)}</span>
-                      : nKeys > 0 && !isRead && <span className="pcardkeys">🎹 {lc.keysLearned.replace("{n}", nKeys)}</span>}
-                    <span className="pcardgo">
-                      <span className="pcardgo-tx">{cardLabel}</span>
-                      <span className="pcardarrow">{isOpen && !isRead ? "▾" : "→"}</span>
-                    </span>
-                  </button>
+                  <div className={"pcard lab-tile"+(isOpen?" active":"")+(pathDone.has(st.id)?" done":"")+(st.id===currentId?" current":"")}
+                    id={"pcard-"+st.id} style={{"--ac":st.color}} aria-current={st.id===currentId?"step":undefined}>
+                    <button className="lab-face" onClick={()=>isRead&&!BENEFIT_CASES[st.id]?onRead(st):openCard(st)} aria-expanded={isOpen}>
+                      <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
+                      <Gem n={stageIcons[st.id]??[1,0,3,7,5,14][pos%6]}/>
+                      {(history[st.id]?.rank>0||pathDone.has(st.id))&&<span className="lab-earned">{history[st.id]?.rank>0?<Gem n={[0,8,9,10,11,7][history[st.id].rank]}/>:tierIcon[tier]||"✓"}</span>}
+                      <span className="pcardtitle">{tr(st.title,lang).replace(/ *\([a-zA-Z ]+\)$/,"")}{(pathAcc[st.id]?.nextDue<=Date.now()||history[st.id]?.due<=Date.now())&&<small title={words[9]}> ↻</small>}</span>
+                      <span className="pcardsub">{st.id==="scale"?(history.scale?.variant?"G Major":"C Major"):st.id==="interval"?"C → G":tr(st.subtitle,lang)}</span>
+                      {st.id==="scale"&&scaleMemN>0?<small data-scale-count={scaleMemN}>☾ {scaleMemN} · {words[4]}</small>:nKeys>0&&!isRead?<small>{lc.keysLearned.replace("{n}",nKeys)}</small>:null}
+                      {(pathAcc[st.id]||history[st.id])&&<progress max="100" value={history[st.id]?.score??pathAcc[st.id]?.last??0}/>}
+                    </button>
+                    <div className="lab-actions">
+                    <button className="lab-launch" onClick={()=>launch(st,st.id==="triad"||isRead?"theory":"play")}><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {history[st.id]||st.id===currentId?words[10]:words[3]}</button>
+                    <button className="lab-config" aria-label={cardLabel+" · "+tr(st.title,lang)} onClick={()=>isRead&&!BENEFIT_CASES[st.id]?onRead(st):openCard(st)} aria-expanded={isOpen}><Ico e="⚙️" size={18}/></button>
+                    </div>
+                  </div>
 
                   {panelHere && openStage && renderStagePanel(openStage)}
                   {/* row-to-row trail segment — was previously only between the 4 group
@@ -1070,7 +1080,8 @@ const PathwayPage = memo(function PathwayPage({ owner, onResume, lang, onLearn, 
                 );
               })}
               {mission && <div className="lablinks">
-                <button onClick={()=>setLab(mission)}>{history["boss-"+g.id]?"🏆":stages.every(st=>history[st.id]?.rank)?"🏅":"⚡"} {history[mission.id]?.due<=Date.now()?words[9]:words[0]} · {stages.filter(st=>history[st.id]?.rank).length}/{stages.length}</button>
+                <button onClick={()=>launch(mission,"game")}>{history["boss-"+g.id]?"🏆":stages.every(st=>history[st.id]?.rank)?"🏅":"⚡"} {history[mission.id]?.due<=Date.now()?words[9]:words[0]} · {stages.filter(st=>history[st.id]?.rank).length}/{stages.length}</button>
+                <button onClick={()=>launch(mission,"boss")}>⚔ Boss</button>
                 <button onClick={()=>resume(quick)}>▶ {due?words[9]:words[10]} · {tr(quick.title,lang)}</button>
               </div>}
             </div>
@@ -7462,7 +7473,7 @@ function ChestIcon({ size = 16, className = "" }) {
    so an arena duel is stored, listed and resolved exactly like a song duel,
    with no backend change at all. `song_id` is unconstrained text server-side,
    which is what makes "arena" a legal subject. */
-const PvpArenaMount = memo(function PvpArenaMount({ learner, lang, onLanguage, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
+const PvpArenaMount = memo(function PvpArenaMount({ initialMode, learner, lang, onLanguage, charModel, gear, onBack, onReward, coinApi = null, playUi, onApplyLoadout, onPracticeWeakness, ownedModels, onPickModel, onOpenShop, adminTier = 0 }) {
   const [friends, setFriends] = useState(null);
   const [duels, setDuels] = useState(null);
   const quest = useMemo(() => {
@@ -7478,7 +7489,7 @@ const PvpArenaMount = memo(function PvpArenaMount({ learner, lang, onLanguage, c
   useEffect(() => { load(); }, [load]);
   return (
     <Suspense fallback={<LazyBits tall />}>
-    <PvpPage languagePicker={<label className="arena-language">
+    <PvpPage initialMode={initialMode} languagePicker={<label className="arena-language">
         <span aria-hidden="true">{FLAGS[lang]}</span>
         <select aria-label={xl(lang,"Language")} value={lang} onChange={e=>onLanguage(e.target.value)}>
           {ALL_LANGS.map(lg=><option key={lg} value={lg}>{FLAGS[lg]} {FLAG_NAMES[lg]}</option>)}
@@ -8255,7 +8266,7 @@ const CoachPage = memo(function CoachPage({ owner, lang, profile, plan = "", onN
   return (
     <div className="profscroll">
       <div className="profsec">
-        <div className="profsec-h">🎯 {T("เมนเทอร์ประจำวัน", "Daily Mentor", "每日导师")}</div>
+        <LabPlan owner={owner} lang={lang} log={readActLog()} topics={labTopics(lang)} onNavigate={onNavigate}/>
 
         {/* ── การ์ดเดียว: "วันนี้ฝึกอะไร" (แผน 18 §P2) ──
             หน้าแรกของหน้านี้ต้องตอบคำถามเดียวให้ได้โดยไม่ต้องเลื่อน:
@@ -8265,7 +8276,7 @@ const CoachPage = memo(function CoachPage({ owner, lang, profile, plan = "", onN
         <MentorCard lang={lang} act={act} actTitle={actTitle} actWhy={actWhy} proof={proof} log={readActLog()}
           labelOf={e => actTopicLabel(e, lang)} skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
           onNavigate={onNavigate} onGoStep={onGoStep} />
-        <LabPlan owner={owner} lang={lang} topics={labTopics(lang)} onNavigate={onNavigate}/>
+
 
         {/* ── ทุกอย่างที่หน้านี้มีอยู่เดิม ย้ายมาอยู่ใต้ "ดูเพิ่มเติม" (แผน 18 §P2
             ข้อ 3 ของเจ้าของ): ไม่ลบอะไรทิ้ง แต่หน้าแรกเหลือคำตอบเดียว
@@ -11970,6 +11981,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // remember the most recent non-Sensei page so the Sensei chat's ← button can
   // take the learner back where they came from (pathway lesson, studio, etc.)
   const arenaReturnPage = useRef("pathway");
+  const [arenaMode,setArenaMode] = useState(null);
+  const gamesPosition=useRef(0);
+  useEffect(()=>{ if(page!=="pvp") setArenaMode(null); },[page]);
   const pageTrackRef = useRef("pathway");
   useEffect(() => { if (page !== "sensei") pageTrackRef.current = page; }, [page]);
   // Which group card the Challenging page should scroll to on arrival — set
@@ -12494,6 +12508,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // "back" button can jump straight to that topic's key picker re-opened —
   // instead of the ☰ menu → Pathway → find-the-card-again round trip.
   const [pathTarget, setPathTarget] = useState(null);
+  const [labTarget,setLabTarget] = useState(null);
+  useEffect(()=>{if (page==="pathway"&&labTarget) setLabTarget(null)},[page,labTarget]);
   useEffect(() => { if (page !== "pathway" && pathTarget) setPathTarget(null); }, [page, pathTarget]);
   const [activeStageId, setActiveStageId] = useState(null);
   const [activeStageType, setActiveStageType] = useState(null); // chosen chord/interval type, if any — lets "Change Key" reopen straight at the key picker
@@ -12782,6 +12798,11 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     else if (key === "ear_training") { logUsage("nav", "studio-eargym"); setEarGymInitialTab(tab || "int"); setPage("eargym"); }
     else if (key === "reading_course") { logUsage("nav", "studio-reading"); setPage("reading"); }
     else if (key === "challenging") { logUsage("nav", "coach-challenging"); setPage("challenging"); }
+    else if(["lab_start","lab_game","lab_memory","lab_song"].includes(key)){
+      const st=PATHWAY.find(s=>s.id===tab)||PATHWAY[0];
+      setLabTarget({id:st.id,group:st.group,view:key==="lab_start"?"play":key.slice(4)});
+      setPage("pathway");
+    }
     else if (key === "lab_topic") {
       const stage=PATHWAY.find(s=>s.id===tab);
       if(stage?.content) readChapter(stage);
@@ -14080,7 +14101,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     askDirect(q);
   }
 
-  const inRoom = ["pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
+  const inRoom = ["games","pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
   const gamesLocked = !premium && !profile?.is_admin;
   function roomGo(target) {
     if (target === "pvp") {
@@ -14204,7 +14225,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <RobotGlyph size={23} />
             </button>
           )}
-          {page === "pathway" ? <span className="gpbar-hdrp"><GamePowerBar lang={lang} onOpen={() => setHdrGp(true)} /></span> : !isGuest && <button className="shopbtn" onClick={() => setShopOpen(true)} title={lc.shopTitle} aria-label={xl(lang, "Shop")}><span className="shopbtn-ic">🛍️</span><span className="shopbtn-coins">🪙 {coins}</span></button>}
+          {["pathway","games"].includes(page) ? <span className="gpbar-hdrp"><GamePowerBar lang={lang} onOpen={() => setHdrGp(true)} /></span> : !isGuest && <button className="shopbtn" onClick={() => setShopOpen(true)} title={lc.shopTitle} aria-label={xl(lang, "Shop")}><span className="shopbtn-ic">🛍️</span><span className="shopbtn-coins">🪙 {coins}</span></button>}
           {/* Daily-reward chest button removed from the header per feedback (decluttering) —
               still fully reachable from ProfilePage's own dailyhub chest button, same openChestNow(). */}
           {metroOn && <button className="metropill" onClick={() => setMetroOn(false)} title={xl(lang, "Metronome")} aria-label={xl(lang, "Metronome on")}>🥁 {metroBpm}</button>}
@@ -14260,7 +14281,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── PAGE: LEARNING PATH (HOME) ─── */}
       {page === "pathway" && (
-        <PathwayPage lang={lang} top={guestTop} owner={uid||"guest"}
+        <PathwayPage lang={lang} top={guestTop} owner={uid||"guest"} startLab={labTarget} level={levelInfo((profile&&profile.exp)||0).level} guestStart={guestStart}
           onResume={(stage,key,type,saved)=>{
             if (saved?.hand==="left"||saved?.hand==="right") setHand(saved.hand);
             if (saved?.bpm>=40&&saved.bpm<=240) setMetroBpm(saved.bpm);
@@ -14402,8 +14423,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           The friends list and the duel list are loaded here rather than inside
           the arena so the page never owns a network call of its own: it is
           handed data and two callbacks, exactly like every other page. */}
+      {page === "games" && (
+        <GamesLibrary position={gamesPosition} guestStart={guestStart} lang={lang} owner={uid||"guest"} topics={labTopics(lang)}
+          onArena={mode=>{setArenaMode(mode);arenaReturnPage.current="games";setPage("pvp");}}
+          onLesson={id=>{setPathTarget(id);setPage("pathway");}} />
+      )}
       {page === "pvp" && (
-        <PvpArenaMount onLanguage={setLang} learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
+        <PvpArenaMount initialMode={arenaMode} onLanguage={setLang} learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
           gear={equippedGear}
           coinApi={{
             // the one wallet: same tg_coins store and profiles.coins write the shop uses, so a farm purchase shows everywhere at once
@@ -14417,7 +14443,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             if (n !== charModel && owned.includes(MODEL_ITEM[n])) { setCharModelState(n); setEquipLS("charModel", n); playUi("click"); }
           }}
           onOpenShop={() => { playUi("click"); setShopTab("battle"); setShopSubTab("charModel"); setShopOpen(true); }}
-          onBack={() => { setPage(arenaReturnPage.current); arenaReturnPage.current = "pathway"; playUi("click"); }}
+          onBack={() => { setArenaMode(null); setPage(arenaReturnPage.current); arenaReturnPage.current = "pathway"; playUi("click"); }}
           playUi={playUi}
           onApplyLoadout={applyLoadout}
           onPracticeWeakness={(stageId) => {

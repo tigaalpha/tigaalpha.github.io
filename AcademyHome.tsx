@@ -19,7 +19,7 @@ const messages = {
 
 export const themeLabel = lang => (messages[lang] || messages.en).split("|")[10];
 
-const gameLabels = {
+export const gameLabels = {
   th:"เกม", en:"Games", zh:"游戏", ja:"ゲーム", ko:"게임", ru:"Игры",
   hi:"खेल", es:"Juegos", fr:"Jeux", ar:"ألعاب", de:"Spiele",
 };
@@ -28,7 +28,7 @@ function destinations(lang) {
   const [, , , path, practice, songs, , profile] = (messages[lang] || messages.en).split("|");
   return [
     [Route, path, "pathway"], [Piano, practice, "today"], [Music, songs, "songs"],
-    [Gamepad2, gameLabels[lang] || gameLabels.en, "pvp"], [UserRound, profile, "profile"],
+    [Gamepad2, gameLabels[lang] || gameLabels.en, "games"], [UserRound, profile, "profile"],
   ] as const;
 }
 

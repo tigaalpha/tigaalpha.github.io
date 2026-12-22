@@ -1,157 +1,551 @@
-.plab,
-.labbox {
-  font: inherit;
-  font-size: 14px;
-  line-height: 1.5;
-  border: 1px solid var(--bd1);
-  border-radius: 20px;
-  padding: 16px;
-  color: var(--text);
-  background: var(--card);
-  margin-block: 12px;
+.lv-gem {
+  display: inline-block;
+  width: 52px;
+  height: 52px;
+  flex: none;
+  background: url("./home-art/path-icons.webp") no-repeat;
+  background-size: 400% 400%;
+}
+#root .tg .path-v3 .pisland .pcard {
+  display: flex !important;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: center;
+  position: relative;
+  gap: 4px;
+  min-width: 0;
+  min-height: 0;
+  padding: 10px;
   box-sizing: border-box;
+  overflow: hidden;
+  border-radius: 21px;
+  justify-content: flex-start;
 }
-dialog.plab {
-  position: fixed;
-  margin: auto;
-  width: min(94vw, 510px);
-  max-height: 88dvh;
-  background: var(--sky, #fff6ee);
-  overscroll-behavior: contain;
+#root .tg .path-v3 .pcard .lv-gem {
+  margin: 0 auto;
+  width: clamp(53px, 15vw, 76px);
+  height: auto;
+  aspect-ratio: 1;
 }
-.plab::backdrop {
-  background: #140b1566;
-  backdrop-filter: blur(5px);
+#root .tg .path-v3 .pcard .pcardtitle {
+  font-size: clamp(14px, 3.8vw, 18px);
+  line-height: 1.34;
+  margin: 0;
+  color: var(--text);
+  overflow-wrap: anywhere;
 }
-.plab header,
-.labrow,
-.labkeys,
-.labtask,
+#root .tg .path-v3 .pcard .pcardsub {
+  font-size: 12px;
+  line-height: 1.45;
+  margin: 0 0 5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+#root .tg .path-v3 .lab-face {
+  border: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  text-align: center;
+  padding: 0;
+  background: none;
+  flex: 1;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+}
+.lab-face progress {
+  margin-top: auto;
+  accent-color: var(--clay-ink);
+  height: 6px;
+  width: 78%;
+}
+.lab-face small {
+  font-size: 11px;
+}
+.lab-earned {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+}
+.lab-actions,
 .lablinks {
   display: flex;
-  align-items: center;
+  align-items: stretch;
   gap: 6px;
-  flex-wrap: wrap;
-  margin: 8px 0;
-}
-.plab header,
-.labtask,
-.lablinks {
-  justify-content: space-between;
-}
-.plab p,
-.labbox p {
-  margin: 6px 0;
-}
-.plab button,
-.plab select,
-.labbox button,
-.lablinks button {
-  cursor: pointer;
-  background: var(--card2);
-  color: var(--text);
-  border: 1px solid var(--bd1);
-  border-radius: 12px;
-  padding: 7px 10px;
-  font: inherit;
-  font-weight: 600;
-  min-height: 42px;
-  touch-action: manipulation;
-}
-.plab select,
-.labtask,
-.labbox table {
-  width: 100%;
-}
-.labbox table {
-  text-align: start;
-  font-size: 13px;
-}
-.labbox th,
-.labbox td {
-  text-align: start;
-  padding: 4px;
-}
-.labrow button,
-.labkeys button {
-  flex: auto;
+  margin-top: 5px;
 }
 .lablinks {
   grid-column: 1/-1;
+  flex-wrap: wrap;
+}
+#root .tg .path-v3 .pcard .pcardlevel {
+  position: absolute;
+  inset: 9px 10px auto auto;
+  font-size: 11px;
+}
+#root .tg .path-v3 .lab-actions button,
+#root .tg .path-v3 .pcard .pcardgo,
+.lablinks button {
+  border-radius: 15px;
+  border: 1px solid var(--rim);
+  background: var(--glass);
+  color: var(--clay-ink);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  min-height: 38px;
+  padding: 5px;
+  cursor: pointer;
+  gap: 5px;
+  line-height: 1.3;
+}
+.lablinks button {
+  flex: 1 1 auto;
+  box-shadow: var(--sh1);
+}
+#root .tg .path-v3 .lab-actions .lab-launch,
+#root .tg .path-v3 .pcard .pcardgo,
+.plab button.lv-main,
+.plab button[aria-pressed="true"],
+.lsong-actions button:last-child {
+  background: linear-gradient(115deg, #c65334, #9b301e);
+  box-shadow: inset 0 1px #ffffff50, 0 4px 12px #ae37212b;
+  color: white;
+  border: 1px solid #9d3527;
+}
+#root .tg .path-v3 .lab-actions .lab-launch {
+  flex: 1;
+}
+#root .tg .path-v3 .lab-actions .lab-config {
+  width: 38px;
+}
+#root .tg .path-v3 .pcard .pcardgo {
+  margin: auto 0 0;
+  align-self: stretch;
+}
+#root .tg .path-v3 .pcardgo * {
+  color: inherit;
+}
+#root .tg:has(> .lp3) .room-dock {
+  display: none !important;
+}
+#root .tg > .lp3 {
+  padding: 4px 12px 32px !important;
+  overflow-y: auto;
+}
+.plab {
+  width: min(100%, 720px);
+  margin: 0 auto;
+  box-sizing: border-box;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text);
+  line-height: 1.45;
+}
+.plab :is(h2, h3, p) {
+  margin: 4px 0 8px;
+}
+.lv-head,
+.lsong-head {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  gap: 6px;
+  margin-bottom: 12px;
+  font-size: 18px;
+}
+.lv-head > .lv-gem {
+  width: 40px;
+  height: 40px;
+}
+.lv-stack,
+.lsong {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.lv-row,
+.lv-tabs,
+.lv-guide {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.lv-row > button {
+  flex: 1 1 auto;
+}
+.lv-title b {
+  flex: 1;
+  text-align: start;
+  font-size: 18px;
+}
+.lv-title button {
+  flex: 0 0 auto;
+}
+.lv-tabs,
+.lv-panel,
+.lsong-notes,
+.lsong-pick,
+.lv-guide {
+  background: var(--glass);
+  border: 1px solid var(--rim);
+  box-shadow: var(--sh1);
+  border-radius: 20px;
+  padding: 12px;
+}
+.lv-tabs {
+  gap: 2px;
+  padding: 4px;
+}
+.lv-tabs button {
+  flex: 1 1 16%;
+  font-size: 12px !important;
+  overflow-wrap: anywhere;
+}
+.plab button:not(.lp-key) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  border: 1px solid var(--rim);
+  background: var(--glass);
+  color: inherit;
+  min-height: 41px;
+  padding: 6px 10px;
+  border-radius: 15px;
+  line-height: 1.3;
+}
+.plab .lv-tabs button:not(.lp-key) {
+  padding: 4px;
+  background: transparent;
+  border-color: transparent;
+}
+.plab .lv-tabs button[aria-pressed="true"],
+.plab button.lv-main:not(.lp-key),
+.plab button:not(.lp-key)[aria-pressed="true"],
+.plab .lsong-actions button:last-child {
+  color: #fff;
+  background: linear-gradient(115deg, #bf482a, #952e1a);
+}
+.plab button:disabled {
+  opacity: 0.5;
+}
+.plab button .lv-gem,
+.lv-row > .lv-gem {
+  width: 34px;
+  height: 34px;
+}
+.plab .lv-line {
+  width: 100%;
+  margin-top: 6px;
+}
+.lv-guide {
+  padding: 4px;
+  gap: 20px;
+}
+.lv-guide b {
+  font-size: 22px;
+}
+.lv-guide .lab-hand {
+  height: 84px;
+  width: 94px;
+}
+.lv-sheet {
+  padding: 5px;
+  overflow: hidden;
+}
+.lv-controls b {
   font-size: 13px;
 }
-.lablinks button,
-.lablinks button:first-child {
-  flex: 1;
+.lv-controls {
+  gap: 4px;
 }
-.labkeys button {
-  min-height: 82px;
-  background: white;
-  color: #24151d;
-  border-bottom: 5px solid #ddd;
-  user-select: none;
+.plab .lv-controls button:not(.lp-key) {
+  padding: 5px;
+  min-width: 34px;
 }
-.labscore {
-  padding: 10px 0;
-  font-size: 17px;
-  font-weight: bold;
+.lv-stack > .lv-gem {
+  width: 136px;
+  height: 136px;
+  align-self: center;
+}
+.lab-art {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 21px;
+  height: clamp(175px, 31dvh, 320px);
+  box-shadow: var(--sh1);
+}
+.lab-art:before {
+  content: "";
+  position: absolute;
+  left: 0;
+  width: 100%;
+  aspect-ratio: 1;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: -1;
+  background: url("./home-art/path-scenes.webp") 0 0/200% 200% no-repeat;
+}
+.art-boss:before {
+  background-position: 100% 0;
+}
+.art-reader:before {
+  background-position: 100% 100%;
+}
+.art-piano:before {
+  background-position: 0 100%;
+}
+.lv-flight {
   display: flex;
-  flex-wrap: wrap;
-  gap: 3px;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 10px;
+  background: #ffd8bd;
 }
-.labscore span {
-  padding: 4px;
-  border-radius: 7px;
+.lv-flight b,
+.lv-target {
+  background: #fff9f1;
+  color: #823729;
+  box-shadow: 0 4px 16px #6f1e2540;
+  border-radius: 20px;
+  padding: 6px 12px;
 }
-.labrow button[aria-pressed="true"],
-.plab .lit,
-.labkeys button:active {
-  background: #a73f28;
-  color: white;
+.lv-target,
+.lv-ship {
+  position: absolute;
+  transition: bottom 0.28s, transform 0.28s;
 }
-.plab label {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 6px;
+.lv-target {
+  font-weight: 700;
+  font-size: 18px;
+  border: 2px solid #ffb467;
+  white-space: nowrap;
 }
-.plab input[type="range"] {
-  flex: 1;
-  accent-color: #b8442b;
+.lv-ship {
+  bottom: 2%;
+  transform: translateX(-50%);
+  animation: lv-fly 0.6s ease-out;
 }
-.plab section {
-  border-inline-start: 3px solid #da7456;
-  padding-inline-start: 10px;
+.lv-ship .lv-gem {
+  height: 70px;
+  width: 70px;
 }
-.labranks {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  margin-block: 8px;
-  font-size: 12px;
-}
-.labbeat i {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: 50%;
-  background: #de4824;
-  animation: labpulse var(--beat) linear infinite;
-}
-@keyframes labpulse {
-  0%,
-  15% {
-    transform: scale(1.25);
-    opacity: 1;
+@keyframes lv-fly {
+  from {
+    transform: translate(-50%, 30%) scale(0.7);
   }
-  70%,
-  100% {
-    transform: scale(0.75);
-    opacity: 0.35;
+}
+.lv-ring {
+  display: grid;
+  place-items: center;
+  align-self: center;
+  width: 144px;
+  height: 144px;
+  border-radius: 50%;
+  background: conic-gradient(#be4628 var(--mark), #bd765333 0);
+}
+.lv-ring strong {
+  background: var(--bg);
+  border-radius: 50%;
+  width: 122px;
+  height: 122px;
+  display: grid;
+  place-items: center;
+  font-size: 34px;
+}
+.lv-stat {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin: 8px;
+  text-align: start;
+}
+.lv-stat b {
+  text-align: end;
+}
+.lv-stat div {
+  position: relative;
+  background: #af534123;
+  border-radius: 8px;
+  grid-column: 1/-1;
+  height: 8px;
+}
+.lv-stat i {
+  display: block;
+  background: #be5130;
+  height: 100%;
+  border-radius: 8px;
+}
+.lv-stat em {
+  width: 2px;
+  position: absolute;
+  top: -3px;
+  height: 14px;
+  background: var(--text);
+}
+@media (max-width: 355px) {
+  #root .tg .path-v3 .pisland .pcard {
+    padding: 7px;
+  }
+  .lv-tabs button {
+    font-size: 11px !important;
+  }
+  .lv-controls {
+    gap: 2px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .labbeat i {
+  .lv-ship {
     animation: none;
+  }
+  .lv-target {
+    transition: none;
+  }
+}
+[data-theme="dark"] #root .gc-tile {
+  background: var(--glass);
+  border-color: var(--rim);
+  box-shadow: var(--sh1);
+}
+#root .tg .path-v3 .pcard .lab-earned {
+  inset: 6px auto auto 6px;
+}
+#root .tg .path-v3 .pcard .lab-earned .lv-gem {
+  width: 30px;
+  height: 30px;
+}
+#root .tg .path-v3 .pcard .pcardgo {
+  height: 38px;
+  min-height: 38px;
+  box-sizing: border-box;
+}
+#root .tg .path-v3 .pcard .pcardgo-tx {
+  line-height: 1.3;
+}
+.art-boss:before {
+  top: 59%;
+}
+.lv-mission {
+  position: absolute;
+  inset: 14% 0 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 10px;
+}
+.lv-mission .lv-gem {
+  width: 90px;
+  height: 90px;
+  animation: lv-catch 0.32s ease-out;
+}
+.lv-pulses {
+  display: flex;
+  gap: 4px;
+  max-width: 96%;
+}
+.lv-pulses i {
+  font-style: normal;
+  display: grid;
+  place-items: center;
+  width: clamp(28px, 10vw, 45px);
+  aspect-ratio: 1;
+  background: #fffc;
+  color: #782d18;
+  border-radius: 50%;
+  font-weight: bold;
+  font-size: 18px;
+}
+.lv-pulses .caught {
+  color: white;
+  background: #a73321;
+}
+.lv-interval:before,
+.lv-progression:before {
+  background-position: 0 100%;
+}
+.lv-interval:before {
+  filter: hue-rotate(286deg);
+}
+.lv-blockchord:before {
+  filter: hue-rotate(185deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes lv-catch {
+    from {
+      transform: scale(0.67) rotate(-14deg);
+    }
+  }
+}
+@media (min-width: 680px) {
+  .lab-art:before {
+    width: 100%;
+    aspect-ratio: auto;
+    height: 100%;
+    top: 0;
+    transform: none;
+    background-size: 200% 200%;
+  }
+  .lab-art {
+    height: min(46vw, 390px);
+  }
+  .plab .art-piano {
+    height: 280px;
+  }
+}
+.lv-flight {
+  height: clamp(150px, 26dvh, 290px);
+  box-sizing: border-box;
+}
+.lv-stack:has(.lv-flight) .lv-guide {
+  flex-wrap: nowrap;
+  gap: 6px;
+}
+.lv-stack:has(.lv-flight) .lv-guide b {
+  font-size: 16px;
+}
+.lv-stack:has(.lv-flight) .lab-hand {
+  height: 63px;
+  width: 64px;
+}
+.lv-flight .lv-target {
+  font-size: 15px;
+}
+.lv-flight .lv-ship {
+  bottom: 0;
+}
+.lv-flight .lv-ship .lv-gem {
+  width: 58px;
+  height: 58px;
+}
+@media (max-height: 740px) {
+  .lv-stack {
+    gap: 7px;
+  }
+  .lv-flight .lv-mission .lv-gem {
+    height: 64px;
+    width: 64px;
+  }
+  .lv-flight .lv-ship .lv-gem {
+    width: 44px;
+    height: 44px;
+  }
+  .lv-guide .lab-hand {
+    height: 64px;
   }
 }
