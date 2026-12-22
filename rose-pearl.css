@@ -8,7 +8,7 @@
 }
 html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#ffffff26),var(--pearl-sky)}
 #root .tg[data-screen=pathway]{padding-inline-start:0}
-#root .tg[data-screen=pathway]>.pathpage{padding-top:10px;scroll-padding-block:15px 54px}
+#root .tg[data-screen=pathway]>.pathpage{padding-top:0;scroll-padding-block:15px 54px}
 #root .tg .hdr{background:transparent;border:none;box-shadow:none;min-height:60px}
 #root .tg .hdr .lmark-tx{font:800 14px/1 Arial,sans-serif;letter-spacing:-.035em;color:var(--text)}
 #root .tg .hdr .lmark{display:flex;align-items:center;gap:5px;white-space:nowrap}
@@ -149,3 +149,7 @@ html:not([data-theme=dark]) #root .tg{--skywash:linear-gradient(#ffffff26,#fffff
 @keyframes alpha-wait{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.alpha-model[aria-busy=true]::before{animation:none}}
 .alpha-model .alpha-retry{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);pointer-events:auto;min-height:44px;border-radius:22px;background:#102a42;color:white;border:1px solid #62e4f3;padding:8px 16px;cursor:pointer}
+
+/* Keep the first lesson group close to the toolbar without reducing tap targets or the top safe area. */
+#root .tg[data-screen=pathway]>.hdr{min-height:44px;padding-bottom:0}
+#root .tg[data-screen=pathway]>.pathpage>.pisland:first-of-type{padding-top:0}
