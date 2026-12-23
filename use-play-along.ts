@@ -33,7 +33,9 @@ import { receiveWindow, judgeOffset, accuracyOf, starsFor, nextStarGoal, pressIs
 import { recordSongResult, songStars, songBestAcc, claimDaily, readDailyState, DAILY_SONG_REWARD, beatsPerBarOf, nextSongAfter, recordMedal, countRunToday, songPlayCount, bumpPlayCount, recordDrillHand, drillNextInfo } from "./play-along-progress";
 
 import { pickT, xl, by } from "./lang-extra";
-import { buildRunReport, compactReport } from "./play-along-report";
+import { advanceRecovery, compareSpot, initialRecovery, noteBar, readStudioPlay, recoveryWindow, saveStudioPlay, selectSpot } from "./play-along-recovery";
+import { songPlayable } from "./play-along-progress";
+import { buildRunReport, compactReport, TEMPO_STEPS } from "./play-along-report";
 import { planFxRecord } from "./plan-store";
 import { track as trackEvent } from "./analytics";
 /* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
@@ -526,7 +528,7 @@ function laneGlowSprite(hue) {
   return cv;
 }
 
-export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell, profile = null, level = 1, plan = "" }) {
+export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell, profile = null, level = 1, plan = "", studioOwner = isGuest ? "guest" : profile?.id }) {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
     // ?pvp=CODE — an online-duel invite: prefill the room code and open the PvP panel
@@ -928,10 +930,59 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   /* a guest's free preview: choosing a song and pressing Start is ONE use; a replay, a restart, the practice loop, the next song of a concert and a Family Battle's second player ride on it.
      The flag holds the id of the song that was counted, not a bare true: a song that reaches the ready screen WITHOUT chooseSong (the ?challenge= banner's Accept) is a different id and counts on its own. */
   const songGuestCountedRef = useRef("");
+  const familyRef = useRef(null);
+  familyRef.current = battleData;
+  const soloExercise = m => !!(m?.studioGoal?.mock || m?.studioGoal?.study || m?.studioCompose);
+  const quietRun = m => !!familyRef.current || soloExercise(m);
+  gameStore.localOnly = quietRun(songMeta);
+  const performer = useRef(studioOwner);
+  const ownerNow = useRef(studioOwner);
+  ownerNow.current = studioOwner;
+  const noGuide = useRef(false);
+  const retest = useRef(null);
+  const pauses = useRef(0);
+  const signal = useRef({ uncertain: 0, digital: false });
+  const checkpoint = useRef(null);
+  useEffect(() => {
+    if (performer.current !== studioOwner && songOpen) exitSong();
+  }, [studioOwner]);
+  function meterOf(meta) {
+    const beatsPerBar = beatsPerBarOf(meta);
+    return { beatsPerBar, pickup: pickupBeatsOf(meta.seq || [], beatsPerBar), bpm: meta.bpm };
+  }
+  function canSave(meta) {
+    return !!(meta?.id && !meta.intro && !quietRun(meta) && !songSetlistRef.current && !pvpRacingRef.current &&
+      performer.current && performer.current === ownerNow.current);
+  }
+  // Save only after an actual hit. HUD writes once per two-bar phrase,
+  // including when the page vanishes between the last note and Pause.
+  function savePhrase() {
+    const m = songMetaRef.current, dr = drillRef.current;
+    if (!songRunRef.current || songFinishedRef.current || !songHitsRef.current ||
+        (dr && dr.recovery?.stage !== "resume") || !canSave(m)) return;
+    const hand = songDataRef.current.hand, tempo = songTempoRef.current;
+    const now = (pausedRef.current?.at ?? songNow()) - SONG_LEAD;
+    const bar = noteBar({ beat: Math.max(0, now) * m.bpm / 60 }, meterOf(m));
+    const first = bar - ((bar - 1) % 2);
+    if (checkpoint.current === first) return;
+    checkpoint.current = first;
+    saveStudioPlay(performer.current, { songId: m.id, hand, tempo, bar: first, status: "paused",
+      scope: "section", waiting: !!practiceRef.current, blind: noGuide.current });
+  }
   function chooseSong(meta, opts = null) {
-    songGuestCountedRef.current = "";
+    const direct = !!opts?.studio;
+    if (direct && (!meta?.seq?.length || !songPlayable(meta, level, plan))) return false;
+    const saved = direct && !opts.fresh ? readStudioPlay(studioOwner) : null;
+    const bookmark = saved && saved.songId === meta.id ? saved : null;
+    const hand = direct ? (bookmark?.hand || (["left","right","both"].includes(opts.hand) ? opts.hand : "right")) : playAlongHand;
+    const tempo = bookmark?.tempo || (TEMPO_STEPS.includes(opts?.tempo) ? opts.tempo : 1);
+    const data = expandSong(meta, hand);
+    if (direct && (!data.total || (guestStart && !guestStart("song")))) return false;
+    const handoff = opts?.battleNext && familyRef.current?.phase === "p2" && songGuestCountedRef.current;
+    songGuestCountedRef.current = direct || handoff ? songIdOf(meta) : "";
+    performer.current = studioOwner;
     clearSongPreview();
-    songDataRef.current = expandSong(meta, playAlongHand);
+    songDataRef.current = data;
     songMetaRef.current = meta;
     setSongMeta(meta); try { prefetchGhost(songIdOf(meta), 1); refreshWeekly(); } catch (e) {}
     try { preloadPianoSamples(); if (meta && songAccompRef.current === "track") { const a = bandArr(meta); preloadBandSamples(getAC(), a.style, a.mood); } } catch (e) {}   // the grand's samples and the real instruments for this style, fetched while the ready screen is up (the string section first). A voice whose set is late plays its synthesised voice; a STRING part rests and comes in on a bar line once its recording is there (play-along-band.ts, 2026-12-12)
@@ -944,8 +995,23 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     setSongPause(null);
     setSongOpen(true);
     // the first-song intro is offered once per device, before a real song
-    if (!(opts && opts.noIntro) && !meta.intro && lsGet("tg_pa_intro", "") !== "1") setSongIntro({ next: meta, playing: false });
+    if (!direct && !quietRun(meta) && !(opts && opts.noIntro) && !meta.intro && lsGet("tg_pa_intro", "") !== "1") setSongIntro({ next: meta, playing: false });
     getAC(); // unlock audio within the tap gesture
+    if (direct) {
+      setSongIntro(null);
+      setPlayAlongHand(hand); playAlongHandRef.current = hand;
+      setSongTempo(tempo); songTempoStateRef.current = tempo;
+      setSongAutoLoop(false); songAutoLoopRef.current = false;
+      if (bookmark && bookmark.status !== "complete" && !quietRun(meta)) {
+        const r = initialRecovery(bookmark.bar, tempo, bookmark.status === "weak" ? bookmark.spot : undefined);
+        if (recoveryWindow(r, data.notes, meterOf(meta))) {
+          startDrill({ recovery: r, waiting: !!bookmark.waiting, blind: !!bookmark.blind });
+          return true;
+        }
+      }
+      startSongPlay();
+    }
+    return true;
   }
   function startIntro() {
     const next = (songIntro && songIntro.next) || songMetaRef.current;
@@ -1033,6 +1099,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
 
   function resetRunCounters() {
+    signal.current = { uncertain: 0, digital: false };
+    lastSrcRef.current = "tap";
     tappedRef.current = false; songRecentRef.current = 1;
     songHitsRef.current = 0; songMissRef.current = 0; songPerfectsRef.current = 0;
     songGradesRef.current = { perfect: 0, great: 0, good: 0, wrong: 0, mash: 0 };
@@ -1176,7 +1244,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     if (!data) return;
     const meta = songMetaRef.current;
     if (guestStart && !continueSetlist && !(meta && meta.intro) && songGuestCountedRef.current !== songIdOf(meta)) { if (!guestStart("song")) return; songGuestCountedRef.current = songIdOf(meta); }
-    const practice = !!(opts && opts.practice) && !continueSetlist && !(meta && meta.intro);
+    performer.current = ownerNow.current;
+    noGuide.current = !!(opts?.blind || meta?.studioGoal?.mock);
+    retest.current = opts?.retest || null;
+    pauses.current = 0; checkpoint.current = null;
+    const practice = !quietRun(meta) && !!(opts && opts.practice) && !continueSetlist && !(meta && meta.intro);
     practiceRef.current = practice ? { waitSince: 0, hinted: false } : null;
     // the keyboard for this run, fitted to the song's own notes: the keys (PaPiano) and the frame read this one value
     setSongRange(data.range || defaultKeyRange(playAlongHandRef.current));
@@ -1205,7 +1277,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     songLaneFlashRef.current = {}; songCountdownRef.current = null; songFinishedRef.current = false;
     // Boss: HP from the note count (play-along-judge bossHp), armed every run
     // except the intro. The bar reads the store, so it moves on every hit.
-    bossOnRef.current = !(meta && meta.intro) && !practice;
+    bossOnRef.current = !(meta && meta.intro) && !practice && !quietRun(meta);
     bossHpRef.current = bossHpOf(songTotalRef.current || data.total || 0);
     bossMaxRef.current = Math.max(1, bossHpRef.current);
     setBossHp(bossHpRef.current); setBossFx(null);
@@ -1285,6 +1357,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      the hand picture. hudTick calls it every 120 ms; the frame calls it the moment the next note changes, so the lit key is
      never a tick late (it used to trail a fast passage by up to 120 ms). The store ignores a value that did not change. */
   function publishNextKeys(nextByHand) {
+    if (noGuide.current) nextByHand = {};
     const primaryNext = nextByHand.right || nextByHand.left || null;
     const secondaryNext = (nextByHand.right && nextByHand.left) ? nextByHand.left : null;
     // the next key is lit in both views — the sheet view draws it neon blue and runs a light to it (PaPiano; owner, 2026-10-01).
@@ -1334,6 +1407,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
   function hudTick() {
     if (pausedRef.current) return;
+    savePhrase();
+    const drill = drillRef.current;
+    if (drill && !drill.waiting && songNow() > drill.end + SONG_LEAD + receiveWindow(true, "mic") + 0.3) {
+      endDrillPass();
+      return;
+    }
     // The watchdog for the result screen. The frame loop above owns the
     // drawing; this owns the ending. hudTick runs on its own 120 ms interval,
     // so a run whose frames stopped (a throw, a throttled or dropped rAF
@@ -1413,11 +1492,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (src.hit || src.missed) return sheet ? (src.hit ? "hit" : "miss") : "past";      // the sheet view keeps the verdict on the page
       return src === curNote ? "current" : "future";
     };
-    const inWin = g2 => g2.beat >= winStartBeat - 0.001 && g2.beat <= winEndBeat + 0.001;
+    const inWin = g2 => (g2.srcIdx == null || !allNotes[g2.srcIdx]?.skip) && g2.beat >= winStartBeat - 0.001 && g2.beat <= winEndBeat + 0.001;
     const staffList = [];
     if (notation) {
       // the finger number rides on each head (owner, 2026-10-12: finger numbers on the staff AND under the keys, in both views)
-      const fingerOf = (g2) => { const src = g2.srcIdx != null ? allNotes[g2.srcIdx] : null; return src && src.finger != null ? src.finger : null; };
+      const fingerOf = (g2) => { if (noGuide.current) return null; const src = g2.srcIdx != null ? allNotes[g2.srcIdx] : null; return src && src.finger != null ? src.finger : null; };
       for (const g2 of notation.right) if (inWin(g2)) staffList.push({ ...g2, hand: "right", state: stateOf(g2, allNotes), finger: fingerOf(g2) });
       for (const g2 of notation.left) if (inWin(g2)) staffList.push({ ...g2, hand: "left", state: stateOf(g2, allNotes), finger: fingerOf(g2) });
     }
@@ -1437,6 +1516,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
   }
   function exitSong() {
+    savePhrase();
+    setBattleData(null);
     logRunQuit();
     songRunRef.current = false;
     cancelAnimationFrame(songRafRef.current);
@@ -1475,6 +1556,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function pauseSong() {
     if (!canPause()) return;
     pausedRef.current = { at: songNow() };
+    pauses.current++;
+    savePhrase();
     cancelAnimationFrame(songRafRef.current);
     if (bandRef.current) bandRef.current.cut(); // booked notes fall silent; resuming books afresh
     clearTimeout(resumeTRef.current);
@@ -1496,6 +1579,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       setSongPause(null);
       metroBeatRef.current = null;
       frameStatRef.current.last = 0;
+      if (drillRef.current?.waiting) beginDrillPass();
       songRafRef.current = requestAnimationFrame(() => songLoopRef.current());
     };
     resumeTRef.current = setTimeout(tick, 700);
@@ -1506,7 +1590,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     logRunQuit();
     againViaRef.current = "restart";
     songDataRef.current = expandSong(songMetaRef.current, playAlongHandRef.current);
-    startSongPlay();
+    startSongPlay(false, { blind: noGuide.current, retest: retest.current });
   }
   useEffect(() => {
     const onVis = () => { if (document.hidden) pauseSong(); };
@@ -1784,7 +1868,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const sheet = sheetOn();
     // what a bar carries (the player's choice): a change simply asks for other cached bitmaps, built one a frame by the warm-up below
     const labMode = gameStore.get().songLabels || "both";
-    const labN = labMode === "both" || labMode === "names", labF = labMode === "both" || labMode === "fingers";
+    const labN = !noGuide.current && (labMode === "both" || labMode === "names");
+    const labF = !noGuide.current && (labMode === "both" || labMode === "fingers");
     // the look (clean by default, night by choice) and, for the clean one, the app's colours: read once, again only after a
     // change of light / dark mode (the observer marks them stale), so a mode change re-bakes the stage once
     const clean = songLookRef.current !== "night";
@@ -1944,6 +2029,12 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       const n = notes[ni];
       if (n.skip) continue; // outside the section being practised: not drawn, not graded
       const hitAt = n.t + SONG_LEAD;
+      // Demonstrate on the same audio clock and with the same Pause behavior.
+      // The notes animate but never go through hitNote or an input listener.
+      if (drillRef.current?.recovery?.stage === "demo" && !n.hit && songTime >= hitAt) {
+        n.hit = true;
+        playPianoNote(n.note, Math.min(1.2, n.durSec / songTempoRef.current));
+      }
       if (!pr && !pendingChord && !n.hit && !n.missed && songTime > hitAt + lateEdge) {
         n.missed = true; songComboRef.current = 0; songMissRef.current++; songRecentRef.current *= 0.75;
         if (songFeverRef.current) { songFeverRef.current = false; setSongFever(false); }
@@ -1953,7 +2044,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         // the melody guide: in kind mode the right note sounds, softly, so a
         // beginner hears what it should have been (playPianoNote keeps it out
         // of the mic's hearing)
-        if (songKindRef.current) playPianoNote(n.note, 0.45, 0.3);
+        if (songKindRef.current && !noGuide.current) playPianoNote(n.note, 0.45, 0.3);
         if (bossOnRef.current && bossHpRef.current > 0) bossFlash("attack"); // the boss strikes back on every dropped note
       }
       if (!n.hit && !n.missed) { if (n.hand === "left") { if (!nbL) nbL = n; } else if (!nbR) nbR = n; }
@@ -2286,7 +2377,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     return ring;
   }
   function handleSongInput(d) {
-    if (!songRunRef.current || pausedRef.current) return;
+    if (!songRunRef.current || pausedRef.current || drillRef.current?.waiting || drillRef.current?.recovery?.stage === "demo") return;
     const ac = getAC();
     const lag = practiceRef.current ? 0 : (d.latencyMs || 0) / 1000;
     const songTime = (ac.currentTime - songStartClockRef.current - lag) * songTempoRef.current;
@@ -2312,10 +2403,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       if (!m.best || !judgeOffset(m.bestd, songKindRef.current, "mic")) return;
     }
     if (src === "mic" && d.uncertain) {
-      const win = receiveWindow(songKindRef.current, src);
-      const m = dueNoteFor({ ...d, poly: true }, songTime - scoreDelay("mic"), win);
-      if (!m.best || m.bestd > win) return;
+      // An ambiguous chord cannot prove a hit or a timing error.
+      signal.current.uncertain++;
+      return;
     }
+    if (src !== "mic") signal.current.digital = true;
     // Debounce: one press = one note (a sustained key can re-fire the same pitch).
     if (tnow - (songDebounceRef.current[d.note] || 0) < SONG_DEBOUNCE_MS) return;
     songDebounceRef.current[d.note] = tnow;
@@ -2358,11 +2450,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     g[grade]++;
     const perfect = grade === "perfect";
     const waitMode = !!practiceRef.current; // practice mode: the song waited for this note
-    const practice = !!(drillRef.current || (songMetaRef.current && songMetaRef.current.intro) || waitMode);
+    const practice = !!(drillRef.current || (songMetaRef.current && songMetaRef.current.intro) || waitMode || quietRun(songMetaRef.current));
     if (waitMode) practiceRef.current.waitSince = 0;
     const cs = calibSamplesRef.current[src];
     // (a press into a waiting song says nothing about the device's delay)
-    if (!waitMode && !d.poly && !d.uncertain && cs && cs.length < CALIB_HITS) {
+    if (!waitMode && !familyRef.current && !d.poly && !d.uncertain && cs && cs.length < CALIB_HITS) {
       cs.push(rawOff / (songTempoRef.current || 1));
       if (cs.length === CALIB_HITS) {
         const c = stableDelay(cs, calibRef.current[src]);
@@ -2428,7 +2520,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     }
     if (!stung && combo % 10 === 0) sting("ten", combo);       // every ten in a row: a small two-note ping in the key
     songLaneFlashRef.current[best.lane] = { ok: true, until: now + 220 };
-    flashJudge(grade, perfect ? null : off < 0 ? "early" : "late", best.lane);
+    flashJudge(grade, perfect || src === "mic" ? null : off < 0 ? "early" : "late", best.lane);
     // Voice the hit only for a silent MIDI controller. A tap already sounded via
     // the keyboard, and mic input means the real piano already sounded — replaying
     // it would just echo back into the mic and cause phantom extra hits.
@@ -2542,8 +2634,19 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function startDrill(seg) {
     if (!seg || !songDataRef.current) return;
     const saved = songTempoStateRef.current || 1;
+    const recovery = seg.recovery || (seg.spot && initialRecovery(seg.spot.bar, saved, seg.spot));
+    if (recovery) {
+      if (!recoveryWindow(recovery, songDataRef.current.notes, meterOf(songMetaRef.current))) return;
+      seg = { ...seg, idx: 1000 + recovery.bar, start: 0, end: 0 };
+    }
     const rung = firstDrillTempo(saved);
     drillRef.current = { seg, start: Math.max(0, seg.start - 0.5), end: seg.end + 0.5, rung, savedTempo: saved, passes: 0, waiting: false, firstHit: 0, before: typeof seg.before === "number" ? seg.before : null, after: null, logged: false };
+    drillRef.current.recovery = recovery;
+    noGuide.current = false;
+    checkpoint.current = null;
+    practiceRef.current = recovery?.stage === "resume" && seg.waiting ? { waitSince: 0, hinted: false } : null;
+    setSongPractice(!!practiceRef.current);
+    setSongWaitKeys(null);
     setDrillActive(true);
     clearSongPreview();
     clearTimeout(resumeTRef.current); pausedRef.current = null; setSongPause(null);
@@ -2553,7 +2656,8 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     setSongPhase("playing");
     songRunRef.current = true;
     logPa(`drill:${songIdOf(songMetaRef.current)}:${seg.idx}:start`);
-    if (!bandRef.current) makeBand(songMetaRef.current, songDataRef.current);
+    pickupRef.current = meterOf(songMetaRef.current).pickup;
+    makeBand(songMetaRef.current, songDataRef.current);
     beginDrillPass();
     ensureListeners();
     startLoops();
@@ -2561,9 +2665,20 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function beginDrillPass() {
     const dr = drillRef.current, data = songDataRef.current;
     if (!dr || !data) return;
+    const r = dr.recovery;
+    const win = r ? recoveryWindow(r, data.notes, meterOf(songMetaRef.current)) : null;
+    if (r && !win) { endDrill(); return; }
+    if (win) {
+      dr.start = win.start; dr.end = win.end; dr.rung = win.tempo;
+      dr.seg.bars = win.bars;
+      noGuide.current = r.stage === "check" || (r.stage === "resume" && dr.seg.blind);
+    }
+    nextSeenRef.current = { r: null, l: null };
+    publishNextKeys({});
+    setSongMissKey(null); setSongWrongKey(null);
     let first = Infinity;
     for (const n of data.notes) {
-      const inWin = n.t >= dr.start && n.t <= dr.end;
+      const inWin = win ? win.active.has(n) : n.t >= dr.start && n.t <= dr.end;
       n.hit = false; n.missed = false; n.skip = !inWin;
       if (inWin && n.t < first) first = n.t;
     }
@@ -2593,7 +2708,57 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     pickupRef.current = meta ? pickupBeatsOf(meta.seq || [], beatsPerBarOf(meta)) : 0;
     songCountdownRef.current = 0; setSongCountdown(null);
     setSongHud({ score: 0, combo: 0, acc: 100, progress: 0 });
-    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90, bars: dr.seg.bars || null });
+    setDrillHud({ idx: dr.seg.idx, rung: dr.rung, pass: dr.passes + 1, need: 90, bars: dr.seg.bars || null,
+      stage: r?.stage, streak: r?.streak, short: r?.shortened, hand: win?.hand || data.hand });
+    if (r) scheduleClicks(s0);
+  }
+  function micUnclear() {
+    const sig = signal.current;
+    return !sig.digital && (sig.uncertain > 0 || (gameStore.get().songSrc?.type === "mic" && !songHitsRef.current));
+  }
+  function reportFor(meta, acc) {
+    return buildRunReport(songNotesRef.current, wrongLogRef.current, meterOf(meta), {
+      src: lastSrcRef.current, kind: songKindRef.current, hand: songDataRef.current.hand, tempo: songTempoRef.current, acc
+    });
+  }
+  function finishRecoveryPass(dr, acc, total) {
+    const r = dr.recovery, meta = songMetaRef.current;
+    const T = (th, en, zh) => pickT(lang, th, en, zh);
+    const unclear = r.stage !== "demo" && micUnclear();
+    const g = songGradesRef.current;
+    const good = acc >= 90 && !g.wrong && !g.mash && songHitsRef.current === total;
+    if (r.stage === "resume" || (r.stage === "check" && !unclear)) {
+      const notes = songNotesRef.current;
+      const played = !unclear && !g.mash && songHitsRef.current > 0;
+      const report = played && !practiceRef.current ? reportFor(meta, acc) : null;
+      const spot = r.spot || selectSpot(report, notes);
+      const comparison = played && r.spot ? compareSpot(r.spot, notes, meterOf(meta), dr.rung, r.tempo) : null;
+      const retrySpot = r.spot ? (!good || !comparison ? r.spot : null) : spot;
+      if (played && canSave(meta)) {
+        saveStudioPlay(performer.current, { songId: meta.id, hand: songDataRef.current.hand, tempo: r.tempo,
+          bar: retrySpot?.bar || r.bar, status: retrySpot ? "weak" : "complete", scope: "section",
+          acc: practiceRef.current ? undefined : acc, misses: retrySpot?.failed.length, spot: retrySpot || undefined,
+          comparison: comparison || undefined });
+      }
+      const result = { practice: true, section: true, retryMic: unclear, acc, hits: songHitsRef.current, total,
+        comparison, spot, bars: dr.seg.bars, tempo: r.tempo, retry: !!retrySpot, waiting: !!practiceRef.current };
+      endDrill();
+      setSongResult(result); setSongPhase("done");
+      return;
+    }
+    const next = advanceRecovery(r, good, unclear);
+    dr.recovery = next;
+    if (unclear) announce(T("เสียงไม่ชัด ลองอีกครั้ง", "Unclear audio. Try again", "声音不清楚，请重试"));
+    else if (r.stage === "demo") announce(T("ลองเล่นตาม", "Your turn", "轮到你了"));
+    else if (good) announce(next.stage === "check" ? T("ความเร็วเดิม ปิดไฟนำ", "Original speed, lights off", "原速，关灯")
+      : next.stage === "context" ? T("ต่อห้องข้างเคียง", "Add the adjacent bars", "加上前后小节") : "✓ 1 / 2");
+    else if (next.shortened && !r.shortened) announce(T("ลองท่อนสั้นลง", "Try a shorter phrase", "缩短练习乐句"));
+    else if (next.slow < r.slow) announce(T("ช้าลงอีกนิด", "A little slower", "再慢一点"));
+    else announce(T("ลองอีกครั้ง", "Try again", "再试一次"));
+    const pass = dr.passes;
+    setTimeout(() => {
+      if (drillRef.current === dr && dr.passes === pass && dr.waiting && songRunRef.current && !pausedRef.current) beginDrillPass();
+    }, 1300);
   }
   function endDrillPass() {
     const dr = drillRef.current;
@@ -2602,6 +2767,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const g = songGradesRef.current, total = songTotalRef.current || 1;
     const acc = accuracyOf({ ...g, total, kind: songKindRef.current });
     dr.passes++;
+    if (dr.recovery) { finishRecoveryPass(dr, acc, total); return; }
     dr.after = Math.round(songHitsRef.current * 100 / total);   // the share of this part's notes hit in this pass: the same measure as `before` (the run's share for the same bars)
     const id = songIdOf(songMetaRef.current);
     const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -2642,8 +2808,11 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
   function endDrill() {
     const dr = drillRef.current;
+    if (dr?.recovery?.stage === "resume") savePhrase();
     logDrillOutcome(dr);
     drillRef.current = null;
+    noGuide.current = false; practiceRef.current = null;
+    setSongPractice(false); setSongWaitKeys(null);
     setDrillActive(false); setDrillHud(null);
     songRunRef.current = false;
     cancelAnimationFrame(songRafRef.current);
@@ -2685,6 +2854,9 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
      invites the real round. */
   function finishPractice() {
     const meta = songMetaRef.current, id = songIdOf(meta);
+    if (canSave(meta) && songHitsRef.current > 0) saveStudioPlay(performer.current, {
+      songId: meta.id, hand: songDataRef.current.hand, tempo: songTempoRef.current, bar: 1, status: "complete", scope: "section", waiting: true
+    });
     practiceRef.current = null;
     gainExp(PRACTICE_EXP, {});
     const rm = runMetaRef.current;
@@ -2738,6 +2910,26 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function settleRun() {
     const meta = songMetaRef.current;
     if (meta && meta.intro) { finishIntro(); return; }
+    if (performer.current !== ownerNow.current) { exitSong(); return; }
+    if (familyRef.current || soloExercise(meta) || (!practiceRef.current && !songSetlistRef.current && !pvpRacingRef.current && micUnclear())) {
+      const res = bareResult();
+      const retryMic = micUnclear();
+      if (familyRef.current && !retryMic) {
+        const { acc, score, stars, hits, total } = res;
+        setBattleData(bd => !bd || bd.phase === "done" ? bd : ({
+          ...bd, phase: bd.phase === "p1" ? "p2" : "done",
+          scores: [...(bd.scores || []), { acc, score, stars, hits, total }]
+        }));
+        setSongResult({ battle: true, practice: true });
+      } else if (retryMic) {
+        setSongResult({ retryMic: true, practice: true });
+      } else {
+        const report = reportFor(meta, res.acc);
+        setSongResult({ ...res, localExercise: true, pauses: pauses.current, report });
+      }
+      runMetaRef.current = null;
+      setSongPhase("done"); return;
+    }
     if (practiceRef.current) { finishPractice(); return; }
     /* songId FIRST: it was declared below its own first use (bumpPlayCount),
        and a `const` read before its initialization is a ReferenceError — so
@@ -2877,7 +3069,16 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (played) { try { localStorage.setItem(lastKey, JSON.stringify(compactReport(report, Date.now()))); } catch (e) {} }
       }
     } catch (e) { report = null; prevReport = null; try { logPa(`report-error:${String((e && (e as any).message) || e).slice(0, 60)}`); } catch (e2) {} }
+    const spot = played && report && !songSetlistRef.current && !pvpRacingRef.current ? selectSpot(report, songNotesRef.current) : null;
+    const comparison = played && retest.current && report && noGuide.current
+      ? compareSpot(retest.current.spot, songNotesRef.current, report, report.tempo, retest.current.tempo) : null;
+    if (played && report && canSave(meta)) {
+      saveStudioPlay(performer.current, { songId: meta.id, hand: report.hand, tempo: report.tempo, bar: spot?.bar || 1,
+        acc, scope: "song", status: spot ? "weak" : "complete", spot: spot || undefined,
+        misses: spot?.failed.length, comparison: comparison || undefined });
+    }
     setSongResult({
+      spot, comparison, pauses: pauses.current,
       acc, score, maxCombo, stars, exp: reward, coins: coinReward, total, hits, best: Math.max(score, prevBest), newBest, fullCombo, allPerfect, missedNotes, report, prevReport,
       // plan 25 · D1: how many times this song has been played, and the extra
       // EXP that came from coming back to it. Shown so the reward is legible
@@ -2906,12 +3107,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   }
 } catch (e) { setSongTigaTip(null); }
     if (played) gainExp(reward + replayBonus, { quest: true });
-    // C5: Family Battle — capture score for current player
-    setBattleData((bd: any) => {
-      if (!bd || bd.phase === "done") return bd;
-      const newScores = [...(bd.scores || []), { acc, stars, score }];
-      return { ...bd, scores: newScores, phase: bd.phase === "p1" ? "p2" : "done" };
-    });
     // D1: stop backing chords when song finishes
     clearTimeout(backingTimerRef.current); backingTimerRef.current = null;
     // usage rows: the finished run, then the frame pacing it had
@@ -2935,7 +3130,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       setSongLoopRecap({ acc, score, maxCombo, stars, exp: reward + replayBonus, chest, nextSong: tr(nextSong, lang) });
       clearTimeout(songLoopRetryT.current);
       songLoopRetryT.current = setTimeout(() => { setSongLoopRecap(null); againViaRef.current = "concert"; startSongPlay(true); }, 1800);
-    } else if (songAutoLoopRef.current) {
+    } else if (songAutoLoopRef.current && !noGuide.current) {
       // auto-loop: if enabled, restart after a brief pause instead of showing result
       // screen — songResult above is fully populated either way, but the result
       // screen itself never mounts here, so without this the run's own outcome
