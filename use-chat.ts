@@ -392,21 +392,21 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
       return;
     }
     const history = buildHistory();
+    let pendingFlush = null;
     let retryHintT = null; // "still connecting" hint timer (12s of round-1 silence)
 
     try {
       // throttle UI updates to ~16fps instead of re-rendering on every token
-      let pendingFlush = null;
       let lastFlush = 0;
       let latest = "";
-      const flush = () => {
+      const flush = (complete = false) => {
         pendingFlush = null;
         lastFlush = Date.now();
         const text = latest;
         setMsgs(prev => {
           const copy = prev.slice();
           for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
+            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, streaming: !complete, ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
           }
           return copy;
         });
@@ -577,7 +577,7 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
           return [...prev, { role: "ai", text: "", live: true, fresh: Date.now() }];
         });
       }
-      flush(); // final flush with the complete text
+      flush(true); // final flush with the complete text
       if (acc.trim()) logAnswerLen(acc);
 
       if (acc.trim()) {
@@ -603,6 +603,7 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
       }
       setLoading(false);
     } catch (e) {
+      if (pendingFlush) clearTimeout(pendingFlush);
       console.error("Chat error:", e);
       if (retryHintT) clearTimeout(retryHintT);
       /* Two fixes in here. First, the message: an aborted request is a slow
@@ -624,8 +625,9 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
       setMsgs(prev => {
         const copy = prev.slice();
         const last = copy[copy.length - 1];
+        if (last?.streaming) copy[copy.length - 1] = { ...last, streaming: false };
         if (last && last.role === "ai" && (!String(last.text || "").trim() || last.retrying)) {
-          copy[copy.length - 1] = { ...last, text, error: !fb && !paused };
+          copy[copy.length - 1] = { ...last, text, streaming: false, error: !fb && !paused };
           return copy;
         }
         return [...copy, { role: "ai", text, error: !fb && !paused }];

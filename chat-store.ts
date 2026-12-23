@@ -57,7 +57,7 @@ export const getActive = (): string | null => { try { return localStorage.getIte
 export const setActive = (id: string | null) => { try { id ? localStorage.setItem(ACTIVE, id) : localStorage.removeItem(ACTIVE); } catch (e) {} };
 
 // `fresh` (when a live answer arrived in THIS page session) is in memory only: a stored thread must not look newly answered when it is opened, or its voice would be fetched again
-const clean = (msgs: any[]) => msgs.slice(-MAX_MSGS).map(m => { const { fresh: _fresh, ...rest } = m || {}; return { ...rest, text: typeof m.text === "string" ? m.text.slice(0, MAX_TEXT) : m.text }; });
+const clean = (msgs: any[]) => msgs.slice(-MAX_MSGS).map(m => { const { fresh: _fresh, freshLesson: _lesson, streaming: _streaming, ...rest } = m || {}; return { ...rest, text: typeof m.text === "string" ? m.text.slice(0, MAX_TEXT) : m.text }; });
 const firstUser = (msgs: any[]) => (msgs.find(m => m && m.role === "user" && typeof m.text === "string") || {}).text || "";
 const titleOf = (t: string) => { const s = String(t).replace(/\s+/g, " ").trim(); return s.length > 44 ? s.slice(0, 43) + "…" : s; };
 

@@ -213,7 +213,7 @@ export function speakRobust(text, lang, onDone, onBlocked, rateMul = 1) {
     // without error but nothing ever plays. If neither onstart fired nor the
     // engine reports speaking/pending within 1.2s, treat it as blocked.
     setTimeout(() => {
-      if (!started && !synth.speaking && !synth.pending) {
+      if (gen === _deviceGen && !started && !synth.speaking && !synth.pending) {
         stopResumeKeepAlive();
         synth.cancel();
         if (onBlocked) onBlocked();
@@ -234,13 +234,16 @@ export function speakRobust(text, lang, onDone, onBlocked, rateMul = 1) {
    Resolves with true if audio started; onDone fires when playback is done (or
    immediately when there is nothing to say); onBlocked when no engine exists. */
 export async function speakDeviceOrNative(text, lang, onDone, onBlocked, rateMul = 1) {
+  const gen = _deviceGen;
   // Inside the Android app the OS TTS plugin is the reliable path — WebView
   // speechSynthesis is missing on many devices and silently produces no audio on
   // others. Try the plugin FIRST on native platforms, then speechSynthesis.
   if (Capacitor.isNativePlatform()) {
     try {
       const { TextToSpeech } = await import("@capacitor-community/text-to-speech");
+      if (gen !== _deviceGen) return false;
       try { await TextToSpeech.stop(); } catch (e) {}
+      if (gen !== _deviceGen) return false;
       const clean = cleanForTTS(text);
       if (!clean) { if (onDone) onDone(); return true; }
       const langCode = TTS_LOCALES[lang] || "en-US";
@@ -249,6 +252,7 @@ export async function speakDeviceOrNative(text, lang, onDone, onBlocked, rateMul
       if (onDone) onDone();
       return true;
     } catch (e) {
+      if (gen !== _deviceGen) return false;
       // plugin missing (old APK) or failed — fall through to speechSynthesis
     }
   }
@@ -585,12 +589,19 @@ export async function ttsCachePut(key, buf) {
 export let _ttsLastReqAt = 0;
 export const TTS_MIN_GAP_MS = 1200;
 export const TTS_OPEN_GAP_MS = 400;        // the opening requests of ONE message are spaced this far apart (not 1.2 s): each 1.2 s of spacing is a second the later clips arrive late
-export async function ttsThrottle(gapMs = TTS_MIN_GAP_MS) {
-  // the slot is reserved BEFORE waiting, so two callers that arrive together are spaced apart instead of both passing at once
-  const at = Math.max(Date.now(), _ttsLastReqAt + gapMs);
-  _ttsLastReqAt = at;
-  const wait = at - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+let _ttsPace = Promise.resolve();
+export function ttsThrottle(gapMs = TTS_MIN_GAP_MS, dead = null) {
+  // FIFO, without a reservation for every pending request. A cancelled
+  // bubble releases its slots and a short clip never overtakes a long one.
+  const next = _ttsPace.then(async () => {
+    if (dead?.()) throw new Error("cancelled");
+    const wait = _ttsLastReqAt + gapMs - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    if (dead?.()) throw new Error("cancelled");
+    _ttsLastReqAt = Date.now();
+  });
+  _ttsPace = next.catch(() => {});
+  return next;
 }
 /* Nothing in the read-aloud chain may wait forever. A fetch that never settles and
    a clip whose `onended` never arrives both used to end playback silently, in the
@@ -648,11 +659,19 @@ const _pfInflight = new Map();   // clip key -> the head-of-message prefetch sti
 export async function ttsFetchBuffer(s, lang, ac, tries = 3, timeoutMs = 30000, opts = null) {
   const voice = (opts && opts.voice) || getVmVoiceName();   // a caller may name its own prebuilt voice (the concept clips use a narrator)
   const key = ttsKey(s, lang, voice);
-  if (!(opts && opts.prefetch)) { const pf = _pfInflight.get(key); if (pf) { try { await pf; } catch (_e) {} } }
+  if (!opts?.prefetch && !_ttsMem.has(key) && !_decMem.has(key)) {
+    // Join only until bytes arrive. A stalled OfflineAudioContext must
+    // never block a tap when its cloud response is already cached.
+    const pf = _pfInflight.get(key);
+    if (pf) await pf;
+  }
   const dec = _decMem.get(key);                         // decoded already (by the head-of-message prefetch): nothing to read or decode at the tap
   if (dec) { _decMem.delete(key); _decMem.set(key, dec); return dec; }
-  const cached = await ttsCacheGet(key);                // free, instant, offline-safe
-  if (cached) { try { const out = await ac.decodeAudioData(cached); if (opts && opts.keepDecoded && out) decPut(key, out); return out; } catch (e) {} }
+  const cached = opts?.src === "chat"
+    ? await withTimeout(ttsCacheGet(key), 500, "tts-cache").catch(() => null)
+    : await ttsCacheGet(key);
+  if (cached) { opts?.bytesReady?.(); try { const out = await ac.decodeAudioData(cached); if (opts && opts.keepDecoded && out) decPut(key, out); return out; } catch (e) {} }
+  if (opts?.src === "chat" && typeof navigator !== "undefined" && navigator.onLine === false) throw new Error("offline");
   // a clip that has to be paid for first asks the caller's allowance (the chat's read-aloud has one, see ttsBudgetSpend);
   // a cached clip never reaches here, so a repeat listen is always free
   if (opts && opts.spend && !opts.spend(s)) throw Object.assign(new Error("tts-budget"), { budget: true });
@@ -675,7 +694,7 @@ async function ttsFetchRetry(s, lang, ac, tries, timeoutMs, opts, voice, key) {
     }
     if (_ttsCancelled && !(opts && (opts.src === "clip" || opts.prefetch))) throw new Error("cancelled");
     if (opts && opts.dead && opts.dead()) throw new Error("cancelled");
-    await ttsThrottle(n === 0 && opts && opts.gapMs ? opts.gapMs : TTS_MIN_GAP_MS);
+    await ttsThrottle(n === 0 && opts && opts.gapMs ? opts.gapMs : TTS_MIN_GAP_MS, opts?.dead);
     // the wait may have been long enough for a twin of this request (a tap and a prefetch of the same clip) to finish: use its result, do not pay twice
     { const dh = _decMem.get(key); if (dh) return dh; const mh = _ttsMem.get(key); if (mh) { try { const o = await ac.decodeAudioData(mh.slice(0)); if (o) return o; } catch (_e) {} } }
     // the throttle may have waited a second or more: a stop in the meantime must not still send (and pay for) the request
@@ -700,13 +719,19 @@ async function ttsFetchRetry(s, lang, ac, tries, timeoutMs, opts, voice, key) {
       if (!data || !data.audio) throw new Error("no audio");
       const bytes = b64ToArrayBuffer(data.audio);
       ttsCachePut(key, bytes);                           // copies first; safe before decode
+      opts?.bytesReady?.();
       const out = await ac.decodeAudioData(bytes);
       if (opts && opts.keepDecoded && out) decPut(key, out);
       return out;
     } catch (e) {
       lastErr = e;
       if (_ttsCancelled && !(opts && (opts.src === "clip" || opts.prefetch))) throw e;
-      if (opts && opts.prefetch && e && (e.status === 401 || e.status === 403)) throw e;   // not entitled: asking again cannot change the answer
+      if (opts?.src === "chat" && (e?.status === 401 || e?.status === 403)) {
+        // A denial is final. Repeating it held up the local voice and
+        // consumed several more requests per clip on trial accounts.
+        try { localStorage.setItem("tg_tts_denied", ttsDayKey()); } catch (_) {}
+        throw e;
+      }
     } finally { clearTimeout(to); }
   }
   throw lastErr || new Error("TTS failed");
@@ -822,6 +847,7 @@ let _ttsWarmAt = 0;
 /* Wakes the piano-tts function and the connection to it before the learner taps (a cold start and a first TLS handshake cost a second or more). Costs
    nothing: an OPTIONS request reaches no synthesiser. At most once every 3 minutes. */
 export function prewarmTts() {
+  ttsDb(); // open the local clip store off the tap path
   const now = Date.now();
   if (now - _ttsWarmAt < 180000 || typeof fetch !== "function") return;
   _ttsWarmAt = now;
@@ -847,17 +873,41 @@ const _dayNo = () => Math.floor(Date.now() / 86400000);
 export function ttsNoteListen() { try { let st = null; try { st = JSON.parse(localStorage.getItem("tg_tts_aff") || "null"); } catch (_e) {} localStorage.setItem("tg_tts_aff", JSON.stringify({ n: Math.min(999, ((st && st.n) || 0) + 1), d: _dayNo() })); } catch (_e) {} }
 export function ttsListener() { try { const st = JSON.parse(localStorage.getItem("tg_tts_aff") || "null"); return !!st && st.n >= 1 && _dayNo() - st.d <= TTS_LISTENER_DAYS; } catch (_e) { return false; } }
 const _pfSeen = new Set();
-export function prefetchTtsHead(text, lang) {
+// Pointer intent can warm a previously-heard answer, even from history.
+// This function is strictly local. No synthesis, usage event or quota.
+const _priming = new Set();
+export async function primeCachedVoice(text, lang) {
+  const lim = ttsChunkLimits(lang);
+  const first = ttsChunks(cleanForTTS(text), lim.max, lim.first, lim.ramp)[0];
+  if (!first) return;
+  const key = ttsKey(first, lang, getVmVoiceName());
+  if (_priming.has(key) || _decMem.has(key) || _pfInflight.has(key)) return;
+  _priming.add(key);
+  try {
+    const bytes = await withTimeout(ttsCacheGet(key), 500, "prime");
+    const dc = bytes && decoderCtx();
+    if (dc) decPut(key, await decodeOffline(dc, bytes));
+  } catch (_) {} finally { _priming.delete(key); }
+}
+export function prefetchTtsHead(text, lang, answer = null, streaming = false) {
   try {
     if (typeof window === "undefined" || typeof fetch !== "function") return false;
     if (localStorage.getItem("tg_tts_pf") === "0") return false;
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return false;
     const nav = typeof navigator !== "undefined" ? navigator : null;
     if (nav && nav.connection && (nav.connection.saveData || /(^|-)2g$/.test(String(nav.connection.effectiveType || "")))) return false;
+    const voice = getVmVoiceName();
+    // A single ephemeral answer id covers every token, the final reply
+    // and both rendered chat surfaces. Never prefetch a growing last clip.
+    const sig = answer ? "answer/" + answer : voice + "|" + lang + "|" + cleanForTTS(text);
+    if (_pfSeen.has(sig)) return false;
     const clean = cleanForTTS(text);
     if (!clean || clean.length < 12) return false;
-    const sig = lang + "|" + clean;
-    if (_pfSeen.has(sig)) return false;
+    const lim = ttsChunkLimits(lang);
+    if (streaming && clean.length < lim.first + lim.ramp[0] + lim.ramp[1]) return false;
+    const parts = ttsChunks(clean, lim.max, lim.first, lim.ramp);
+    if (streaming && (!answer || (parts[TTS_PREFETCH_CLIPS]?.length || 0) < 12)) return false;
+    const chunks = parts.slice(0, TTS_PREFETCH_CLIPS);
     const day = ttsDayKey();                                // the same day boundary as the daily read-aloud rounds
     try { if (localStorage.getItem("tg_tts_denied") === day) return false; } catch (_e) {}   // the server refused this device today (not entitled): nothing more is asked
     let st = null; try { st = JSON.parse(localStorage.getItem("tg_tts_pf_day") || "null"); } catch (_e) {}
@@ -869,21 +919,29 @@ export function prefetchTtsHead(text, lang) {
     const onNet = () => { usedNet = true; };
     const giveBackUnit = () => { let c = null; try { c = JSON.parse(localStorage.getItem("tg_tts_pf_day") || "null"); } catch (_e) {} if (c && c.d === day && c.n > 0) { c.n -= 1; try { localStorage.setItem("tg_tts_pf_day", JSON.stringify(c)); } catch (_e) {} } };
     _pfSeen.add(sig); if (_pfSeen.size > 60) _pfSeen.delete(_pfSeen.values().next().value);
-    const lim = ttsChunkLimits(lang);
-    const chunks = ttsChunks(clean, lim.max, lim.first, lim.ramp).slice(0, TTS_PREFETCH_CLIPS);
-    const voice = getVmVoiceName();
     // The clips are decoded here too, on a decode-only context (no autoplay rule applies), so the tap that follows finds an AudioBuffer in memory.
     // Where there is no such context the clip is only stored, and decoded at the tap as before.
     const dc = decoderCtx();
     const bytesOnly = dc ? { decodeAudioData: (b) => decodeOffline(dc, b) } : { decodeAudioData: async () => null };
     const all = [];
+    let refused = false;
     chunks.forEach((c, k) => {
       const key = ttsKey(c, lang, voice);
       if (_pfInflight.has(key)) return;
-      const p = ttsFetchBuffer(c, lang, bytesOnly, k === 0 ? 2 : 1, 30000, { src: "chat", prefetch: true, keepDecoded: !!dc, gapMs: TTS_OPEN_GAP_MS, onNet });
-      _pfInflight.set(key, p); all.push(p);
-      const clear = () => { if (_pfInflight.get(key) === p) _pfInflight.delete(key); };
-      p.then(clear, clear);
+      let bytesReady;
+      const ready = new Promise<void>((resolve) => { bytesReady = resolve; });
+      _pfInflight.set(key, ready);
+      const p = ttsFetchBuffer(c, lang, bytesOnly, k === 0 ? 2 : 1, 30000, {
+        src: "chat", prefetch: true, keepDecoded: !!dc, gapMs: TTS_OPEN_GAP_MS,
+        voice, bytesReady, onNet, dead: () => refused,
+      });
+      all.push(p);
+      const clear = (err?) => {
+        if (err?.status === 401 || err?.status === 403) refused = true;
+        if (_pfInflight.get(key) === ready) _pfInflight.delete(key);
+        bytesReady();
+      };
+      p.then(() => clear(), clear);
     });
     // every request of it failed (a rate limit, no connection): the message may be prepared again later, instead of being marked as done
     const settle = (rs) => {
@@ -891,7 +949,7 @@ export function prefetchTtsHead(text, lang) {
       // a refusal for lack of entitlement (401 / 403) is final for today: no retry, nothing more asked from this device
       if (rs.some((r) => r.status === "rejected" && r.reason && (r.reason.status === 403 || r.reason.status === 401))) { try { localStorage.setItem("tg_tts_denied", day); } catch (_e) {} return; }
       // every request failed (a rate limit, no connection): the message may be prepared again later, instead of being marked as done
-      if (rs.every((r) => r.status === "rejected")) _pfSeen.delete(sig);
+      if (!answer && rs.every((r) => r.status === "rejected")) _pfSeen.delete(sig);
     };
     if (all.length) Promise.allSettled(all).then(settle); else giveBackUnit();
     return true;
@@ -925,12 +983,24 @@ export async function speakCloud(text, lang, onStart, onDone, onError, rateMul =
   const clean = cleanForTTS(text);
   if (!clean) { if (onDone) onDone(); return false; }
   let ac = null; // the audio context, got inside the try below (still inside the user gesture: nothing is awaited before it)
-  // One request for the whole reply. The Edge Function caps the prompt at 4000
-  // chars including the style directive, so 3600 leaves room for it — and replies
-  // are capped at ~50 words by the chat system prompt, so this is a single request
-  // in practice. One request = one continuous clip: no seams between clips (the
-  // "choppy" complaint) and no second call to trip Gemini's rate limit (the
-  // "stops after one line" complaint).
+  // Keep the exact opening used when preparing this message. A device
+  // with a matching fallback voice can take over without a long silence.
+  const chat = opts?.src === "chat";
+  let deviceReady = false;
+  let nativeProbe = false;
+  if (chat) {
+    const locale = TTS_LOCALES[lang] || "en-US";
+    try {
+      if (Capacitor.isNativePlatform()) {
+        // Probe in parallel. Do not await the bridge before starting the
+        // Web Audio clock inside the tap, or before a cached first clip.
+        nativeProbe = true;
+        import("@capacitor-community/text-to-speech")
+          .then(({TextToSpeech}) => TextToSpeech.isLanguageSupported({lang:locale}))
+          .then(({supported}) => { deviceReady = !!supported; }).catch(() => {});
+      } else deviceReady = !!bestVoice(locale);
+    } catch (_) {}
+  }
   const lim = ttsChunkLimits(lang);
   const chunks = ttsChunks(clean, lim.max, lim.first, lim.ramp);
 
@@ -954,8 +1024,26 @@ export async function speakCloud(text, lang, onStart, onDone, onError, rateMul =
     // the provider's "retry in Ns": a minute of speech takes several requests on one shared key, and a single refusal used to end the reading.
     const TTS_AHEAD = 4;
     const pend = [];
-    const want = (k) => { if (k < chunks.length && !pend[k]) { pend[k] = ttsFetchBuffer(chunks[k], lang, ac, k === 0 ? 3 : 5, 30000, msgOpts && k < TTS_AHEAD ? { ...msgOpts, gapMs: TTS_OPEN_GAP_MS } : msgOpts); pend[k].catch(() => {}); } return pend[k]; };
-    for (let k = 0; k < Math.min(TTS_AHEAD, chunks.length); k++) want(k);
+    const byText = new Map();
+    const want = (k) => {
+      if (k >= chunks.length || pend[k]) return pend[k];
+      const clip = chunks[k];
+      if (chat && byText.has(clip)) return (pend[k] = byText.get(clip));
+      const policy = msgOpts && k < TTS_AHEAD
+        ? { ...msgOpts, gapMs: TTS_OPEN_GAP_MS, keepDecoded: chat && k < TTS_PREFETCH_CLIPS }
+        : msgOpts;
+      const p = ttsFetchBuffer(clip, lang, ac, k === 0 ? 3 : 5, 30000, policy);
+      p.catch(() => {});
+      if (chat) byText.set(clip, p);
+      return (pend[k] = p);
+    };
+    // For an unprepared chat tap with a matching fallback, only risk a
+    // single synthesis until the first clip is ready. Already-prepared
+    // answers and clients with no alternate voice keep the full pipeline.
+    const headKey = chat && ttsKey(chunks[0], lang, opts.voice || getVmVoiceName());
+    const cold = (deviceReady || nativeProbe) && !_decMem.has(headKey) && !_ttsMem.has(headKey) && !_pfInflight.has(headKey);
+    const opening = cold ? 1 : TTS_AHEAD;
+    for (let k = 0; k < Math.min(opening, chunks.length); k++) want(k);
     const nowT = () => (Number.isFinite(ac.currentTime) ? ac.currentTime : 0);
     const live = [];          // the sources this call has scheduled
     let playEnd = 0;          // the context time at which everything scheduled so far ends
@@ -971,8 +1059,8 @@ export async function speakCloud(text, lang, onStart, onDone, onError, rateMul =
       const span = t1 > t0 ? t1 - t0 : (buf && buf.duration ? buf.duration : 8);
       const when = Math.max(nowT() + 0.03, playEnd);
       src.onended = () => { src._tgEnded = true; _ttsSources.delete(src); };
+      if (t1 > t0) src.start(when, t0, span); else src.start(when);
       live.push(src); _ttsSources.add(src); _ttsSource = src;
-      try { if (t1 > t0) src.start(when, t0, span); else src.start(when); } catch (e) { _ttsSources.delete(src); return; }
       playEnd = when + span / (src.playbackRate.value || 1);
     };
     /* Resolves when the last scheduled clip has been heard to its end. An AudioContext suspended when a phone takes audio focus never fires `onended`,
@@ -1003,25 +1091,39 @@ export async function speakCloud(text, lang, onStart, onDone, onError, rateMul =
       // after the first clip with no error and nothing on screen. A later clip is waited for while the clips before it are still playing, plus a long grace.
       // A later clip that has not arrived by the time the queue runs dry is given TTS_DRY_GRACE_MS more, not the whole 45 s: the learner is sitting in silence
       // meanwhile, and past that the device voice picks the message up where the cloud left it.
-      try { buf = await withTimeout(curP, i === 0 ? TTS_CHUNK_WAIT_MS : Math.min(TTS_NEXT_WAIT_MS, TTS_DRY_GRACE_MS + Math.max(0, playEnd - nowT()) * 1000), "tts-chunk-wait"); }
-      catch (e) {
+      const firstWait = deviceReady || nativeProbe ? 550 : TTS_CHUNK_WAIT_MS;
+      const dryGrace = deviceReady ? 120 : TTS_DRY_GRACE_MS;
+      const queuedMs = Math.max(0, playEnd - nowT()) * 1000;
+      try {
+        buf = await withTimeout(curP, i === 0 ? firstWait : Math.min(TTS_NEXT_WAIT_MS, dryGrace + queuedMs), "tts-chunk-wait")
+          .catch(err => {
+            // Native language lookup unavailable or negative. Keep waiting
+            // for the same paid clip rather than dropping the entire reply.
+            if (i === 0 && nativeProbe && !deviceReady && err.wait)
+              return withTimeout(curP, TTS_CHUNK_WAIT_MS - firstWait, "tts-chunk-wait");
+            throw err;
+          });
+        if (stale()) return true;
+        if (!buf) throw new Error("tts-empty-buffer");
+        if (ac.state !== "running") {
+          try { await withTimeout(ac.resume(), i === 0 && !deviceReady ? 4000 : 1500, "ac-resume"); } catch (_) {}
+          if (stale()) return true;
+          if (ac.state !== "running") { stopLive(); throw new Error("audio-context-" + ac.state); }
+        }
+        schedule(buf);
+      } catch (e) {
+        if (stale()) return true;
         if (i === 0) throw e; // nothing played yet → let the caller fall back to the device voice
         // The cloud cannot finish this message. Do NOT stop here: a `break` used to drop this chunk AND every one after it, so a long answer could end two
         // lines in. Let what is already queued finish, then hand the unread remainder to the caller, which reads it with the device voice — the message
         // still reaches the learner in full, and nothing already read is read twice.
-        console.warn("[TIGA TTS] chunk " + (i + 1) + "/" + chunks.length + " unavailable, device voice reads the rest:", e);
+        console.warn("[TIGA TTS] chunk " + (i + 1) + "/" + chunks.length + " unavailable, device voice reads the rest");
+        ctl.dead = true;
         await waitPlayback();
         if (stale()) return true;
         throw Object.assign(e instanceof Error ? e : new Error(String(e)), { rest: chunks.slice(i).join(" ").trim() });
       }
-      if (stale()) return true;
-      // Resume AudioContext if iOS/Android suspended it — for at most 1.5 s: a context that will not come back must not freeze the message. This happens BEFORE
-      // the first sound is announced: a context that stays asleep at the very first clip hands the whole message to the device voice, and nothing was charged for.
-      if (ac.state !== "running") { try { await withTimeout(ac.resume(), i === 0 ? 4000 : 1500, "ac-resume"); } catch (_) {} }
-      if (stale()) return true;
-      if (ac.state !== "running") { stopLive(); throw Object.assign(new Error("audio-context-" + ac.state), i > 0 ? { rest: chunks.slice(i).join(" ").trim() } : {}); }
       if (!firstStarted) { firstStarted = true; anyPlayed = true; if (onStart) { try { onStart(); } catch (_e) { console.warn("[TIGA TTS] onStart threw:", _e); } } }
-      schedule(buf);
       // keep TTS_AHEAD requests in front of the clip being heard: their timeouts tick during playback, not from the start of the loop
       for (let k = 1; k <= TTS_AHEAD; k++) want(i + k);
     }
@@ -1035,8 +1137,9 @@ export async function speakCloud(text, lang, onStart, onDone, onError, rateMul =
   } catch (e) {
     ctl.dead = true;
     // only a call that is still the latest may stop the audio: an older one failing late must not cut off a newer one
-    if (run === _ttsRun) stopCloudTTS();
-    console.error("[TIGA TTS] Cloud TTS failed, falling back to device voice:", e);
+    if (stale()) return true;
+    stopCloudTTS();
+    console.warn("[TIGA TTS] Device voice requested", e?.status || e?.name);
     if (onError) onError(e);
     return false;
   }
