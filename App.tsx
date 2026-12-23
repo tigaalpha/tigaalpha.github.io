@@ -662,9 +662,14 @@ import { GamesLibrary } from "./GamesLibrary";
 import { PathLab, Gem, labWords } from "./PathLab";
 import { LabPlan, LabReport } from "./LabInsights";
 import { readLab, saveLab } from "./path-lab";
+import { learningGuide, practiceToday } from "./path-guide";
+import { guideWords } from "./path-guide-copy";
+import { coachCopy } from "./lab-coach";
+import { availableTrial } from "./LabSong";
+import "./path-guide.css";
 function labTopics(lang) {
   const acc = pathAccMap(), done = pathDoneSet();
-  return PATHWAY.map(st => ({id:st.id, group:st.group, read:!!st.content, title:tr(st.title,lang), desc:tr(st.subtitle,lang), done:done.has(st.id), last:acc[st.id]?.last, due:acc[st.id]?.nextDue}));
+  return PATHWAY.map(st => ({id:st.id, group:st.group, read:!!st.content, title:tr(st.title,lang), desc:tr(st.subtitle,lang), done:done.has(st.id), last:acc[st.id]?.last, lastAt:acc[st.id]?.lastAt, best:acc[st.id]?.best, due:acc[st.id]?.nextDue}));
 }
 const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestStart, onResume, lang, onLearn, onRead, onBoss, onPlayAlong, onProgression, initialOpenStageId, initialSelectedType, userName = "", onUpgrade = null, onMentor = null, top = null }) {
   const lc = L[lang];
@@ -681,6 +686,9 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
   }
   const topics = labTopics(lang), words = labWords(lang);
   const history = useMemo(()=>readLab(owner),[owner,lab]);
+  const gw = guideWords(lang);
+  const guide = useMemo(()=>learningGuide(topics, history, Date.now(), id=>availableTrial(id,level,history.rounds||[])),[history,level,lang]);
+  const practised = useMemo(()=>practiceToday(history,readActLog(),at=>dayKey(new Date(at))===dayKey()),[history]);
   const doorIcons={"play-songs":1,"play-scales":3,"play-chords-major":4,"play-chords-minor":5};
   const stageIcons={scale:0,interval:2,triad:4,seventh:5,progression:7,blockchord:4,tension:6,slashchord:5,padchord:3};
   function resume(st) {
@@ -741,8 +749,14 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
   const keyDone = keyDoneMap();   // { stageId: ["c","g",...] } — keys already studied per topic
   const scaleMap = readScaleMap();
   const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
-  const currentStage = PATHWAY.find(s => !pathDone.has(s.id));
-  const currentId = currentStage ? currentStage.id : null;
+  const currentId = guide.pick?.id;
+  function playCard(st) {
+    const card = guide.byId.get(st.id);
+    const view = currentId===st.id ? guide.pick.view : card?.pending ? "resume" :
+      st.content || st.id==="triad" ? "theory" : "play";
+    if(view==="lesson") resume(st);
+    else launch(st,view);
+  }
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   function chooseKey(stage, key) {
     const t = selectedType;
@@ -754,6 +768,8 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
      the key picker. Rendered inside the grid so it expands right under the tapped
      row, full width. */
   function renderStagePanel(openStage) {
+    const detail = guide.byId.get(openStage.id);
+    const stars = history[openStage.id]?.stars;
     const isScale = openStage.id === "scale";
     const typeHasMark = isScale && !!selectedType && KEYS_12.some(k => scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "left" }) > 0 || scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "right" }) > 0);
     return (
@@ -780,6 +796,13 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         </span>
       </div>
 
+      {detail.last!=null && <div className="guide-stats">
+        <span>{gw.latest} <b>{detail.last}%</b></span>
+        {detail.best!=null && <span>{gw.best} <b>{detail.best}%</b></span>}
+        {detail.skill && <strong>{gw[detail.skill]}</strong>}
+        {stars?.memory && <span>⭐ {words[4]}</span>}
+        {stars?.repair && <span>⭐ {by(coachCopy,lang).split("|")[16]}</span>}
+      </div>}
       {/* READ CHAPTER: overview + world-class case-study sub-topics */}
       {openStage.content && (
         <div style={{ display: "grid", gridTemplateColumns: "repeat(2,1fr)", gap: "9px" }}>
@@ -857,7 +880,9 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         </>
       )}
       <div className="lablinks">
-        <button onClick={()=>launch(openStage,openStage.id==="triad"?"theory":"play")}>⚡ {words[0]}</button>
+        <button onClick={()=>launch(openStage,"game")}>⚡ {words[0]}</button>
+        <button onClick={()=>launch(openStage,"theory")}>♫ {words[2]}</button>
+        {!openStage.content && <button onClick={()=>launch(openStage,"song")}>{words[8]}</button>}
         <button onClick={()=>resume(openStage)}>▶ {words[10]} {history['pick-'+openStage.id]?.key}</button>
       </div>
     </div>
@@ -870,6 +895,8 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
      is a door, not a stage, and the group is still finished by its lessons
      alone. */
   function renderDoor(pc) {
+    const choice = history.doors?.[pc.id];
+    const doorLabel = <span className="guide-door">{practised.has(pc.id) ? "✓ "+gw.today : words[15]}</span>;
     return (
       pc.cat === "chords-major" || pc.cat === "chords-minor" ? (
         <Fragment>
@@ -877,7 +904,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
             onClick={() => openProgPick(pc)}>
             <span className="pcardglow" aria-hidden="true" />
             <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-            <Gem n={doorIcons[pc.id]??5}/>
+            {doorLabel}<Gem n={doorIcons[pc.id]??5}/>
             <span className="pcardtitle">{tr(pc.title, lang)}</span>
             <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
             <span className="pcardgo">
@@ -903,6 +930,8 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                 </span>
               </div>
               <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: "9px", marginBottom: "12px" }}>
+                {choice && PROG_LENS.includes(choice.len) && KEYS_12.some(k=>k.id===choice.key) &&
+                  <button className="guide-choice" onClick={()=>onProgression(pc,choice.len,choice.key)}>▶ {words[10]} · {choice.key} · {choice.len} {pickT(lang,"คอร์ด","chords","和弦")}</button>}
                 {PROG_LENS.map(n => (
                   <button key={n} onClick={() => { setProgLenChoice(m => ({ ...m, [pc.id]: n })); }} style={{
                     display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: "4px",
@@ -946,7 +975,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
           onClick={() => pc.id==="play-songs"?launch(PATHWAY.find(s=>s.id==="scale"),"song"):onPlayAlong && onPlayAlong(pc.cat, pc.id)}>
           <span className="pcardglow" aria-hidden="true" />
           <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-          <Gem n={doorIcons[pc.id]??5}/>
+          {doorLabel}<Gem n={doorIcons[pc.id]??5}/>
           <span className="pcardtitle">{tr(pc.title, lang)}</span>
           <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
           <span className="pcardgo">
@@ -979,9 +1008,10 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         const openStage = stages.find(s => s.id === openStageId);
         const openPos = openStage ? cells.findIndex(c => c.id === openStage.id) : -1;
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
-        const due = stages.filter(st=>pathAcc[st.id]?.nextDue<=Date.now()).sort((a,b)=>pathAcc[a.id].nextDue-pathAcc[b.id].nextDue)[0];
-        const mission = stages.find(st=>history[st.id]?.due<=Date.now()) || stages.find(st=>!history[st.id]?.rank) || stages[0];
-        const quick = due || stages.find(st=>st.id===history['recent-'+g.id]) || stages.find(st=>!pathDone.has(st.id)) || stages[0];
+        const groupPick = guide.choose(g.id);
+        const mission = stages.find(st=>st.id===groupPick?.id) || stages[0];
+        const featured = gi===0 && guide.pick && (guide.pick.topic.group!==g.id || expandedGroups[g.id]===false || guide.pick.id!=="scale");
+        const doors = cells.filter(c=>c.kind==="door");
         const folded = expandedGroups[g.id] === false;
         return (
           <Fragment key={g.id}>
@@ -1008,10 +1038,13 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
               )}
               {!(gi === 0 && onMentor) && <span className="pgstep">{lc.stepLabel.replace("{n}", String(gi + 1))}</span>}
             </header>
-            {/* how far this group is: lessons done of lessons in it (the practice doors carry no progress). One hairline and two numbers, never a wall. */}
-            <div className="pgmeter" role="progressbar" aria-label={g.label} aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={nDone}>
-              <span className="pgmeter-bar" aria-hidden="true"><i style={{ width: (stages.length ? Math.round(nDone / stages.length * 100) : 0) + "%" }} /></span>
-              <span className="pgmeter-n" aria-hidden="true">{nDone}/{stages.length}</span>
+            {featured && <button className="guide-jump" type="button" onClick={()=>playCard(PATHWAY.find(st=>st.id===currentId))}>
+              <span>▶ {gw[guide.pick.reason]}</span><strong>{guide.pick.topic.title}</strong><Chev size={14}/>
+            </button>}
+            <div className="pgmeter">
+              <span className="pgmeter-bar" role="progressbar" aria-label={g.label+" · "+words[27]} aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={nDone}><i style={{ width: (stages.length ? Math.round(nDone / stages.length * 100) : 0) + "%" }} /></span>
+              <span className="pgmeter-n" aria-hidden="true">{words[27]} {nDone}/{stages.length}</span>
+              {!!doors.length && <span className="pgmeter-n">{words[15]} · {gw.today} {practised.size}/{doors.length}</span>}
             </div>
 
             <div id={"lessons-"+g.id} className="pgrid" hidden={folded} style={{ display: folded ? "none" : "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "10px" }}>
@@ -1034,6 +1067,9 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                 );
                 const st = cell.st;
                 const isOpen = openStageId === st.id;
+                const card = guide.byId.get(st.id);
+                const action = card.pending ? gw.resume : currentId===st.id && guide.pick.reason!=="new"
+                  ? gw[guide.pick.reason] : history[st.id] ? words[10] : words[3];
                 const isRead = !!st.content;
                 // Card label: for stages with types, show "เลือกชนิด" when open; otherwise "เลือกคีย์"
                 let cardLabel = isRead ? lc.readBtn : lc.learnBtn;
@@ -1048,18 +1084,20 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                   <Fragment key={st.id}>
                   <div className={"pcard lab-tile"+(isOpen?" active":"")+(pathDone.has(st.id)?" done":"")+(st.id===currentId?" current":"")}
                     id={"pcard-"+st.id} style={{"--ac":st.color}} aria-current={st.id===currentId?"step":undefined}>
-                    <button className="lab-face" onClick={()=>isRead&&!BENEFIT_CASES[st.id]?onRead(st):openCard(st)} aria-expanded={isOpen}>
+                    <button className="lab-face" onClick={()=>playCard(st)}>
                       <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
                       <Gem n={stageIcons[st.id]??[1,0,3,7,5,14][pos%6]}/>
                       {(history[st.id]?.rank>0||pathDone.has(st.id))&&<span className="lab-earned">{history[st.id]?.rank>0?<Gem n={[0,8,9,10,11,7][history[st.id].rank]}/>:tierIcon[tier]||"✓"}</span>}
-                      <span className="pcardtitle">{tr(st.title,lang).replace(/ *\([a-zA-Z ]+\)$/,"")}{(pathAcc[st.id]?.nextDue<=Date.now()||history[st.id]?.due<=Date.now())&&<small title={words[9]}> ↻</small>}</span>
-                      <span className="pcardsub">{st.id==="scale"?(history.scale?.variant?"G Major":"C Major"):st.id==="interval"?"C → G":tr(st.subtitle,lang)}</span>
+                      <span className="pcardtitle">{tr(st.title,lang).replace(/ *\([a-zA-Z ]+\)$/,"")}{card.review&&<small title={words[9]}> ↻</small>}</span>
+                      <span className="pcardsub">{card.pending ? <bdi>{history.resume.index+1}/{history.resume.size} · {history.resume.bpm} BPM</bdi> :
+                        currentId===st.id && guide.pick.reason==="intro" ? "C · D · E" :
+                        card.skill ? gw[card.skill] : st.id==="scale"?(history.scale?.variant?"G Major":"C Major"):st.id==="interval"?"C → G":tr(st.subtitle,lang)}</span>
                       {st.id==="scale"&&scaleMemN>0?<small data-scale-count={scaleMemN}>☾ {scaleMemN} · {words[4]}</small>:nKeys>0&&!isRead?<small>{lc.keysLearned.replace("{n}",nKeys)}</small>:null}
-                      {(pathAcc[st.id]||history[st.id])&&<progress max="100" value={history[st.id]?.score??pathAcc[st.id]?.last??0}/>}
+                      {card.last!=null && <progress aria-label={gw.latest} max="100" value={card.last}/>}
                     </button>
                     <div className="lab-actions">
-                    <button className="lab-launch" onClick={()=>launch(st,st.id==="triad"||isRead?"theory":"play")}><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {history[st.id]||st.id===currentId?words[10]:words[3]}</button>
-                    <button className="lab-config" aria-label={cardLabel+" · "+tr(st.title,lang)} onClick={()=>isRead&&!BENEFIT_CASES[st.id]?onRead(st):openCard(st)} aria-expanded={isOpen}><Ico e="⚙️" size={18}/></button>
+                    <button className="lab-launch" onClick={()=>playCard(st)}><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {action}</button>
+                    <button className="lab-config" aria-label={cardLabel+" · "+tr(st.title,lang)} onClick={()=>openCard(st)} aria-expanded={isOpen}><Ico e="⚙️" size={18}/></button>
                     </div>
                   </div>
 
@@ -1080,9 +1118,9 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                 );
               })}
               {mission && <div className="lablinks">
-                <button onClick={()=>launch(mission,"game")}>{history["boss-"+g.id]?"🏆":stages.every(st=>history[st.id]?.rank)?"🏅":"⚡"} {history[mission.id]?.due<=Date.now()?words[9]:words[0]} · {stages.filter(st=>history[st.id]?.rank).length}/{stages.length}</button>
+                <button onClick={()=>launch(mission,"game")}>{history["boss-"+g.id]?"🏆":stages.every(st=>history[st.id]?.rank)?"🏅":"⚡"} {words[0]} · {tr(mission.title,lang)}</button>
                 <button onClick={()=>launch(mission,"boss")}>⚔ Boss</button>
-                <button onClick={()=>resume(quick)}>▶ {due?words[9]:words[10]} · {tr(quick.title,lang)}</button>
+                <button onClick={()=>resume(mission)}>▶ {words[27]} · {tr(mission.title,lang)}</button>
               </div>}
             </div>
           </section>
@@ -8266,16 +8304,18 @@ const CoachPage = memo(function CoachPage({ owner, lang, profile, plan = "", onN
   return (
     <div className="profscroll">
       <div className="profsec">
-        <LabPlan owner={owner} lang={lang} log={readActLog()} topics={labTopics(lang)} onNavigate={onNavigate}/>
+        <LabPlan owner={owner} lang={lang} level={levelInfo(profile?.exp||0).level} log={readActLog()} topics={labTopics(lang)} onNavigate={onNavigate}/>
 
         {/* ── การ์ดเดียว: "วันนี้ฝึกอะไร" (แผน 18 §P2) ──
             หน้าแรกของหน้านี้ต้องตอบคำถามเดียวให้ได้โดยไม่ต้องเลื่อน:
             ทำอะไร · กี่นาที · เพราะอะไร (ตัวเลขจริง) — ปุ่มหลักปุ่มเดียว "ฝึกเลย"
             ที่พาไปถึงสิ่งที่เลือกไว้จริง (resolveCoachStep/goToCoachStep ของ PianoApp)
             ไม่มีข้อมูลพอ → การ์ด "ยังซ้อมไม่พอ" + ปุ่มไปเล่น ไม่ใช่การ์ดว่าง */}
+        <details className="guide-more"><summary>{guideWords(lang).more}</summary>
         <MentorCard lang={lang} act={act} actTitle={actTitle} actWhy={actWhy} proof={proof} log={readActLog()}
           labelOf={e => actTopicLabel(e, lang)} skillLabel={sk => tr(SKILL_LABELS[sk], lang)}
           onNavigate={onNavigate} onGoStep={onGoStep} />
+        </details>
 
 
         {/* ── ทุกอย่างที่หน้านี้มีอยู่เดิม ย้ายมาอยู่ใต้ "ดูเพิ่มเติม" (แผน 18 §P2
@@ -12580,6 +12620,14 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
 
   const { practiceOpen, setPracticeOpen, practiceTarget, setPracticeTarget, practiceFingers, setPracticeFingers, practiceLabel, setPracticeLabel, practiceIdx, setPracticeIdx, practiceHitIdxs, setPracticeHitIdxs, practiceMiss, setPracticeMiss, practiceHeard, setPracticeHeard, practiceHelp, practiceSrc, setPracticeSrc, practiceTune, setPracticeTune, practiceStreak, setPracticeStreak, practiceResult, setPracticeResult, practiceActiveRef, practiceTargetRef, practiceKeyRef, practiceModeRef, practiceAscRef, practiceIdxRef, practiceHitSetRef, practiceHitsRef, practiceMissRef, practiceVelsRef, practiceTimesRef, practiceStreakRef, practiceBestStreakRef, practiceLabelRef, practiceWrongByIdxRef, practiceHandlerRef, practiceHeardTimer, tuneOffsetRef, notePitchMatches, handlePlayedNote, startPractice, restartPractice, switchPracticeChordStyle, exitPractice, finishPractice, replayDrill, startSpotPractice, practiceGuide, resumeScale, scaleCell, scaleWarm } = usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clearSeq, earnCoins, gainExp, grantPracticeGem, isGuest, lang, bumpWeekly, guestStart });
+  useEffect(() => {
+    const id = lastSeq.current?.doorId;
+    if (!practiceOpen || !practiceResult?.hits || practiceResult.spotUsed ||
+        !["play-chords-major","play-chords-minor"].includes(id)) return;
+    const doors = readLab(uid||"guest").doors;
+    if (doors?.[id] && doors[id].finished!==dayKey())
+      saveLab(uid||"guest",{doors:{...doors,[id]:{...doors[id],finished:dayKey()}}});
+  }, [practiceOpen,practiceResult,uid]);
   // Save only the matching lesson's controls, never a song or a free drill.
   useEffect(() => {
     if (!activeStageId || !practiceOpen || lastSeq.current?.stageId !== activeStageId) return;
@@ -12798,10 +12846,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     else if (key === "ear_training") { logUsage("nav", "studio-eargym"); setEarGymInitialTab(tab || "int"); setPage("eargym"); }
     else if (key === "reading_course") { logUsage("nav", "studio-reading"); setPage("reading"); }
     else if (key === "challenging") { logUsage("nav", "coach-challenging"); setPage("challenging"); }
-    else if(["lab_start","lab_game","lab_memory","lab_song"].includes(key)){
+    else if(["lab_start","lab_game","lab_memory","lab_song","lab_theory","lab_resume","lab_trial","lab_intro"].includes(key)){
       const st=PATHWAY.find(s=>s.id===tab)||PATHWAY[0];
       setLabTarget({id:st.id,group:st.group,view:key==="lab_start"?"play":key.slice(4)});
       setPage("pathway");
+    }
+    else if (key === "lab_lesson") {
+      const st = PATHWAY.find(s=>s.id===tab);
+      if (!st) return;
+      const saved=readLab(uid||"guest")["pick-"+st.id];
+      if (saved?.hand==="left" || saved?.hand==="right") setHand(saved.hand);
+      if (saved?.bpm>=40 && saved.bpm<=240) setMetroBpm(saved.bpm);
+      learnTopic(st, KEYS_12.find(k=>k.id===saved?.key)||KEYS_12[0],
+        st.types?.find(t=>t.id===saved?.type)||st.types?.[0]||null, saved);
     }
     else if (key === "lab_topic") {
       const stage=PATHWAY.find(s=>s.id===tab);
@@ -13871,6 +13928,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   };
   function learnProgression(pc, len, keyName = null) {
     if (!guestStart("lesson")) return;   // a guest's free preview: one lesson is one use
+    const doors = readLab(uid||"guest").doors || {};
+    saveLab(uid||"guest", {doors:{...doors,[pc.id]:{...doors[pc.id],key:keyName,len}}});
     const L = by(PROG_LABELS, lang) || PROG_LABELS.en;
     const quality = pc.cat === "chords-minor" ? "minor" : "major";
     const homePC = pc.cat === "chords-minor" ? "A" : "C"; // each door's home key
@@ -13994,7 +14053,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     // tier 1: scale/interval/triad/7th topics are formulaic — answer instantly from
     // the app's own theory engine instead of asking the live AI every time
     const local = localPathwayLesson(stage, keyId, keyLabel, chordType, spelled || demoNotes, fullTitle, lang, scaleType);
-    if (local) intro.push({ role: "ai", text: local, seq: demoParsed });   // the chip under the lesson plays exactly what the lesson built, never a re-read of its words
+    if (local) intro.push({ role: "ai", text: local, seq: demoParsed, freshLesson: !isGuest ? Date.now() : undefined });   // the chip under the lesson plays exactly what the lesson built, never a re-read of its words
     intro.forEach(m => pushMessage(m));
     const dt = setTimeout(() => playSequence(demoParsed), 300);
     seqTimers.current.push(dt);

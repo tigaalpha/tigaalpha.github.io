@@ -390,6 +390,8 @@ function Trainer({
   saved,
   intro,
   saveCursor,
+  previousSpot,
+  repair,
   checkpoint,
   toQuiz,
   boss,
@@ -762,6 +764,29 @@ function Trainer({
           </>
         )}
       </div>
+      {previousSpot != null &&
+        !run.current.start &&
+        !demo &&
+        !playing &&
+        !memory &&
+        !paused && (
+          <button
+            onClick={() => {
+              if (allow()) repair(bpm);
+            }}
+          >
+            ◎ {w[25]} ·{" "}
+            <bdi>
+              {steps
+                .slice(
+                  Math.max(0, previousSpot - 1),
+                  Math.max(2, previousSpot + 1)
+                )
+                .map(nameOf)
+                .join(" → ")}
+            </bdi>
+          </button>
+        )}
       {study.focusSteps?.includes(index) && !hidden && !focus && (
         <small>
           ♫ {w[25]} · {nameOf(target)}
@@ -1253,8 +1278,9 @@ export function PathLab({
       !history.some(
         (r) =>
           r?.songId === song.songId &&
-          r.firstBar < song.endBar &&
-          r.endBar > song.firstBar
+          (!Number.isInteger(r.firstBar) ||
+            !Number.isInteger(r.endBar) ||
+            (r.firstBar < song.endBar && r.endBar > song.firstBar))
       );
     const row = {
       ...stats,
@@ -1427,6 +1453,23 @@ export function PathLab({
                 study={lesson}
                 checkpoint={checkpoint}
                 saveCursor={saveCursor}
+                previousSpot={
+                  !intro &&
+                  !song &&
+                  !saved &&
+                  !minor &&
+                  !focus &&
+                  !game &&
+                  !boss &&
+                  rec.issue &&
+                  rec.hand === hand &&
+                  rec.variant === variant &&
+                  Number.isInteger(rec.spot) &&
+                  study.steps[rec.spot]
+                    ? rec.spot
+                    : null
+                }
+                repair={(bpm) => loop({ spot: rec.spot, bpm })}
                 saved={focus ? null : saved}
                 intro={intro}
                 w={w}
