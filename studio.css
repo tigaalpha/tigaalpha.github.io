@@ -46,3 +46,9 @@
 .st-summary .st-link{margin:auto}
 @media(max-width:615px){.st-list{grid-template-columns:minmax(0,1fr);gap:7px}.st-wrap button.st-row{padding:10px}.st-panel{padding:13px 14px 4px}}
 @media(max-width:354px){.st-icon{width:34px;height:34px}.st-top{font-size:12px}.st-presets{gap:3px}.st-wrap button.st-link{font-size:12px}.st-bar>div>svg{display:none}}
+#root .tg .camov .camfoot{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;padding:8px 12px calc(9px + env(safe-area-inset-bottom,0px));max-height:41dvh;overflow:auto}
+#root .tg .camov .camfoot .songsrcbar{white-space:normal;text-align:center;overflow-wrap:anywhere;font-size:12px;flex-basis:100%;color:var(--text)}
+#root .tg .camov .camfoot-btns{flex-wrap:wrap;flex-basis:100%}
+#root .tg .camov .camfoot-btns button{font-size:13px;min-height:40px;padding:8px 12px}
+#root .tg .camov .cammsg{overflow-wrap:anywhere;white-space:normal;text-align:center;max-width:95%}
+@media(max-height:475px){#root .tg .camov .camfoot .songsrcbar{display:none}}

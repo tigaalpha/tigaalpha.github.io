@@ -215,7 +215,7 @@ export function advance(
     due:
       pass && prev?.due > now
         ? prev.due
-        : now + [1, 2, 3, 7, 16, 30][step] * day,
+        : now + [1, 2, 4, 7, 16, 30][step] * day,
     ...(pass && prev?.due > now ? { step: prev.step } : {}),
     at: now,
   };

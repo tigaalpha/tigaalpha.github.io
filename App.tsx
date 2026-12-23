@@ -668,6 +668,10 @@ import { coachCopy } from "./lab-coach";
 import { availableTrial } from "./LabSong";
 import "./path-guide.css";
 import { StudioHub, StudioSession, useStudioPlan } from "./StudioHub";
+import { StudioComposer } from "./StudioComposer";
+import { useStudioGoals, useGoalResult, GoalDialog, ExamDialog } from "./StudioGoals";
+import { validMelody, keyLabel as compositionKey, keyboardOf } from "./studio-repertoire";
+import { detectSongKey as validateStudioKey } from "./music-engine";
 import { studioWords } from "./studio-words";
 import { duetPart } from "./studio-guide";
 import { readStudioPlay } from "./play-along-recovery";
@@ -2740,6 +2744,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
   const st = studioWords(lang);
   const topics=labTopics(lang);
   const [revision,refreshStudio]=useState(0);
+  useEffect(()=>{if(!songOpen)refreshStudio(n=>n+1)},[songOpen]);
   const hub=useStudioPlan(owner,topics,level,revision);
   const [cooperate,team]=useState(false);
   const [amount,lengths]=useState([8,8]);
@@ -2779,26 +2784,8 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
   const [moodFeel, setMoodFeel] = useState(null);
   // E4: Event countdown
   const [eventOpen, setEventOpen] = useState(false);
-  const [eventData, setEventData] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_event") || "null"); } catch (_) { return null; } });
-  // the goal set on another device arrives after this page mounted: re-read it (read only, nothing is written back)
-  useEffect(() => onCloudPulled((ks) => { if (ks.includes("tg_event")) { try { setEventData(JSON.parse(localStorage.getItem("tg_event") || "null")); } catch (_) {} } }), []);
-  const [evName, setEvName] = useState("");
-  const [evDate, setEvDate] = useState("");
-
-  // Days until event
-  const eventDaysLeft = eventData ? Math.max(0, Math.ceil((new Date(eventData.date).getTime() - Date.now()) / 86400000)) : null;
-
-  function saveEvent() {
-    if (!evName.trim() || !evDate) return;
-    const d = { name: evName.trim(), date: evDate };
-    setEventData(d); try { localStorage.setItem("tg_event", JSON.stringify(d)); } catch (_) {}
-    setEventOpen(false);
-  }
-  function clearEvent() {
-    setEventData(null); try { localStorage.removeItem("tg_event"); } catch (_) {}
-    setEventOpen(false);
-  }
-
+  const goalModel=useStudioGoals({lang,owner,level,plan,premium});
+  const {goalToday,eventSubtitle,goalSubtitle}=goalModel;
   function playChord(notesCsv) {
     const notes = notesCsv.split(",").map(n => n.trim());
     notes.forEach((n, i) => setTimeout(() => playPianoNote(n, 1.2), i * 60));
@@ -2901,81 +2888,18 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
 
   // A2: Goal Planner
   const [goalOpen, setGoalOpen] = useState(false);
-  const [goalData, setGoalData] = useState<any>(() => { try { return JSON.parse(localStorage.getItem("tg_goal") || "null"); } catch (_) { return null; } });
-  const [goalSongId, setGoalSongId] = useState("");
-  const [goalDate, setGoalDate] = useState("");
-  const goalDaysLeft = goalData ? Math.max(0, Math.ceil((new Date(goalData.date).getTime() - Date.now()) / 86400000)) : null;
-
-  function buildGoalPlan(song, days) {
-    const d = song ? song.diff : 1;
-    const steps: string[][] = [];
-    if (d === 1) {
-      steps.push([T("ฟังเพลงและจำทำนอง", "Listen & memorize the melody", "聆听并记住旋律")]);
-      steps.push([T("ฝึกมือขวาช้าๆ ทีละวลี", "Practice right hand slowly, phrase by phrase", "慢速逐句练右手")]);
-      steps.push([T("เล่นให้ครบ ค่อยๆ เร่งความเร็ว", "Play through — gradually increase tempo", "完整演奏，逐步提速")]);
-    } else if (d === 2) {
-      steps.push([T("ฟัง + ดูโน้ตทั้งเพลง", "Listen + study the full score", "聆听 + 学习全谱")]);
-      steps.push([T("ฝึกมือขวา ท่อนที่ 1", "Right hand — first section", "右手 — 第一段")]);
-      steps.push([T("ฝึกมือขวา ท่อนที่ 2", "Right hand — second section", "右手 — 第二段")]);
-      steps.push([T("ทบทวนมือขวาทั้งเพลง", "Full right-hand run-through", "右手全曲复习")]);
-      steps.push([T("เพิ่มความเร็ว + ฝึกซ้ำจุดยาก", "Speed up + loop the hard parts", "提速 + 反复练难点")]);
-    } else {
-      steps.push([T("ฟัง + แบ่งเพลงเป็นท่อนย่อย", "Listen + break the piece into sections", "聆听 + 分段分析")]);
-      steps.push([T("ฝึกมือขวา ท่อน A (ช้า)", "Right hand section A (slow)", "右手A段（慢速）")]);
-      steps.push([T("ฝึกมือซ้าย ท่อน A (ช้า)", "Left hand section A (slow)", "左手A段（慢速）")]);
-      steps.push([T("รวมสองมือ ท่อน A", "Hands together — section A", "双手合奏A段")]);
-      steps.push([T("ฝึกมือขวา ท่อน B (ช้า)", "Right hand section B (slow)", "右手B段（慢速）")]);
-      steps.push([T("ฝึกมือซ้าย ท่อน B (ช้า)", "Left hand section B (slow)", "左手B段（慢速）")]);
-      steps.push([T("รวมสองมือ ท่อน B", "Hands together — section B", "双手合奏B段")]);
-      steps.push([T("เล่นทั้งเพลงช้าๆ ให้ไหล", "Full piece slowly — aim for flow", "全曲慢速 — 追求流畅")]);
-      steps.push([T("เพิ่มความเร็วทีละน้อย", "Gradually bring up the tempo", "逐步提速")]);
-      steps.push([T("เล่นเต็มความเร็ว ทำให้แม่น", "Full tempo — aim for accuracy", "全速演奏 — 追求准确")]);
-    }
-    // Distribute across days
-    const plan: string[] = [];
-    const totalSteps = steps.length;
-    for (let i = 0; i < Math.min(days, totalSteps); i++) {
-      plan.push(steps[i][0]);
-    }
-    return plan;
-  }
-
-  function saveGoal() {
-    const song = SONGS.find(s => s.id === goalSongId);
-    if (!song || !goalDate) return;
-    const days = Math.max(1, Math.ceil((new Date(goalDate).getTime() - Date.now()) / 86400000));
-    const plan = buildGoalPlan(song, days);
-    const d = { songId: song.id, songName: lang === "th" ? song.th : lang === "zh" ? song.zh : xl(lang, song.en), date: goalDate, plan, days };
-    setGoalData(d);
-    try { localStorage.setItem("tg_goal", JSON.stringify(d)); } catch (_) {}
-    setGoalOpen(false);
-  }
-  function clearGoal() {
-    setGoalData(null);
-    try { localStorage.removeItem("tg_goal"); } catch (_) {}
-    setGoalOpen(false);
-  }
-
   // F3: Thai Music Corner
   const [thaiOpen, setThaiOpen] = useState(false);
 
   // D3: AI Composition Starter
   const [composeOpen, setComposeOpen] = useState(false);
-  const [composeMood, setComposeMood] = useState<string|null>(null);
-  const [composeStyle, setComposeStyle] = useState<string|null>(null);
-  const [composeKey, setComposeKey] = useState("C");
-  const [composePage, setComposePage] = useState(1);
-  const [composeLoading, setComposeLoading] = useState(false);
-  const [composeErr, setComposeErr] = useState(false);
-
-  async function composeGenerate() {
-    if (!composeMood || !composeStyle || composeLoading) return;
+  async function composeGenerate(composeMood,composeStyle,composeKey) {
     if (onRequireLogin && onRequireLogin()) return;
     /* Same exact-once gift on the second creation endpoint (1A). */
     if (!premium && !canUse("compose", premium) && canUseSongGift()) {
       consumeSongGift();
     } else if (!canUse("compose", premium)) { setComposeOpen(false); if (onUpsell) onUpsell(); return; }
-    setComposeLoading(true); setComposeErr(false);
+
     try {
       const moods: Record<string,string> = { happy: "happy, bright, uplifting", sad: "melancholic, gentle, wistful", calm: "peaceful, serene, tranquil", energetic: "lively, energetic, playful" };
       const styles: Record<string,string> = { simple: "stepwise simple melody", flowing: "smooth flowing melody with a mix of quarter and half notes", rhythmic: "rhythmic melody with clear strong beats" };
@@ -2993,23 +2917,18 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
       const weaknessNote = weaknessLabel
         ? ` Also, gently work in a little extra practice for this recent weak spot without making the melody feel like a drill: ${weaknessLabel}.`
         : "";
-      const prompt = `Create a ${moodDesc} ${styleDesc} piano melody in ${composeKey} major, 24-32 notes, musical and satisfying for a beginner. The name should reflect the mood.${weaknessNote}`;
+      const prompt = `Create a ${moodDesc} ${styleDesc} piano melody in ${compositionKey(composeKey)}, using only ${keyboardOf(composeKey).join(", ")}. Emphasize the tonic and third. Start and end on the tonic. Use 24-32 pitched notes, musical and satisfying for a beginner. The name should reflect the mood.${weaknessNote}`;
       const sys = "You turn a melody request into a simple one-hand beginner piano melody for a falling-notes game. Output ONLY valid minified JSON: {\"name\":string,\"bpm\":number,\"seq\":[[note,beats],...]}. Notes use scientific names C4-B5 only; \"R\"=rest; beats are 0.5,1,1.5,2. Keep it 24-32 notes, melodic and musical.";
       const acc = await streamChatCompletion({ message: prompt, conversationHistory: [], system: sys + THEORY_REF, feature: "compose" });
       const jm = acc.match(/\{[\s\S]*\}/); if (!jm) throw new Error("no json");
       const obj = JSON.parse(jm[0]);
       const seq = normalizeSeq(obj.seq || []);
-      if (seq.length < 6 || !seq.some((x: any[]) => x[0] !== "R")) throw new Error("short");
-      const name = String(obj.name || T("เพลงของฉัน", "My Melody", "我的旋律")).slice(0, 40);
-      const bpm = Math.min(160, Math.max(60, Math.round(obj.bpm || 90)));
-      const diff = estimateSongDifficulty(songTechniqueProfile({ seq }));
-      const song = { id: "compose_" + Date.now(), diff, bpm, custom: true, th: name, en: name, zh: name, seq };
+      if (!validMelody(composeKey,seq,validateStudioKey,true)) throw new Error("invalid composition");
+      const name=String(obj.name||T("เพลงของฉัน","My Melody","我的旋律")).slice(0,40);
+      const bpm=Math.min(160,Math.max(60,Math.round(Number(obj.bpm)||90)));
       if (!premium) bumpUsage("compose");
-      setComposeOpen(false);
-      setComposeMood(null); setComposeStyle(null); setComposeKey("C"); setComposePage(1);
-      if (onPlay) onPlay(song);
-    } catch (e) { setComposeErr(true); }
-    setComposeLoading(false);
+      return {seq,name,bpm};
+    } catch { throw new Error("composition unavailable"); }
   }
 
   // Quick 3-min: pick 3 shortest songs (fewest notes × BPM = fastest to play)
@@ -3172,72 +3091,9 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
         </div>
       )}
 
-      {/* E4: Event Goal Modal */}
-      {eventOpen && (
-        <div className="modal-ov" onClick={() => setEventOpen(false)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr"><span>🎯 {lc.eventTitle}</span><button className="modal-x" onClick={() => setEventOpen(false)}>✕</button></div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-              <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.eventName}</label>
-              <input className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                value={evName} onChange={e => setEvName(e.target.value)}
-                placeholder={T("ชื่องาน / ชื่อเพลง", "Event name / song title", "活动名称 / 歌曲名")} />
-              <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.eventDate}</label>
-              <input type="date" className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                value={evDate} onChange={e => setEvDate(e.target.value)} />
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <button className="pricebtn active" style={{ flex: 1 }} onClick={saveEvent}>{lc.eventSet}</button>
-              {eventData && <button className="pricebtn" style={{ flex: 1 }} onClick={clearEvent}>{lc.eventClear}</button>}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* A2: Song Goal Planner Modal */}
-      {goalOpen && (
-        <div className="modal-ov" onClick={() => setGoalOpen(false)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr"><span>🎯 {lc.goalTitle}</span><button className="modal-x" onClick={() => setGoalOpen(false)}>✕</button></div>
-            {goalData ? (
-              <div>
-                <div className="goal-song-name">{goalData.songName}</div>
-                <div className="goal-days-left">{goalDaysLeft} {lc.goalDays}</div>
-                <div className="goal-plan-list">
-                  {(goalData.plan || []).map((step, i) => (
-                    <div key={i} className="goal-plan-step">
-                      <span className="goal-step-num">{lc.goalDay} {i + 1}</span>
-                      <span className="goal-step-txt">{step}</span>
-                    </div>
-                  ))}
-                </div>
-                <button className="pricebtn" style={{ width: "100%", marginTop: 12 }} onClick={clearGoal}>{lc.goalClear}</button>
-              </div>
-            ) : (
-              <div>
-                <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--muted)" }}>{lc.goalSub}</p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-                  <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.goalPick}</label>
-                  <select className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                    value={goalSongId} onChange={e => setGoalSongId(e.target.value)}>
-                    <option value="">{T("— เลือกเพลง —", "— Choose a song —", "— 选择歌曲 —")}</option>
-                    {SONGS.filter(s => !s.maxOnly).map(s => (
-                      <option key={s.id} value={s.id}>{lang === "th" ? s.th : lang === "zh" ? s.zh : xl(lang, s.en)} {"★".repeat(s.diff)}</option>
-                    ))}
-                  </select>
-                  <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.goalDate}</label>
-                  <input type="date" className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                    value={goalDate} onChange={e => setGoalDate(e.target.value)} />
-                </div>
-                <button className="pricebtn active" style={{ width: "100%" }}
-                  onClick={saveGoal} disabled={!goalSongId || !goalDate}>
-                  {lc.goalCreate}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {(eventOpen||goalOpen)&&<GoalDialog key={eventOpen?"event":"goal"} model={goalModel} kind={eventOpen?"event":"goal"}
+        {...{lang,level,plan}} switchGoal={()=>{setGoalOpen(eventOpen);setEventOpen(goalOpen)}}
+        close={()=>{setEventOpen(false);setGoalOpen(false)}} launch={s=>{setEventOpen(false);setGoalOpen(false);onPlay(s)}}/>}
 
       {/* B1: SRS Review Modal — dueReviews unifies real Pathway-stage scheduling
           (SM-2-lite, accuracy-aware) with tg_memory's song/sight-reading
@@ -3306,57 +3162,8 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
         );
       })()}
 
-      {/* D3: AI Composition Starter Modal */}
-      {composeOpen && (
-        <div className="modal-ov" onClick={() => !composeLoading && setComposeOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr">
-              <span>🎼 {lc.composeTitle}</span>
-              {!composeLoading && <button className="modal-x" onClick={() => setComposeOpen(false)}>✕</button>}
-            </div>
-            {!composeLoading ? (
-              <div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeMood}</div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {(lc.composeMoods as string[]).map((m, i) => {
-                      const keys = ["happy","sad","calm","energetic"];
-                      return <button key={keys[i]} className={`filter-chip${composeMood === keys[i] ? " on" : ""}`} onClick={() => setComposeMood(keys[i])}>{m}</button>;
-                    })}
-                  </div>
-                </div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeStyle}</div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {(lc.composeStyles as string[]).map((s, i) => {
-                      const keys = ["simple","flowing","rhythmic"];
-                      return <button key={keys[i]} className={`filter-chip${composeStyle === keys[i] ? " on" : ""}`} onClick={() => setComposeStyle(keys[i])}>{s}</button>;
-                    })}
-                  </div>
-                </div>
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeKeyLbl}</div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {["C","G","F","D","Am","Dm"].map(k => (
-                      <button key={k} className={`filter-chip${composeKey === k ? " on" : ""}`} onClick={() => setComposeKey(k)}>{k}</button>
-                    ))}
-                  </div>
-                </div>
-                {composeErr && <div style={{ fontSize: 13, color: "#e55", marginBottom: 10 }}>{lc.composeErrMsg}</div>}
-                <button className="pricebtn active" style={{ width: "100%" }}
-                  onClick={composeGenerate} disabled={!composeMood || !composeStyle}>
-                  {lc.composeGen}
-                </button>
-              </div>
-            ) : (
-              <div style={{ textAlign: "center", padding: "24px 0" }}>
-                <div style={{ fontSize: 28, marginBottom: 12 }}>🎼</div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>{lc.composeGenning}</div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {composeOpen&&<StudioComposer open={composeOpen} close={()=>setComposeOpen(false)} start={onComposeStart}
+        lang={lang} generate={composeGenerate} launch={s=>{setComposeOpen(false);onPlay(s)}}/>}
 
       {/* F3: Thai Music Corner Modal */}
       {thaiOpen && (
@@ -3458,7 +3265,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
                {[0,1].map(i=><div className="st-opts" key={i}>P{i+1}{[4,8,12].map(n=><button key={n} aria-pressed={amount[i]===n} onClick={()=>lengths(old=>old.map((x,j)=>j===i?n:x))}>{n}</button>)} {st[27]}</div>)}</>:T("ผลัดกันเล่นเพลงเดียวกัน","Take turns playing the same song","轮流弹同一首歌")}
             </div>
             <div style={{ maxHeight:"35dvh",overflowY:"auto" }}>
-              {SONGS.filter(s=>songPlayable(s,level,plan) && (!cooperate || (s.seq.length>=Math.max(...amount)*2 && !s.seq.some(n=>n[0]==="R")))).slice(0,100).map(s => (
+              {SONGS.filter(s=>songPlayable(s,level,plan) && (!cooperate || (s.seq.length>=Math.max(...amount)*2 && !s.seq.some(n=>n[0]==="R")))).map(s => (
                 <button key={s.id} className="songbtn ghost" style={{ width: "100%", marginBottom: 6, textAlign: "left" }}
                   onClick={()=>startPair(s)}>
                   {tr(s, lang)} · {["","⭐","⭐⭐","⭐⭐⭐"][s.diff] || "⭐"} · {s.bpm} BPM
@@ -11855,6 +11662,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [upsell, setUpsell] = useState(null);   // {feat} when a gated action is blocked
   const [parentOpen, setParentOpen] = useState(false);
   const [examOpen, setExamOpen] = useState(false);
+  useGoalResult(songMeta,songResult,session?.user?.id||"guest");
   const [examProgress, setExamProgress] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_exam") || "{}"); } catch (e) { return {}; } });
   const [homework, setHomework] = useState(readHomework());
   // School Plan Pro: a real, DB-backed, cross-device assignment from a linked
@@ -14826,7 +14634,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <div className="sethdr"><span>👨‍👩‍👧 {lc.pdTitle}</span><button className="cbtn" onClick={() => setParentOpen(false)}>{lc.close}</button></div>
               <div className="setbody">
                 <div className="pd-head">{li.tier.icon} <b>{nm}</b> · {lc.profLevelWord} {li.level} · {tr(li.tier, lang)}</div>
-                <LabReport lang={lang} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
+                <LabReport lang={lang} onPractice={()=>{setParentOpen(false);setPage("studio");setStudioView("menu")}} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
                 <div className="pd-stats">
                   <div className="pd-stat"><div className="pd-num">{st.count || 0}🔥</div><div className="pd-lbl">{lc.dhStreak}</div></div>
                   <div className="pd-stat"><div className="pd-num">{sess}</div><div className="pd-lbl">{lc.pdSessions}</div></div>
@@ -14930,34 +14738,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       })()}
 
       {/* GRADE EXAM PREP (premium) */}
-      {examOpen && (
-        <div className="setov" onClick={() => setExamOpen(false)}>
-          <div className="setcard pricing" onClick={e => e.stopPropagation()}>
-            <div className="sethdr"><span>🎓 {lc.exTitle}</span><button className="cbtn" onClick={() => setExamOpen(false)}>{lc.close}</button></div>
-            <div className="setbody">
-              <p className="pr-sub">{lc.exSub}</p>
-              {EXAM_GRADES.map(g => {
-                const done = examProgress[g.id] || [];
-                const pct = Math.round(done.length / g.tasks.length * 100);
-                return (
-                  <div key={g.id} className="exgrade">
-                    <div className="exgrade-top"><b>{tr(g, lang)}</b><span>{done.length}/{g.tasks.length}</span></div>
-                    <div className="wkbar"><div style={{ width: pct + "%" }} /></div>
-                    <div className="extasks">
-                      {g.tasks.map((tk, i) => {
-                        const ok = done.includes(i);
-                        return <button key={i} className={`extask${ok ? " ok" : ""}`} onClick={() => toggleExamTask(g.id, i)}>
-                          <span>{ok ? "✓" : "○"}</span> {tr(tk, lang)}
-                        </button>;
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {examOpen&&premium&&<ExamDialog owner={uid||"guest"} lang={lang} level={levelInfo(profile?.exp||0).level} plan={plan}
+        premium={premium} progress={examProgress} toggle={toggleExamTask} close={()=>setExamOpen(false)}
+        launch={s=>{setExamOpen(false);chooseSong(s,{studio:true,fresh:true,hand:"right",tempo:1,noIntro:true})}}/>}
 
       {/* SETTINGS / TOOLS overlay */}
       {settingsOpen && (
