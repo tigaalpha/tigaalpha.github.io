@@ -501,7 +501,7 @@ async function load() {
   const S9 = await load();
   S9.prefetchTtsHead(text, lang); await sleep(1300);
   let s9 = false; const t9 = Date.now(); await S9.speakCloud(text, lang, () => { s9 = Date.now() - t9; }, () => {}, () => {}, 1, { src: "chat" });
-  check("hung-decoder-never-blocks-the-tap", s9 !== false && s9 < 5500, s9 + " ms");
+  check("hung-decoder-never-blocks-the-tap", s9 !== false && s9 < 300, s9 + " ms");
   await sleep(300);
   freshWorld(); fakeTts({ fail: true, delay: 5 });
   const S10 = await load();
@@ -544,6 +544,67 @@ async function load() {
   await sleep(1300);
   let ok7 = false; await S7.speakCloud(text, lang, () => { ok7 = true; }, () => {}, () => {}, 1, { src: "chat" });
   check("no-offline-context-falls-back-to-decode-at-tap", ok7 && globalThis.__offDecodes === 0 && globalThis.__acDecodes >= 1);
+}
+
+// 16. New chat scheduling. No live audio or provider calls.
+{
+  const msg = "The C major scale has eight notes. Keep your hands relaxed and count slowly.";
+  const opts = { src:"chat" };
+  freshWorld();
+  let denied = 0;
+  globalThis.fetch = async () => {
+    denied++;
+    return { ok:false, status:403, json:async () => ({ error:"no access" }) };
+  };
+  const S = await load();
+  let error = null;
+  await S.speakCloud(msg,"en",null,null,e => { error=e; },1,opts);
+  await sleep(500);
+  check("an entitlement denial does not retry, including queued requests", denied===1 && error?.status===403, denied+" requests");
+
+  freshWorld(); fakeTts({delay:50});
+  const S2 = await load();
+  const run = S2.speakCloud(msg,"en",null,null,()=>{},1,opts);
+  await sleep(20);
+  const before = Date.now();
+  let start = null;
+  await S2.speakCloud("Next answer.","en",()=>{start=Date.now()-before;},null,()=>{},1,opts);
+  await run;
+  check("stopped clips release their reserved slots", start!==null && start<800 && globalThis.__fetches.length===2, start+" ms");
+
+  freshWorld();
+  globalThis.SpeechSynthesisUtterance = class {};
+  globalThis.speechSynthesis = { getVoices:()=>[{lang:"en-US",name:"Voice"}] };
+  const S3 = await load();
+  const limits = S3.ttsChunkLimits("en");
+  const parts = S3.ttsChunks(msg, limits.max, limits.first, limits.ramp);
+  globalThis.__clipMs = 600;
+  let n = 0, remainder = null, handover = null;
+  globalThis.fetch = async () => {
+    const slow = n++ > 0;
+    if (slow) await sleep(1000);
+    return { ok:true, json:async()=>({audio:Buffer.alloc(20).toString("base64")}) };
+  };
+  await S3.speakCloud(msg,"en",null,null,e=>{
+    remainder = e.rest;
+    const first = globalThis.__starts[0];
+    handover = globalThis.__ac.currentTime - first.when - first.len;
+  },1,opts);
+  check("an underrun hands off just the unread text", remainder===parts.slice(1).join(" ") && globalThis.__played.length===1);
+  check("handover close to the audio boundary", handover!==null && handover>=0 && handover<0.45, handover+" s");
+  await sleep(1200);
+  check("late cloud clips do not interrupt the fallback",globalThis.__played.length===1);
+  freshWorld(); fakeTts({delay:1000});
+  const S4 = await load();
+  const at = Date.now();
+  let fallback;
+  await S4.speakCloud(msg,"en",null,null,e=>{ fallback=e; },1,opts);
+  const wait = Date.now()-at;
+  check("cold tap with local voice hands over the whole answer promptly",fallback?.wait && !fallback.rest && wait<800, wait+" ms");
+  await sleep(700);
+  check("cold fallback makes just one request and late audio is silent",globalThis.__fetches.length===1 && !globalThis.__played.length);
+  delete globalThis.speechSynthesis;
+  delete globalThis.SpeechSynthesisUtterance;
 }
 
 console.log(`\n${pass}/${pass + fail} passed`);

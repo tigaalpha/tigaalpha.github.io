@@ -16,6 +16,9 @@ import {
 import { by } from "./lang-extra";
 import { readLab, saveLab, day } from "./path-lab";
 import { labWords } from "./PathLab";
+import { learningGuide, homeInsight } from "./path-guide";
+import { guideWords } from "./path-guide-copy";
+import { availableTrial } from "./LabSong";
 import { journeyReport } from "./music-journey";
 import { journeyWords } from "./journey-copy";
 import "./lab-insights.css";
@@ -85,9 +88,9 @@ export function insightPeriod(
     seconds += Number.isFinite(r.seconds) ? Math.max(0, r.seconds) : 0;
     add(0, r.notes);
     add(1, r.rhythm);
-    if (r.memory) add(2, r.score);
+    if (r.memory && !r.assisted && !r.helped && !r.lights) add(2, r.score);
     add(3, earRate(r.ear));
-    if (r.variant) add(4, r.score);
+    if (r.variant || r.transfer) add(4, r.score);
     add(5, earRate(r.theory));
     if (Number.isFinite(r.spread) && r.spread >= 0)
       add(6, r.spread <= 350 ? 100 : 0);
@@ -100,33 +103,6 @@ export function insightPeriod(
   return {
     scores,
     stats: [Math.round(seconds / 60), count, scores[0], scores[1], songs.size],
-  };
-}
-function topicChoices(topics, lab, now) {
-  const date = (t) => Math.min(t.due || Infinity, lab[t.id]?.due || Infinity);
-  const due = topics
-    .filter((t) => date(t) <= now)
-    .sort((a, b) => date(a) - date(b))[0];
-  const score = (t) =>
-    Math.min(t.last ?? Infinity, lab[t.id]?.score ?? Infinity);
-  const weak = topics
-    .filter((t) => Number.isFinite(score(t)))
-    .sort((a, b) => score(a) - score(b))[0];
-  const playable = topics.filter((t) => !t.read);
-  const practice =
-    playable.find((t) => t === due) ||
-    playable.find((t) => t === weak) ||
-    playable.find((t) => !t.done) ||
-    topics[0];
-  return {
-    due,
-    weak,
-    practice,
-    next:
-      topics.find((t) => !t.done && t !== practice) ||
-      topics.find((t) => !t.done) ||
-      due ||
-      practice,
   };
 }
 const times = [5, 10, 15, 30];
@@ -176,7 +152,14 @@ function Ring({ allocation, minutes, unit }) {
     </div>
   );
 }
-export function LabPlan({ lang, owner, onNavigate, topics, log = [] }) {
+export function LabPlan({
+  lang,
+  owner,
+  level = 1,
+  onNavigate,
+  topics,
+  log = [],
+}) {
   const w = labWords(lang),
     t = by(copy, lang).split("|");
   const data = readLab(owner);
@@ -184,26 +167,51 @@ export function LabPlan({ lang, owner, onNavigate, topics, log = [] }) {
     times.includes(data.minutes) ? data.minutes : 15
   );
   const now = Date.now();
-  const { due, practice, next } = topicChoices(topics, data, now);
-  if (!practice) return null;
+  const gw = guideWords(lang);
+  const [, refresh] = useState(0);
+  const guide = learningGuide(topics, data, now, (id) =>
+    availableTrial(id, level, data.rounds || [])
+  );
+  const first = guide.pick;
+  const deferred = guide.cards.filter((c) => c.deferred);
+  function postpone(id, undo = false) {
+    const later = { ...data.later };
+    if (undo) delete later[id];
+    else later[id] = (Math.floor(now / day) + 1) * day;
+    saveLab(owner, { later });
+    refresh((n) => n + 1);
+  }
+  const undoButtons = deferred.map((c) => (
+    <button key={c.id} type="button" onClick={() => postpone(c.id, true)}>
+      ↶ {gw.undo} · {c.topic.title}
+    </button>
+  ));
+  if (!first) return <div className="li-wrap guide-defer">{undoButtons}</div>;
+  const other = guide.cards.filter(
+    (c) => !c.deferred && c !== guide.byId.get(first.id)
+  );
+  const practice = !first.topic.read
+    ? first.topic
+    : other.find((c) => !c.topic.read)?.topic || first.topic;
+  const next = (other.find((c) => !c.played) || other[0] || first).topic;
   const recent = insightPeriod(log, data.rounds, 7, false, now).scores;
   const baseline = insightPeriod(log, data.rounds, 30, false, now).scores;
   const skill = weakest(recent.map((v, i) => v ?? baseline[i]));
-  const focus = skill < 0 ? (due ? 0 : 3) : [0, 1, 2, 1, 4, 3, 0][skill];
+  const focus = skill < 0 ? 0 : [0, 1, 2, 1, 4, 3, 0][skill];
   const allocation = insightMinutes(minutes, focus);
   const tasks = [
     {
-      label: due ? w[9] : t[0],
+      label: gw[first.reason],
       icon: Flame,
-      action: "lab_start",
-      target: due || practice,
+      action: first.view === "play" ? "lab_start" : "lab_" + first.view,
+      target: first.topic,
     },
     skill === 3
       ? { label: t[23], icon: Headphones, action: "ear_training", target: null }
       : { label: t[1], icon: Metronome, action: "lab_game", target: practice },
     { label: t[2], icon: Brain, action: "lab_memory", target: practice },
     {
-      label: next.done ? w[27] : t[3],
+      label: guide.byId.get(next.id)?.played ? w[27] : t[3],
       icon: BookOpen,
       action: "lab_topic",
       target: next,
@@ -218,7 +226,8 @@ export function LabPlan({ lang, owner, onNavigate, topics, log = [] }) {
           <Sparkles size={24} aria-hidden /> AI Daily Mentor
         </h2>
         <div>
-          {t[6]} · {skill < 0 ? tasks[focus].label : t[12 + skill]}
+          {t[6]} · {first.topic.title}
+          {skill >= 0 ? " · " + t[12 + skill] : ""}
         </div>
       </div>
       <div className="li-presets" role="group" aria-label={w[11]}>
@@ -268,8 +277,14 @@ export function LabPlan({ lang, owner, onNavigate, topics, log = [] }) {
       </div>
       <button type="button" className="li-go" onClick={() => go(tasks[0])}>
         <Play size={18} fill="currentColor" aria-hidden />
-        {t[5]}
+        {t[5]} · {tasks[0].label}
       </button>
+      <div className="guide-defer">
+        <button type="button" onClick={() => postpone(first.id)}>
+          {gw.later} · {first.topic.title}
+        </button>
+        {undoButtons}
+      </div>
     </section>
   );
 }
@@ -359,7 +374,10 @@ export function LabReport({ lang, log = [], owner, topics }) {
   const games = journeyReport(data.rounds, days, now);
   const q = journeyWords(lang);
   const played = topics.filter((t) => data[t.id]?.at);
-  const { weak } = topicChoices(topics, data, now);
+  const guide = learningGuide(topics, data, now);
+  const weak = guide.pick?.topic;
+  const family = homeInsight(data, topics, days, now);
+  const gw = guideWords(lang);
   const skill = weakest(current.scores);
   const stat = (v, i) => ([2, 3].includes(i) ? percent(v) : v);
   const recommendation =
@@ -378,6 +396,42 @@ export function LabReport({ lang, log = [], owner, topics }) {
             {t[i + 8]}
           </button>
         ))}
+      </div>
+      <div className="guide-family" aria-live="polite">
+        {family ? (
+          <>
+            <h3>
+              {family.topic.title} · {gw[family.state]}
+            </h3>
+            <div className="guide-stats">
+              {(
+                [
+                  ["notes", w[14]],
+                  ["rhythm", w[13]],
+                ] as const
+              ).map(([key, title]) => (
+                <span key={key}>
+                  {title}{" "}
+                  <bdi>
+                    {family.prior && <>{percent(family.prior[key])} → </>}
+                    <b>{percent(family.last[key])}</b>
+                  </bdi>
+                </span>
+              ))}
+            </div>
+            <small>
+              {family.prior ? gw.compare : gw.noPair}
+              {family.last.bpm ? " · " + family.last.bpm + " BPM" : ""}
+            </small>
+            <p>
+              <b>{gw.home}</b> · {gw[family.issue] || gw.notes}
+            </p>
+          </>
+        ) : (
+          <p>
+            {w[27]} · {t[19]}
+          </p>
+        )}
       </div>
       <Radar current={current.scores} previous={previous.scores} words={t} />
       <div className="li-list">

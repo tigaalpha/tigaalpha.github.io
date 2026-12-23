@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { L } from "./i18n";
 import { extractNotes, getAC } from "./music-engine";
 import { logUsage } from "./shared-infra";
-import { stopSpeaking, stopCloudTTS, speakCloud, speakDeviceOrNative, unlockDeviceSpeech, detectSpeechLang, ttsRoundSpend, ttsRoundRefund, ttsRoundsLeft, ttsFree, prewarmTts, prefetchTtsHead, TTS_DAILY_ROUNDS, CHAT_TTS_RATE } from "./speech";
+import { stopSpeaking, stopCloudTTS, speakCloud, speakDeviceOrNative, unlockDeviceSpeech, detectSpeechLang, ttsRoundSpend, ttsRoundRefund, ttsRoundsLeft, ttsFree, prewarmTts, prefetchTtsHead, ttsListener, primeCachedVoice, TTS_DAILY_ROUNDS, CHAT_TTS_RATE } from "./speech";
 import { askQuestionOf, splitAskLine, nextActionOf } from "./chat-coach";
 import { CATS, CAT_ICON, catLevel, readKnow, catPoints, BADGES, readBadges, QUEST_GOAL, QUEST_EXP, readQuest } from "./chat-store";
 
@@ -38,7 +38,7 @@ export const CHAT_TTS_ENABLED = true;
    cache for nothing (speech.ts), and each device has a day's allowance of cloud speech (ttsBudgetSpend). When the cloud is out
    of reach or the allowance is spent the message is read by the device's own voice instead: a tap is never silent.
    Only one message speaks at a time (activeId is shared by the whole chat); a tap on the one that is speaking stops it. */
-export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId, setActiveId, mode, onLocked, prefetch = false }) {
+export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId, setActiveId, mode, onLocked, prefetch = false, streaming = false, lesson = false }) {
   const lc = L[lang];
   const isOn = activeId === id;
   const [busy, setBusy] = useState(false);          // asked for, no sound yet
@@ -47,7 +47,13 @@ export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId,
   const ticket = useRef(0);                         // a stop, a new tap or another message taking over makes an older run's callbacks stale
   const paid = useRef(false);                       // this tap took today's round and has not given it back
   const started = useRef(false);                    // the cloud voice has begun to sound
-  useEffect(() => { if (!isOn) { ticket.current++; setBusy(false); } }, [isOn]);
+  const heard = useRef(null);
+  useEffect(() => {
+    if (isOn) { heard.current = prefetch; return; }
+    ticket.current++;
+    if (!started.current) giveBack(); // an active bubble was replaced before sound
+    setBusy(false);
+  }, [isOn]);
   useEffect(() => () => { ticket.current++; }, []);
   useEffect(() => {
     if (mode === "locked" || mode === "off") return;
@@ -58,20 +64,25 @@ export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId,
     window.addEventListener("pointerdown", wake, { once: true, passive: true, capture: true });
     return () => window.removeEventListener("pointerdown", wake, true);
   }, [mode]);
-  /* The newest live answer: its first clips are fetched while the learner reads it (once the text has stopped changing), so the tap that follows is heard at once.
-     Not for a message that has already been listened to up to the day's limit: that tap only opens the pop-up. */
-  const tapped = useRef(false);                     // this message has been tapped: its head is being fetched by the tap itself
+  // Prepare the stable opening while the reply is still streaming. Both chat
+  // views (inline and full-screen) share one reservation for this answer.
   useEffect(() => {
-    if (!prefetch || mode === "locked" || mode === "off") return;
-    let t = 0;
-    const go = () => { if (!tapped.current && (ttsFree() || ttsRoundsLeft() > 0) && prefetchTtsHead(text, detectSpeechLang(text, lang))) logUsage("tts", "pf"); };
-    const arm = () => { clearTimeout(t); t = setTimeout(go, 250); };
-    arm();
-    // an answer that finished while the tab was hidden is prepared when the learner comes back to it
-    const vis = () => { if (document.visibilityState === "visible") arm(); };
+    if (!prefetch || isOn || heard.current === prefetch || mode === "locked" || mode === "off" || (lesson && !ttsListener())) return;
+    const go = () => {
+      if ((ttsFree() || ttsRoundsLeft() > 0) &&
+          prefetchTtsHead(text, detectSpeechLang(text, lang), prefetch, streaming)) logUsage("tts", "pf");
+    };
+    go();
+    const vis = () => { if (document.visibilityState === "visible") go(); };
     document.addEventListener("visibilitychange", vis);
-    return () => { clearTimeout(t); document.removeEventListener("visibilitychange", vis); };
-  }, [prefetch, mode, text, lang]);
+    return () => document.removeEventListener("visibilitychange", vis);
+  }, [prefetch, streaming, lesson, mode, text, lang, isOn]);
+  // Older messages are cache-only until the click. Pointer intent can
+  // overlap a disk lookup / decode with the gesture, even on a phone.
+  function prime() {
+    if (!isOn && mode !== "locked" && mode !== "off" && (ttsFree() || ttsRoundsLeft() > 0))
+      primeCachedVoice(text, detectSpeechLang(text, lang));
+  }
   useEffect(() => {
     if (!note) return;
     const t = setTimeout(() => setNote(""), 5000);
@@ -98,9 +109,10 @@ export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId,
     if (isOn) { stop(); return; }
     const free = ttsFree();                         // a device flag for the owner's own testing; everyone else, admin included, has the limit
     if (!free && ttsRoundsLeft() === 0) { setLimitOpen(true); return; }   // the second tap of the day: a clear pop-up, no request, no sound
-    tapped.current = true;
+    heard.current = prefetch;
+    stopSpeaking(); // a device fallback from the previous bubble may still be talking
     logUsage("tts", "tap");                           // with the "pf" rows above: how many prepared answers are really listened to
-    getAC();                                        // unlock audio inside the tap (iOS Safari)
+    try { getAC(); } catch (_) {}                  // allow the device fallback even if Web Audio fails to initialise
     unlockDeviceSpeech();                           // and the device voice, which may have to take over later from a callback outside the tap
     if (!free) { ttsRoundSpend(); paid.current = true; }
     started.current = false;
@@ -117,7 +129,7 @@ export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId,
       // `rest` is what the cloud did not get to: the cloud voice already read the
       // first part, so the device voice continues from there instead of repeating
       // the whole message. Without it (the first clip failed) `rest` is empty and the device reads everything.
-      speakDeviceOrNative(rest || text, said, done, done).catch(done);
+      speakDeviceOrNative(rest || text, said, done, done, CHAT_TTS_RATE).catch(done);
     };
     speakCloud(text, said,
       () => { started.current = true; if (live()) setBusy(false); },
@@ -127,12 +139,15 @@ export const BubbleSpeak = memo(function BubbleSpeak({ text, lang, id, activeId,
       { src: "chat" });
   }
 
+  // Only the complete message may be read, or tapping during streaming
+  // would permanently truncate the voice at the last token received.
+  if (streaming) return null;
   const locked = mode === "locked";
   const label = locked ? lc.spkMax : isOn ? lc.spkStop : lc.spkAria;
   return (
     <>
       {note && <span className="bspk-note" role="status">{note}</span>}
-      <button type="button" className={`bspk${isOn ? " on" : ""}${locked ? " lock" : ""}`} onClick={tap}
+      <button type="button" className={`bspk${isOn ? " on" : ""}${locked ? " lock" : ""}`} onPointerEnter={prime} onPointerDown={prime} onFocus={prime} onClick={tap}
         title={label} aria-label={label} aria-pressed={locked ? undefined : isOn} aria-busy={isOn && busy ? true : undefined}>
         {isOn && busy
           ? <span className="bspk-spin" aria-hidden="true" />
@@ -302,7 +317,8 @@ export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, on
   const waiting = m.role === "ai" && !m.text && !m.img;
   // an answer that arrived in THIS page session (`fresh`, kept in memory only and stamped when it started) is a new answer; a restored thread's last answer is also marked
   // `live` in storage, and must not have its voice paid for again every time the chat opens
-  const isFresh = !!m.fresh && Date.now() - m.fresh < 180000;
+  const freshAt = m.live ? m.fresh : m.freshLesson;
+  const isFresh = !!freshAt && Date.now() - freshAt < 180000;
   /* The tutor's [? … ] check line is markup, not prose: it is split out here so
      the bubble shows the explanation and the buttons show the question. Pure
      and cheap (a regex over the last lines), so it costs nothing per token
@@ -333,7 +349,8 @@ export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, on
         {canSpeak && (
           <div className="bblf">
             <BubbleSpeak text={String(m.role === "ai" ? bodyText : m.text)} lang={lang} id={idx} activeId={activeSpk} setActiveId={setActiveSpk}
-              mode={speakMode} onLocked={onSpeakLocked} prefetch={m.role === "ai" && !!m.live && isFresh && !!onMore && !waiting && !m.error} />
+              mode={speakMode} onLocked={onSpeakLocked} streaming={!!m.streaming} lesson={!!m.freshLesson}
+              prefetch={m.role === "ai" && isFresh && (onMore || m.streaming) ? idx + "/" + freshAt : false} />
           </div>
         )}
       </div>
