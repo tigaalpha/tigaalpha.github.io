@@ -39,6 +39,13 @@ function WeeklyLine({ songId, T }: { songId: string; T: (th: string, en: string,
    song, the result screen plays it again. Everything else is folded away
    until it is wanted, and every button leads somewhere inside Play Along. ── */
 const T3 = (lang) => (th, en, zh) => pickT(lang, th, en, zh);
+const handName = (hand, T) => hand === "left" ? T("มือซ้าย", "Left hand", "左手")
+  : hand === "right" ? T("มือขวา", "Right hand", "右手") : T("สองมือ", "Both hands", "双手");
+function repeatSummary(c, T) {
+  return T(`พลาดซ้ำที่เดิม ${c.repeat} จาก ${c.before} โน้ต · พลาดรวมในห้องเดิม ${c.after}`,
+    `Repeated misses ${c.repeat} of ${c.before} · Total misses in that bar ${c.after}`,
+    `原来的 ${c.before} 个错音中又错了 ${c.repeat} 个 · 本小节共错 ${c.after} 个`);
+}
 /* the app's light / dark mode, followed while Play Along is open (App.tsx sets document.documentElement.dataset.theme) */
 function useAppDark() {
   const [dark, setDark] = useState(() => appIsDark());
@@ -145,6 +152,23 @@ const PaHud = memo(function PaHud({ store, lang, pvpOnline, onStopDrill, practic
       <div className="songprog"><div style={{ width: hud.progress + "%" }} /></div>
     </>
   );
+  if (drill?.stage) {
+    const stage = drill.stage;
+    const label = stage === "demo" ? T("ฟังตัวอย่าง", "Listen", "听示范")
+      : stage === "focus" ? (drill.short ? T("ท่อนสั้น", "Short phrase", "短乐句") : T("เล่นตาม", "Your turn", "跟弹")) + " · " + drill.streak + "/2"
+      : stage === "context" ? T("ต่อท่อน", "Connect bars", "连起来弹")
+      : stage === "check" ? T("ปิดไฟนำ", "Lights off", "关灯测试") : T("เล่นต่อ", "Resume", "继续");
+    return <>
+      <div className="songhud pl-drillhud" data-recovery={stage} style={{flexWrap:"wrap", height:"auto", gap:"4px 10px"}}>
+        <b role="status">{label}</b>
+        <span>{barsLabel(lang, drill.bars[0], drill.bars[1])} · {handName(drill.hand, T)}</span>
+        <span className="pl-num">{Math.round(drill.rung * 100)}%</span>
+        {stage !== "demo" && <span className="pl-num">🎯 {hud.acc}%{stage === "focus" || stage === "context" ? " / 90%" : ""}</span>}
+        <button className="pl-drillstop" onClick={onStopDrill} aria-label={T("หยุดซ้อม", "Stop practising", "停止练习")}>⏹</button>
+      </div>
+      <div className="songprog"><div style={{ width: hud.progress + "%" }} /></div>
+    </>;
+  }
   if (drill) return (
     <>
       <div className="songhud pl-drillhud">
@@ -555,6 +579,16 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
       if (dl && dl.type === "drill" && drillCleared.includes(1000 + dl.from)) nextAct = afterDrillAction(dl.from, dl.to, { lang });
     } catch (e) {}
     if (!nextAct) { try { nextAct = pickNextAction(null, { lang }); } catch (e) { nextAct = null; } }
+    if (songResult.spot) {
+      const s = songResult.spot;
+      nextAct = {
+        kind: "bars", title: barsLabel(lang, s.bar, s.bar) + " · " + s.note + " · " + handName(s.isolate, T),
+        why: T(`พลาด ${s.failed.length} จาก ${s.count} โน้ต ลองเล่นช้าให้ครบทุกตัวและแม่น 90% สองรอบติดกัน แล้วต่อห้องข้างเคียง`,
+          `You missed ${s.failed.length} of ${s.count} notes. Play slowly with no wrong or missed notes at 90% twice in a row, then add the surrounding bars.`,
+          `${s.count} 个音错了 ${s.failed.length} 个。慢练两次，连续没有错漏且准确率达 90%，再加上前后小节。`),
+        button: T("ฟังแล้วซ้อม", "Listen and practise", "听示范再练习"), launch: { type: "drill", spot: s }
+      };
+    }
     try { repLines = reportLines(runRep, songResult.prevReport || null, lang); } catch (e) {}
     try { barCells = runRep && runRep.bars.length >= 2 ? stripCells(runRep) : []; } catch (e) { barCells = []; }
   }
@@ -578,6 +612,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   }
   function doNext(a) {
     const l = (a && a.launch) || { type: "again" };
+    if (l.spot) { startDrill({ spot: l.spot }); return; }
     if (l.type === "drill") { drillBars(l.from, l.to, a.kind); return; }
     try { logUsage("event", "pa-next:" + a.kind); } catch (e) {}
     const later = (fn) => setTimeout(() => { try { fn(actsRef.current); } catch (e) {} }, 60);
@@ -593,6 +628,9 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
     return [barOfBeat(seg.start / spb, runRep.beatsPerBar, runRep.pickup), barOfBeat(seg.end / spb, runRep.beatsPerBar, runRep.pickup)];
   };
 
+  // Family Battle has its own hand-off and final cards on the Studio page.
+  if (songPhase === "done" && songResult?.battle) return null;
+  const localResult = songPhase === "done" && (songResult?.section || songResult?.retryMic || songResult?.localExercise);
   return (
     // The neon world (.playal) is the game itself. While a song waits to start
     // the screen wears the app's own theme instead — white in light mode, dark
@@ -660,7 +698,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                   <div className="pl-startbar">
                     <button className="songbtn go pl-start" onClick={() => startSongPlay()}>▶ {lc.songStart}</button>
                     <div className="pl-startrow">
-                      {!racing && (
+                      {!racing && !store.localOnly && (
                         <button className="pl-link pl-practice-btn" onClick={() => startSongPlay(false, { practice: true })}>
                           🐢 {T("ฝึกก่อน (เพลงรอเรา)", "Practise first (song waits)", "先练习（歌曲等你）")}
                         </button>
@@ -743,7 +781,37 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
       {songPhase === "playing" && (
         <PaPause store={store} lang={lang} onResume={resumeSong} onRestart={restartSong} onExit={exitSong} sfxMuted={sfxMuted} onToggleSfx={onToggleSfx} band={songBand} setBand={setSongBand} accomp={songAccomp} setAccomp={setSongAccomp} view={songView} setView={setSongView} fxOn={songFx} setFx={setSongFx} gfx={songGfx} setGfx={setSongGfx} />
       )}
-      {songPhase === "done" && songResult && songResult.practice && (
+      {localResult && (
+        <div className="songresult pl-result pl-practice-result" data-section-result={songResult.section ? "1" : undefined}>
+          <div className="pl-res-top">
+            <div className="pl-practice-done">{songResult.retryMic
+              ? T("เสียงไม่ชัด ลองอีกครั้ง", "Unclear audio. Try again", "声音不清楚，请重试")
+              : songResult.section ? T("ผลซ้อมเฉพาะท่อน", "Section practice", "分段练习")
+              : tr(songMeta, lang)}</div>
+            {songResult.retryMic
+              ? <div className="pl-practice-sub">{T("ลดเสียงรอบข้างหรือลองกดคีย์บนจอ รอบนี้ไม่คิดคะแนน", "Reduce background noise or use the on-screen keys. This attempt was not scored.", "请减少背景噪音或使用屏幕键盘。本次不计分。")}</div>
+              : <>
+                {songResult.bars && <div className="pl-practice-sub">{barsLabel(lang, songResult.bars[0], songResult.bars[1])} · {Math.round(songResult.tempo * 100)}%</div>}
+                <div className="pl-res-pay"><span>{T("กดถูกโน้ต", "Right notes", "按对的音")} {songResult.hits}/{songResult.total}{!songResult.waiting && " · " + songResult.acc + "%"}</span></div>
+                {songResult.comparison && <div className="pl-practice-sub">{repeatSummary(songResult.comparison, T)}</div>}
+              </>}
+          </div>
+          <div className="pl-res-actions">
+            {songResult.section && songResult.spot && (
+              <button className={"songbtn " + (songResult.retry ? "go" : "ghost")} onClick={() => startDrill({ spot: songResult.spot })}>
+                ♪ {T("ฟังแล้วซ้อม", "Listen and practise", "听示范再练习")} · {barsLabel(lang, songResult.spot.bar, songResult.spot.bar)}
+              </button>
+            )}
+            {songResult.section && !songResult.retryMic
+              ? <button className={"songbtn pl-again " + (songResult.retry ? "ghost" : "go")} onClick={() => startSongPlay(false, {
+                  blind: true, retest: songResult.spot ? { spot: songResult.spot, tempo: songResult.tempo } : null
+                })}>▶ {T("เล่นเต็มเพลง ปิดไฟนำ", "Full song, lights off", "全曲关灯演奏")} · {Math.round(songResult.tempo * 100)}%</button>
+              : <button className="songbtn go pl-again" onClick={playAgain}>↻ {lc.songRetry}</button>}
+          </div>
+          <button className="pl-link" onClick={exitSong}>{lc.close}</button>
+        </div>
+      )}
+      {!localResult && songPhase === "done" && songResult && songResult.practice && (
         <div className="songresult pl-result pl-practice-result">
           <div className="pl-res-top">
             <div className="pl-practice-done">🐢 {T("ฝึกจบทั้งเพลงแล้ว!", "You practised the whole song!", "整首歌练完了！")}</div>
@@ -757,7 +825,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
           <button className="pl-link" onClick={exitSong}>↩ {T("เพลงอื่น", "Other songs", "其他歌曲")}</button>
         </div>
       )}
-      {songPhase === "done" && songResult && !songResult.practice && (
+      {!localResult && songPhase === "done" && songResult && !songResult.practice && (
         <div className="songresult pl-result">
           {/* Setlist finale — the whole concert's combined totals, each song's own stars. */}
           {songResult.setlist && (
@@ -814,6 +882,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
             {nextSong && <button className="songbtn ghost pl-next" onClick={playNext}>{songMeta && songMeta.drill ? (songMeta.cat === "interval" ? T("ถัดไป", "Next", "下一个") : T("คีย์ถัดไป", "Next key", "下一个调")) : T("เพลงถัดไป", "Next song", "下一首")} ▶</button>}
           </div>
           <div className="pl-coach" data-next={nextAct ? nextAct.kind : ""}>
+            {songResult.comparison && <div className="pl-do-why">{repeatSummary(songResult.comparison, T)}</div>}
             {nextAct && (
               <div className={"pl-do k-" + nextAct.kind}>
                 <div className="pl-do-hd">👉 {T("ทำสิ่งนี้ต่อ", "Do this next", "下一步做这个")}</div>
