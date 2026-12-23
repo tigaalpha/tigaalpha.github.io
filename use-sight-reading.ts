@@ -1,6 +1,7 @@
+import { readingFocus, saveReading } from "./studio-reading";
 import { pctOf } from "./learn-plan";
 import { accMult } from "./game-power";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import {
   SIGHT_NOTES, SIGHT_NOTES_BASS, pcOf, getAC, playPianoNote, playUi,
   stopPracticeListeners, startMidiListener, startMicListener,
@@ -84,7 +85,7 @@ const SIGHT_SPRINT_SECS = 60;
 const SIGHT_PHRASE_LEN = 3;
 const SIGHT_NOTE_TIMEOUT_MS = 8000;
 
-export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWeekly, guestStart = null }) {
+export function useSightReading({ SIGHT_ROUND, owner = null, lang, earnCoins, gainExp, bumpWeekly, guestStart = null }) {
   const [sightOpen, setSightOpen] = useState(false);
   const [sightTarget, setSightTarget] = useState(null);
   const [sightClef, setSightClef] = useState("treble");      // treble | bass | both — which clef(s) to drill
@@ -119,6 +120,16 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
   const sightSprintTimerRef = useRef(null);    // 1s tick — drives the live countdown display
   const sightSprintEndRef = useRef(0);         // Date.now() timestamp the sprint ends at
 
+  const shownRef = useRef(0);
+  const attemptsRef = useRef([]);
+  const sessionRef = useRef(0);
+  const startedRef = useRef(0);
+  const answering = useRef(false);
+  useEffect(() => () => {
+    sessionRef.current++;
+    if (sightActiveRef.current) exitSight();
+  }, [owner]);
+
   function armSightTimeout() {
     clearTimeout(sightTimeoutTimer.current);
     sightTimeoutTimer.current = setTimeout(() => {
@@ -141,6 +152,8 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     setSightNoteClef(clef);
     setSightHint(false);
     setSightFeedback(null);
+    answering.current = true;
+    shownRef.current = performance.now();
     armSightTimeout();
   }
   // switch clef mid-session — restart the round so the score stays fair
@@ -163,6 +176,9 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
   function restartSightRound() {
     sightScoreRef.current = 0; sightMissRef.current = 0; sightIdxRef.current = 0;
     sightStreakRef.current = 0; sightBestStreakRef.current = 0; sightPhraseCleanRef.current = true;
+    clearTimeout(sightFbTimer.current);
+    attemptsRef.current = [];
+    startedRef.current = performance.now();
     sightMissedNotesRef.current = [];
     setSightScore(0); setSightIdx(0); setSightDone(null); setSightStreak(0); setSightPhrasePos(0);
     sightTargetRef.current = null;
@@ -177,17 +193,21 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     sightSprintEndRef.current = Date.now() + SIGHT_SPRINT_SECS * 1000;
     setSightSprintLeft(SIGHT_SPRINT_SECS);
     sightSprintTimerRef.current = setInterval(() => {
-      const left = Math.max(0, Math.round((sightSprintEndRef.current - Date.now()) / 1000));
+      const left = Math.max(0, Math.ceil((sightSprintEndRef.current - Date.now()) / 1000));
       setSightSprintLeft(left);
       if (left <= 0) { clearInterval(sightSprintTimerRef.current); if (sightActiveRef.current) finishSight(); }
     }, 1000);
   }
   async function openSight(mode = "round") {
     if (guestStart && !guestStart("sight")) return;   // a guest's free preview: one round (or sprint) is one use
-    sightModeRef.current = mode;
-    setSightMode(mode);
+    const session = ++sessionRef.current;
+    sightModeRef.current = mode === "sprint" ? "sprint" : "round";
+    setSightMode(sightModeRef.current);
     sightScoreRef.current = 0; sightMissRef.current = 0; sightIdxRef.current = 0;
     sightStreakRef.current = 0; sightBestStreakRef.current = 0; sightPhraseCleanRef.current = true;
+    clearTimeout(sightFbTimer.current);
+    attemptsRef.current = [];
+    startedRef.current = performance.now();
     sightMissedNotesRef.current = [];
     sightTargetRef.current = null;
     sightActiveRef.current = true;
@@ -202,14 +222,22 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     setSightOpen(true);
     getAC();
     stopPracticeListeners(); // release any mic/MIDI another mode left open — never stack listeners
-    const onDetect = (d) => sightHandlerRef.current(d);
+    const onDetect = (d) => { if (sessionRef.current === session) sightHandlerRef.current(d); };
     const midiOk = await startMidiListener(onDetect, () => setSightSrc({ type: "midi" }));
+    if (sessionRef.current !== session) { if (midiOk && !sightActiveRef.current) stopPracticeListeners(); return; }
     if (!midiOk) await startMicListener(onDetect, () => setSightSrc({ type: "mic" }), () => setSightSrc({ type: "error" }));
+    if (!sightActiveRef.current) stopPracticeListeners();
   }
   function sightInput(d) {
-    if (!sightActiveRef.current || !sightTargetRef.current) return;
-    const ok = !d.timedOut && pcOf(d.note) === pcOf(sightTargetRef.current);
+    if (!sightActiveRef.current || !sightTargetRef.current || !answering.current) return;
     const isSprint = sightModeRef.current === "sprint";
+    if (isSprint && Date.now() >= sightSprintEndRef.current) { finishSight(); return; }
+    answering.current = false; // ignore echoes and rapid taps during the feedback pause
+    const ok = !d.timedOut && d.note === sightTargetRef.current;
+    attemptsRef.current.push({
+      clef:sightNoteClefRef.current, target:sightTargetRef.current, played:d.note, ok,
+      ms:d.timedOut ? null : Math.round(performance.now()-shownRef.current),
+    });
     clearTimeout(sightFbTimer.current);
     clearTimeout(sightTimeoutTimer.current);
     const next = sightIdxRef.current + 1;
@@ -245,15 +273,20 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     }
   }
   function finishSight() {
+    if (!sightActiveRef.current) return;
+    const session = ++sessionRef.current;
     sightActiveRef.current = false;
     stopPracticeListeners();
     clearTimeout(sightFbTimer.current);
     clearTimeout(sightTimeoutTimer.current);
     clearInterval(sightSprintTimerRef.current);
     const correct = sightScoreRef.current, miss = sightMissRef.current;
-    const acc = correct + miss > 0 ? pctOf(correct, correct + miss) : 100;
-    const reward = 25 + Math.round(acc / 4); // 25..50 EXP
-    if (sightMissedNotesRef.current.length) recordNoteMisses(sightMissedNotesRef.current);
+    const rows = readingFocus(attemptsRef.current);
+    const answered = rows.some(r=>r.timed);
+    if (answered) saveReading(owner,rows);
+    const acc = correct + miss > 0 ? pctOf(correct, correct + miss) : 0;
+    const reward = answered ? 25 + Math.round(acc / 4) : 0; // 25..50 EXP
+    if (answered && sightMissedNotesRef.current.length) recordNoteMisses(sightMissedNotesRef.current);
     // Belt ranking — every correct read (any clef, any mode) counts toward
     // the lifetime total; detect a promotion crossing this exact round so
     // the result screen can call it out instead of it just quietly ticking
@@ -270,10 +303,11 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     setSightDone({
       correct, miss, acc, reward, bestStreak: sightBestStreakRef.current,
       mode: sightModeRef.current, belt: beltAfter, beltUp, totalRead: totalAfter, nextBelt: sightNextBelt(totalAfter),
-      streakIsBest, sprintIsBest,
+      streakIsBest, sprintIsBest, rows, beginReview: () => !guestStart || guestStart("reading"),
     });
+    if (!answered) return;
     logPractice(acc, correct + miss);   // each note is asked once, so correct + miss is the notes read (the daily chest counts a result of 15+)
-    logActivity("read", "sight-" + sightClefRef.current, correct, miss, 90);
+    logActivity("read", "sight-" + sightClefRef.current, correct, miss, Math.round((performance.now()-startedRef.current)/1000));
     recordMemory(lang === "th" ? "อ่านโน้ตฉับพลัน" : lang === "zh" ? "视奏" : xl(lang, "Sight-reading"), acc);
     // Jev sight-adaptive (admin ⚡ toggle): after a round ends, one ~70-500ms
     // call scores the NEXT round step-down/stay/step-up from this round's real
@@ -293,7 +327,7 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
         belt: beltAfter.id,
       }, {}, 2500).then(r => {
         const sc = jevScore(r.answers && r.answers.next_difficulty);
-        if (r.ok && sc != null && sc !== 1) {
+        if (session === sessionRef.current && r.ok && sc != null && sc !== 1) {
           const dir = sc === 2 ? "up" : "down";
           setSightDone(prev => (prev && prev.mode === "round" ? { ...prev, jevNudge: dir } : prev));
         }
@@ -308,6 +342,7 @@ export function useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWee
     if (bumpWeekly) { bumpWeekly("games", 1); if (correct) bumpWeekly("perfect", correct); }
   }
   function exitSight() {
+    sessionRef.current++;
     sightActiveRef.current = false;
     stopPracticeListeners();
     clearTimeout(sightFbTimer.current);

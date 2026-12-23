@@ -1,3 +1,4 @@
+import { ReadingReview } from "./StudioTransfer";
 import { L } from "./i18n";
 import { Piano, StaffSVG, pcOf } from "./music-engine";
 import { xl, by } from "./lang-extra";
@@ -25,7 +26,7 @@ export function SightReadingOverlay({ lang, exitSight, sightDone, sightIdx, SIGH
         <div className="practiceov sightov">
           <div className="practicehdr">
             <div className="practicehtitle">
-              {lc.sightTitle}<small>{lc.sightSub}</small>
+              {lang==="th" ? "อ่านแล้วเล่นทันที" : lc.sightTitle}<small>{lc.sightSub}</small>
             </div>
             {belt && <div className="sightbelt" title={`${lc.sightBeltLbl}: ${beltLabel(belt)}`}><span>{belt.icon}</span>{beltLabel(belt)}</div>}
             <button className="cbtn" onClick={exitSight}>{lc.close}</button>
@@ -52,6 +53,7 @@ export function SightReadingOverlay({ lang, exitSight, sightDone, sightIdx, SIGH
                   <div><span>{lc.sightBestStreak}</span><b>{sightDone.bestStreak || 0}</b></div>
                   <div><span>EXP</span><b>+{sightDone.reward}</b></div>
                 </div>
+                <ReadingReview lang={lang} rows={sightDone.rows} onStart={sightDone.beginReview}/>
                 {/* Jev sight-adaptive nudge (admin ⚡ toggle): the decision model's
                     read on whether the NEXT round should step up or step down.
                     A tappable shortcut that reopens the round at the suggested
@@ -118,9 +120,12 @@ export function SightReadingOverlay({ lang, exitSight, sightDone, sightIdx, SIGH
                   <StaffSVG note={sightTarget} clef={sightNoteClef} />
                 </div>
                 <div className={`sighthint${sightHint ? " show" : ""}`}>
-                  {sightHint && sightTarget ? `${lc.sightAnswer}: ${pcOf(sightTarget)}` : lc.sightPrompt}
+                  {sightHint && sightTarget ? `${lc.sightAnswer}: ${sightTarget}` : lc.sightPrompt}
                 </div>
-                <Piano onNote={(n) => sightHandlerRef.current({ note: n, freq: null })} />
+                <div dir="ltr" style={{textAlign:"center"}}>
+                  <small>{sightNoteClef==="bass" ? "C2 · C3 · C4" : "C4 · C5"}</small>
+                  <Piano baseOct={sightNoteClef==="bass"?2:4} octs={2} extraC={sightNoteClef==="bass"} onNote={(n) => sightHandlerRef.current({ note: n, freq: null })} />
+                </div>
                 <div className="songsrcbar">
                   {!sightSrc ? "…" : sightSrc.type === "midi" ? lc.practiceMidi : sightSrc.type === "mic" ? lc.practiceMic : lc.practiceMicErr}
                 </div>

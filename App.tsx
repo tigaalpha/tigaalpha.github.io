@@ -1637,7 +1637,9 @@ function ladderTimeFor(streak) { return Math.max(LADDER_TIME_MIN, LADDER_TIME_ST
 function ladderBestScore() { try { return +(localStorage.getItem("tg_eargym_ladder") || 0); } catch (e) { return 0; } }
 // Returns true only on a genuine improvement (a real new record), not a tie.
 function markLadderBest(streak) { try { if (streak > ladderBestScore()) { localStorage.setItem("tg_eargym_ladder", String(streak)); return true; } return false; } catch (e) { return false; } }
-const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab, onStart = null }) {
+import { EarTransfer, ReadingReview } from "./StudioTransfer";
+import { previousReading, readingFocus, saveReading } from "./studio-reading";
+const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab, onPlaySong, onStart = null }) {
   const T = by({
     th: { title: "ยิมหู", sub: "ฝึกหูวันละนิด — ไม่ต้องมีเปียโนตรงหน้าก็ซ้อมได้", int: "ขั้นคู่", chord: "คอร์ด", echo: "เล่นตามทำนอง", melody: "จำทำนอง", cadenceTab: "คอร์ดนำ", q: "ข้อ", listenAgain: "🔊 ฟังอีกครั้ง", start: "เริ่มรอบใหม่ ▶", pickInt: "เสียงที่ได้ยินคือขั้นคู่อะไร?", pickChord: "คอร์ดที่ได้ยินคือชนิดไหน?", pickEcho: "แตะโน้ตตามลำดับที่ได้ยิน", pickMelody: "เพลงนี้ชื่ออะไร?", clear: "ล้าง", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", score: "คะแนน", best: "สถิติดีสุด", done: "จบรอบ!", again: "เล่นอีกรอบ ▶",
         refSong: "คล้ายเพลง", earLevel: "เลเวลหู", tapMode: "⌨️ แตะเลือก", pianoMode: "🎹 เล่นเปียโนจริง", listening: "🎤 กำลังฟัง... เล่นโน้ตนี้บนเปียโนได้เลย", listenReady: "🎹 พร้อมแล้ว — เล่นโน้ตที่เห็นบนเปียโน/MIDI ของคุณ", listenErr: "เข้าไมค์ไม่ได้ — ลองแตะเลือกแทน",
@@ -1650,6 +1652,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
         ladderTitle: "完美音感阶梯", ladderSub: "尽力往上爬 — 5条命，不限时间，想听几遍都行", ladderStart: "开始攀爬 ▶", ladderStreakLbl: "阶数", ladderBestLbl: "最高纪录", ladderGameOver: "游戏结束！", ladderNewBest: "🏆 新纪录！", ladderAgain: "再次攀爬 ▶" },
   }, lang);
   const [tab, setTab] = useState(initialTab || "int");
+  const [transfer, setTransfer] = useState(null);
   const [phase, setPhase] = useState("idle");   // idle | play | done
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -1829,7 +1832,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [micMode, tab, phase]);
   useEffect(() => () => stopPracticeListeners(), []); // belt-and-braces: release on unmount
-  useEffect(() => () => clearInterval(ladderTimerRef.current), []); // stop the ladder's countdown if the learner navigates away mid-climb
+  useEffect(() => () => { roundRef.current++; ladderOnRef.current = false; clearInterval(ladderTimerRef.current); }, []); // stop the ladder's countdown if the learner navigates away mid-climb
 
   function startRound() {
     if (onStart && !onStart()) return;   // a guest's free preview: one round is one use
@@ -1850,11 +1853,13 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     logPractice(acc, EG_ROUND);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     jevEarRefresh(tab, finalScore, EG_ROUND); // Jev: re-score difficulty for the NEXT round (fire-and-forget)
-    setResult({ score: finalScore, stars, xp, coins: stars * 5 });
+    setResult({ score: finalScore, stars, xp, coins: Math.max(5, stars * 5) * accMult(acc), tune:cur?.isMelody && SONGS.find(s=>s.id===cur.answer && !s.maxOnly && !s.custom) });
     setPhase("done");
     playUi(stars >= 2 ? "levelup" : "click");
   }
   function answered(ok, answerLabel, pickedKey) {
+    if (fbRef.current) return;
+    fbRef.current = { ok };
     const ns = ok ? score + 1 : score;
     setScore(ns);
     setFb({ ok, answerLabel, pickedKey });
@@ -1963,6 +1968,10 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     playUi(isNewBest ? "levelup" : "click");
   }
 
+  function trainByEar(kind) {
+    if (!onStart || onStart()) setTransfer(kind);
+  }
+  const playByEar = pickT(lang,"ฟังเทียบ → เล่นตอบ → เปลี่ยนคีย์","Compare → play back → change key","比较 → 模仿 → 换调");
   const best = earBest();
   const level = earLevelFor(best);
   // "melody" (Name That Tune) tab restored per the fun/value audit — reference-melody
@@ -1986,7 +1995,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
         </div>
       </div>
 
-      {(ladderOn || ladderResult) ? (
+      {transfer ? <EarTransfer tab={transfer} lang={lang} songs={SONGS} onPlaySong={onPlaySong} onClose={()=>setTransfer(null)} /> : (ladderOn || ladderResult) ? (
         <div className="v12card" style={{ textAlign: "center" }}>
           {ladderResult ? (
             <div style={{ padding: "10px 4px" }}>
@@ -2044,6 +2053,15 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
           </div>
           {phase !== "play" && (
             <>
+              <div className="v12card" style={{textAlign:"center",marginBottom:12}}>
+                <button className="tdgo" style={{padding:"12px 16px",whiteSpace:"normal"}} onClick={()=>trainByEar(tab)}>
+                  ♫ {tabs.find(t=>t[0]===tab)?.[2]} · {playByEar}
+                </button>
+                <button className="egopt" style={{marginTop:8,padding:"9px 15px"}} onClick={()=>trainByEar("scale")}>
+                  {pickT(lang,"จากบันไดเสียงสู่เพลง","Scale to song","从音阶到歌曲")} · {by({th:"สองเสือ",en:"Frère Jacques",zh:"两只老虎"},lang)}
+                </button>
+                {result?.tune && <button className="egopt" style={{marginTop:8}} onClick={()=>onPlaySong(result.tune)}>▶ {by({th:result.tune.th,en:result.tune.en,zh:result.tune.zh},lang)}</button>}
+              </div>
               <div className="v12card" style={{ textAlign: "center", padding: "16px 14px", marginBottom: "12px", border: "1px solid var(--vio-ln)", background: "linear-gradient(135deg,rgba(167,139,250,.14),rgba(139,92,246,.04))" }}>
                 <div style={{ fontSize: "22px" }}>🪜</div>
                 <div style={{ fontFamily: "var(--f-app, sans-serif)", fontSize: "13px", fontWeight: 900, color: "var(--vio-ink)", margin: "4px 0 2px" }}>{T.ladderTitle}</div>
@@ -2157,17 +2175,17 @@ function markReadBestTime(levelN, secs) {
     return false;
   } catch (e) { return false; }
 }
-const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySong, onStart = null }) {
+const ReadingPage = memo(function ReadingPage({ lang, owner, onSight, onReward, onBack, onPlaySong, onStart = null }) {
   const T = by({
-    th: { title: "คอร์สอ่านโน้ต", sub: "อ่านโน้ตจริงเป็นขั้นบันได — กุญแจซอล → เส้นน้อย → กุญแจฟา → ชาร์ป → อ่านเป็นวลี → เส้นน้อยกุญแจฟา", lvl: "ด่าน", locked: "ผ่านด่านก่อนหน้าให้ได้ ⭐⭐ ก่อน", q: "ข้อ", what: "โน้ตตัวนี้คือ?", seqWhat: "แตะชื่อโน้ตตามลำดับบนบรรทัด", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", done: "จบด่าน!", again: "เล่นอีกครั้ง ▶", play: "เริ่ม ▶", back: "← เลือกด่าน", score: "คะแนน",
+    th: { title: "เรียนอ่านโน้ต 5 ระดับ", sub: "อ่านโน้ตจริงเป็นขั้นบันได — กุญแจซอล → เส้นน้อย → กุญแจฟา → ชาร์ป → อ่านเป็นวลี → เส้นน้อยกุญแจฟา", lvl: "ด่าน", locked: "ผ่านด่านก่อนหน้าให้ได้ ⭐⭐ ก่อน", q: "ข้อ", what: "โน้ตตัวนี้คือ?", seqWhat: "แตะชื่อโน้ตตามลำดับบนบรรทัด", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", done: "จบด่าน!", again: "เล่นอีกครั้ง ▶", play: "เริ่ม ▶", back: "← เลือกด่าน", score: "คะแนน",
         tapMode: "⌨️ แตะเลือก", pianoMode: "🎹 เล่นเปียโนจริง", listening: "🎤 กำลังฟัง... เล่นโน้ตนี้บนเปียโนได้เลย", listenReady: "🎹 พร้อมแล้ว — เล่นโน้ตที่เห็นบนเปียโน/MIDI ของคุณ", listenErr: "เข้าไมค์ไม่ได้ — ลองแตะเลือกแทน",
         courseDone: "อ่านโน้ตเป็นแล้ว! ลองอ่านเพลงจริงดูสิ", readSong: "อ่านเพลงจริง",
         readNewBest: "สถิติใหม่!", readBestLbl: "สถิติเดิม" },
-    en: { title: "Note Reading", sub: "Real notation literacy, step by step — treble → ledger lines → bass clef → sharps → phrases → bass ledger lines", lvl: "Level", locked: "Earn ⭐⭐ on the previous level first", q: "Q", what: "Which note is this?", seqWhat: "Tap the note names in order", right: "Correct! 🎉", wrong: "Answer: ", done: "Level complete!", again: "Play again ▶", play: "Start ▶", back: "← Levels", score: "Score",
+    en: { title: "Note Reading · 5 levels", sub: "Real notation literacy, step by step — treble → ledger lines → bass clef → sharps → phrases → bass ledger lines", lvl: "Level", locked: "Earn ⭐⭐ on the previous level first", q: "Q", what: "Which note is this?", seqWhat: "Tap the note names in order", right: "Correct! 🎉", wrong: "Answer: ", done: "Level complete!", again: "Play again ▶", play: "Start ▶", back: "← Levels", score: "Score",
         tapMode: "⌨️ Tap to answer", pianoMode: "🎹 Play a real piano", listening: "🎤 Listening... play this note on your piano", listenReady: "🎹 Ready — play the note you see on your piano/MIDI", listenErr: "Couldn't reach the mic — try tap mode instead",
         courseDone: "You can read notation! Try reading a real song", readSong: "Read a real song",
         readNewBest: "New best!", readBestLbl: "Best" },
-    zh: { title: "识谱课", sub: "循序渐进学会读谱 — 高音谱号 → 加线 → 低音谱号 → 升号 → 短句 → 低音谱加线", lvl: "关卡", locked: "先在上一关拿到 ⭐⭐", q: "第", what: "这是什么音？", seqWhat: "按顺序点击音名", right: "正确！🎉", wrong: "答案：", done: "本关完成！", again: "再来一次 ▶", play: "开始 ▶", back: "← 选关", score: "得分",
+    zh: { title: "识谱课 · 五级", sub: "循序渐进学会读谱 — 高音谱号 → 加线 → 低音谱号 → 升号 → 短句 → 低音谱加线", lvl: "关卡", locked: "先在上一关拿到 ⭐⭐", q: "第", what: "这是什么音？", seqWhat: "按顺序点击音名", right: "正确！🎉", wrong: "答案：", done: "本关完成！", again: "再来一次 ▶", play: "开始 ▶", back: "← 选关", score: "得分",
         tapMode: "⌨️ 点击作答", pianoMode: "🎹 用真钢琴弹奏", listening: "🎤 聆听中...在钢琴上弹这个音吧", listenReady: "🎹 准备好了 — 在钢琴/MIDI 上弹出你看到的音", listenErr: "无法使用麦克风 — 请改用点击模式",
         courseDone: "你已经会读谱了！试着读一首真正的曲子吧", readSong: "读一首真曲子",
         readNewBest: "新纪录！", readBestLbl: "最佳" },
@@ -2181,6 +2199,14 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
   const [result, setResult] = useState(null);
   const startTRef = useRef(0);
   const runRef = useRef(0);
+  const attempts = useRef([]);
+  const firstAnswer = useRef(null);
+  const shown = useRef(0);
+  const [history, setHistory] = useState(() => previousReading(owner));
+  function observeFirst(played) {
+    if (!firstAnswer.current) firstAnswer.current = {played,ms:Math.round(performance.now()-shown.current)};
+  }
+  useEffect(() => () => { runRef.current++; }, []);
   // ── answer by playing a real piano/MIDI keyboard instead of tapping ──
   // reuses the same mic/MIDI singleton every other listening mode shares.
   const [micMode, setMicMode] = useState(false);
@@ -2191,7 +2217,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
   const fbRef = useRef(null); fbRef.current = fb;
   function micInput(d) {
     if (!curRef.current || fbRef.current || !lvl) return;
-    playPianoNote(d.note, 0.3);
+    observeFirst(d.note);
     setMicHeard(d.note);
     // Played on a real piano/MIDI, so octave is real and testable — compare full note
     // names here (not just letter/pitch-class), unlike the letter-only tap grid below.
@@ -2236,11 +2262,11 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
     }
     return { notes, answerPcs, options };
   }
-  function nextQ(L) { setCur(genQ(L)); setFb(null); setTaps([]); micTapsRef.current = []; setMicHeard(null); }
+  function nextQ(L) { firstAnswer.current = null; shown.current = performance.now(); setCur(genQ(L)); setFb(null); setTaps([]); micTapsRef.current = []; setMicHeard(null); }
   function startLevel(L) {
     if (onStart && !onStart()) return;   // a guest's free preview: one level attempt is one use
     playUi("click");
-    runRef.current++;
+    runRef.current++; attempts.current = [];
     setLvl(L); setIdx(0); setScore(0); setResult(null);
     // Once a level's been starred, a plain 4-option multiple-choice replay (25% guessable)
     // undercuts the mastery feel — default replays to real piano/MIDI input instead, still
@@ -2272,10 +2298,19 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
       const easyPool = SONGS.filter(s => !s.custom && estimateSongDifficulty(songTechniqueProfile(s)) === 1);
       recommendedSong = easyPool.length ? easyPool[Math.floor(Math.random() * easyPool.length)] : (SONGS.find(s => s.diff === 1 && !s.custom) || SONGS[0]);
     }
-    setResult({ score: finalScore, stars, xp, coins: stars * 5, qn: L.qn, secs, prevBest, isNewBestTime, speedRank, recommendedSong });
+    const rows = readingFocus(attempts.current);
+    saveReading(owner, rows);
+    setHistory(previousReading(owner));
+    setResult({ score: finalScore, stars, xp, rows, coins: Math.max(5, stars * 5) * accMult(acc), qn: L.qn, secs, prevBest, isNewBestTime, speedRank, recommendedSong });
     playUi(stars >= 2 ? "levelup" : "click");
   }
   function answered(ok, L) {
+    if (fbRef.current || !firstAnswer.current) return;
+    fbRef.current = { ok };
+    // A sequence's first response is to its first symbol. Its full mark above
+    // still requires every note in order. Keep this independent of later taps.
+    const {played,ms} = firstAnswer.current;
+    attempts.current.push({clef:L.clef, target:cur.notes[0], played,ms,ok:played===cur.notes[0]});
     const ns = ok ? score + 1 : score;
     setScore(ns);
     setFb({ ok });
@@ -2289,14 +2324,22 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
       nextQ(L);
     }, ok ? 750 : 1500);
   }
+  function observeTap(pc) {
+    const target=cur.notes[0];
+    const match=lvl.pool.find(n=>pcOf(n)===pc && n.slice(-1)===target.slice(-1)) || lvl.pool.find(n=>pcOf(n)===pc);
+    // Letter choices cannot establish an octave. Use the nearest available
+    // position for the contrast exercise only.
+    observeFirst(match || pc + target.slice(-1));
+    playPianoNote(match || pc + "4", .35);
+  }
   function pickPc(pc) {
     if (!cur || fb || !lvl) return;
-    playPianoNote(pc + "4", 0.35); // hear the note you picked, right or wrong — that's the lesson
+    observeTap(pc);
     answered(pc === cur.answerPcs[0], lvl);
   }
   function tapSeq(pc) {
     if (!cur || fb || !lvl) return;
-    playPianoNote(pc + "4", 0.35);
+    if (!taps.length) observeTap(pc); else playPianoNote(pc + "4", .35);
     const nt = [...taps, pc];
     setTaps(nt);
     if (nt.length >= cur.answerPcs.length) answered(nt.join(" ") === cur.answerPcs.join(" "), lvl);
@@ -2315,6 +2358,13 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
           </button>
         )}
         <div className="v12hero"><div className="v12title">🎼 {T.title}</div><div className="v12sub">{T.sub}</div></div>
+        <div className="v12card" style={{textAlign:"center"}}>
+          <strong>{pickT(lang,"ยังไม่รู้กุญแจเสียง? เริ่มที่นี่","New to clefs? Start here","不熟悉谱号？从这里开始")}</strong>
+          <ReadingReview lang={lang} lesson onStart={onStart} rows={history.length ? history : [
+            {clef:"treble",pair:["G4","A4"]},{clef:"bass",pair:["F3","G3"]}
+          ]}/>
+          <button className="egopt" style={{padding:"9px 12px"}} onClick={onSight}>{pickT(lang,"อ่านคล่องแล้ว → อ่านแล้วเล่นทันที","Already reading? Try sight-reading","已经会读谱？开始视奏")} →</button>
+        </div>
         {(() => {
           const bestTimes = readBestTimeMap();
           return RC_LEVELS.map(L => {
@@ -2327,7 +2377,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
                 onClick={() => open && startLevel(L)}>
                 <span className="tdico">{open ? L.icon : "🔒"}</span>
                 <div style={{ flex: 1 }}>
-                  <div className="tdtag">{T.lvl} {L.n} · {L.clef === "bass" ? "𝄢" : "𝄞"}{L.seq > 1 ? " · x" + L.seq : ""}</div>
+                  <div className="tdtag">{L.n===6 ? pickT(lang,"บทเสริม","Bonus","拓展") : T.lvl+" "+L.n} · {L.clef === "bass" ? "𝄢" : "𝄞"}{L.seq > 1 ? " · x" + L.seq : ""}</div>
                   <div className="tdlbl">
                     {open ? ("⭐".repeat(st) || "—") : T.locked}
                     {bestSecs != null && <span className="readbest">{rank ? rank.icon : "⏱"} {bestSecs}s</span>}
@@ -2367,6 +2417,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
                 : result.prevBest != null && <span style={{ marginLeft: 6 }}>({T.readBestLbl} {result.prevBest}s)</span>}
             </div>
           )}
+          <ReadingReview lang={lang} rows={result.rows} onStart={onStart}/>
           <button className="tdgo" style={{ fontSize: "12px", padding: "12px 26px" }} onClick={() => startLevel(lvl)}>{T.again}</button>
           {/* Ties "learned to read notation" to "can read a real song" — the whole point of the course. */}
           {onPlaySong && result.recommendedSong && (
@@ -14377,10 +14428,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           onBack={() => { setPage("studio"); setStudioView("menu"); }} />
       )}
       {page === "eargym" && (
-        <EarGymPage lang={lang} initialTab={earGymInitialTab} onStart={() => guestStart("ear")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }} />
+        <EarGymPage lang={lang} key={uid||"guest"} onPlaySong={song=>{chooseSong(song);setPage("studio");setStudioView("songs");}} initialTab={earGymInitialTab} onStart={() => guestStart("ear")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }} />
       )}
       {page === "reading" && (
-        <ReadingPage lang={lang} onStart={() => guestStart("reading")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }}
+        <ReadingPage lang={lang} owner={uid||"guest"} key={uid||"guest"} onSight={()=>openSight("round")} onStart={() => guestStart("reading")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }}
           onPlaySong={(song) => { chooseSong(song); setPage("studio"); setStudioView("songs"); }} />
       )}
       {page === "insights" && (
