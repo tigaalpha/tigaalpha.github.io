@@ -30,7 +30,17 @@ import {
   thresholds,
 } from "./path-lab";
 import { LabKeyboard, LabStaff, LabHand } from "./LabPiano";
-import { LabSong } from "./LabSong";
+import { by } from "./lang-extra";
+import {
+  coachCopy,
+  coachSpot,
+  suggestedMode,
+  readStrike,
+  checkResume,
+  skillStars,
+} from "./lab-coach";
+import { LabQuiz as Quiz } from "./LabQuiz";
+import { LabSong, restoreSong } from "./LabSong";
 import "./path-lab.css";
 const labels = {
   en: "Mission|Watch|Listen|Play|Memory|Challenge|Last note?|Again|Songs|Review|Continue|Daily plan|min|Rhythm|Notes|Practice|Last 7 days|Previous 7|Estimated minutes|Rounds|Songs played|Slow down|Steady beat|Try from memory|New key|Focus|Close|Lesson|Show notes|Match the topic",
@@ -63,95 +73,6 @@ const medal = [15, 8, 9, 10, 11, 7];
 const nameOf = (step) => step.map((n) => n.replace(/\d/g, "")).join(" + ");
 const sound = (step) =>
   transposeNotes(step, 0).forEach((n) => playPianoNote(n, 0.55));
-const mix = (xs) =>
-  xs
-    .map((value) => ({ value, r: Math.random() }))
-    .sort((a, b) => a.r - b.r)
-    .map((x) => x.value);
-function Quiz({ topic, topics, lang, w, onAnswer, onLesson }) {
-  const [minor, setMinor] = useState(false),
-    [response, set] = useState(null);
-  const wrong = useRef(false);
-  const [choices] = useState(() =>
-    mix([topic, ...mix(topics.filter((t) => t.id !== topic.id)).slice(0, 2)])
-  );
-  const chord = minor ? ["C4", "D#4", "G4"] : ["C4", "E4", "G4"];
-  const answer = topic.read ? topic.id : minor ? "E♭" : "E";
-  return (
-    <div className="lv-stack">
-      {topic.read ? (
-        <>
-          <div className="lab-art art-reader" />
-          <h2>{w[29]}</h2>
-          <div className="lv-panel">{topic.desc}</div>
-        </>
-      ) : (
-        <>
-          <div className="lv-row">
-            {["C Major", "C Minor"].map((x, i) => (
-              <button
-                key={x}
-                aria-pressed={minor === !!i}
-                onClick={() => {
-                  setMinor(!!i);
-                  wrong.current = false;
-                  set(null);
-                  sound(["C4", i ? "D#4" : "E4", "G4"]);
-                }}
-              >
-                {x}
-              </button>
-            ))}
-          </div>
-          <div className="lv-panel">
-            <h2 dir="ltr">C · {minor ? "E♭" : "E"} · G</h2>
-            <p dir="ltr">{minor ? "E ↓ E♭ · 1 ♭3 5" : "E♭ ↑ E · 1 3 5"}</p>
-            <button onClick={() => sound(chord)}>
-              <Volume2 size={17} />
-              {w[2]}
-            </button>
-          </div>
-          <LabKeyboard
-            compact
-            notes={["C4", "E4", "Eb4", "G4"]}
-            active={chord}
-            onTap={(n) => sound([n])}
-          />
-          <strong>{minor ? "C Minor" : "C Major"} · C → ? → G</strong>
-        </>
-      )}
-      <div className="lv-row">
-        {(topic.read ? choices : ["D", "E♭", "E"]).map((v) => {
-          const key = v.id || v;
-          return (
-            <button
-              key={key}
-              aria-pressed={response === key}
-              onClick={() => {
-                if (key !== answer) wrong.current = true;
-                set(key);
-              }}
-            >
-              {v.title || v}
-              {response === key ? (key === answer ? " ✓" : " ×") : ""}
-            </button>
-          );
-        })}
-      </div>
-      {response && response !== answer && <div role="status">{w[7]}</div>}
-      <button
-        className="lv-main"
-        disabled={response !== answer}
-        onClick={() => onAnswer(minor, !wrong.current)}
-      >
-        ▷ {w[10]}
-      </button>
-      <button onClick={() => onLesson(topic.id)}>
-        {w[27]} · {topic.title}
-      </button>
-    </div>
-  );
-}
 function Boss({ topics, data, w, begin }) {
   const unlocked = topics.every((t) => data[t.id]?.rank);
   return (
@@ -269,10 +190,51 @@ function Runway({ steps, index, combo, miss, hidden }) {
     </div>
   );
 }
-function Result({ result: r, w, focus, retry, next, lesson }) {
+function Result({
+  result: r,
+  w,
+  c,
+  focus,
+  retry,
+  next,
+  lesson,
+  adapt,
+  toggleGame,
+  toSong,
+}) {
+  const suggestion = suggestedMode(r);
+  const message = { spread: c[2], early: c[3], late: c[4], notes: c[5] }[
+    r.issue
+  ];
+  const quizRetry = r.quizRetry;
+  const canAdapt =
+    !quizRetry &&
+    !r.boss &&
+    !r.issue &&
+    !r.assisted &&
+    r.rhythm != null &&
+    (!r.challenge || r.lights);
+  const adaptLabel =
+    suggestion.mode === "memory"
+      ? w[23]
+      : suggestion.mode === "challenge"
+      ? w[5]
+      : c[8];
   const [awards, show] = useState(!!r.challenge && !r.song && !r.boss);
   const rank = r.progress?.rank || 0;
   const targets = thresholds[Math.min(rank, 4)];
+  if (r.intro || r.partial) {
+    return (
+      <div className="lv-stack">
+        <Gem n={r.intro ? 0 : 3} />
+        <h2>{r.intro ? "C · D · E ✓" : "✓ " + w[10]}</h2>
+        <button className="lv-main" onClick={retry}>
+          ▶ {r.intro ? c[11] : c[6]}
+        </button>
+        {r.intro && <button onClick={next}>↻ C · D · E</button>}
+      </div>
+    );
+  }
   return (
     <div className="lv-stack">
       {awards ? (
@@ -330,20 +292,38 @@ function Result({ result: r, w, focus, retry, next, lesson }) {
           <b>
             {r.won
               ? "🏆 Harmony Titan"
-              : r.spread > 350
-              ? w[14] + " · " + r.spread + " ms"
-              : r.notes < 85
-              ? w[21]
-              : r.rhythm < 75
-              ? w[22]
-              : w[23]}
+              : quizRetry
+              ? c[18]
+              : message ||
+                (r.rhythm == null ? c[15] : r.assisted ? w[9] : w[22])}
           </b>
-          <h3 dir="ltr">{r.transition}</h3>
-          <small dir="ltr">
-            {r.delta > 0 ? "+" : ""}
-            {r.delta} ms · ♩ {r.progress?.bpm || r.bpm} BPM
-          </small>
+          {!message && <h3 dir="ltr">{r.transition}</h3>}
+          <small dir="ltr">♩ {r.progress?.bpm || r.bpm} BPM</small>
         </div>
+      )}
+      {message && (
+        <div role="status">
+          {awards && <b>{message} · </b>}
+          <bdi dir="ltr">
+            {r.issue === "notes"
+              ? `× ${r.played} → ${r.expected}`
+              : r.issue === "spread"
+              ? `${r.expected} · ${r.spread} ms`
+              : `${r.transition} · ${Math.abs(r.delta)} ms`}
+          </bdi>
+        </div>
+      )}
+      {(r.progress?.stars?.memory || r.progress?.stars?.repair) && (
+        <div className="lv-row">
+          {r.progress.stars.memory && <span>⭐ {w[4]}</span>}
+          {r.progress.stars.repair && <span>⭐ {c[16]}</span>}
+        </div>
+      )}
+      {r.transferPass && <b>♫ {w[4]} ✓</b>}
+      {canAdapt && (
+        <button className="lv-main" onClick={() => adapt(suggestion)}>
+          ▶ {adaptLabel}
+        </button>
       )}
       {r.boss && r.pass && !r.won && (
         <button className="lv-main" onClick={next}>
@@ -356,22 +336,37 @@ function Result({ result: r, w, focus, retry, next, lesson }) {
           {awards ? w[9] : w[5]} · {rank}/5
         </button>
       )}
-      {!r.boss && (
-        <button className="lv-main" onClick={focus}>
-          ◎ {w[25]} · 45s
+      {(!r.boss || !r.pass) && !quizRetry && (
+        <button className={r.issue ? "lv-main" : ""} onClick={focus}>
+          ◎ {w[25]} · {w[1]} + {w[3]}
         </button>
+      )}
+      {!r.boss && !r.song && !quizRetry && (
+        <div className="lv-row">
+          <button onClick={toSong}>♫ {c[12]}</button>
+          <button onClick={toggleGame}>
+            <Gamepad2 size={17} /> {r.view === "game" ? w[15] : w[0]}
+          </button>
+        </div>
       )}
       <div className="lv-row">
         <button onClick={retry}>
           <RotateCcw size={16} />
-          {w[7]}
+          {quizRetry ? c[18] : w[7]}
         </button>
         <button onClick={lesson}>{w[27]} →</button>
       </div>
     </div>
   );
 }
-const fresh = () => ({
+const fresh = (from = 0) => ({
+  from,
+  wrong: [],
+  uncertain: new Set(),
+  assisted: false,
+  source: null,
+  lastSource: null,
+  spreadSpot: 0,
   first: 0,
   times: [],
   miss: 0,
@@ -392,6 +387,11 @@ function Trainer({
   kind,
   allow,
   startMode,
+  saved,
+  intro,
+  saveCursor,
+  checkpoint,
+  toQuiz,
   boss,
   game,
   focus,
@@ -403,9 +403,13 @@ function Trainer({
   toLesson,
 }) {
   const { steps, beats, fingers, hand } = study;
-  const [bpm, speed] = useState(study.bpm);
-  const [mode, setMode] = useState(startMode),
-    [index, show] = useState(0),
+  const c = by(coachCopy, lang).split("|");
+  const from = saved?.size === steps.length ? saved.index : 0;
+  const practiced = useRef(!!from || !!saved?.practiced);
+  const changed = useRef(false);
+  const [bpm, speed] = useState(saved?.bpm || study.bpm);
+  const [mode, setMode] = useState(saved?.mode || startMode),
+    [index, show] = useState(from),
     [last, mark] = useState(""),
     [click, tick] = useState(false);
   const [countdown, setTime] = useState(45),
@@ -413,10 +417,14 @@ function Trainer({
     [playing, play] = useState(false);
   const [ear, hear] = useState(null),
     [end, setEnd] = useState(0);
-  const [lights, light] = useState(true);
+  const [lights, light] = useState(saved?.lights ?? startMode === "play");
+  const [reveal, hint] = useState(null);
+  const [loops, complete] = useState(0);
+  const calibrating = useRef(false);
+  const [test, reading] = useState("");
   const [device, listen] = useState(""),
     [error, warn] = useState("");
-  const run = useRef(fresh()),
+  const run = useRef(fresh(from)),
     timer = useRef(null),
     live = useRef(null),
     request = useRef(0),
@@ -426,6 +434,48 @@ function Trainer({
   const hidden = mode === "listen" || memory;
   const hints = mode === "watch" || (mode === "play" && lights);
   const target = steps[index];
+  // Save once on exit/background. Each press must stay cheap even with 300 rounds.
+  const cursor = useRef(null);
+  cursor.current =
+    !demo &&
+    !focus &&
+    !boss &&
+    !intro &&
+    (run.current.start ||
+      changed.current ||
+      saved ||
+      bpm !== study.bpm ||
+      study.songId)
+      ? {
+          index,
+          size: steps.length,
+          mode,
+          bpm,
+          lights,
+          hand,
+          practiced: practiced.current || !!run.current.start,
+        }
+      : null;
+  useEffect(() => {
+    function flush() {
+      if (!run.current.done && cursor.current) {
+        saveCursor(cursor.current);
+        cursor.current = null;
+      }
+    }
+    checkpoint.current = flush;
+    const hide = () => {
+      if (document.hidden) flush();
+    };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", flush);
+      if (checkpoint.current === flush) checkpoint.current = null;
+      flush();
+    };
+  }, []);
   function silence() {
     clearTimeout(timer.current);
     play(false);
@@ -435,7 +485,11 @@ function Trainer({
     pause(false);
     show(0);
     mark("");
+    hint(null);
+    changed.current = true;
     setMode(m);
+    if (study.transfer && (m !== "memory" || run.current.start))
+      practiced.current = true;
     run.current = fresh();
   }
   function example(m) {
@@ -468,6 +522,8 @@ function Trainer({
     stop.current?.();
     stop.current = null;
     listen("");
+    calibrating.current = false;
+    reading("");
   }
   useEffect(
     () => () => {
@@ -478,6 +534,24 @@ function Trainer({
     []
   );
   useEffect(() => {
+    // A focus loop first plays the exact problem span, then waits for the player.
+    if (!focus) return;
+    let i = 0;
+    play(true);
+    function at() {
+      if (i >= steps.length) {
+        show(0);
+        play(false);
+        return;
+      }
+      show(i);
+      sound(steps[i]);
+      timer.current = setTimeout(at, (60000 * beats[i++]) / bpm);
+    }
+    timer.current = setTimeout(at, 90);
+    return () => clearTimeout(timer.current);
+  }, []);
+  useEffect(() => {
     if (!click || paused || demo || playing || device === "mic") return;
     const beat = setInterval(
       () => playClickAt(getAC().currentTime, false),
@@ -486,13 +560,13 @@ function Trainer({
     return () => clearInterval(beat);
   }, [click, bpm, paused, demo, device, playing]);
   useEffect(() => {
-    if (!focus || paused || demo) return;
+    if (!focus || paused || demo || playing || !run.current.start) return;
     const interval = setInterval(
       () => setTime((n) => Math.max(0, n - 1)),
       1000
     );
     return () => clearInterval(interval);
-  }, [focus, paused, demo]);
+  }, [focus, paused, demo, playing, !!run.current.start]);
   useEffect(() => {
     if (focus && countdown === 0) leaveFocus();
   }, [focus, countdown]);
@@ -502,66 +576,111 @@ function Trainer({
     else r.paused = performance.now();
     pause(!paused);
   }
-  function tap(notes, delay = 0, external = false) {
+  function tap(notes, delay = 0, source = "touch") {
     const r = run.current;
-    if (paused || demo || playing || r.done) return;
-    if (!allow()) return;
-    const expected = transposeNotes(steps[r.times.length], 0);
-    const now =
-      performance.now() - Math.max(0, Math.min(delay, 450)) - r.offset;
+    if (paused || demo || playing || r.done || !allow()) return;
+    const pos = r.from + r.times.length;
+    const expected = transposeNotes(steps[pos], 0);
+    const now = performance.now() - delay - r.offset;
     if (!r.start) r.start = now;
-    if (!external) sound(notes);
+    if (source === "touch") sound(notes);
+    if (r.lastSource && r.lastSource !== source) {
+      r.held.clear();
+      r.uncertain.add(pos);
+    }
+    r.lastSource = source;
+    r.source = r.source && r.source !== source ? "mixed" : source;
     for (const n of notes) {
       if (!expected.includes(n)) {
         r.miss++;
-        r.errors[r.times.length] = (r.errors[r.times.length] || 0) + 1;
+        r.wrong[pos] = n;
+        r.errors[pos] = (r.errors[pos] || 0) + 1;
         r.combo = 0;
-        mark("× " + n);
+        mark("× " + n + " · " + r.miss);
         continue;
       }
       if (!r.held.size) r.first = now;
       r.held.add(n);
-      mark("✓ " + steps[r.times.length][expected.indexOf(n)]);
+      mark("✓ " + steps[pos][expected.indexOf(n)]);
     }
     if (r.held.size < expected.length) return;
-    if (expected.length > 1)
-      r.spread = Math.max(r.spread || 0, Math.round(now - r.first));
+    if (expected.length > 1 && (source !== "mic" || now > r.first)) {
+      // A simultaneous FFT snapshot cannot resolve individual finger times.
+      const spread = Math.max(0, Math.round(now - r.first));
+      if (!r.uncertain.has(pos) && (r.spread == null || spread > r.spread)) {
+        r.spread = spread;
+        r.spreadSpot = pos;
+      }
+      if (spread > 350 && !r.uncertain.has(pos)) mark(c[17]);
+    }
+    if (r.times.length && !r.uncertain.has(pos)) {
+      const expectedGap = ((beats[pos - 1] || 1) * 60000) / bpm;
+      const delta = r.first - r.times[r.times.length - 1] - expectedGap;
+      if (Math.abs(delta) > expectedGap * 0.3) mark(delta < 0 ? c[3] : c[4]);
+    }
     r.hits += expected.length;
     r.held.clear();
     r.times.push(r.first);
     r.combo++;
-    if (r.times.length < steps.length) {
-      show(r.times.length);
-      return;
-    }
-    if (focus) {
-      reset("play");
+    hint(null);
+    if (pos + 1 < steps.length) {
+      show(pos + 1);
       return;
     }
     r.done = true;
+    if (r.from || intro) {
+      done({ partial: !!r.from, intro });
+      return;
+    }
     const stats = gradeRound({
       times: r.times,
       miss: r.miss,
       bpm,
       beats,
       attacks: r.hits,
+      ignore: [...r.uncertain],
     });
-    const spot = r.miss
-      ? r.errors.indexOf(Math.max(...Array.from(r.errors, (x) => x || 0)))
-      : stats.spot;
+    // At least half the expected gaps must be measurable before a
+    // timing score can affect mastery, a boss, or a transfer assessment.
+    const skipped = [...r.uncertain].filter((i) => i > 0).length;
+    if (skipped * 2 > r.times.length - 1) {
+      stats.rhythm = null;
+      stats.score = stats.notes;
+    }
+    if (focus) {
+      const clean =
+        !r.miss &&
+        r.spread <= 350 &&
+        (steps.length === 1 || stats.rhythm >= 75);
+      if (clean && loops >= 1) leaveFocus();
+      else {
+        complete(clean ? loops + 1 : 0);
+        reset("play");
+        mark(clean ? "✓" : r.miss ? c[5] : r.spread > 350 ? c[2] : w[22]);
+      }
+      return;
+    }
     done({
       ...stats,
-      spot,
+      ...coachSpot(r, stats),
       spread: r.spread,
+      unverified: !!r.uncertain.size,
       seconds: Math.max(0, Math.round((now - r.start) / 1000)),
       bpm,
       ear,
-      memory,
-      lights: hints,
+      memory: memory && !r.assisted && !(study.transfer && practiced.current),
+      source: r.source,
+      hand,
+      assisted: r.assisted || (study.transfer && practiced.current) || false,
+      lights: hints || r.assisted,
       challenge: mode === "challenge",
     });
   }
-  live.current = { tap, chord: target.length > 1 };
+  live.current = {
+    tap,
+    chord: !calibrating.current && target.length > 1,
+    paused: paused || demo || playing,
+  };
   async function connect(type) {
     disconnect();
     warn("");
@@ -569,10 +688,27 @@ function Trainer({
     const token = request.current;
     listen("...");
     tick(false);
-    const detect = (e) => {
-      if (token !== request.current || e.uncertain) return;
-      const notes = (e.notes || [e.note]).filter((n) => !e.weak?.includes(n));
-      if (notes.length) live.current.tap(notes, e.latencyMs, true);
+    const detect = (event) => {
+      if (token !== request.current || live.current.paused) return;
+      const { notes, delay, incomplete } = readStrike(event, type);
+      const r = run.current;
+      const pos = r.from + r.times.length;
+      if (!notes.length) {
+        // No pitch penalty, and don't count extra time spent repeating an
+        // unclear signal as a late strike.
+        if (!calibrating.current) r.uncertain.add(pos);
+        reading(c[1]);
+        return;
+      }
+      if (calibrating.current) {
+        calibrating.current = false;
+        reading(`✓ ${c[13]} · ${notes.join(" + ")} · ${Math.round(delay)} ms`);
+        if (r.times.length) r.uncertain.add(pos);
+        return;
+      }
+      reading(incomplete ? c[1] : "");
+      if (incomplete && live.current.chord) r.uncertain.add(pos);
+      live.current.tap(notes, delay, type);
     };
     const ok = await (type === "mic"
       ? startMicListener(detect, null, null, {
@@ -592,10 +728,12 @@ function Trainer({
         cleanup?.();
         if (_practiceStop[type] === cleanup) _practiceStop[type] = null;
       };
+      calibrating.current = true;
+      reading(c[0]);
       listen(type);
     } else {
       listen("");
-      warn(type + " ×");
+      warn(type + " · " + c[15]);
     }
   }
   const modes = ["watch", "listen", "play", "memory", "challenge"];
@@ -603,18 +741,39 @@ function Trainer({
     <div className="lv-stack">
       <div className="lv-row lv-title">
         <b>{study.title}</b>
-        {!study.songId && !boss && !focus && (
+        {!study.songId && !boss && !focus && !intro && (
           <>
-            <button onClick={changeKey}>{study.variant ? "G" : "C"} ↔</button>
+            <button
+              onClick={() =>
+                changeKey({ mode: demo ? "play" : mode, lights, bpm })
+              }
+            >
+              {study.variant ? "G" : "C"} ↔
+            </button>
             {kind !== "progression" && (
-              <button onClick={changeHand}>
+              <button
+                onClick={() =>
+                  changeHand({ mode: demo ? "play" : mode, lights, bpm })
+                }
+              >
                 {hand === "left" ? "L" : "R"} ↔
               </button>
             )}
           </>
         )}
       </div>
-      {!boss && !focus && (
+      {study.focusSteps?.includes(index) && !hidden && !focus && (
+        <small>
+          ♫ {w[25]} · {nameOf(target)}
+        </small>
+      )}
+      {run.current.from > 0 && (
+        <div className="lv-row">
+          <small>{c[10]}</small>
+          <button onClick={() => reset(mode)}>↻ {c[7]}</button>
+        </div>
+      )}
+      {!boss && !focus && !intro && (
         <div className="lv-tabs">
           {modes.map((m, i) => (
             <button
@@ -655,7 +814,7 @@ function Trainer({
       )}
       {focus && (
         <b>
-          {w[25]} · {countdown}s
+          {playing ? w[1] : c[14]} · {loops}/2 · {countdown}s
         </b>
       )}
       {game && !demo && !paused ? (
@@ -695,7 +854,9 @@ function Trainer({
               {n}
             </button>
           ))}
-          {ear != null && (ear ? "✓" : "×")}
+          {ear != null && (
+            <bdi dir="ltr">{ear ? "✓" : "× " + nameOf(steps[end])}</bdi>
+          )}
         </div>
       ) : (
         <div className="lv-guide">
@@ -728,17 +889,49 @@ function Trainer({
           </div>
         </div>
       )}
+      {demo && !playing && (
+        <div className="lv-row">
+          {mode === "watch" && (
+            <button onClick={() => example("listen")}>♪ {w[2]}</button>
+          )}
+          <button
+            className="lv-main"
+            onClick={() => {
+              light(true);
+              reset("play");
+            }}
+          >
+            ▶ {w[3]}
+          </button>
+        </div>
+      )}
       <LabKeyboard
         notes={steps.flat()}
-        active={hints && !paused ? target : []}
+        active={(hints || reveal === index) && !paused ? target : []}
         onTap={(n) => tap([n])}
         compact={!!game}
         labels={!hidden}
       />
+      {!demo &&
+        !paused &&
+        !hints &&
+        !boss &&
+        reveal !== index &&
+        run.current.errors[index] >= 2 && (
+          <button
+            onClick={() => {
+              run.current.assisted = true;
+              hint(index);
+            }}
+          >
+            {c[9]}
+          </button>
+        )}
+      {test && <div role="status">{test}</div>}
       <div className="lv-row lv-controls" dir="ltr">
         <button
           aria-label="− BPM"
-          disabled={bpm <= 45 || demo}
+          disabled={bpm <= 45 || demo || playing}
           onClick={() => {
             reset(mode);
             speed(Math.max(45, bpm - 5));
@@ -749,7 +942,7 @@ function Trainer({
         <b>{bpm} BPM</b>
         <button
           aria-label="+ BPM"
-          disabled={bpm >= 132 || demo}
+          disabled={bpm >= 132 || demo || playing}
           onClick={() => {
             reset(mode);
             speed(Math.min(132, bpm + 5));
@@ -783,45 +976,51 @@ function Trainer({
           {demo || paused ? <Play size={16} /> : <Pause size={16} />}
         </button>
       </div>
-      {focus ? (
-        <button onClick={leaveFocus}>{w[10]} →</button>
-      ) : (
-        <div className="lv-row">
-          {!demo && (
-            <>
-              <button
-                disabled={device === "..."}
-                aria-pressed={device === "mic"}
-                aria-label="Mic"
-                onClick={() => connect("mic")}
-              >
-                <Mic size={17} />
-              </button>
-              <button
-                disabled={device === "..."}
-                aria-pressed={device === "midi"}
-                onClick={() => connect("midi")}
-              >
-                MIDI
-              </button>
-              {error}
-            </>
-          )}
-          {mode === "play" && !boss && !game && !study.songId && (
-            <button
-              aria-pressed={lights}
-              onClick={() => {
-                reset("play");
-                light(!lights);
-              }}
-            >
-              {w[28]}
-            </button>
-          )}
-          {!boss && !game && <button onClick={toSong}>♫ {w[8]}</button>}
-          {!boss && <button onClick={toLesson}>{w[27]} →</button>}
-        </div>
+      {focus && (
+        <button className="lv-main" onClick={leaveFocus}>
+          {c[6]} →
+        </button>
       )}
+      <div className="lv-row">
+        {!demo && (
+          <>
+            <button
+              disabled={device === "..." || playing}
+              aria-pressed={device === "mic"}
+              aria-label="Mic"
+              onClick={() => connect("mic")}
+            >
+              <Mic size={17} />
+            </button>
+            <button
+              disabled={device === "..." || playing}
+              aria-pressed={device === "midi"}
+              onClick={() => connect("midi")}
+            >
+              MIDI
+            </button>
+            {error}
+          </>
+        )}
+        {mode === "play" && !boss && !focus && !intro && (
+          <button
+            aria-pressed={lights}
+            onClick={() => {
+              reset("play");
+              light(!lights);
+            }}
+          >
+            {w[28]}
+          </button>
+        )}
+        {!boss && !focus && !intro && (
+          <>
+            {!study.songId && <button onClick={toQuiz}>♫ {c[18]}</button>}
+            {!game && <button onClick={toSong}>♫ {w[8]}</button>}
+            <button onClick={toLesson}>{w[27]} →</button>
+          </>
+        )}
+      </div>
     </div>
   );
 }
@@ -841,27 +1040,59 @@ export function PathLab({
   const w = labWords(lang);
   const [data, refresh] = useState(() => readLab(owner));
   const [id, pick] = useState(initial);
-  const [view, scene] = useState(entry);
-  const [variant, transpose] = useState(!!data[id]?.variant);
-  const [hand, switchHand] = useState(
-    data[id]?.hand === "left" ? "left" : "right"
+  const [initialState] = useState(() => {
+    const cursor =
+      entry === "resume" ? checkResume(data.resume, initial) : null;
+    const song =
+      cursor?.view === "song" ? restoreSong(initial, level, cursor.song) : null;
+    const saved = cursor?.view === "song" && !song ? null : cursor;
+    return { saved, song };
+  });
+  const [saved, prepare] = useState(initialState.saved);
+  const [view, scene] = useState(
+    entry === "resume"
+      ? initialState.song
+        ? "play"
+        : saved?.view || "play"
+      : entry
   );
-  const [theory, answer] = useState(null),
-    [minor, lower] = useState(false);
-  const [song, arrange] = useState(null),
+  const [variant, transpose] = useState(
+    entry !== "intro" && !!(saved?.variant ?? data[id]?.variant)
+  );
+  const [hand, switchHand] = useState(
+    entry !== "intro" && (saved?.hand || data[id]?.hand) === "left"
+      ? "left"
+      : "right"
+  );
+  const [theory, answer] = useState(
+      typeof saved?.theory === "boolean" ? saved.theory : null
+    ),
+    [minor, lower] = useState(!!saved?.minor);
+  const [song, arrange] = useState(initialState.song),
     [result, grade] = useState(null),
     [focus, loop] = useState(null);
   const [boss, fight] = useState(false);
+  const checkpoint = useRef(null);
+  const practiceOnly = useRef(false);
   const scroll = useRef(null),
     paid = useRef("");
   const topic = topics.find((t) => t.id === id) || topics[0];
   const game = view === "game";
+  const quizRequired =
+    view === "theory" || (topic.read && theory === null && !song);
+  const intro = view === "intro" && id === "scale";
   const rec = data[id] || {};
   const study = song || {
     ...studyFor(id, hand, variant),
     variant,
     bpm: rec.bpm || 72,
   };
+  if (intro) {
+    study.steps = study.steps.slice(0, 3);
+    study.beats = study.beats.slice(0, 3);
+    study.fingers = study.fingers.slice(0, 3);
+    study.bpm = 60;
+  }
   if (minor && id === "triad" && !song) {
     study.title = variant ? "Gm" : "Cm";
     study.steps = study.steps
@@ -876,7 +1107,7 @@ export function PathLab({
           : s
       );
   }
-  if (gameTitle && id === "progression") {
+  if (gameTitle && id === "progression" && !song) {
     const bass = studyFor(id, "left", variant);
     Object.assign(study, bass);
   }
@@ -897,12 +1128,41 @@ export function PathLab({
     scroll.current?.scrollTo(0, 0);
   }, [view, id, result, focus]);
   function allow() {
-    if (song || paid.current === id) return true;
-    if (guestStart && !guestStart(game ? "lab_game" : "lab")) return false;
-    paid.current = id;
+    const activity = song?.songId || id;
+    if (paid.current === activity) return true;
+    if (guestStart && !guestStart(song ? "song" : game ? "lab_game" : "lab"))
+      return false;
+    paid.current = activity;
     return true;
   }
+  function saveCursor(cursor) {
+    saveLab(owner, {
+      resume: {
+        ...cursor,
+        id,
+        at: Date.now(),
+        variant,
+        minor,
+        theory,
+        view: song ? "song" : game ? "game" : "play",
+        song: song?.resume,
+        songId: song?.songId,
+      },
+    });
+  }
+  function toggleGame() {
+    grade(null);
+    prepare(null);
+    scene(game ? "play" : "game");
+  }
+  function toSong() {
+    prepare(null);
+    grade(null);
+    arrange(null);
+    scene("song");
+  }
   function begin(t, isBoss) {
+    prepare(null);
     pick(t.id);
     fight(isBoss);
     grade(null);
@@ -913,6 +1173,20 @@ export function PathLab({
     scene(t.read ? "theory" : isBoss ? "game" : "play");
   }
   function finish(stats) {
+    const lab = readLab(owner);
+    const clear = lab.resume?.id === id ? { resume: null } : {};
+    prepare(null);
+    if (stats.intro || stats.partial) {
+      if (stats.partial) practiceOnly.current = true;
+      refresh(
+        saveLab(owner, {
+          ...clear,
+          ...(stats.intro ? { introDone: true } : {}),
+        })
+      );
+      grade(stats);
+      return;
+    }
     const t = Date.now(),
       at = stats.spot;
     const transition = study.steps
@@ -927,10 +1201,14 @@ export function PathLab({
           previous: rec.rank || 0,
           heard: stats.ear === true,
           due: t >= rec.due,
-          quiz: !topic.read || theory !== null,
+          quiz: !topic.read || theory === true,
         });
     const pass =
-      boss && stats.notes >= 85 && stats.rhythm >= 75 && stats.spread <= 350;
+      boss &&
+      stats.notes >= 85 &&
+      stats.rhythm >= 75 &&
+      stats.spread <= 350 &&
+      (!topic.read || theory === true);
     const won = pass && topic === topics[topics.length - 1];
     const progress = {
       ...advance(
@@ -950,25 +1228,59 @@ export function PathLab({
       rhythm: stats.rhythm,
       ear: stats.ear,
       memory: stats.memory,
+      issue: stats.issue,
+      spot: stats.spot,
+      lights: stats.lights,
+      assisted: stats.assisted,
+      source: stats.source,
+      stars:
+        topic.read && theory !== true
+          ? rec.stars
+          : skillStars(rec, stats, variant),
+      best: Math.max(rec.best || 0, rec.score || 0, stats.score),
     };
+    const history = Array.isArray(lab.rounds) ? lab.rounds : [];
+    const transfer = !!song?.transfer;
+    const transferPass =
+      transfer &&
+      !practiceOnly.current &&
+      stats.memory &&
+      !stats.assisted &&
+      !stats.lights &&
+      stats.notes >= 85 &&
+      stats.rhythm >= 75 &&
+      stats.spread <= 350 &&
+      !history.some(
+        (r) =>
+          r?.songId === song.songId &&
+          r.firstBar < song.endBar &&
+          r.endBar > song.firstBar
+      );
     const row = {
       ...stats,
       at: t,
       id,
       variant: !song && variant,
-      theory,
+      minor: !song && minor,
+      theory: song ? null : theory,
+      view: song ? "song" : boss ? "boss" : game ? "game" : "play",
       songId: song?.songId,
+      firstBar: song?.firstBar,
+      endBar: song?.endBar,
+      ...(song && { transfer, transferPass }),
     };
-    const history = readLab(owner).rounds;
     refresh(
       saveLab(owner, {
+        ...clear,
         ...(!song && !minor ? { [id]: progress } : {}),
         ...(won ? { ["boss-" + topic.group]: true } : {}),
-        rounds: [...(Array.isArray(history) ? history.slice(-299) : []), row],
+        rounds: [...history.slice(-299), row],
       })
     );
     grade({
-      ...stats,
+      ...row,
+      expected: study.steps[at].join(" + "),
+      quizRetry: topic.read && theory !== true && !song,
       boss,
       pass,
       won,
@@ -978,18 +1290,25 @@ export function PathLab({
     });
   }
   function back() {
+    checkpoint.current?.();
     if (focus) {
       loop(null);
       return;
     }
     if (song) {
       grade(null);
+      prepare(null);
       arrange(null);
-      scene("song");
+      scene(entry === "trial" ? "trial" : "song");
       return;
     }
-    if (view === "song" && entry !== "song") {
-      scene(entry);
+    if (
+      view === "song" &&
+      entry !== "song" &&
+      entry !== "resume" &&
+      entry !== "trial"
+    ) {
+      scene(entry === "intro" ? "play" : entry);
       return;
     }
     if (entry === "boss" && view !== "boss") {
@@ -1006,8 +1325,10 @@ export function PathLab({
   return (
     <div className="pathpage lp3" ref={scroll}>
       <div className="plab">
-        {view === "song" ? (
+        {view === "song" || view === "trial" ? (
           <LabSong
+            trial={view === "trial"}
+            owner={owner}
             id={id}
             lang={lang}
             bpm={rec.bpm}
@@ -1022,6 +1343,8 @@ export function PathLab({
               )
                 return;
               paid.current = selection.songId;
+              practiceOnly.current = false;
+              prepare(null);
               arrange(selection);
               scene("play");
             }}
@@ -1036,13 +1359,12 @@ export function PathLab({
               {!gameTitle &&
               !boss &&
               view !== "boss" &&
+              !quizRequired &&
+              !intro &&
               !song &&
               !result &&
               !focus ? (
-                <button
-                  aria-label={w[0]}
-                  onClick={() => scene(game ? "play" : "game")}
-                >
+                <button aria-label={w[0]} onClick={toggleGame}>
                   <Gamepad2 size={20} />
                 </button>
               ) : (
@@ -1051,42 +1373,70 @@ export function PathLab({
             </header>
             {view === "boss" ? (
               <Boss topics={topics} data={data} w={w} begin={begin} />
-            ) : view === "theory" ? (
+            ) : quizRequired ? (
               <Quiz
+                key={id}
+                allow={allow}
                 topic={topic}
                 topics={topics}
                 lang={lang}
                 w={w}
                 onLesson={onLesson}
                 onAnswer={(m, first) => {
+                  if (!allow()) return;
+                  prepare(null);
                   answer(first);
                   lower(m);
                   transpose(false);
-                  scene(boss ? "game" : "play");
+                  scene(boss || game ? "game" : "play");
                 }}
               />
             ) : result ? (
               <Result
+                c={by(coachCopy, lang).split("|")}
                 result={result}
                 w={w}
                 focus={() => {
                   loop(result);
                   grade(null);
                 }}
-                retry={() => grade(null)}
-                next={() => begin(topics[topics.indexOf(topic) + 1], true)}
+                retry={() => {
+                  if (result.intro) scene("play");
+                  else if (result.quizRetry) answer(null);
+                  grade(null);
+                }}
+                adapt={(settings) => {
+                  prepare({
+                    ...settings,
+                    bpm: result.progress?.bpm || result.bpm,
+                  });
+                  grade(null);
+                }}
+                toggleGame={toggleGame}
+                toSong={toSong}
+                next={() =>
+                  result.intro
+                    ? grade(null)
+                    : begin(topics[topics.indexOf(topic) + 1], true)
+                }
                 lesson={() => onLesson(id)}
               />
             ) : (
               <Trainer
                 key={[id, hand, variant, view, !!focus].join("-")}
                 study={lesson}
+                checkpoint={checkpoint}
+                saveCursor={saveCursor}
+                saved={focus ? null : saved}
+                intro={intro}
                 w={w}
                 kind={gameTitle ? id : null}
                 allow={allow}
                 lang={lang}
                 startMode={
-                  (view === "memory" || (gameTitle && id === "interval")) &&
+                  (view === "memory" ||
+                    song?.transfer ||
+                    (gameTitle && id === "interval")) &&
                   !focus
                     ? "memory"
                     : "play"
@@ -1095,16 +1445,21 @@ export function PathLab({
                 game={game && !focus}
                 focus={focus}
                 done={finish}
-                changeKey={() => transpose(!variant)}
-                changeHand={() =>
-                  switchHand(hand === "right" ? "left" : "right")
-                }
-                leaveFocus={() => loop(null)}
-                toLesson={() => onLesson(id)}
-                toSong={() => {
-                  arrange(null);
-                  scene("song");
+                changeKey={(settings) => {
+                  prepare(settings);
+                  transpose(!variant);
                 }}
+                changeHand={(settings) => {
+                  prepare(settings);
+                  switchHand(hand === "right" ? "left" : "right");
+                }}
+                leaveFocus={() => loop(null)}
+                toLesson={() => {
+                  checkpoint.current?.();
+                  onLesson(id);
+                }}
+                toQuiz={() => scene("theory")}
+                toSong={toSong}
               />
             )}
           </>
