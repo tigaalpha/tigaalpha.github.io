@@ -3,7 +3,17 @@ import { SONGS } from "./songs-data";
 import { songPlayable } from "./play-along-progress";
 import { by } from "./lang-extra";
 import { LabStaff } from "./LabPiano";
-import { bridges, hands, lessonBars, phrase } from "./lab-song-data";
+import { Library } from "lucide-react";
+import { readLab, saveLab } from "./path-lab";
+import {
+  bridges,
+  hands,
+  lessonBars,
+  phrase,
+  focusSteps,
+  excerpt,
+  freshWindow,
+} from "./lab-song-data";
 import "./lab-song.css";
 
 const words = {
@@ -32,49 +42,153 @@ const cues = {
   ar: "تحرّك بالتدرج|الخامسة C → G|ابحث عن C E G|اسمع F وB في G7|الباص C F G|نغمة D فوق C|اعزف التآلف معًا|الباص E في C/E|مدّ الباص|غنّ الجملة المكررة|ما اللحن اللافت؟|عدّوا معًا|غنّ مع صديق|لاحظ التغيير|اعزف برفق",
   de: "Schritt für Schritt|Quinte C → G|Finde C E G|F und H in G7|Bass C F G|D über C|Akkord gleichzeitig|Bass E in C/E|Halte den Bass|Singe die Wiederholung|Finde den Ohrwurm|Zählt zusammen|Singt zu zweit|Was ändert sich?|Spiele leise",
 };
+const extra = {
+  en: "Study|Memory test|Study the score, then play without hints.|Skill|Try with the recommended hand|Show four bars",
+  th: "ฝึกท่อนนี้|ทดสอบความจำ|ดูโน้ตให้พร้อม แล้วเล่นเองโดยไม่มีคำใบ้|จุดฝึก|ลองใช้มือที่แนะนำ|ดูสี่ห้อง",
+  zh: "练习片段|记忆测试|看好乐谱，再无提示演奏。|重点|试用推荐的手|显示四小节",
+  ja: "練習|暗譜テスト|楽譜を確認し、ヒントなしで弾こう。|ポイント|おすすめの手を使う|4小節を見る",
+  ko: "연습|기억 테스트|악보를 익힌 뒤 힌트 없이 연주해요.|핵심|추천 손으로 시도|네 마디 보기",
+  ru: "Разучить|Наизусть|Изучи ноты и сыграй без подсказок.|Акцент|Сыграть указанной рукой|Четыре такта",
+  hi: "अभ्यास|याद से|स्वर देखें, फिर बिना संकेत के बजाएँ।|कौशल|सुझाए गए हाथ से बजाएँ|चार बार देखें",
+  es: "Practicar|De memoria|Estudia la partitura y toca sin pistas.|Enfoque|Usar la mano sugerida|Ver cuatro compases",
+  fr: "Étudier|De mémoire|Lis la partition, puis joue sans aide.|À travailler|Essayer la main proposée|Voir quatre mesures",
+  ar: "تدرّب|اختبار الذاكرة|اقرأ النوتة ثم اعزف دون تلميحات.|التركيز|جرّب اليد المقترحة|أربع موازير",
+  de: "Üben|Auswendig|Schau dir die Noten an und spiele ohne Hilfe.|Fokus|Empfohlene Hand nutzen|Vier Takte",
+};
+function playable(id, level) {
+  return [...new Set(bridges[id]?.slice(0, 2) || [])]
+    .map((s) => SONGS.find((x) => x.id === s))
+    .filter((s) => s && !s.maxOnly && songPlayable(s, level, ""));
+}
+
+// Rebuild from the local score instead of trusting saved notes or timing.
+export function restoreSong(id, level, resume) {
+  if (!resume || !bridges[id]) return null;
+  const { songId, difficulty, firstBar, endBar, bpm, transfer } = resume;
+  const song = playable(id, level).find((s) => s.id === songId);
+  if (
+    !song ||
+    !Number.isInteger(difficulty) ||
+    !hands[difficulty] ||
+    !Number.isInteger(firstBar) ||
+    !Number.isInteger(endBar) ||
+    firstBar < 0 ||
+    endBar <= firstBar ||
+    !Number.isFinite(bpm) ||
+    bpm < 45 ||
+    bpm > 132
+  )
+    return null;
+  const bars = lessonBars(id, song, difficulty);
+  if (endBar > bars.length) return null;
+  const part = phrase(bars, firstBar, endBar);
+  const focus = focusSteps(id, part);
+  const rec = excerpt(id);
+  if (
+    transfer &&
+    (difficulty !== rec.difficulty ||
+      endBar - firstBar !== rec.endBar - rec.firstBar ||
+      !focus.length)
+  )
+    return null;
+  return {
+    ...part,
+    title: song.en,
+    songId,
+    hand: hands[difficulty],
+    bpm,
+    firstBar,
+    endBar,
+    transfer: transfer === true,
+    focusSteps: focus,
+    resume: {
+      songId,
+      difficulty,
+      firstBar,
+      endBar,
+      bpm,
+      transfer: transfer === true,
+    },
+  };
+}
+export function availableTrial(id, level, rounds) {
+  for (const song of playable(id, level)) {
+    const section = freshWindow(id, song, rounds);
+    if (section)
+      return restoreSong(id, level, { ...section, songId: song.id, bpm: 72 });
+  }
+  return null;
+}
+
 export function LabSong({
   id,
   lang,
   bpm,
   level = 1,
+  owner,
+  trial = false,
   onStart,
   onClose,
   onLibrary,
 }) {
   const w = by(words, lang).split("|");
-  const [first, alt, hint] = bridges[id] || bridges["why-music"];
-  const [difficulty, pick] = useState(0);
-  const [page, turn] = useState(0);
-  const [measure, zoom] = useState<number | null>(null);
-  const [tempo, speed] = useState(Math.min(132, Math.max(45, bpm || 72)));
-  const song = [first, alt]
-    .map((s) => SONGS.find((x) => x.id === s))
-    .find((s) => s && !s.maxOnly && songPlayable(s, level, ""));
-  if (!song)
-    return (
-      <button type="button" onClick={onClose}>
-        ← {w[11]}
-      </button>
-    );
-  const title = song.en;
+  const x = by(extra, lang).split("|");
+  const [lab] = useState(() => readLab(owner));
+  const [test] = useState(() => availableTrial(id, level, lab.rounds));
+  const [song] = playable(id, level);
+  const preferred = excerpt(id);
+  const saved =
+    lab.songChoice?.id === id ? restoreSong(id, level, lab.songChoice) : null;
+  const [range, setRange] = useState(() =>
+    trial && test
+      ? test.resume
+      : saved?.resume || {
+          ...preferred,
+          songId: song?.id,
+          bpm: Math.min(132, Math.max(45, bpm || 72)),
+        }
+  );
+  const selection = restoreSong(id, level, range);
+  if (!selection) return <button onClick={onClose}>← {w[11]}</button>;
+  const { firstBar, endBar, difficulty, bpm: tempo, transfer } = range;
+  const piece = SONGS.find((s) => s.id === range.songId);
+  const title = by(piece, lang);
   const composer =
     { ode: "Beethoven", mary: "Lowell Mason", jingle: "J. L. Pierpont" }[
-      song.id
+      piece.id
     ] || w[12];
-  const hand = hands[difficulty];
-  const bars = lessonBars(id, song, difficulty);
-  const base = Math.min(bars.length - 4, page * 4);
-  const firstBar = measure ?? base;
-  const end = measure == null ? base + 4 : measure + 1;
-  const selection = phrase(bars, firstBar, end);
-  function play(full) {
-    onStart({
-      ...(full ? phrase(bars) : selection),
-      songId: song.id,
-      title,
-      hand,
-      bpm: tempo,
+  const length = lessonBars(id, piece, difficulty).length;
+  const base = Math.min(length - 4, Math.floor(firstBar / 4) * 4);
+  const isExample =
+    !transfer &&
+    song?.id === piece.id &&
+    firstBar === preferred.firstBar &&
+    endBar === preferred.endBar &&
+    difficulty === preferred.difficulty;
+  function guide() {
+    setRange({ ...preferred, songId: song.id, bpm: tempo });
+  }
+  function chooseBar(start, count) {
+    setRange({
+      ...range,
+      transfer: false,
+      firstBar: start,
+      endBar: start + count,
     });
+  }
+  function play(full) {
+    const selected = full
+      ? restoreSong(id, level, {
+          ...range,
+          transfer: false,
+          firstBar: 0,
+          endBar: length,
+        })
+      : selection;
+    if (!selected) return;
+    if (!selected.transfer && owner)
+      saveLab(owner, { songChoice: { id, ...selected.resume } });
+    onStart(selected);
   }
   return (
     <div className="lsong">
@@ -86,92 +200,152 @@ export function LabSong({
         <button
           aria-label={w[10]}
           title={w[10]}
-          onClick={() => onLibrary("study:" + title)}
+          disabled={!onLibrary}
+          onClick={() => onLibrary("study:" + selection.title)}
         >
-          <svg
-            viewBox="0 0 24 24"
-            height="22"
-            width="22"
-            aria-hidden="true"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M3 5h9M3 10h6M3 15h4M16 17V4l5 2v3l-5-2" />
-            <ellipse cx="12.5" cy="17.5" rx="3.5" ry="2.5" />
-          </svg>
+          <Library size={21} />
         </button>
       </div>
-      <div className="lab-art art-piano" aria-hidden="true" />
       <div className="lsong-info">
-        <h2 dir="ltr">{title}</h2>
+        <h2>
+          <bdi>{title}</bdi>
+        </h2>
         <div>
           {composer} · <bdi>C Major</bdi>
         </div>
-        <b>♫ {by(cues, lang).split("|")[hint]}</b>
-      </div>
-      <div className="lsong-pick">
-        {w.slice(1, 4).map((l, i) => (
-          <button
-            key={i}
-            aria-pressed={difficulty === i}
-            onClick={() => pick(i)}
-          >
-            {l}
+        {transfer ? (
+          <b>{x[2]}</b>
+        ) : selection.focusSteps.length ? (
+          <b>♫ {by(cues, lang).split("|")[bridges[id][2]]}</b>
+        ) : (
+          <button onClick={guide}>
+            {x[4]} · {w[4 + preferred.difficulty]}
           </button>
-        ))}
+        )}
       </div>
-      <div className="lsong-notes">
-        <div className="lsong-range" dir="ltr">
+      <div className="lv-row">
+        <button aria-pressed={isExample} onClick={guide}>
+          {x[0]} ·{" "}
+          <bdi>
+            {preferred.firstBar + 1}–{preferred.endBar}
+          </bdi>
+        </button>
+        {test && (
           <button
-            aria-label={w[7] + " " + (base - 3)}
-            disabled={base === 0}
-            onClick={() => {
-              turn(page - 1);
-              zoom(null);
-            }}
+            aria-pressed={transfer}
+            onClick={() => setRange({ ...test.resume, bpm: tempo })}
           >
-            ‹
-          </button>
-          <button onClick={() => zoom(null)} aria-pressed={measure == null}>
-            {w[7]}{" "}
+            {x[1]} ·{" "}
             <bdi>
-              {base + 1}–{base + 4}
+              {test.firstBar + 1}–{test.endBar}
             </bdi>
           </button>
-          <button
-            aria-label={w[7] + " " + (base + 5)}
-            disabled={base + 4 >= bars.length}
-            onClick={() => {
-              turn(page + 1);
-              zoom(null);
-            }}
-          >
-            ›
-          </button>
-        </div>
-        <div dir="ltr">
-          <LabStaff
-            steps={selection.steps}
-            beats={selection.beats}
-            index={0}
-            hand={hand}
-          />
-        </div>
-        <div className="lsong-chips" dir="ltr">
-          {[0, 1, 2, 3].map((i) => (
+        )}
+      </div>
+      {!transfer && (
+        <div className="lsong-pick">
+          {w.slice(1, 4).map((l, i) => (
             <button
               key={i}
-              aria-label={w[7] + " " + (base + i + 1)}
-              aria-pressed={measure === base + i}
-              onClick={() => zoom(measure === base + i ? null : base + i)}
+              aria-pressed={difficulty === i}
+              onClick={() => setRange({ ...range, difficulty: i })}
             >
-              {base + i + 1}
+              {l}
             </button>
           ))}
         </div>
+      )}
+      <div className="lsong-notes">
+        <div className="lsong-range" dir="ltr">
+          {!transfer && (
+            <button
+              aria-label={w[7] + " " + Math.max(1, base - 3)}
+              disabled={base === 0}
+              onClick={() => chooseBar(Math.max(0, base - 4), 4)}
+            >
+              ‹
+            </button>
+          )}
+          <b>
+            {w[7]}{" "}
+            <bdi>
+              {firstBar + 1}
+              {endBar > firstBar + 1 ? "–" + endBar : ""}
+            </bdi>
+          </b>
+          {!transfer && (
+            <button
+              aria-label={w[7] + " " + (base + 5)}
+              disabled={base + 4 >= length}
+              onClick={() => chooseBar(Math.min(length - 4, base + 4), 4)}
+            >
+              ›
+            </button>
+          )}
+        </div>
+        <div dir="ltr">
+          {transfer ? (
+            // Show all measures before a first attempt, including the last
+            // notes that would be clipped by the staff's eight-note window.
+            Array.from(
+              { length: Math.ceil(selection.steps.length / 8) },
+              (_, i) => (
+                <LabStaff
+                  key={i}
+                  steps={selection.steps.slice(i * 8, i * 8 + 8)}
+                  beats={selection.beats.slice(i * 8, i * 8 + 8)}
+                  index={-1}
+                  hand={selection.hand}
+                />
+              )
+            )
+          ) : (
+            <LabStaff
+              steps={selection.steps}
+              beats={selection.beats}
+              index={selection.focusSteps[0] || 0}
+              hand={selection.hand}
+            />
+          )}
+          {!transfer && (
+            <div className="lsong-score" aria-label={x[3]}>
+              {selection.steps.map((group, i) => (
+                <span
+                  key={i}
+                  className={
+                    !transfer && selection.focusSteps.includes(i)
+                      ? "lsong-focus"
+                      : ""
+                  }
+                >
+                  {group.map((n) => n.slice(0, -1)).join("+")}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        {!transfer && (
+          <div className="lsong-chips" dir="ltr">
+            {[0, 1, 2, 3].map((i) => (
+              <button
+                key={i}
+                aria-label={w[7] + " " + (base + i + 1)}
+                aria-pressed={firstBar === base + i && endBar === firstBar + 1}
+                onClick={() => chooseBar(base + i, 1)}
+              >
+                {base + i + 1}
+              </button>
+            ))}
+            <button
+              title={x[5]}
+              aria-label={x[5]}
+              aria-pressed={firstBar === base && endBar === base + 4}
+              onClick={() => chooseBar(base, 4)}
+            >
+              {base + 1}–{base + 4}
+            </button>
+          </div>
+        )}
       </div>
       <div className="lsong-tempo">
         <b>{w[4 + difficulty]}</b>
@@ -179,7 +353,7 @@ export function LabSong({
           <button
             aria-label="− BPM"
             disabled={tempo <= 45}
-            onClick={() => speed(Math.max(45, tempo - 1))}
+            onClick={() => setRange({ ...range, bpm: Math.max(45, tempo - 1) })}
           >
             −
           </button>
@@ -187,15 +361,19 @@ export function LabSong({
           <button
             aria-label="+ BPM"
             disabled={tempo >= 132}
-            onClick={() => speed(Math.min(132, tempo + 1))}
+            onClick={() =>
+              setRange({ ...range, bpm: Math.min(132, tempo + 1) })
+            }
           >
             +
           </button>
         </div>
       </div>
       <div className="lsong-actions">
-        <button onClick={() => play(false)}>▷ {w[8]}</button>
-        <button onClick={() => play(true)}>▷ {w[9]}</button>
+        <button className="lv-main" onClick={() => play(false)}>
+          ▷ {transfer ? x[1] : w[8]}
+        </button>
+        {!transfer && <button onClick={() => play(true)}>▷ {w[9]}</button>}
       </div>
     </div>
   );

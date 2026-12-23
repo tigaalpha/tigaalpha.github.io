@@ -28,9 +28,34 @@
 .lsong-notes .lab-staff {
   margin-block: 7px;
 }
-.lsong-tempo {
+.lsong-score {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 4px;
+  margin: 0 0 10px;
+  font-size: 12px;
+}
+.lsong-score span {
+  min-width: 16px;
+  padding: 2px 4px;
+  border-radius: 6px;
+}
+.lsong-score .lsong-focus {
+  font-weight: bold;
+  background: #b94427;
+  color: white;
+}
+.lsong .lsong-range > b {
+  flex: 1;
+}
+.lsong .lsong-tempo,
+.lsong .lsong-actions {
   flex-wrap: wrap;
 }
-.lsong .art-piano {
-  height: clamp(120px, 22dvh, 240px);
+.lsong .lsong-chips button:not(.lp-key),
+.lsong .lsong-pick button:not(.lp-key) {
+  padding-inline: 5px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
