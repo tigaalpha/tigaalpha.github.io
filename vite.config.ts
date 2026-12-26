@@ -49,6 +49,14 @@ export default defineConfig({
     rollupOptions: {
       input: resolve(__dirname, "index.template.html"),
       external: ["@capacitor-community/text-to-speech"],
+      output: {
+        // Stable libraries can stay in a returning learner's cache across OTA
+        // releases. Leave features and the teaching engine on their lazy routes.
+        manualChunks(id) {
+          if (/\/node_modules\/(react|react-dom|scheduler)\//.test(id)) return "ui-runtime";
+          if (id.includes("/node_modules/@supabase/")) return "account-runtime";
+        },
+      },
     },
   },
 });
