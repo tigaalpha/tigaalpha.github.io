@@ -2316,7 +2316,7 @@ export function detectSongKey(song) {
    left out when the melody has a note a semitone either side of it. The last chord of the song stays a triad. A chord with a
    seventh has four entries in `pcs` (root, third, fifth, seventh); everything that reads the first three is unaffected. */
 export function songChordBars(song, pickup = 0, opts: any = {}) {
-  const timeSig = SONG_TIMESIG[song.id] || "4/4";
+  const timeSig = song.meter || SONG_TIMESIG[song.id] || "4/4";
   const beatsPerBar = parseInt(String(timeSig).split("/")[0], 10) || 4;
   const key = detectSongKey(song);
   const scaleSteps = key.minor ? SCALE_DEF["natural minor"] : SCALE_DEF.major;
@@ -2439,7 +2439,7 @@ export function expandSong(song, opts) {
   const handArg = typeof opts === "string" ? opts : (opts && opts.hand) || "right";
   const handMode = handArg === "left" ? "left" : handArg === "both" ? "both" : "right";
   const spb = 60 / song.bpm; // seconds per beat
-  const timeSig = SONG_TIMESIG[song.id] || "4/4";
+  const timeSig = song.meter || SONG_TIMESIG[song.id] || "4/4";
   const beatsPerBar = parseInt(String(timeSig).split("/")[0], 10) || 4;
   const pickup = pickupBeatsOf(song.seq, beatsPerBar);
   let beat = 0;
@@ -3556,7 +3556,7 @@ export const PlayAlongStaff = memo(function PlayAlongStaff({ notes, startBeat = 
   }, [H]);
 
   const list = (notes || []).filter(Boolean).slice(0, 96); // the drawn window is a bar wider than the visible one (margin)
-  const timeSig = (songMeta && SONG_TIMESIG[songMeta.id]) || "4/4";
+  const timeSig = (songMeta && (songMeta.meter || SONG_TIMESIG[songMeta.id])) || "4/4";
   const beatsPerBar = parseInt(String(timeSig).split("/")[0], 10) || 4;
   const sigDenom = parseInt(String(timeSig).split("/")[1], 10) || 4;
   // The song's own pickup (anacrusis), recomputed from the same sequence and

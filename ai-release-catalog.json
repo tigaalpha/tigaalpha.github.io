@@ -1,5 +1,5 @@
 {
-  "updated": "2026-12-23",
+  "updated": "2026-12-26",
   "models": [
     {
       "id": "openai/gpt-6.3-astra",
@@ -113,9 +113,9 @@
   "news": [
     "https://openai.com/index/introducing-gpt-6-2-astra-sol",
     "https://openai.com/index/introducing-gpt-6-1-terra",
-    "https://openai.com/index/gpt-6-1-sol-coderabbit-code-security",
     "https://openai.com/index/gpt-6-for-everyone",
     "https://openai.com/index/introducing-gpt-6-1-sol",
-    "https://openai.com/index/introducing-gpt-6-sol-and-luna"
+    "https://openai.com/index/introducing-gpt-6-sol-and-luna",
+    "https://openai.com/index/gpt-6-astra-next-generation-work"
   ]
 }

@@ -667,13 +667,13 @@ import { guideWords } from "./path-guide-copy";
 import { coachCopy } from "./lab-coach";
 import { availableTrial } from "./LabSong";
 import "./path-guide.css";
-import { StudioHub, StudioSession, useStudioPlan } from "./StudioHub";
+import { StudioHub, StudioSession, StudioAgenda, useStudioPlan } from "./StudioHub";
 import { StudioComposer } from "./StudioComposer";
 import { useStudioGoals, useGoalResult, GoalDialog, ExamDialog } from "./StudioGoals";
 import { validMelody, keyLabel as compositionKey, keyboardOf } from "./studio-repertoire";
 import { detectSongKey as validateStudioKey } from "./music-engine";
 import { studioWords } from "./studio-words";
-import { duetPart } from "./studio-guide";
+import { duetPart, firstAttempts } from "./studio-guide";
 import { readStudioPlay } from "./play-along-recovery";
 function labTopics(lang) {
   const acc = pathAccMap(), done = pathDoneSet();
@@ -1406,7 +1406,7 @@ function dxLine(s, lang) {
   return f ? xl(lang, f(...nums)) : "";
 }
 
-const TodayPage = memo(function TodayPage({ lang, exp, homework, onLearn, onRead, onSong, onReward, onBack, onNavigate, onReviewStage }) {
+const TodayPage = memo(function TodayPage({ lang, owner, exp, homework, onLearn, onRead, onSong, onReward, onBack, onNavigate, onReviewStage }) {
   const T = by(TODAY_TAGS, lang);
   const [, setTick] = useState(0);
   const [gpSheet, setGpSheet] = useState(false);
@@ -1444,6 +1444,7 @@ const TodayPage = memo(function TodayPage({ lang, exp, homework, onLearn, onRead
         <div className="v12title">📅 {T.title}</div>
         <div className="v12sub">{T.sub}</div>
       </div>
+      <StudioAgenda {...{lang,owner,onNavigate}} topics={labTopics(lang)} level={levelInfo(exp).level} />
       <div className="v12card">
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
           <span style={{ fontSize: "11px", color: "var(--muted)", fontFamily: "var(--f-num, monospace)" }}>{T.progress}</span>
@@ -2998,7 +2999,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
   }
   return (
     <div className="pathpage st-page">
-      <StudioHub {...{lang,owner,level,hub,topics,goalToday,onPlay,latest}}
+      <StudioHub {...{lang,owner,level,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
        key={owner} entitled={isMax} song={lastSong} log={readActLog()}
        onQuickSongs={()=>setQuickOpen(true)} onSongs={()=>onSongs()} cards={[...cards,...maxCards]} />
       {/* B3: Quick 3-min Modal */}
@@ -3256,9 +3257,11 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
 
       {/* C5: Family Battle — song picker */}
       {battlePickOpen && !battleData && (
-        <div className="practiceov" onClick={() => setBattlePickOpen(false)}>
-          <div className="practiceov-box" style={{ maxWidth: 380 }} onClick={e => e.stopPropagation()}>
-            <div className="practicetitle">⚔️ {T("Family Battle", "Family Battle", "家庭对战")}</div>
+        <div className="modal-ov" onClick={() => setBattlePickOpen(false)}>
+          <div className="modal-box rep-box" role="dialog" aria-modal="true" aria-labelledby="st-family-title" onClick={e => e.stopPropagation()}>
+            <div className="modal-hdr"><span id="st-family-title">⚔️ {T("Family Battle", "Family Battle", "家庭对战")}</span>
+              <button className="modal-x" aria-label={lc.close} onClick={() => setBattlePickOpen(false)}>✕</button>
+            </div>
             <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
               <div className="st-opts">{[false,true].map(t=><button key={String(t)} aria-pressed={cooperate===t} onClick={()=>team(t)}>{t?st[10]:"VS"}</button>)}</div>
               {cooperate?<><div>{st[28]} · {st[26]} ≥ 80%</div>
@@ -3272,7 +3275,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
                 </button>
               ))}
             </div>
-            <button className="practicex" onClick={() => setBattlePickOpen(false)}>×</button>
+
           </div>
         </div>
       )}
@@ -14184,7 +14187,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           onReward={(xp, c) => rewardStudio(xp, c)} />
       )}
       {page === "today" && (
-        <TodayPage lang={lang} exp={(profile && profile.exp) || 0} homework={homework}
+        <TodayPage lang={lang} owner={uid||"guest"} exp={(profile && profile.exp) || 0} homework={homework}
           onLearn={learnTopic} onRead={readChapter} onSong={chooseSong} onNavigate={handleCoachNavigate}
           onReviewStage={reviewStage}
           onReward={(xp, c) => rewardStudio(xp, c)}
@@ -14533,6 +14536,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <button className="cbtn" onClick={() => { if (!aiModalLoading) setAiModalOpen(false); }}>{lc.close}</button>
             </div>
             <div className="setbody" style={{ padding: "12px 16px" }}>
+              {!aiModalLoading && <StudioAgenda week={aiModalType==="plan"} lang={lang} owner={uid||"guest"} topics={labTopics(lang)} level={levelInfo(profile?.exp||0).level}
+                onNavigate={(action,id)=>{setAiModalOpen(false);handleCoachNavigate(action,id)}} />}
               {!aiModalText && !aiModalLoading && (
                 <button className="songbtn go" style={{ width: "100%", marginTop: 8 }}
                   onClick={async () => {
@@ -14545,7 +14550,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                     // report used to run on a thinner, separate context (streak/week-accuracy/
                     // top-3 struggles only) that never saw the scores shown on the Daily Mentor
                     // page itself.
-                    const ctx = `${coachStatsToText(computeCoachStats(profile, lang))} Mastered: ${mastered || "none"}.`;
+                    const history=readLab(uid||"guest");
+                    const week=firstAttempts(history.rounds,7,Date.now());
+                    const ctx = `${coachStatsToText(computeCoachStats(profile, lang))} Mastered: ${mastered || "none"}. Studio target ${history.minutes||5} min/day. Last 7 days: ${week.count} full runs, ${week.memory} from memory, ${week.applied}/${week.transfer} transfer passes. No attempts means no evidence.`;
                     const prompt = aiModalType === "report"
                       ? (lang === "th"
                         ? `คุณเป็นครูสอนเปียโน AI ที่เป็นกันเอง เขียนรายงานพัฒนาการเปียโนรายสัปดาห์ที่อบอุ่นและให้กำลังใจ (ประมาณ 150-200 คำ) โดยอิงจากข้อมูลนี้: ${ctx} เขียนเป็นภาษาไทย`
@@ -14634,7 +14641,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <div className="sethdr"><span>👨‍👩‍👧 {lc.pdTitle}</span><button className="cbtn" onClick={() => setParentOpen(false)}>{lc.close}</button></div>
               <div className="setbody">
                 <div className="pd-head">{li.tier.icon} <b>{nm}</b> · {lc.profLevelWord} {li.level} · {tr(li.tier, lang)}</div>
-                <LabReport lang={lang} onPractice={()=>{setParentOpen(false);setPage("studio");setStudioView("menu")}} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
+                <LabReport lang={lang} onPractice={pick=>{setParentOpen(false);if(pick)handleCoachNavigate(pick.view==="play"?"lab_start":"lab_"+pick.view,pick.id);else {setPage("studio");setStudioView("menu")}}} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
                 <div className="pd-stats">
                   <div className="pd-stat"><div className="pd-num">{st.count || 0}🔥</div><div className="pd-lbl">{lc.dhStreak}</div></div>
                   <div className="pd-stat"><div className="pd-num">{sess}</div><div className="pd-lbl">{lc.pdSessions}</div></div>

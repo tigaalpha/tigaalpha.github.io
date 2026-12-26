@@ -439,7 +439,7 @@ export function LabReport({ lang, log = [], owner, topics, onPractice=null, acti
       <div className="guide-family">
         <b>{studioWords(lang)[20]} · {counts.count}</b>
         <p>{gw.guided} {counts.guided} · {gw.recall} {counts.memory} · {gw.applied} {counts.applied}/{counts.transfer}</p>
-        {onPractice&&<button className="st-primary" onClick={onPractice}>▶ {actionTitle||weak?.title||gw.intro}</button>}
+        {onPractice&&<button className="st-primary" onClick={()=>onPractice(guide.pick)}>▶ {actionTitle||weak?.title||gw.intro}</button>}
       </div>
       <Radar current={current.scores} previous={previous.scores} words={t} />
       <div className="li-list">
