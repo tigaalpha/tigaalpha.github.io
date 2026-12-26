@@ -1447,3 +1447,7 @@ See data/blog-translation/progress.md. The 10 stale English bodies were fixed (b
 StudioHub groups 20 destinations under Practice. The landing tab is still Path. The agenda shares learningGuide with Path and Mentor. Time is counted by Trainer while the window is visible. Direct song resume uses a separate owner-bound cursor. Focus runs, practice-only scores and the two duet parts do not qualify for the full-song leaderboard. Goal/calendar evidence uses verifiedRun, separate from an editable checklist. The hand check is an optional camera exercise with a self-guided alternative. When editing Family Battle keep the picker inside a modal, since practiceov is a full-height piano layout and the app header would overlap its controls.
 
 Run node scripts/verify-studio.mjs and see docs/studio-ai-updates.md for the scheduled catalogue and optional paired model check. No new database schema or Edge Function. There is no automatic production model change, student-data export or paid job in the scheduled run.
+
+## 2026-12-27 • Learning Path card interaction
+
+Every lesson tile is a single button. The orange Play area and the title open the same in-grid type, key or reading choices. Guided practice and exact resume are available in that panel. Opening the selector alone does not start a lesson or consume a guest use. The four practice cards retain their separate Play Along and progression routes. Spacing is scoped to .path-v3. Keep the controls aligned on mobile and let long translations wrap.
