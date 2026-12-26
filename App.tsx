@@ -668,7 +668,7 @@ import { coachCopy } from "./lab-coach";
 import { availableTrial } from "./LabSong";
 import "./path-guide.css";
 import { StudioHub, StudioSession, StudioAgenda, useStudioPlan } from "./StudioHub";
-import { StudioComposer } from "./StudioComposer";
+const StudioComposer = lazy(() => import("./StudioComposer").then(m => ({default:m.StudioComposer})));
 import { useStudioGoals, useGoalResult, GoalDialog, ExamDialog } from "./StudioGoals";
 import { validMelody, keyLabel as compositionKey, keyboardOf } from "./studio-repertoire";
 import { detectSongKey as validateStudioKey } from "./music-engine";
@@ -1648,7 +1648,8 @@ function ladderTimeFor(streak) { return Math.max(LADDER_TIME_MIN, LADDER_TIME_ST
 function ladderBestScore() { try { return +(localStorage.getItem("tg_eargym_ladder") || 0); } catch (e) { return 0; } }
 // Returns true only on a genuine improvement (a real new record), not a tie.
 function markLadderBest(streak) { try { if (streak > ladderBestScore()) { localStorage.setItem("tg_eargym_ladder", String(streak)); return true; } return false; } catch (e) { return false; } }
-import { EarTransfer, ReadingReview } from "./StudioTransfer";
+const EarTransfer = lazy(() => import("./StudioTransfer").then(m => ({default:m.EarTransfer})));
+const ReadingReview = lazy(() => import("./StudioTransfer").then(m => ({default:m.ReadingReview})));
 import { previousReading, readingFocus, saveReading } from "./studio-reading";
 const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab, onPlaySong, onStart = null }) {
   const T = by({
@@ -2006,7 +2007,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
         </div>
       </div>
 
-      {transfer ? <EarTransfer tab={transfer} lang={lang} songs={SONGS} onPlaySong={onPlaySong} onClose={()=>setTransfer(null)} /> : (ladderOn || ladderResult) ? (
+      {transfer ? <Suspense fallback={<progress aria-label={L[lang].navStudio}/>}><EarTransfer tab={transfer} lang={lang} songs={SONGS} onPlaySong={onPlaySong} onClose={()=>setTransfer(null)} /></Suspense> : (ladderOn || ladderResult) ? (
         <div className="v12card" style={{ textAlign: "center" }}>
           {ladderResult ? (
             <div style={{ padding: "10px 4px" }}>
@@ -2371,9 +2372,9 @@ const ReadingPage = memo(function ReadingPage({ lang, owner, onSight, onReward, 
         <div className="v12hero"><div className="v12title">🎼 {T.title}</div><div className="v12sub">{T.sub}</div></div>
         <div className="v12card" style={{textAlign:"center"}}>
           <strong>{pickT(lang,"ยังไม่รู้กุญแจเสียง? เริ่มที่นี่","New to clefs? Start here","不熟悉谱号？从这里开始")}</strong>
-          <ReadingReview lang={lang} lesson onStart={onStart} rows={history.length ? history : [
+          <Suspense fallback={<progress aria-label={L[lang].navStudio}/>}><ReadingReview lang={lang} lesson onStart={onStart} rows={history.length ? history : [
             {clef:"treble",pair:["G4","A4"]},{clef:"bass",pair:["F3","G3"]}
-          ]}/>
+          ]}/></Suspense>
           <button className="egopt" style={{padding:"9px 12px"}} onClick={onSight}>{pickT(lang,"อ่านคล่องแล้ว → อ่านแล้วเล่นทันที","Already reading? Try sight-reading","已经会读谱？开始视奏")} →</button>
         </div>
         {(() => {
@@ -2428,7 +2429,7 @@ const ReadingPage = memo(function ReadingPage({ lang, owner, onSight, onReward, 
                 : result.prevBest != null && <span style={{ marginLeft: 6 }}>({T.readBestLbl} {result.prevBest}s)</span>}
             </div>
           )}
-          <ReadingReview lang={lang} rows={result.rows} onStart={onStart}/>
+          <Suspense fallback={<progress aria-label={L[lang].navStudio}/>}><ReadingReview lang={lang} rows={result.rows} onStart={onStart}/></Suspense>
           <button className="tdgo" style={{ fontSize: "12px", padding: "12px 26px" }} onClick={() => startLevel(lvl)}>{T.again}</button>
           {/* Ties "learned to read notation" to "can read a real song" — the whole point of the course. */}
           {onPlaySong && result.recommendedSong && (
@@ -3163,8 +3164,8 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
         );
       })()}
 
-      {composeOpen&&<StudioComposer open={composeOpen} close={()=>setComposeOpen(false)} start={onComposeStart}
-        lang={lang} generate={composeGenerate} launch={s=>{setComposeOpen(false);onPlay(s)}}/>}
+      {composeOpen&&<Suspense fallback={<progress aria-label={L[lang].navStudio}/>}><StudioComposer open={composeOpen} close={()=>setComposeOpen(false)} start={onComposeStart}
+        lang={lang} generate={composeGenerate} launch={s=>{setComposeOpen(false);onPlay(s)}}/></Suspense>}
 
       {/* F3: Thai Music Corner Modal */}
       {thaiOpen && (
