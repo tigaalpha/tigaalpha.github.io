@@ -667,6 +667,14 @@ import { guideWords } from "./path-guide-copy";
 import { coachCopy } from "./lab-coach";
 import { availableTrial } from "./LabSong";
 import "./path-guide.css";
+import { StudioHub, StudioSession, StudioAgenda, useStudioPlan } from "./StudioHub";
+import { StudioComposer } from "./StudioComposer";
+import { useStudioGoals, useGoalResult, GoalDialog, ExamDialog } from "./StudioGoals";
+import { validMelody, keyLabel as compositionKey, keyboardOf } from "./studio-repertoire";
+import { detectSongKey as validateStudioKey } from "./music-engine";
+import { studioWords } from "./studio-words";
+import { duetPart, firstAttempts } from "./studio-guide";
+import { readStudioPlay } from "./play-along-recovery";
 function labTopics(lang) {
   const acc = pathAccMap(), done = pathDoneSet();
   return PATHWAY.map(st => ({id:st.id, group:st.group, read:!!st.content, title:tr(st.title,lang), desc:tr(st.subtitle,lang), done:done.has(st.id), last:acc[st.id]?.last, lastAt:acc[st.id]?.lastAt, best:acc[st.id]?.best, due:acc[st.id]?.nextDue}));
@@ -1159,7 +1167,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
    so the page always reads as a real challenge list, even for a brand-new
    learner who hasn't unlocked anything yet.
 ════════════════════════════════════════════════════════════ */
-const ChallengingPage = memo(function ChallengingPage({ lang, onBoss, gainExp, earnCoins, userName = "", focusGroupId, onConsumeFocus, premium = false, onUpsell = null }) {
+const ChallengingPage = memo(function ChallengingPage({ lang, onPrepare, onBoss, gainExp, earnCoins, userName = "", focusGroupId, onConsumeFocus, premium = false, onUpsell = null }) {
   const lc = L[lang];
   const groups = by(PATH_GROUPS, lang);
   const pathDone = pathDoneSet();
@@ -1189,6 +1197,7 @@ const ChallengingPage = memo(function ChallengingPage({ lang, onBoss, gainExp, e
         const hasBoss = stages.some(s => !s.content);
         const doneCount = stages.filter(s => pathDone.has(s.id)).length;
         const ready = stages.length > 0 && doneCount >= stages.length;
+        const weakest=stages.filter(st=>!pathDone.has(st.id)).sort((a,b)=>(pathAccMap()[a.id]?.last??101)-(pathAccMap()[b.id]?.last??101))[0];
         return (
           <div id={"chal-" + g.id} key={g.id}>
             {ready ? (
@@ -1225,6 +1234,7 @@ const ChallengingPage = memo(function ChallengingPage({ lang, onBoss, gainExp, e
                 <div className="cert-body">
                   <div className="cert-title">{g.label}</div>
                   <div className="cert-sub">{lc.challengingLocked.replace("{n}", doneCount).replace("{t}", stages.length)}</div>
+                  {weakest && <button className="st-btn" onClick={()=>onPrepare(weakest)}>▶ {tr(weakest.title,lang)}</button>}
                 </div>
               </div>
             )}
@@ -1396,7 +1406,7 @@ function dxLine(s, lang) {
   return f ? xl(lang, f(...nums)) : "";
 }
 
-const TodayPage = memo(function TodayPage({ lang, exp, homework, onLearn, onRead, onSong, onReward, onBack, onNavigate, onReviewStage }) {
+const TodayPage = memo(function TodayPage({ lang, owner, exp, homework, onLearn, onRead, onSong, onReward, onBack, onNavigate, onReviewStage }) {
   const T = by(TODAY_TAGS, lang);
   const [, setTick] = useState(0);
   const [gpSheet, setGpSheet] = useState(false);
@@ -1434,6 +1444,7 @@ const TodayPage = memo(function TodayPage({ lang, exp, homework, onLearn, onRead
         <div className="v12title">📅 {T.title}</div>
         <div className="v12sub">{T.sub}</div>
       </div>
+      <StudioAgenda {...{lang,owner,onNavigate}} topics={labTopics(lang)} level={levelInfo(exp).level} />
       <div className="v12card">
         <div style={{ display: "flex", justifyContent: "space-between", marginBottom: "7px" }}>
           <span style={{ fontSize: "11px", color: "var(--muted)", fontFamily: "var(--f-num, monospace)" }}>{T.progress}</span>
@@ -1637,7 +1648,9 @@ function ladderTimeFor(streak) { return Math.max(LADDER_TIME_MIN, LADDER_TIME_ST
 function ladderBestScore() { try { return +(localStorage.getItem("tg_eargym_ladder") || 0); } catch (e) { return 0; } }
 // Returns true only on a genuine improvement (a real new record), not a tie.
 function markLadderBest(streak) { try { if (streak > ladderBestScore()) { localStorage.setItem("tg_eargym_ladder", String(streak)); return true; } return false; } catch (e) { return false; } }
-const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab, onStart = null }) {
+import { EarTransfer, ReadingReview } from "./StudioTransfer";
+import { previousReading, readingFocus, saveReading } from "./studio-reading";
+const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab, onPlaySong, onStart = null }) {
   const T = by({
     th: { title: "ยิมหู", sub: "ฝึกหูวันละนิด — ไม่ต้องมีเปียโนตรงหน้าก็ซ้อมได้", int: "ขั้นคู่", chord: "คอร์ด", echo: "เล่นตามทำนอง", melody: "จำทำนอง", cadenceTab: "คอร์ดนำ", q: "ข้อ", listenAgain: "🔊 ฟังอีกครั้ง", start: "เริ่มรอบใหม่ ▶", pickInt: "เสียงที่ได้ยินคือขั้นคู่อะไร?", pickChord: "คอร์ดที่ได้ยินคือชนิดไหน?", pickEcho: "แตะโน้ตตามลำดับที่ได้ยิน", pickMelody: "เพลงนี้ชื่ออะไร?", clear: "ล้าง", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", score: "คะแนน", best: "สถิติดีสุด", done: "จบรอบ!", again: "เล่นอีกรอบ ▶",
         refSong: "คล้ายเพลง", earLevel: "เลเวลหู", tapMode: "⌨️ แตะเลือก", pianoMode: "🎹 เล่นเปียโนจริง", listening: "🎤 กำลังฟัง... เล่นโน้ตนี้บนเปียโนได้เลย", listenReady: "🎹 พร้อมแล้ว — เล่นโน้ตที่เห็นบนเปียโน/MIDI ของคุณ", listenErr: "เข้าไมค์ไม่ได้ — ลองแตะเลือกแทน",
@@ -1650,6 +1663,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
         ladderTitle: "完美音感阶梯", ladderSub: "尽力往上爬 — 5条命，不限时间，想听几遍都行", ladderStart: "开始攀爬 ▶", ladderStreakLbl: "阶数", ladderBestLbl: "最高纪录", ladderGameOver: "游戏结束！", ladderNewBest: "🏆 新纪录！", ladderAgain: "再次攀爬 ▶" },
   }, lang);
   const [tab, setTab] = useState(initialTab || "int");
+  const [transfer, setTransfer] = useState(null);
   const [phase, setPhase] = useState("idle");   // idle | play | done
   const [idx, setIdx] = useState(0);
   const [score, setScore] = useState(0);
@@ -1829,7 +1843,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [micMode, tab, phase]);
   useEffect(() => () => stopPracticeListeners(), []); // belt-and-braces: release on unmount
-  useEffect(() => () => clearInterval(ladderTimerRef.current), []); // stop the ladder's countdown if the learner navigates away mid-climb
+  useEffect(() => () => { roundRef.current++; ladderOnRef.current = false; clearInterval(ladderTimerRef.current); }, []); // stop the ladder's countdown if the learner navigates away mid-climb
 
   function startRound() {
     if (onStart && !onStart()) return;   // a guest's free preview: one round is one use
@@ -1850,11 +1864,13 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     logPractice(acc, EG_ROUND);
     onReward(xp, Math.max(5, stars * 5) * accMult(acc), finalScore); // 3rd arg: weekly "Perfect" challenge count — see App.tsx's onReward wrapper
     jevEarRefresh(tab, finalScore, EG_ROUND); // Jev: re-score difficulty for the NEXT round (fire-and-forget)
-    setResult({ score: finalScore, stars, xp, coins: stars * 5 });
+    setResult({ score: finalScore, stars, xp, coins: Math.max(5, stars * 5) * accMult(acc), tune:cur?.isMelody && SONGS.find(s=>s.id===cur.answer && !s.maxOnly && !s.custom) });
     setPhase("done");
     playUi(stars >= 2 ? "levelup" : "click");
   }
   function answered(ok, answerLabel, pickedKey) {
+    if (fbRef.current) return;
+    fbRef.current = { ok };
     const ns = ok ? score + 1 : score;
     setScore(ns);
     setFb({ ok, answerLabel, pickedKey });
@@ -1963,6 +1979,10 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
     playUi(isNewBest ? "levelup" : "click");
   }
 
+  function trainByEar(kind) {
+    if (!onStart || onStart()) setTransfer(kind);
+  }
+  const playByEar = pickT(lang,"ฟังเทียบ → เล่นตอบ → เปลี่ยนคีย์","Compare → play back → change key","比较 → 模仿 → 换调");
   const best = earBest();
   const level = earLevelFor(best);
   // "melody" (Name That Tune) tab restored per the fun/value audit — reference-melody
@@ -1986,7 +2006,7 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
         </div>
       </div>
 
-      {(ladderOn || ladderResult) ? (
+      {transfer ? <EarTransfer tab={transfer} lang={lang} songs={SONGS} onPlaySong={onPlaySong} onClose={()=>setTransfer(null)} /> : (ladderOn || ladderResult) ? (
         <div className="v12card" style={{ textAlign: "center" }}>
           {ladderResult ? (
             <div style={{ padding: "10px 4px" }}>
@@ -2044,6 +2064,15 @@ const EarGymPage = memo(function EarGymPage({ lang, onReward, onBack, initialTab
           </div>
           {phase !== "play" && (
             <>
+              <div className="v12card" style={{textAlign:"center",marginBottom:12}}>
+                <button className="tdgo" style={{padding:"12px 16px",whiteSpace:"normal"}} onClick={()=>trainByEar(tab)}>
+                  ♫ {tabs.find(t=>t[0]===tab)?.[2]} · {playByEar}
+                </button>
+                <button className="egopt" style={{marginTop:8,padding:"9px 15px"}} onClick={()=>trainByEar("scale")}>
+                  {pickT(lang,"จากบันไดเสียงสู่เพลง","Scale to song","从音阶到歌曲")} · {by({th:"สองเสือ",en:"Frère Jacques",zh:"两只老虎"},lang)}
+                </button>
+                {result?.tune && <button className="egopt" style={{marginTop:8}} onClick={()=>onPlaySong(result.tune)}>▶ {by({th:result.tune.th,en:result.tune.en,zh:result.tune.zh},lang)}</button>}
+              </div>
               <div className="v12card" style={{ textAlign: "center", padding: "16px 14px", marginBottom: "12px", border: "1px solid var(--vio-ln)", background: "linear-gradient(135deg,rgba(167,139,250,.14),rgba(139,92,246,.04))" }}>
                 <div style={{ fontSize: "22px" }}>🪜</div>
                 <div style={{ fontFamily: "var(--f-app, sans-serif)", fontSize: "13px", fontWeight: 900, color: "var(--vio-ink)", margin: "4px 0 2px" }}>{T.ladderTitle}</div>
@@ -2157,17 +2186,17 @@ function markReadBestTime(levelN, secs) {
     return false;
   } catch (e) { return false; }
 }
-const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySong, onStart = null }) {
+const ReadingPage = memo(function ReadingPage({ lang, owner, onSight, onReward, onBack, onPlaySong, onStart = null }) {
   const T = by({
-    th: { title: "คอร์สอ่านโน้ต", sub: "อ่านโน้ตจริงเป็นขั้นบันได — กุญแจซอล → เส้นน้อย → กุญแจฟา → ชาร์ป → อ่านเป็นวลี → เส้นน้อยกุญแจฟา", lvl: "ด่าน", locked: "ผ่านด่านก่อนหน้าให้ได้ ⭐⭐ ก่อน", q: "ข้อ", what: "โน้ตตัวนี้คือ?", seqWhat: "แตะชื่อโน้ตตามลำดับบนบรรทัด", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", done: "จบด่าน!", again: "เล่นอีกครั้ง ▶", play: "เริ่ม ▶", back: "← เลือกด่าน", score: "คะแนน",
+    th: { title: "เรียนอ่านโน้ต 5 ระดับ", sub: "อ่านโน้ตจริงเป็นขั้นบันได — กุญแจซอล → เส้นน้อย → กุญแจฟา → ชาร์ป → อ่านเป็นวลี → เส้นน้อยกุญแจฟา", lvl: "ด่าน", locked: "ผ่านด่านก่อนหน้าให้ได้ ⭐⭐ ก่อน", q: "ข้อ", what: "โน้ตตัวนี้คือ?", seqWhat: "แตะชื่อโน้ตตามลำดับบนบรรทัด", right: "ถูกต้อง! 🎉", wrong: "เฉลย: ", done: "จบด่าน!", again: "เล่นอีกครั้ง ▶", play: "เริ่ม ▶", back: "← เลือกด่าน", score: "คะแนน",
         tapMode: "⌨️ แตะเลือก", pianoMode: "🎹 เล่นเปียโนจริง", listening: "🎤 กำลังฟัง... เล่นโน้ตนี้บนเปียโนได้เลย", listenReady: "🎹 พร้อมแล้ว — เล่นโน้ตที่เห็นบนเปียโน/MIDI ของคุณ", listenErr: "เข้าไมค์ไม่ได้ — ลองแตะเลือกแทน",
         courseDone: "อ่านโน้ตเป็นแล้ว! ลองอ่านเพลงจริงดูสิ", readSong: "อ่านเพลงจริง",
         readNewBest: "สถิติใหม่!", readBestLbl: "สถิติเดิม" },
-    en: { title: "Note Reading", sub: "Real notation literacy, step by step — treble → ledger lines → bass clef → sharps → phrases → bass ledger lines", lvl: "Level", locked: "Earn ⭐⭐ on the previous level first", q: "Q", what: "Which note is this?", seqWhat: "Tap the note names in order", right: "Correct! 🎉", wrong: "Answer: ", done: "Level complete!", again: "Play again ▶", play: "Start ▶", back: "← Levels", score: "Score",
+    en: { title: "Note Reading · 5 levels", sub: "Real notation literacy, step by step — treble → ledger lines → bass clef → sharps → phrases → bass ledger lines", lvl: "Level", locked: "Earn ⭐⭐ on the previous level first", q: "Q", what: "Which note is this?", seqWhat: "Tap the note names in order", right: "Correct! 🎉", wrong: "Answer: ", done: "Level complete!", again: "Play again ▶", play: "Start ▶", back: "← Levels", score: "Score",
         tapMode: "⌨️ Tap to answer", pianoMode: "🎹 Play a real piano", listening: "🎤 Listening... play this note on your piano", listenReady: "🎹 Ready — play the note you see on your piano/MIDI", listenErr: "Couldn't reach the mic — try tap mode instead",
         courseDone: "You can read notation! Try reading a real song", readSong: "Read a real song",
         readNewBest: "New best!", readBestLbl: "Best" },
-    zh: { title: "识谱课", sub: "循序渐进学会读谱 — 高音谱号 → 加线 → 低音谱号 → 升号 → 短句 → 低音谱加线", lvl: "关卡", locked: "先在上一关拿到 ⭐⭐", q: "第", what: "这是什么音？", seqWhat: "按顺序点击音名", right: "正确！🎉", wrong: "答案：", done: "本关完成！", again: "再来一次 ▶", play: "开始 ▶", back: "← 选关", score: "得分",
+    zh: { title: "识谱课 · 五级", sub: "循序渐进学会读谱 — 高音谱号 → 加线 → 低音谱号 → 升号 → 短句 → 低音谱加线", lvl: "关卡", locked: "先在上一关拿到 ⭐⭐", q: "第", what: "这是什么音？", seqWhat: "按顺序点击音名", right: "正确！🎉", wrong: "答案：", done: "本关完成！", again: "再来一次 ▶", play: "开始 ▶", back: "← 选关", score: "得分",
         tapMode: "⌨️ 点击作答", pianoMode: "🎹 用真钢琴弹奏", listening: "🎤 聆听中...在钢琴上弹这个音吧", listenReady: "🎹 准备好了 — 在钢琴/MIDI 上弹出你看到的音", listenErr: "无法使用麦克风 — 请改用点击模式",
         courseDone: "你已经会读谱了！试着读一首真正的曲子吧", readSong: "读一首真曲子",
         readNewBest: "新纪录！", readBestLbl: "最佳" },
@@ -2181,6 +2210,14 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
   const [result, setResult] = useState(null);
   const startTRef = useRef(0);
   const runRef = useRef(0);
+  const attempts = useRef([]);
+  const firstAnswer = useRef(null);
+  const shown = useRef(0);
+  const [history, setHistory] = useState(() => previousReading(owner));
+  function observeFirst(played) {
+    if (!firstAnswer.current) firstAnswer.current = {played,ms:Math.round(performance.now()-shown.current)};
+  }
+  useEffect(() => () => { runRef.current++; }, []);
   // ── answer by playing a real piano/MIDI keyboard instead of tapping ──
   // reuses the same mic/MIDI singleton every other listening mode shares.
   const [micMode, setMicMode] = useState(false);
@@ -2191,7 +2228,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
   const fbRef = useRef(null); fbRef.current = fb;
   function micInput(d) {
     if (!curRef.current || fbRef.current || !lvl) return;
-    playPianoNote(d.note, 0.3);
+    observeFirst(d.note);
     setMicHeard(d.note);
     // Played on a real piano/MIDI, so octave is real and testable — compare full note
     // names here (not just letter/pitch-class), unlike the letter-only tap grid below.
@@ -2236,11 +2273,11 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
     }
     return { notes, answerPcs, options };
   }
-  function nextQ(L) { setCur(genQ(L)); setFb(null); setTaps([]); micTapsRef.current = []; setMicHeard(null); }
+  function nextQ(L) { firstAnswer.current = null; shown.current = performance.now(); setCur(genQ(L)); setFb(null); setTaps([]); micTapsRef.current = []; setMicHeard(null); }
   function startLevel(L) {
     if (onStart && !onStart()) return;   // a guest's free preview: one level attempt is one use
     playUi("click");
-    runRef.current++;
+    runRef.current++; attempts.current = [];
     setLvl(L); setIdx(0); setScore(0); setResult(null);
     // Once a level's been starred, a plain 4-option multiple-choice replay (25% guessable)
     // undercuts the mastery feel — default replays to real piano/MIDI input instead, still
@@ -2272,10 +2309,19 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
       const easyPool = SONGS.filter(s => !s.custom && estimateSongDifficulty(songTechniqueProfile(s)) === 1);
       recommendedSong = easyPool.length ? easyPool[Math.floor(Math.random() * easyPool.length)] : (SONGS.find(s => s.diff === 1 && !s.custom) || SONGS[0]);
     }
-    setResult({ score: finalScore, stars, xp, coins: stars * 5, qn: L.qn, secs, prevBest, isNewBestTime, speedRank, recommendedSong });
+    const rows = readingFocus(attempts.current);
+    saveReading(owner, rows);
+    setHistory(previousReading(owner));
+    setResult({ score: finalScore, stars, xp, rows, coins: Math.max(5, stars * 5) * accMult(acc), qn: L.qn, secs, prevBest, isNewBestTime, speedRank, recommendedSong });
     playUi(stars >= 2 ? "levelup" : "click");
   }
   function answered(ok, L) {
+    if (fbRef.current || !firstAnswer.current) return;
+    fbRef.current = { ok };
+    // A sequence's first response is to its first symbol. Its full mark above
+    // still requires every note in order. Keep this independent of later taps.
+    const {played,ms} = firstAnswer.current;
+    attempts.current.push({clef:L.clef, target:cur.notes[0], played,ms,ok:played===cur.notes[0]});
     const ns = ok ? score + 1 : score;
     setScore(ns);
     setFb({ ok });
@@ -2289,14 +2335,22 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
       nextQ(L);
     }, ok ? 750 : 1500);
   }
+  function observeTap(pc) {
+    const target=cur.notes[0];
+    const match=lvl.pool.find(n=>pcOf(n)===pc && n.slice(-1)===target.slice(-1)) || lvl.pool.find(n=>pcOf(n)===pc);
+    // Letter choices cannot establish an octave. Use the nearest available
+    // position for the contrast exercise only.
+    observeFirst(match || pc + target.slice(-1));
+    playPianoNote(match || pc + "4", .35);
+  }
   function pickPc(pc) {
     if (!cur || fb || !lvl) return;
-    playPianoNote(pc + "4", 0.35); // hear the note you picked, right or wrong — that's the lesson
+    observeTap(pc);
     answered(pc === cur.answerPcs[0], lvl);
   }
   function tapSeq(pc) {
     if (!cur || fb || !lvl) return;
-    playPianoNote(pc + "4", 0.35);
+    if (!taps.length) observeTap(pc); else playPianoNote(pc + "4", .35);
     const nt = [...taps, pc];
     setTaps(nt);
     if (nt.length >= cur.answerPcs.length) answered(nt.join(" ") === cur.answerPcs.join(" "), lvl);
@@ -2315,6 +2369,13 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
           </button>
         )}
         <div className="v12hero"><div className="v12title">🎼 {T.title}</div><div className="v12sub">{T.sub}</div></div>
+        <div className="v12card" style={{textAlign:"center"}}>
+          <strong>{pickT(lang,"ยังไม่รู้กุญแจเสียง? เริ่มที่นี่","New to clefs? Start here","不熟悉谱号？从这里开始")}</strong>
+          <ReadingReview lang={lang} lesson onStart={onStart} rows={history.length ? history : [
+            {clef:"treble",pair:["G4","A4"]},{clef:"bass",pair:["F3","G3"]}
+          ]}/>
+          <button className="egopt" style={{padding:"9px 12px"}} onClick={onSight}>{pickT(lang,"อ่านคล่องแล้ว → อ่านแล้วเล่นทันที","Already reading? Try sight-reading","已经会读谱？开始视奏")} →</button>
+        </div>
         {(() => {
           const bestTimes = readBestTimeMap();
           return RC_LEVELS.map(L => {
@@ -2327,7 +2388,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
                 onClick={() => open && startLevel(L)}>
                 <span className="tdico">{open ? L.icon : "🔒"}</span>
                 <div style={{ flex: 1 }}>
-                  <div className="tdtag">{T.lvl} {L.n} · {L.clef === "bass" ? "𝄢" : "𝄞"}{L.seq > 1 ? " · x" + L.seq : ""}</div>
+                  <div className="tdtag">{L.n===6 ? pickT(lang,"บทเสริม","Bonus","拓展") : T.lvl+" "+L.n} · {L.clef === "bass" ? "𝄢" : "𝄞"}{L.seq > 1 ? " · x" + L.seq : ""}</div>
                   <div className="tdlbl">
                     {open ? ("⭐".repeat(st) || "—") : T.locked}
                     {bestSecs != null && <span className="readbest">{rank ? rank.icon : "⏱"} {bestSecs}s</span>}
@@ -2367,6 +2428,7 @@ const ReadingPage = memo(function ReadingPage({ lang, onReward, onBack, onPlaySo
                 : result.prevBest != null && <span style={{ marginLeft: 6 }}>({T.readBestLbl} {result.prevBest}s)</span>}
             </div>
           )}
+          <ReadingReview lang={lang} rows={result.rows} onStart={onStart}/>
           <button className="tdgo" style={{ fontSize: "12px", padding: "12px 26px" }} onClick={() => startLevel(lvl)}>{T.again}</button>
           {/* Ties "learned to read notation" to "can read a real song" — the whole point of the course. */}
           {onPlaySong && result.recommendedSong && (
@@ -2672,7 +2734,7 @@ const ReportPage = memo(function ReportPage({ lang, profile, onBack, premium = f
 /* ── Profile / Gamification page — avatar, level, EXP bar, stats & rank ladder ── */
 /* ── Studio hub: choose Play-Along / Sight-Reading / Hand Coach ── */
 
-const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, onCamera, onExam, onEarGym, onReading, onToday, voiceLocked = false, plan = "", premium = false, freezeCount = 0, onAiReport, onAiPlan, onAnalytics, onUpsell, onRequireLogin, onPlay = null, onParent = null, onChallenging = null, songAnalysis = null, onAskStruggle, onReport = null,
+const StudioPage = memo(function StudioPage({ owner, level, guestStart, onComposeStart, onLesson, onPremiumSongs, exitSong, songOpen, lang, onVoice, onSongs, onSight, onCamera, onExam, onEarGym, onReading, onToday, voiceLocked = false, plan = "", premium = false, freezeCount = 0, onAiReport, onAiPlan, onAnalytics, onUpsell, onRequireLogin, onPlay = null, onParent = null, onChallenging = null, songAnalysis = null, onAskStruggle, onReport = null,
   detectOpen = false, setDetectOpen, detectNotes = [], setDetectNotes, detectMatch = null, setDetectMatch, detectListening = false, setDetectListening,
   battlePickOpen = false, setBattlePickOpen, battleData = null, setBattleData, songPhase = "ready", startSongPlay,
   mysteryChest = null, setMysteryChest, luckyToast = null, onSchoolJoined = null, onReviewStage = null }) {
@@ -2680,6 +2742,22 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
   const T = (th, en, zh) => pickT(lang, th, en, zh);
   const isMax = isMaxPlan(plan);
 
+  const st = studioWords(lang);
+  const topics=labTopics(lang);
+  const [revision,refreshStudio]=useState(0);
+  useEffect(()=>{if(!songOpen)refreshStudio(n=>n+1)},[songOpen]);
+  const hub=useStudioPlan(owner,topics,level,revision);
+  const [cooperate,team]=useState(false);
+  const [amount,lengths]=useState([8,8]);
+  const latest=readStudioPlay(owner);
+  const lastSong=latest && SONGS.find(song=>song.id===latest.songId && songPlayable(song,level,plan));
+  const startPair=s=>{
+    const lead=cooperate?duetPart(s,1,amount[0]):s;
+    setBattlePickOpen(false);
+    setBattleData({song:s, duet:cooperate?duetPart(s,2,amount[1]):null, scores:[], phase:"p1"});
+    onPlay(lead,{noIntro:true});
+  };
+  function closePair(again=false){exitSong();setBattleData(null);setBattlePickOpen(again)}
   // B3: Quick 3-min modal
   const [quickOpen, setQuickOpen] = useState(false);
   // B5: Warmup banner
@@ -2707,26 +2785,8 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
   const [moodFeel, setMoodFeel] = useState(null);
   // E4: Event countdown
   const [eventOpen, setEventOpen] = useState(false);
-  const [eventData, setEventData] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_event") || "null"); } catch (_) { return null; } });
-  // the goal set on another device arrives after this page mounted: re-read it (read only, nothing is written back)
-  useEffect(() => onCloudPulled((ks) => { if (ks.includes("tg_event")) { try { setEventData(JSON.parse(localStorage.getItem("tg_event") || "null")); } catch (_) {} } }), []);
-  const [evName, setEvName] = useState("");
-  const [evDate, setEvDate] = useState("");
-
-  // Days until event
-  const eventDaysLeft = eventData ? Math.max(0, Math.ceil((new Date(eventData.date).getTime() - Date.now()) / 86400000)) : null;
-
-  function saveEvent() {
-    if (!evName.trim() || !evDate) return;
-    const d = { name: evName.trim(), date: evDate };
-    setEventData(d); try { localStorage.setItem("tg_event", JSON.stringify(d)); } catch (_) {}
-    setEventOpen(false);
-  }
-  function clearEvent() {
-    setEventData(null); try { localStorage.removeItem("tg_event"); } catch (_) {}
-    setEventOpen(false);
-  }
-
+  const goalModel=useStudioGoals({lang,owner,level,plan,premium});
+  const {goalToday,eventSubtitle,goalSubtitle}=goalModel;
   function playChord(notesCsv) {
     const notes = notesCsv.split(",").map(n => n.trim());
     notes.forEach((n, i) => setTimeout(() => playPianoNote(n, 1.2), i * 60));
@@ -2822,86 +2882,25 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
   // render (this component already re-renders often enough for state churn
   // elsewhere) is simpler and more robust than reintroducing a cache that
   // would need its own invalidation.
-  const dueReviews = getDueReviews();
+  const legacyQueue = getDueReviews();
+  const legacyStages = legacyQueue.stages.filter(s=>!hub.guide.byId.has(s.id)||hub.guide.byId.get(s.id).legacy);
+  const dueReviews={...legacyQueue,stages:legacyStages,total:legacyStages.length+legacyQueue.practice.length+hub.reviews.length};
   const [srsOpen, setSrsOpen] = useState(false);
 
   // A2: Goal Planner
   const [goalOpen, setGoalOpen] = useState(false);
-  const [goalData, setGoalData] = useState<any>(() => { try { return JSON.parse(localStorage.getItem("tg_goal") || "null"); } catch (_) { return null; } });
-  const [goalSongId, setGoalSongId] = useState("");
-  const [goalDate, setGoalDate] = useState("");
-  const goalDaysLeft = goalData ? Math.max(0, Math.ceil((new Date(goalData.date).getTime() - Date.now()) / 86400000)) : null;
-
-  function buildGoalPlan(song, days) {
-    const d = song ? song.diff : 1;
-    const steps: string[][] = [];
-    if (d === 1) {
-      steps.push([T("ฟังเพลงและจำทำนอง", "Listen & memorize the melody", "聆听并记住旋律")]);
-      steps.push([T("ฝึกมือขวาช้าๆ ทีละวลี", "Practice right hand slowly, phrase by phrase", "慢速逐句练右手")]);
-      steps.push([T("เล่นให้ครบ ค่อยๆ เร่งความเร็ว", "Play through — gradually increase tempo", "完整演奏，逐步提速")]);
-    } else if (d === 2) {
-      steps.push([T("ฟัง + ดูโน้ตทั้งเพลง", "Listen + study the full score", "聆听 + 学习全谱")]);
-      steps.push([T("ฝึกมือขวา ท่อนที่ 1", "Right hand — first section", "右手 — 第一段")]);
-      steps.push([T("ฝึกมือขวา ท่อนที่ 2", "Right hand — second section", "右手 — 第二段")]);
-      steps.push([T("ทบทวนมือขวาทั้งเพลง", "Full right-hand run-through", "右手全曲复习")]);
-      steps.push([T("เพิ่มความเร็ว + ฝึกซ้ำจุดยาก", "Speed up + loop the hard parts", "提速 + 反复练难点")]);
-    } else {
-      steps.push([T("ฟัง + แบ่งเพลงเป็นท่อนย่อย", "Listen + break the piece into sections", "聆听 + 分段分析")]);
-      steps.push([T("ฝึกมือขวา ท่อน A (ช้า)", "Right hand section A (slow)", "右手A段（慢速）")]);
-      steps.push([T("ฝึกมือซ้าย ท่อน A (ช้า)", "Left hand section A (slow)", "左手A段（慢速）")]);
-      steps.push([T("รวมสองมือ ท่อน A", "Hands together — section A", "双手合奏A段")]);
-      steps.push([T("ฝึกมือขวา ท่อน B (ช้า)", "Right hand section B (slow)", "右手B段（慢速）")]);
-      steps.push([T("ฝึกมือซ้าย ท่อน B (ช้า)", "Left hand section B (slow)", "左手B段（慢速）")]);
-      steps.push([T("รวมสองมือ ท่อน B", "Hands together — section B", "双手合奏B段")]);
-      steps.push([T("เล่นทั้งเพลงช้าๆ ให้ไหล", "Full piece slowly — aim for flow", "全曲慢速 — 追求流畅")]);
-      steps.push([T("เพิ่มความเร็วทีละน้อย", "Gradually bring up the tempo", "逐步提速")]);
-      steps.push([T("เล่นเต็มความเร็ว ทำให้แม่น", "Full tempo — aim for accuracy", "全速演奏 — 追求准确")]);
-    }
-    // Distribute across days
-    const plan: string[] = [];
-    const totalSteps = steps.length;
-    for (let i = 0; i < Math.min(days, totalSteps); i++) {
-      plan.push(steps[i][0]);
-    }
-    return plan;
-  }
-
-  function saveGoal() {
-    const song = SONGS.find(s => s.id === goalSongId);
-    if (!song || !goalDate) return;
-    const days = Math.max(1, Math.ceil((new Date(goalDate).getTime() - Date.now()) / 86400000));
-    const plan = buildGoalPlan(song, days);
-    const d = { songId: song.id, songName: lang === "th" ? song.th : lang === "zh" ? song.zh : xl(lang, song.en), date: goalDate, plan, days };
-    setGoalData(d);
-    try { localStorage.setItem("tg_goal", JSON.stringify(d)); } catch (_) {}
-    setGoalOpen(false);
-  }
-  function clearGoal() {
-    setGoalData(null);
-    try { localStorage.removeItem("tg_goal"); } catch (_) {}
-    setGoalOpen(false);
-  }
-
   // F3: Thai Music Corner
   const [thaiOpen, setThaiOpen] = useState(false);
 
   // D3: AI Composition Starter
   const [composeOpen, setComposeOpen] = useState(false);
-  const [composeMood, setComposeMood] = useState<string|null>(null);
-  const [composeStyle, setComposeStyle] = useState<string|null>(null);
-  const [composeKey, setComposeKey] = useState("C");
-  const [composePage, setComposePage] = useState(1);
-  const [composeLoading, setComposeLoading] = useState(false);
-  const [composeErr, setComposeErr] = useState(false);
-
-  async function composeGenerate() {
-    if (!composeMood || !composeStyle || composeLoading) return;
+  async function composeGenerate(composeMood,composeStyle,composeKey) {
     if (onRequireLogin && onRequireLogin()) return;
     /* Same exact-once gift on the second creation endpoint (1A). */
     if (!premium && !canUse("compose", premium) && canUseSongGift()) {
       consumeSongGift();
     } else if (!canUse("compose", premium)) { setComposeOpen(false); if (onUpsell) onUpsell(); return; }
-    setComposeLoading(true); setComposeErr(false);
+
     try {
       const moods: Record<string,string> = { happy: "happy, bright, uplifting", sad: "melancholic, gentle, wistful", calm: "peaceful, serene, tranquil", energetic: "lively, energetic, playful" };
       const styles: Record<string,string> = { simple: "stepwise simple melody", flowing: "smooth flowing melody with a mix of quarter and half notes", rhythmic: "rhythmic melody with clear strong beats" };
@@ -2919,27 +2918,22 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
       const weaknessNote = weaknessLabel
         ? ` Also, gently work in a little extra practice for this recent weak spot without making the melody feel like a drill: ${weaknessLabel}.`
         : "";
-      const prompt = `Create a ${moodDesc} ${styleDesc} piano melody in ${composeKey} major, 24-32 notes, musical and satisfying for a beginner. The name should reflect the mood.${weaknessNote}`;
+      const prompt = `Create a ${moodDesc} ${styleDesc} piano melody in ${compositionKey(composeKey)}, using only ${keyboardOf(composeKey).join(", ")}. Emphasize the tonic and third. Start and end on the tonic. Use 24-32 pitched notes, musical and satisfying for a beginner. The name should reflect the mood.${weaknessNote}`;
       const sys = "You turn a melody request into a simple one-hand beginner piano melody for a falling-notes game. Output ONLY valid minified JSON: {\"name\":string,\"bpm\":number,\"seq\":[[note,beats],...]}. Notes use scientific names C4-B5 only; \"R\"=rest; beats are 0.5,1,1.5,2. Keep it 24-32 notes, melodic and musical.";
       const acc = await streamChatCompletion({ message: prompt, conversationHistory: [], system: sys + THEORY_REF, feature: "compose" });
       const jm = acc.match(/\{[\s\S]*\}/); if (!jm) throw new Error("no json");
       const obj = JSON.parse(jm[0]);
       const seq = normalizeSeq(obj.seq || []);
-      if (seq.length < 6 || !seq.some((x: any[]) => x[0] !== "R")) throw new Error("short");
-      const name = String(obj.name || T("เพลงของฉัน", "My Melody", "我的旋律")).slice(0, 40);
-      const bpm = Math.min(160, Math.max(60, Math.round(obj.bpm || 90)));
-      const diff = estimateSongDifficulty(songTechniqueProfile({ seq }));
-      const song = { id: "compose_" + Date.now(), diff, bpm, custom: true, th: name, en: name, zh: name, seq };
+      if (!validMelody(composeKey,seq,validateStudioKey,true)) throw new Error("invalid composition");
+      const name=String(obj.name||T("เพลงของฉัน","My Melody","我的旋律")).slice(0,40);
+      const bpm=Math.min(160,Math.max(60,Math.round(Number(obj.bpm)||90)));
       if (!premium) bumpUsage("compose");
-      setComposeOpen(false);
-      setComposeMood(null); setComposeStyle(null); setComposeKey("C"); setComposePage(1);
-      if (onPlay) onPlay(song);
-    } catch (e) { setComposeErr(true); }
-    setComposeLoading(false);
+      return {seq,name,bpm};
+    } catch { throw new Error("composition unavailable"); }
   }
 
   // Quick 3-min: pick 3 shortest songs (fewest notes × BPM = fastest to play)
-  const quickSongs = [...SONGS].filter(s => !s.maxOnly && !CLASSICAL_IDS.has(s.id))
+  const quickSongs = SONGS.filter(s => songPlayable(s,level,plan) && !CLASSICAL_IDS.has(s.id))
     .sort((a, b) => (a.seq.length / a.bpm) - (b.seq.length / b.bpm)).slice(0, 3);
 
   // Warmup: first diff-1 song
@@ -2970,22 +2964,18 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
     // { k: "chordmood",ic:"🎭", c: "#d97757", t: lc.moodBoard,       s: lc.moodBoardSub,       fn: () => { playUi("click"); setMoodBoardOpen(true); } },
     // HIDDEN (not deleted) — overlaps with "chordmood" above; underlying modal/state untouched.
     // { k: "moodpick",ic: "🧭", c: "#d97757", t: lc.moodTitle,       s: T("เลือกเวลา+อารมณ์ → AI แนะนำกิจกรรม", "Pick time & mood → get the right activity", "按时间和心情推荐练习"), fn: () => { playUi("click"); setMoodTime(null); setMoodFeel(null); setMoodOpen(true); } },
-    { k: "goal",    ic: "🎯", c: "#d97757", t: lc.goalTitle,        s: goalData ? T(`เพลง: ${goalData.songName} — เหลือ ${goalDaysLeft} วัน`, `Goal: "${goalData.songName}" — ${goalDaysLeft} days left`, `目标："${goalData.songName}" — 剩${goalDaysLeft}天`) : lc.goalSub, fn: () => { playUi("click"); setGoalSongId(goalData ? goalData.songId : ""); setGoalDate(goalData ? goalData.date : ""); setGoalOpen(true); } },
+    { k:"goal",t:lc.goalTitle,s:goalSubtitle,fn:()=>setGoalOpen(true) },
     { k: "srs",     ic: "🧠", c: dueReviews.total ? "#e55" : "#d97757", t: lc.srsTitle, s: dueReviews.total ? `${dueReviews.total} ${lc.srsItems} — ${lc.srsDue}` : lc.srsNone, fn: () => { playUi("click"); setSrsOpen(true); } },
     // HIDDEN (not deleted) — niche audience per feature audit; underlying modal/state untouched.
     // { k: "thai",    ic: "🇹🇭", c: "#d97757", t: lc.thaiTitle,       s: lc.thaiSub,             fn: () => { playUi("click"); setThaiOpen(true); } },
-    { k: "compose", ic: "🎼", c: "#d97757", t: lc.composeTitle,     s: lc.composeSub,           fn: () => { playUi("click"); setComposeMood(null); setComposeStyle(null); setComposeKey("C"); setComposePage(1); setComposeErr(false); setComposeOpen(true); } },
-    { k: "event",   ic: "🎪", c: eventData && eventDaysLeft !== null && eventDaysLeft <= 7 ? "#e55" : "#d97757",
-      t: lc.eventTitle,
-      s: eventData
-          ? (eventDaysLeft !== null && eventDaysLeft <= 0 ? T("ผ่านมาแล้ว 🎉", "Event passed 🎉", "演出已结束 🎉") : `${eventData.name} — ${eventDaysLeft} ${lc.eventDays}`)
-          : lc.eventSet,
-      fn: () => { playUi("click"); setEvName(eventData ? eventData.name : ""); setEvDate(eventData ? eventData.date : ""); setEventOpen(true); } },
+    { k:"compose",t:lc.composeTitle,s:lc.composeSub,fn:()=>setComposeOpen(true) },
+    { k:"event",t:lc.eventTitle,s:eventSubtitle,fn:()=>setEventOpen(true) },
     // HIDDEN (not deleted) — low usage per feature audit; underlying modal/state untouched.
     // { k: "detect",  ic: "🔍", c: "#d97757", t: T("ทายเพลงจากการเล่น", "Song Detector", "猜歌"), s: T("เล่นโน้ตสักไม่กี่ตัว — AI ทายชื่อเพลง", "Play a few notes — AI names the song", "弹几个音符 — AI 猜出歌名"), fn: () => { playUi("click"); setDetectNotes([]); setDetectMatch(null); setDetectListening(false); setDetectOpen(true); } },
     { k: "battle",  ic: "⚔️", c: "#d97757", t: T("Family Battle 👨‍👩‍👧", "Family Battle", "家庭对战"), s: T("ผลัดกันเล่นเพลงเดียวกัน — ดูว่าใครชนะ!", "Take turns playing the same song — see who wins!", "轮流弹同一首歌 — 看谁赢!"), fn: () => { playUi("click"); setBattleData(null); setBattlePickOpen(true); } },
     // HIDDEN (not deleted) — low discoverability per feature audit; underlying modal/state untouched.
     // { k: "commute", ic: "🎧", c: "#d97757", t: lc.commuteTitle, s: lc.commuteSub, fn: () => { playUi("click"); stopSpeaking(); setCommuteIdx(null); setCommuteOpen(true); } },
+    { k:"report", t:lc.navReport, s:T("สรุปรายสัปดาห์ · คำติชมครู · ใบประกาศนียบัตร","Weekly results · Teacher feedback · Certificates","每周总结 · 老师评语 · 证书"),fn:onReport },
     { k: "parent",  ic: "👨‍👩‍👧", c: "#d97757", t: lc.pdTitle, s: T("ดูพัฒนาการและรายงานความก้าวหน้า", "Track your child's progress", "查看孩子进度报告"), fn: () => { playUi("click"); onParent ? onParent() : null; } },
     // HIDDEN (not deleted) — superseded by the fuller School Dashboard (School Plan Pro);
     // underlying modal/state untouched in case a non-school-linked teacher still needs it.
@@ -2999,65 +2989,25 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
     { k: "ai-report", ic: "📋", t: T("รายงาน AI รายสัปดาห์", "AI Weekly Report", "AI 周进度报告"), s: T("วิเคราะห์พัฒนาการ 7 วันที่ผ่านมาโดย AI", "AI-generated progress analysis every 7 days", "AI 自动生成7天进度分析"), fn: () => { playUi("click"); isMax ? onAiReport && onAiReport() : onUpsell && onUpsell(); } },
     { k: "ai-plan",   ic: "🗓️", t: T("แผนซ้อมส่วนตัว 7 วัน", "AI Practice Plan", "AI 7日练习计划"),   s: T("AI สร้างตารางซ้อม 7 วันเฉพาะสำหรับคุณ", "Personalised 7-day schedule built by AI", "AI 为你量身定制7天练习表"), fn: () => { playUi("click"); isMax ? onAiPlan && onAiPlan() : onUpsell && onUpsell(); } },
     { k: "analytics", ic: "📊", t: T("แดชบอร์ดวิเคราะห์ขั้นสูง", "Learning Analytics", "学习数据分析"),    s: T("EXP, สตรีค, ทักษะ — กราฟเจาะลึกทุกด้าน", "Deep charts: EXP, streak, skill breakdown", "深度图表：EXP、连击、技能分布"), fn: () => { playUi("click"); isMax ? onAnalytics && onAnalytics() : onUpsell && onUpsell(); } },
-    { k: "maxsongs",  ic: "👑", t: T("เพลง Max Exclusive", "Max Exclusive Songs", "Max 专属歌曲"),        s: T("เพลงพิเศษสงวนไว้สำหรับ Max เท่านั้น", "Premium songs reserved for Max members only", "仅 Max 会员专享的特选曲目"), fn: () => { playUi("click"); isMax ? onSongs && onSongs() : onUpsell && onUpsell(); } },
+    { k: "maxsongs",  ic: "👑", t: T("เพลง Max Exclusive", "Max Exclusive Songs", "Max 专属歌曲"),        s: T("เพลงพิเศษสงวนไว้สำหรับ Max เท่านั้น", "Premium songs reserved for Max members only", "仅 Max 会员专享的特选曲目"), fn: () => { playUi("click"); isMax ? onPremiumSongs() : onUpsell && onUpsell(); } },
   ];
 
+  if(hub.session) {
+    const close=()=>{hub.open(null);refreshStudio(n=>n+1)};
+    return <StudioSession session={hub.session} {...{owner,level,lang,guestStart,topics}}
+     onClose={close} onLesson={id=>{close();onLesson(id)}} onSongs={cat=>{close();onSongs(cat)}}/>;
+  }
   return (
-    <div className="pathpage songpage">
-      {/* E4: Event Countdown */}
-      {eventData && eventDaysLeft !== null && (
-        <div className="event-countdown" onClick={() => { playUi("click"); setEvName(eventData.name); setEvDate(eventData.date); setEventOpen(true); }}>
-          <span className="event-ic"><Ico e="🎯" size={18} /></span>
-          <span className="event-name">{eventData.name}</span>
-          <span className="event-days">{eventDaysLeft > 0 ? `${eventDaysLeft} ${lc.eventDays}` : T("วันนี้!", "Today!", "今天!")}</span>
-          {eventDaysLeft > 0 && <span className="event-hint">{lc.eventPractice} ~{Math.round(30 / Math.max(1, eventDaysLeft) * 60)} {lc.eventMin}</span>}
-        </div>
-      )}
-
-      <div className="songgrid">
-        {cards.map(c => (
-          <button key={c.k} className="songcard" style={{ "--sc": c.c } as React.CSSProperties} onClick={c.fn}>
-            <div className="songcard-ic"><Ico e={c.ic} /></div>
-            <div className="songcard-body">
-              <div className="songcard-nm">{c.t}{c.badge && <span className="songcard-badge">{c.badge}</span>}</div>
-              <div className="songcard-meta"><span>{c.s}</span></div>
-            </div>
-            <span className="songcard-go"><Chev /></span>
-          </button>
-        ))}
-      </div>
-
-      {/* ── Premium Exclusive section ── */}
-      <div className="studio-max-hdr">
-        <span className="studio-max-badge">⭐ PREMIUM</span>
-        <span>{T("ฟีเจอร์พิเศษสำหรับ Premium", "Premium Exclusive Features", "Premium 专属功能")}</span>
-        {!isMax && <button className="studio-max-unlock" onClick={() => { playUi("click"); onUpsell && onUpsell(); }}>
-          {T("อัปเกรด →", "Upgrade →", "升级 →")}
-        </button>}
-      </div>
-      <div className="songgrid">
-        {maxCards.map(c => (
-          <button key={c.k} className={`songcard studio-max-card${isMax ? "" : " locked"}${c.active ? " active" : ""}`}
-            style={{ "--sc": "#d97757" } as React.CSSProperties} onClick={c.fn}>
-            <div className="songcard-ic" style={{ position: "relative" }}>
-              <Ico e={c.ic} />
-              {!isMax && <span className="max-lock-ico">🔒</span>}
-            </div>
-            <div className="songcard-body">
-              <div className="songcard-nm">{c.t}</div>
-              <div className="songcard-meta"><span>{c.s}</span></div>
-            </div>
-            <span className="songcard-go">{isMax ? (c.active ? "✓" : <Chev />) : <Ico e="👑" size={18} />}</span>
-          </button>
-        ))}
-      </div>
-
+    <div className="pathpage st-page">
+      <StudioHub {...{lang,owner,level,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
+       key={owner} entitled={isMax} song={lastSong} log={readActLog()}
+       onQuickSongs={()=>setQuickOpen(true)} onSongs={()=>onSongs()} cards={[...cards,...maxCards]} />
       {/* B3: Quick 3-min Modal */}
       {quickOpen && (
         <div className="modal-ov" onClick={() => setQuickOpen(false)}>
           <div className="modal-box" onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr"><span>⚡ {lc.quickTitle}</span><button className="modal-x" onClick={() => setQuickOpen(false)}>✕</button></div>
-            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--muted)" }}>{lc.quickSub}</p>
+            <div className="modal-hdr"><span>{st[16]}</span><button className="modal-x" onClick={() => setQuickOpen(false)}>✕</button></div>
+            <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--muted)" }}>{lc.studioPlayAlongSub}</p>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
               {quickSongs.map(s => (
                 <button key={s.id} className="songcard" style={{ "--sc": "#d97757" } as React.CSSProperties}
@@ -3142,72 +3092,9 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
         </div>
       )}
 
-      {/* E4: Event Goal Modal */}
-      {eventOpen && (
-        <div className="modal-ov" onClick={() => setEventOpen(false)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr"><span>🎯 {lc.eventTitle}</span><button className="modal-x" onClick={() => setEventOpen(false)}>✕</button></div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-              <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.eventName}</label>
-              <input className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                value={evName} onChange={e => setEvName(e.target.value)}
-                placeholder={T("ชื่องาน / ชื่อเพลง", "Event name / song title", "活动名称 / 歌曲名")} />
-              <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.eventDate}</label>
-              <input type="date" className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                value={evDate} onChange={e => setEvDate(e.target.value)} />
-            </div>
-            <div style={{ display: "flex", gap: 10 }}>
-              <button className="pricebtn active" style={{ flex: 1 }} onClick={saveEvent}>{lc.eventSet}</button>
-              {eventData && <button className="pricebtn" style={{ flex: 1 }} onClick={clearEvent}>{lc.eventClear}</button>}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* A2: Song Goal Planner Modal */}
-      {goalOpen && (
-        <div className="modal-ov" onClick={() => setGoalOpen(false)}>
-          <div className="modal-box" onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr"><span>🎯 {lc.goalTitle}</span><button className="modal-x" onClick={() => setGoalOpen(false)}>✕</button></div>
-            {goalData ? (
-              <div>
-                <div className="goal-song-name">{goalData.songName}</div>
-                <div className="goal-days-left">{goalDaysLeft} {lc.goalDays}</div>
-                <div className="goal-plan-list">
-                  {(goalData.plan || []).map((step, i) => (
-                    <div key={i} className="goal-plan-step">
-                      <span className="goal-step-num">{lc.goalDay} {i + 1}</span>
-                      <span className="goal-step-txt">{step}</span>
-                    </div>
-                  ))}
-                </div>
-                <button className="pricebtn" style={{ width: "100%", marginTop: 12 }} onClick={clearGoal}>{lc.goalClear}</button>
-              </div>
-            ) : (
-              <div>
-                <p style={{ margin: "0 0 14px", fontSize: 13, color: "var(--muted)" }}>{lc.goalSub}</p>
-                <div style={{ display: "flex", flexDirection: "column", gap: 12, marginBottom: 16 }}>
-                  <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.goalPick}</label>
-                  <select className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                    value={goalSongId} onChange={e => setGoalSongId(e.target.value)}>
-                    <option value="">{T("— เลือกเพลง —", "— Choose a song —", "— 选择歌曲 —")}</option>
-                    {SONGS.filter(s => !s.maxOnly).map(s => (
-                      <option key={s.id} value={s.id}>{lang === "th" ? s.th : lang === "zh" ? s.zh : xl(lang, s.en)} {"★".repeat(s.diff)}</option>
-                    ))}
-                  </select>
-                  <label style={{ fontSize: 13, color: "var(--muted)" }}>{lc.goalDate}</label>
-                  <input type="date" className="chat-input" style={{ fontSize: 14, padding: "10px 14px" }}
-                    value={goalDate} onChange={e => setGoalDate(e.target.value)} />
-                </div>
-                <button className="pricebtn active" style={{ width: "100%" }}
-                  onClick={saveGoal} disabled={!goalSongId || !goalDate}>
-                  {lc.goalCreate}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {(eventOpen||goalOpen)&&<GoalDialog key={eventOpen?"event":"goal"} model={goalModel} kind={eventOpen?"event":"goal"}
+        {...{lang,level,plan}} switchGoal={()=>{setGoalOpen(eventOpen);setEventOpen(goalOpen)}}
+        close={()=>{setEventOpen(false);setGoalOpen(false)}} launch={s=>{setEventOpen(false);setGoalOpen(false);onPlay(s)}}/>}
 
       {/* B1: SRS Review Modal — dueReviews unifies real Pathway-stage scheduling
           (SM-2-lite, accuracy-aware) with tg_memory's song/sight-reading
@@ -3238,6 +3125,7 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
             ) : (
               <div>
                 <p style={{ margin: "0 0 12px", fontSize: 13, color: "var(--muted)" }}>{lc.srsSub}</p>
+                {hub.reviews.map(c=><button className="st-btn" style={{width:"100%",marginBottom:6}} key={c.id} onClick={()=>{setSrsOpen(false);hub.single(c)}}>{c.topic.title} · {c.view==="trial"?guideWords(lang).transfer:guideWords(lang).recall} →</button>)}
                 {dueReviews.stages.length > 0 && (
                   <div className="srs-list">
                     {dueReviews.stages.map(item => (
@@ -3255,7 +3143,11 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
                 {dueReviews.practice.length > 0 && (
                   <>
                     <div className="admstu-sec" style={{ marginTop: dueReviews.stages.length ? 14 : 0, marginBottom: 6 }}>{lc.srsPracticeGroup}</div>
-                    <div className="pd-tags">{dueReviews.practice.map((s, i) => <button key={i} className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {s.label}</button>)}</div>
+                    <div className="pd-tags">{dueReviews.practice.map((s, i) => {
+                      const match = SONGS.find(a=>[a.en,a.th,a.zh,tr(a,lang)].includes(s.label) && songPlayable(a,level,plan));
+                      return <div key={i}>{match&&<button className="st-btn" onClick={()=>{setSrsOpen(false);onPlay(match,{studio:true,noIntro:true})}}>▶ {s.label}</button>}
+                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Chat":s.label}</button></div>;
+                    })}</div>
                   </>
                 )}
                 {dueReviews.stages.length > 0 && (
@@ -3271,57 +3163,8 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
         );
       })()}
 
-      {/* D3: AI Composition Starter Modal */}
-      {composeOpen && (
-        <div className="modal-ov" onClick={() => !composeLoading && setComposeOpen(false)}>
-          <div className="modal-box" style={{ maxWidth: 400 }} onClick={e => e.stopPropagation()}>
-            <div className="modal-hdr">
-              <span>🎼 {lc.composeTitle}</span>
-              {!composeLoading && <button className="modal-x" onClick={() => setComposeOpen(false)}>✕</button>}
-            </div>
-            {!composeLoading ? (
-              <div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeMood}</div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {(lc.composeMoods as string[]).map((m, i) => {
-                      const keys = ["happy","sad","calm","energetic"];
-                      return <button key={keys[i]} className={`filter-chip${composeMood === keys[i] ? " on" : ""}`} onClick={() => setComposeMood(keys[i])}>{m}</button>;
-                    })}
-                  </div>
-                </div>
-                <div style={{ marginBottom: 14 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeStyle}</div>
-                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                    {(lc.composeStyles as string[]).map((s, i) => {
-                      const keys = ["simple","flowing","rhythmic"];
-                      return <button key={keys[i]} className={`filter-chip${composeStyle === keys[i] ? " on" : ""}`} onClick={() => setComposeStyle(keys[i])}>{s}</button>;
-                    })}
-                  </div>
-                </div>
-                <div style={{ marginBottom: 16 }}>
-                  <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>{lc.composeKeyLbl}</div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {["C","G","F","D","Am","Dm"].map(k => (
-                      <button key={k} className={`filter-chip${composeKey === k ? " on" : ""}`} onClick={() => setComposeKey(k)}>{k}</button>
-                    ))}
-                  </div>
-                </div>
-                {composeErr && <div style={{ fontSize: 13, color: "#e55", marginBottom: 10 }}>{lc.composeErrMsg}</div>}
-                <button className="pricebtn active" style={{ width: "100%" }}
-                  onClick={composeGenerate} disabled={!composeMood || !composeStyle}>
-                  {lc.composeGen}
-                </button>
-              </div>
-            ) : (
-              <div style={{ textAlign: "center", padding: "24px 0" }}>
-                <div style={{ fontSize: 28, marginBottom: 12 }}>🎼</div>
-                <div style={{ fontSize: 14, color: "var(--muted)" }}>{lc.composeGenning}</div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      {composeOpen&&<StudioComposer open={composeOpen} close={()=>setComposeOpen(false)} start={onComposeStart}
+        lang={lang} generate={composeGenerate} launch={s=>{setComposeOpen(false);onPlay(s)}}/>}
 
       {/* F3: Thai Music Corner Modal */}
       {thaiOpen && (
@@ -3414,21 +3257,25 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
 
       {/* C5: Family Battle — song picker */}
       {battlePickOpen && !battleData && (
-        <div className="practiceov" onClick={() => setBattlePickOpen(false)}>
-          <div className="practiceov-box" style={{ maxWidth: 380 }} onClick={e => e.stopPropagation()}>
-            <div className="practicetitle">⚔️ {T("Family Battle", "Family Battle", "家庭对战")}</div>
-            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
-              {T("เลือกเพลงแล้วผลัดกันเล่น — ดูว่าใครได้คะแนนสูงกว่า!", "Pick a song and take turns — see who scores higher!", "选一首歌轮流弹 — 看谁得分更高!")}
+        <div className="modal-ov" onClick={() => setBattlePickOpen(false)}>
+          <div className="modal-box rep-box" role="dialog" aria-modal="true" aria-labelledby="st-family-title" onClick={e => e.stopPropagation()}>
+            <div className="modal-hdr"><span id="st-family-title">⚔️ {T("Family Battle", "Family Battle", "家庭对战")}</span>
+              <button className="modal-x" aria-label={lc.close} onClick={() => setBattlePickOpen(false)}>✕</button>
             </div>
-            <div style={{ maxHeight: 300, overflowY: "auto" }}>
-              {SONGS.filter(s => !s.maxOnly || isMaxPlan(plan)).map(s => (
+            <div style={{ fontSize: 13, color: "var(--muted)", marginBottom: 12 }}>
+              <div className="st-opts">{[false,true].map(t=><button key={String(t)} aria-pressed={cooperate===t} onClick={()=>team(t)}>{t?st[10]:"VS"}</button>)}</div>
+              {cooperate?<><div>{st[28]} · {st[26]} ≥ 80%</div>
+               {[0,1].map(i=><div className="st-opts" key={i}>P{i+1}{[4,8,12].map(n=><button key={n} aria-pressed={amount[i]===n} onClick={()=>lengths(old=>old.map((x,j)=>j===i?n:x))}>{n}</button>)} {st[27]}</div>)}</>:T("ผลัดกันเล่นเพลงเดียวกัน","Take turns playing the same song","轮流弹同一首歌")}
+            </div>
+            <div style={{ maxHeight:"35dvh",overflowY:"auto" }}>
+              {SONGS.filter(s=>songPlayable(s,level,plan) && (!cooperate || (s.seq.length>=Math.max(...amount)*2 && !s.seq.some(n=>n[0]==="R")))).map(s => (
                 <button key={s.id} className="songbtn ghost" style={{ width: "100%", marginBottom: 6, textAlign: "left" }}
-                  onClick={() => { setBattlePickOpen(false); setBattleData({ song: s, scores: [], phase: "p1" }); if (onPlay) onPlay(s); }}>
+                  onClick={()=>startPair(s)}>
                   {tr(s, lang)} · {["","⭐","⭐⭐","⭐⭐⭐"][s.diff] || "⭐"} · {s.bpm} BPM
                 </button>
               ))}
             </div>
-            <button className="practicex" onClick={() => setBattlePickOpen(false)}>×</button>
+
           </div>
         </div>
       )}
@@ -3436,45 +3283,46 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
       {/* C5: Family Battle — between-round & result overlay */}
       {battleData && songPhase === "done" && (
         <div className="lvup lvup-badge" onClick={e => e.stopPropagation()}>
+          {battleData.phase === "p2" && <button className="st-btn" onClick={()=>closePair()}>✕ {lc.close}</button>}
           {battleData.phase === "p2" && (
             <>
               <div className="lvup-burst">🎮</div>
               <div className="lvup-title">{T("Player 1 เสร็จแล้ว!", "Player 1 done!", "玩家1完成!")}</div>
               <div className="lvup-rank">{battleData.scores[0]?.acc}% · {"★".repeat(battleData.scores[0]?.stars)}</div>
               <button className="lvup-share" style={{ background: "var(--accent)", color: "#fff" }}
-                onClick={() => { setBattleData((bd: any) => ({ ...bd, phase: "p2" })); startSongPlay(); }}>
+                onClick={() => { if(battleData.duet)onPlay(battleData.duet,{noIntro:true,battleNext:true});else startSongPlay(); }}>
                 🎹 {T("Player 2 เล่นเลย!", "Player 2, go!", "玩家2，出发!")}
               </button>
             </>
           )}
           {battleData.phase === "done" && battleData.scores.length >= 2 && (
             <>
-              <div className="lvup-burst">{battleData.scores[0].acc >= battleData.scores[1].acc ? "🥇" : "🥈"}</div>
+              <div className="lvup-burst">{battleData.duet?"🎹":battleData.scores[0].acc >= battleData.scores[1].acc ? "🥇" : "🥈"}</div>
               <div className="lvup-title">{T("ผลการแข่งขัน", "Battle Result!", "对战结果!")}</div>
               <div style={{ display: "flex", gap: 12, justifyContent: "center", margin: "8px 0", fontSize: 14 }}>
                 <div style={{ textAlign: "center" }}>
                   <div style={{ fontWeight: 700 }}>P1</div>
                   <div>{battleData.scores[0].acc}% · {"★".repeat(battleData.scores[0].stars)}</div>
                 </div>
-                <div style={{ color: "var(--accent)", fontWeight: 700, alignSelf: "center" }}>VS</div>
+                <div style={{ color: "var(--accent)", fontWeight: 700, alignSelf: "center" }}>{battleData.duet?"+":"VS"}</div>
                 <div style={{ textAlign: "center" }}>
                   <div style={{ fontWeight: 700 }}>P2</div>
                   <div>{battleData.scores[1].acc}% · {"★".repeat(battleData.scores[1].stars)}</div>
                 </div>
               </div>
               <div className="lvup-rank">
-                {battleData.scores[0].acc > battleData.scores[1].acc
+                {battleData.duet? st[26]+" "+(battleData.scores[0].acc+battleData.scores[1].acc)/2+"% · "+(battleData.scores[0].acc+battleData.scores[1].acc>=160?"✓":"↻")+" 80%" : battleData.scores[0].acc > battleData.scores[1].acc
                   ? T("🏆 Player 1 ชนะ!", "🏆 Player 1 wins!", "🏆 玩家1胜利!")
                   : battleData.scores[1].acc > battleData.scores[0].acc
                   ? T("🏆 Player 2 ชนะ!", "🏆 Player 2 wins!", "🏆 玩家2胜利!")
                   : T("🤝 เสมอ!", "🤝 Draw!", "🤝 平局!")}
               </div>
               <div style={{ display: "flex", gap: 8 }}>
-                <button className="lvup-share" onClick={() => { setBattleData(null); setBattlePickOpen(true); }}>↻ {T("เล่นใหม่", "Play Again", "再玩")}</button>
+                <button className="lvup-share" onClick={() => closePair(true)}>↻ {T("เล่นใหม่", "Play Again", "再玩")}</button>
                 {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
                 {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }}
                   onClick={() => { const s = battleData.scores; shareLine(T(`⚔️ Family Battle บน TIGA ALPHA! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1 ชนะ!" : s[1].acc > s[0].acc ? "P2 ชนะ!" : "เสมอ!"} ${shareUrl("line")}`, `⚔️ Family Battle on TIGA ALPHA! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1 wins!" : s[1].acc > s[0].acc ? "P2 wins!" : "Draw!"} ${shareUrl("line")}`, `⚔️ TIGA ALPHA家庭对战! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1胜!" : s[1].acc > s[0].acc ? "P2胜!" : "平局!"} ${shareUrl("line")}`)); }}>🟢 LINE</button>}
-                <button className="lvup-share" onClick={() => { setBattleData(null); }}>✕</button>
+                <button className="lvup-share" onClick={() => closePair()}>✕</button>
               </div>
             </>
           )}
@@ -3646,48 +3494,6 @@ const StudioPage = memo(function StudioPage({ lang, onVoice, onSongs, onSight, o
         </div>
       )}
 
-      {/* ── Stats / Report / AI shortcuts (moved from Profile page) ── */}
-      <div style={{ padding: "0 14px", marginTop: 16 }}>
-        <div style={{ fontSize: 13, fontWeight: 700, color: "#999", marginBottom: 8, letterSpacing: 0.5 }}>
-          {T("📊 รายงานและแผนฝึกซ้อม", "📊 Reports & Plans", "📊 报告与练习计划")}
-        </div>
-        <button className="tdstep" style={{ width: "100%", margin: "0 0 10px", cursor: "pointer", textAlign: "left" }}
-          onClick={() => { playUi("click"); if (!isMax) { onUpsell(); return; } onAnalytics(); }}>
-          <span className="tdico">📊</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="tdlbl">{lc.navStats}{!isMax && <span style={{ fontSize: "10px", color: "var(--clay-ink)", fontWeight: 700, marginLeft: 6 }}>👑 Max</span>}</div>
-            <div className="tdtag">{lang === "th" ? "กราฟการซ้อม · จุดที่ควรเก็บ · ช่วงเวลาที่ซ้อมบ่อย" : lang === "zh" ? "练习图表 · 待加强 · 常练时间" : xl(lang, "Practice charts · weak spots · best hours")}</div>
-          </div>
-          <span className="tdgo">{isMax ? "→" : "👑"}</span>
-        </button>
-        <button className="tdstep" style={{ width: "100%", margin: "0 0 10px", cursor: "pointer", textAlign: "left" }}
-          onClick={() => { playUi("click"); onReport(); }}>
-          <span className="tdico">🏅</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="tdlbl">{lc.navReport}</div>
-            <div className="tdtag">{lang === "th" ? "สรุปรายสัปดาห์ · คำติชมครู · ใบประกาศนียบัตร" : lang === "zh" ? "每周总结 · 老师评语 · 证书" : xl(lang, "Weekly summary · teacher comment · certificates")}</div>
-          </div>
-          <span className="tdgo">→</span>
-        </button>
-        <button className="tdstep" style={{ width: "100%", margin: "0 0 10px", cursor: "pointer", textAlign: "left" }}
-          onClick={() => { playUi("click"); if (!isMax) { onUpsell(); return; } onAiReport(); }}>
-          <span className="tdico">📋</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="tdlbl">{lang === "th" ? "รายงานพัฒนาการ AI" : lang === "zh" ? "AI 进度报告" : xl(lang, "AI Weekly Report")}{!isMax && <span style={{ fontSize: "10px", color: "var(--clay-ink)", fontWeight: 700, marginLeft: 6 }}>👑 Max</span>}</div>
-            <div className="tdtag">{lang === "th" ? "รายงานพัฒนาการรายสัปดาห์ที่ AI สร้างเป็นการส่วนตัว" : lang === "zh" ? "AI 个性化生成的每周进度总结" : xl(lang, "AI-generated personal weekly progress report")}</div>
-          </div>
-          <span className="tdgo">{isMax ? "→" : "👑"}</span>
-        </button>
-        <button className="tdstep" style={{ width: "100%", margin: "0 0 10px", cursor: "pointer", textAlign: "left" }}
-          onClick={() => { playUi("click"); if (!isMax) { onUpsell(); return; } onAiPlan(); }}>
-          <span className="tdico">🗓️</span>
-          <div style={{ flex: 1, minWidth: 0 }}>
-            <div className="tdlbl">{lang === "th" ? "แผนซ้อมส่วนตัว AI" : lang === "zh" ? "AI 练习计划" : xl(lang, "AI Practice Plan")}{!isMax && <span style={{ fontSize: "10px", color: "var(--clay-ink)", fontWeight: 700, marginLeft: 6 }}>👑 Max</span>}</div>
-            <div className="tdtag">{lang === "th" ? "แผนซ้อม 7 วัน AI วิเคราะห์จุดอ่อนส่วนตัว" : lang === "zh" ? "AI 根据弱点生成的7天个性化练习计划" : xl(lang, "Personalized 7-day AI plan based on your weak spots")}</div>
-          </div>
-          <span className="tdgo">{isMax ? "→" : "👑"}</span>
-        </button>
-      </div>
     </div>
   );
 });
@@ -4144,7 +3950,9 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const lockMsgT = useRef(null);
   const showLock = (text) => { setLockMsg(text); clearTimeout(lockMsgT.current); lockMsgT.current = setTimeout(() => setLockMsg(null), 3200); };
   useEffect(() => () => clearTimeout(lockMsgT.current), []);
-  const [filtersOpen, setFiltersOpen] = useState(false);   // level / favourites live behind one button
+  const sw=studioWords(lang);
+  const [special,specialOnly]=useState(initialCat==="premium"), [tech,technique]=useState("any"), [limit,limitTo]=useState(0);
+  const [filtersOpen, setFiltersOpen] = useState(initialCat==="premium");   // level / favourites live behind one button
   const [songQ, setSongQ] = useState(initialCat.startsWith("study:") ? initialCat.slice(6) : "");                  // find a song by name: the field lives behind the same Filter button (never on the first screen: owner, 2026-10-01)
   const [filter, setFilter] = useState(-1);   // -1 all · 0 favorites · 1/2/3 by difficulty
   const [favs, setFavs] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_favs") || "[]"); } catch (e) { return []; } });
@@ -4184,7 +3992,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   // remounts each time and picks up whatever category sent the visitor here.
   /* "chords-major" / "chords-minor" used to be mapped to a category called "progression" that no tab and no list answers to, so a
      door that sent either one landed on an empty page; they are real categories (PROGRESSION_SONGS by chord count), opened as they are. */
-  const [cat, setCat] = useState(initialCat.startsWith("study:") ? "songs" : initialCat);
+  const [cat, setCat] = useState(initialCat==="premium" || initialCat.startsWith("study:") ? "songs" : initialCat);
   const [genreFilter, setGenreFilter] = useState("all");
   const [minorType, setMinorType] = useState("natural minor");
   const [triadQual, setTriadQual] = useState("major");
@@ -4329,6 +4137,9 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   } else if (genreFilter !== "all") {
     list = list.filter(s => s.custom ? false : (SONG_GENRES[s.id] || "other") === genreFilter);
   }
+  if(special) list=list.filter(s=>s.maxOnly);
+  if(limit) list=list.filter(s=> (s.og?s.len:songLengthSec(s))<=limit);
+  if(tech!=="any") list=list.filter(s=>{const p=s.seq&&songTechniqueProfile(s);return p && (tech==="step"?p.maxLeap<=5:p.maxLeap>5)});
   const songQn = songQ.trim().toLowerCase();
   if (songQn) list = list.filter(s => [s.en, s.th, s.zh, tr(s, lang)].some(v => typeof v === "string" && v.toLowerCase().includes(songQn)));
   const eraInfo = SONG_ERAS.find(e => e.code === genreFilter) || null;
@@ -4521,6 +4332,11 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           <div className="songfilters" hidden={!filtersOpen && filter === -1}>
             {filters.map(f => <button key={f.k} className={`songfilter${filter === f.k ? " on" : ""}`} onClick={() => setFilter(f.k)}>{f.label}</button>)}
           </div>
+          {(filtersOpen||special||limit>0||tech!=="any")&&<div className="st-opts">
+            <button aria-pressed={special} onClick={()=>specialOnly(v=>!v)}>Premium</button>
+            <select aria-label={sw[33]} value={limit} onChange={e=>limitTo(+e.target.value)}><option value="0">{sw[33]}</option>{[60,180,300].map(m=><option key={m} value={m}>≤ {m/60} {labWords(lang)[12]}</option>)}</select>
+            <select aria-label={sw[30]} value={tech} onChange={e=>technique(e.target.value)}><option value="any">{sw[30]}</option><option value="step">{sw[31]}</option><option value="jump">{sw[32]}</option></select>
+           </div>}
           <div className="songfindrow" hidden={!filtersOpen && !songQn}>
             <input className="songfind" type="search" inputMode="search" enterKeyHint="search" value={songQ} onChange={e => setSongQ(e.target.value.slice(0, 40))}
               placeholder={"🔎 " + T("ค้นหาเพลง", "Search songs", "搜索歌曲")} aria-label={T("ค้นหาเพลง", "Search songs", "搜索歌曲")} />
@@ -11700,7 +11516,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     return () => navigator.serviceWorker.removeEventListener("message", onNav);
   }, []);
   // C1: Friend Challenge — parse ?challenge=songId:score:name from URL
-  const { gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef, detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef, battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest, songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef, chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx, songIntro, startIntro, skipIntro, drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf } = usePlayAlong({ lang, isGuest, requireLogin, guestStart, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell: () => setPricingOpen(true), profile, level: levelInfo((profile && profile.exp) || 0).level, plan });
+  const { gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef, detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef, battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest, songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef, chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx, songIntro, startIntro, skipIntro, drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf } = usePlayAlong({ studioOwner: session?.user?.id || "guest", lang, isGuest, requireLogin, guestStart, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell: () => setPricingOpen(true), profile, level: levelInfo((profile && profile.exp) || 0).level, plan });
   /* The hand and the speed the Auto Teaching card's step names ("with your left hand, slowly"), set on the song's ready screen once
      chooseSong has opened it (goToCoachStep writes this ref). Set from here and not inside the same tap: use-play-along.ts is not touched,
      and its changePlayAlongHand only re-expands the song it can see, which inside that tap is still the previous one. */
@@ -11849,6 +11665,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [upsell, setUpsell] = useState(null);   // {feat} when a gated action is blocked
   const [parentOpen, setParentOpen] = useState(false);
   const [examOpen, setExamOpen] = useState(false);
+  useGoalResult(songMeta,songResult,session?.user?.id||"guest");
   const [examProgress, setExamProgress] = useState(() => { try { return JSON.parse(localStorage.getItem("tg_exam") || "{}"); } catch (e) { return {}; } });
   const [homework, setHomework] = useState(readHomework());
   // School Plan Pro: a real, DB-backed, cross-device assignment from a linked
@@ -11927,7 +11744,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [earGymInitialTab, setEarGymInitialTab] = useState("int"); // which Ear Gym tab to land on — set before navigating there for skill remediation
 
   const [setAdvancedOpen, setSetAdvancedOpen] = useState(false); // progressive disclosure for Metronome BPM/tap-tempo
-  const { sightOpen, setSightOpen, sightTarget, setSightTarget, sightClef, setSightClef, sightNoteClef, setSightNoteClef, sightIdx, setSightIdx, sightScore, setSightScore, sightFeedback, setSightFeedback, sightHint, setSightHint, sightTip, sightDone, setSightDone, sightSrc, setSightSrc, sightStreak, sightPhrasePos, sightPhraseLen, sightMode, sightSprintLeft, sightSprintSecs, sightBelts, sightBestStreakMap, sightBestSprintMap, sightTotalRead, sightTargetRef, sightClefRef, sightNoteClefRef, sightActiveRef, sightHandlerRef, sightScoreRef, sightMissRef, sightIdxRef, sightFbTimer, newSightNote, pickSightClef, pickSightMode, openSight, sightInput, finishSight, exitSight } = useSightReading({ SIGHT_ROUND, lang, earnCoins, gainExp, bumpWeekly, guestStart });
+  const { sightOpen, setSightOpen, sightTarget, setSightTarget, sightClef, setSightClef, sightNoteClef, setSightNoteClef, sightIdx, setSightIdx, sightScore, setSightScore, sightFeedback, setSightFeedback, sightHint, setSightHint, sightTip, sightDone, setSightDone, sightSrc, setSightSrc, sightStreak, sightPhrasePos, sightPhraseLen, sightMode, sightSprintLeft, sightSprintSecs, sightBelts, sightBestStreakMap, sightBestSprintMap, sightTotalRead, sightTargetRef, sightClefRef, sightNoteClefRef, sightActiveRef, sightHandlerRef, sightScoreRef, sightMissRef, sightIdxRef, sightFbTimer, newSightNote, pickSightClef, pickSightMode, openSight, sightInput, finishSight, exitSight } = useSightReading({ owner: session?.user?.id || "guest", SIGHT_ROUND, lang, earnCoins, gainExp, bumpWeekly, guestStart });
   const { camOpen, setCamOpen, camStatus, setCamStatus, camMsg, setCamMsg, camCoach, setCamCoach, camTry, setCamTry, camRecap, camSpeaking, camStreakInfo, camVideoRef, camCanvasRef, camStreamRef, camRafRef, camRunRef, camMsgRef, handRoundFramesRef, openCamera, exitCamera, closeCameraAfterRecap, analyzeHands, retryCamera, camGame, camPraise, camMission } = useCameraCoach({ lang, premium, setPricingOpen, guestStart, requireLogin, onReward: (xp, c) => { if (xp) gainExp(xp, { quest: true }); if (c) earnCoins(c); bumpWeekly("games", 1); } });
 
 
@@ -14359,7 +14176,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── PAGE: CHALLENGING (certificates + Group Boss Challenges) ─── */}
       {page === "challenging" && (
-        <ChallengingPage lang={lang} onBoss={startBossChallenge} gainExp={gainExp} earnCoins={earnCoins} userName={(profile && profile.full_name) || ""} focusGroupId={challengeFocusGroup} onConsumeFocus={() => setChallengeFocusGroup(null)} premium={premium} onUpsell={() => setPricingOpen(true)} />
+        <ChallengingPage lang={lang} onPrepare={s=>{setChallengeFocusGroup(s.group); if(s.content)readChapter(s);else reviewStage(s)}} onBoss={startBossChallenge} gainExp={gainExp} earnCoins={earnCoins} userName={(profile && profile.full_name) || ""} focusGroupId={challengeFocusGroup} onConsumeFocus={() => setChallengeFocusGroup(null)} premium={premium} onUpsell={() => setPricingOpen(true)} />
       )}
 
       {/* ─── PAGE: PRACTICE TODAY / EAR GYM / READING / INSIGHTS / REPORT ─── */}
@@ -14370,17 +14187,17 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           onReward={(xp, c) => rewardStudio(xp, c)} />
       )}
       {page === "today" && (
-        <TodayPage lang={lang} exp={(profile && profile.exp) || 0} homework={homework}
+        <TodayPage lang={lang} owner={uid||"guest"} exp={(profile && profile.exp) || 0} homework={homework}
           onLearn={learnTopic} onRead={readChapter} onSong={chooseSong} onNavigate={handleCoachNavigate}
           onReviewStage={reviewStage}
           onReward={(xp, c) => rewardStudio(xp, c)}
           onBack={() => { setPage("studio"); setStudioView("menu"); }} />
       )}
       {page === "eargym" && (
-        <EarGymPage lang={lang} initialTab={earGymInitialTab} onStart={() => guestStart("ear")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }} />
+        <EarGymPage lang={lang} key={uid||"guest"} onPlaySong={song=>{chooseSong(song);setPage("studio");setStudioView("songs");}} initialTab={earGymInitialTab} onStart={() => guestStart("ear")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }} />
       )}
       {page === "reading" && (
-        <ReadingPage lang={lang} onStart={() => guestStart("reading")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }}
+        <ReadingPage lang={lang} owner={uid||"guest"} key={uid||"guest"} onSight={()=>openSight("round")} onStart={() => guestStart("reading")} onReward={(xp, c, perfect) => rewardStudio(xp, c, { games: 1, perfect })} onBack={() => { setPage("studio"); setStudioView("menu"); }}
           onPlaySong={(song) => { chooseSong(song); setPage("studio"); setStudioView("songs"); }} />
       )}
       {page === "insights" && (
@@ -14418,10 +14235,12 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           ? <SongListPage lang={lang} level={levelInfo((profile && profile.exp) || 0).level} exp={(profile && profile.exp) || 0} premium={premium} plan={plan} initialCat={songsCat} onUpsell={() => setPricingOpen(true)} onRequireLogin={() => requireLogin("ai")} onPlay={chooseSong} onOpenOriginal={() => setStudioView("originals")} onBack={() => { setSongsCat("songs"); if (songsFromPath) { setSongsFromPath(false); setPage("pathway"); } else setStudioView("menu"); }} />
           : studioView === "originals"
           ? <OriginalContentPage lang={lang} level={levelInfo((profile && profile.exp) || 0).level} exp={(profile && profile.exp) || 0} premium={premium} plan={plan} onPlay={chooseSong} onBack={() => setStudioView("songs")} />
-          : <StudioPage lang={lang} plan={plan} premium={premium} freezeCount={readStreak().freezes || 0} onRequireLogin={() => requireLogin("ai")} songAnalysis={songAnalysis} onAskStruggle={askAboutStruggle}
+          : <StudioPage key={uid||"guest"} owner={uid||"guest"} level={levelInfo(profile?.exp||0).level} guestStart={guestStart} onComposeStart={()=>guestStart("compose")}
+              onLesson={id=>handleCoachNavigate("lab_lesson",id)} exitSong={exitSong} songOpen={songOpen}
+              onPremiumSongs={()=>{setSongsCat("premium");setSongsFromPath(false);setStudioView("songs")}} lang={lang} plan={plan} premium={premium} freezeCount={readStreak().freezes || 0} onRequireLogin={() => requireLogin("ai")} songAnalysis={songAnalysis} onAskStruggle={askAboutStruggle}
               voiceLocked={!isMaxPlan(plan) && !(profile && profile.is_admin)}
               onVoice={() => { if (!isMaxPlan(plan) && !(profile && profile.is_admin)) { playUi("click"); setPricingOpen(true); } else if (!requireLogin("ai")) openVoice(); }}
-              onSongs={() => { setSongsFromPath(false); setStudioView("songs"); }}
+              onSongs={(cat="songs") => { setSongsCat(typeof cat==="string"?cat:"songs");setSongsFromPath(false); setStudioView("songs"); }}
               onSight={openSight} onCamera={openCamera}
               onExam={() => { playUi("click"); premium ? setExamOpen(true) : setPricingOpen(true); }}
               onEarGym={() => { playUi("click"); logUsage("nav", "studio-eargym"); setPage("eargym"); }}
@@ -14432,7 +14251,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               onAiPlan={() => { logUsage("nav", "studio-ai-plan"); setAiModalType("plan"); setAiModalText(""); setAiModalLoading(false); setAiModalOpen(true); }}
               onAnalytics={() => { logUsage("nav", "studio-analytics"); setPage("insights"); }}
               onUpsell={() => setPricingOpen(true)}
-              onPlay={(s) => { logUsage("nav", "studio-quick"); chooseSong(s); }}
+              onPlay={(s,opts=null) => { logUsage("nav", "studio-quick"); chooseSong(s,opts || (s.studioGoal||s.studioCompose ? {studio:true,fresh:true,hand:"right",tempo:1,noIntro:true}:null)); }}
               onParent={() => { playUi("click"); premium ? setParentOpen(true) : setPricingOpen(true); }}
               onChallenging={() => { logUsage("nav", "studio-challenging"); setPage("challenging"); }}
               onReport={() => { logUsage("nav", "studio-report"); setPage("report"); }}
@@ -14717,6 +14536,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <button className="cbtn" onClick={() => { if (!aiModalLoading) setAiModalOpen(false); }}>{lc.close}</button>
             </div>
             <div className="setbody" style={{ padding: "12px 16px" }}>
+              {!aiModalLoading && <StudioAgenda week={aiModalType==="plan"} lang={lang} owner={uid||"guest"} topics={labTopics(lang)} level={levelInfo(profile?.exp||0).level}
+                onNavigate={(action,id)=>{setAiModalOpen(false);handleCoachNavigate(action,id)}} />}
               {!aiModalText && !aiModalLoading && (
                 <button className="songbtn go" style={{ width: "100%", marginTop: 8 }}
                   onClick={async () => {
@@ -14729,7 +14550,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                     // report used to run on a thinner, separate context (streak/week-accuracy/
                     // top-3 struggles only) that never saw the scores shown on the Daily Mentor
                     // page itself.
-                    const ctx = `${coachStatsToText(computeCoachStats(profile, lang))} Mastered: ${mastered || "none"}.`;
+                    const history=readLab(uid||"guest");
+                    const week=firstAttempts(history.rounds,7,Date.now());
+                    const ctx = `${coachStatsToText(computeCoachStats(profile, lang))} Mastered: ${mastered || "none"}. Studio target ${history.minutes||5} min/day. Last 7 days: ${week.count} full runs, ${week.memory} from memory, ${week.applied}/${week.transfer} transfer passes. No attempts means no evidence.`;
                     const prompt = aiModalType === "report"
                       ? (lang === "th"
                         ? `คุณเป็นครูสอนเปียโน AI ที่เป็นกันเอง เขียนรายงานพัฒนาการเปียโนรายสัปดาห์ที่อบอุ่นและให้กำลังใจ (ประมาณ 150-200 คำ) โดยอิงจากข้อมูลนี้: ${ctx} เขียนเป็นภาษาไทย`
@@ -14818,7 +14641,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               <div className="sethdr"><span>👨‍👩‍👧 {lc.pdTitle}</span><button className="cbtn" onClick={() => setParentOpen(false)}>{lc.close}</button></div>
               <div className="setbody">
                 <div className="pd-head">{li.tier.icon} <b>{nm}</b> · {lc.profLevelWord} {li.level} · {tr(li.tier, lang)}</div>
-                <LabReport lang={lang} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
+                <LabReport lang={lang} onPractice={pick=>{setParentOpen(false);if(pick)handleCoachNavigate(pick.view==="play"?"lab_start":"lab_"+pick.view,pick.id);else {setPage("studio");setStudioView("menu")}}} owner={uid||"guest"} topics={labTopics(lang)} log={readActLog()}/>
                 <div className="pd-stats">
                   <div className="pd-stat"><div className="pd-num">{st.count || 0}🔥</div><div className="pd-lbl">{lc.dhStreak}</div></div>
                   <div className="pd-stat"><div className="pd-num">{sess}</div><div className="pd-lbl">{lc.pdSessions}</div></div>
@@ -14922,34 +14745,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       })()}
 
       {/* GRADE EXAM PREP (premium) */}
-      {examOpen && (
-        <div className="setov" onClick={() => setExamOpen(false)}>
-          <div className="setcard pricing" onClick={e => e.stopPropagation()}>
-            <div className="sethdr"><span>🎓 {lc.exTitle}</span><button className="cbtn" onClick={() => setExamOpen(false)}>{lc.close}</button></div>
-            <div className="setbody">
-              <p className="pr-sub">{lc.exSub}</p>
-              {EXAM_GRADES.map(g => {
-                const done = examProgress[g.id] || [];
-                const pct = Math.round(done.length / g.tasks.length * 100);
-                return (
-                  <div key={g.id} className="exgrade">
-                    <div className="exgrade-top"><b>{tr(g, lang)}</b><span>{done.length}/{g.tasks.length}</span></div>
-                    <div className="wkbar"><div style={{ width: pct + "%" }} /></div>
-                    <div className="extasks">
-                      {g.tasks.map((tk, i) => {
-                        const ok = done.includes(i);
-                        return <button key={i} className={`extask${ok ? " ok" : ""}`} onClick={() => toggleExamTask(g.id, i)}>
-                          <span>{ok ? "✓" : "○"}</span> {tr(tk, lang)}
-                        </button>;
-                      })}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-      )}
+      {examOpen&&premium&&<ExamDialog owner={uid||"guest"} lang={lang} level={levelInfo(profile?.exp||0).level} plan={plan}
+        premium={premium} progress={examProgress} toggle={toggleExamTask} close={()=>setExamOpen(false)}
+        launch={s=>{setExamOpen(false);chooseSong(s,{studio:true,fresh:true,hand:"right",tempo:1,noIntro:true})}}/>}
 
       {/* SETTINGS / TOOLS overlay */}
       {settingsOpen && (

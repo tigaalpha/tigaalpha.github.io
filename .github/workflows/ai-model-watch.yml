@@ -1,0 +1,107 @@
+name: Piano AI release watch
+
+on:
+  schedule:
+    - cron: '17 22 * * *'
+  workflow_dispatch:
+    inputs:
+      evaluate:
+        description: "Opt in to a paid paired OpenRouter smoke test with synthetic data"
+        required: false
+        type: boolean
+        default: false
+      candidate:
+        description: "Optional candidate ID from ai-release-catalog.json"
+        required: false
+        type: string
+
+concurrency:
+  group: piano-ai-release-watch
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    outputs:
+      changed: ${{ steps.scan.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - id: scan
+        run: node scripts/ai-release-watch.mjs
+      - name: Rebuild and verify the learning features
+        if: steps.scan.outputs.changed == 'true' || github.event_name == 'workflow_dispatch'
+        env:
+          BLOG_OFFLINE: '1'
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          npm install --no-audit --no-fund
+          node scripts/verify-studio.mjs
+          node scripts/verify-path-guide.mjs
+          node scripts/verify-path-lab.mjs
+          node scripts/verify-run-report.mjs
+          node scripts/verify-speech.mjs
+          node tigamodel/scripts/smoke-teacher-loop.mjs
+          npm run build
+      - name: Save only the validated public catalogue
+        if: steps.scan.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: piano-catalog
+          path: ai-release-catalog.json
+          if-no-files-found: error
+  publish:
+    needs: inspect
+    if: needs.inspect.outputs.changed == 'true' && github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: piano-catalog
+          path: candidate
+      - name: Publish only the catalogue, preserving all configured AI routes
+        run: |
+          cp candidate/ai-release-catalog.json ai-release-catalog.json
+          git add -- ai-release-catalog.json
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh validated piano AI catalogue'
+          git push origin HEAD:main
+  compare:
+    needs: inspect
+    if: github.event_name == 'workflow_dispatch' && inputs.evaluate && vars.TIGA_ALLOW_EVAL == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: needs.inspect.outputs.changed == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: piano-catalog
+      - run: node scripts/ai-piano-eval.mjs
+        env:
+          TIGA_OPENROUTER_EVAL_KEY: ${{ secrets.TIGA_OPENROUTER_EVAL_KEY }}
+          TIGA_EVAL_BASELINE: ${{ vars.TIGA_EVAL_BASELINE }}
+          TIGA_EVAL_CANDIDATE: ${{ inputs.candidate }}
+          TIGA_ALLOW_EVAL: ${{ vars.TIGA_ALLOW_EVAL }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paired-piano-smoke-test
+          path: ai-piano-eval.json
+          if-no-files-found: error

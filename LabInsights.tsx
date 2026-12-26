@@ -22,6 +22,8 @@ import { availableTrial } from "./LabSong";
 import { journeyReport } from "./music-journey";
 import { journeyWords } from "./journey-copy";
 import "./lab-insights.css";
+import { firstAttempts } from "./studio-guide";
+import { studioWords } from "./studio-words";
 
 const copy = {
   th: "อุ่นเครื่อง|ฝึกจังหวะ|ฝึกความจำ|บทเรียนใหม่|เล่นเพลง|เริ่มฝึกวันนี้|วันนี้เราฝึก|พัฒนาการของลูก|7 วัน|30 วัน|ช่วงนี้|ช่วงก่อน|ความแม่นยำ|จังหวะ|ความจำ|การฟัง|การประยุกต์|ทฤษฎี|เทคนิค|ข้อมูลยังไม่พอ|ลองฝึก|วันละ 5 นาที|รายละเอียด|ฝึกฟังเสียง|เกมดนตรี|สถิติรายบท",
@@ -363,7 +365,7 @@ function Radar({ current, previous, words }) {
     </div>
   );
 }
-export function LabReport({ lang, log = [], owner, topics }) {
+export function LabReport({ lang, log = [], owner, topics, onPractice=null, actionTitle=null }) {
   const w = labWords(lang),
     t = by(copy, lang).split("|"),
     data = readLab(owner);
@@ -376,6 +378,7 @@ export function LabReport({ lang, log = [], owner, topics }) {
   const played = topics.filter((t) => data[t.id]?.at);
   const guide = learningGuide(topics, data, now);
   const weak = guide.pick?.topic;
+  const counts=firstAttempts(data.rounds,days,now);
   const family = homeInsight(data, topics, days, now);
   const gw = guideWords(lang);
   const skill = weakest(current.scores);
@@ -432,6 +435,11 @@ export function LabReport({ lang, log = [], owner, topics }) {
             {w[27]} · {t[19]}
           </p>
         )}
+      </div>
+      <div className="guide-family">
+        <b>{studioWords(lang)[20]} · {counts.count}</b>
+        <p>{gw.guided} {counts.guided} · {gw.recall} {counts.memory} · {gw.applied} {counts.applied}/{counts.transfer}</p>
+        {onPractice&&<button className="st-primary" onClick={()=>onPractice(guide.pick)}>▶ {actionTitle||weak?.title||gw.intro}</button>}
       </div>
       <Radar current={current.scores} previous={previous.scores} words={t} />
       <div className="li-list">

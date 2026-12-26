@@ -4,6 +4,7 @@ import { sb } from "./supabase-client";
 import { playUi } from "./music-engine";
 
 import { pickT } from "./lang-extra";
+import aiReleases from "./ai-release-catalog.json";
 /* ── Admin: per-feature AI model manager + grouped admin nav ──
    Every product surface that calls an LLM/TTS is listed in AI_FEATURES with
    the providers it can run on. The config lives in the app_settings
@@ -274,6 +275,7 @@ export function AdminAIModels({ lang }) {
     const providers = isDefault ? ["anthropic", "gemini", "deepseek", "openrouter"] : f.prov;
     const provMeta = AI_PROVIDERS[d.provider] || AI_PROVIDERS.anthropic;
     const baseModels = f.tts && d.provider === "gemini" ? GEMINI_TTS_MODELS : provMeta.models;
+    const candidates = ["chat","compose","weekly-report","coach-tip"].includes(fid) && d.provider==="openrouter" ? aiReleases.models.slice(0,5) : [];
     const shelf = shelfFor(d.provider, baseModels, !isDefault && f.vision);
     const isCustom = !shelf.some(m => m.id === d.model);
     return (
@@ -303,6 +305,13 @@ export function AdminAIModels({ lang }) {
             ))}
           </div>
         )}
+        {candidates.length>0 && <label className="admstu-row-sub" style={{display:"block",whiteSpace:"normal"}}>
+          {T("รุ่นสำหรับทดสอบ · ตรวจราคาและผลสอนก่อนกดบันทึก","Candidates · check cost and teaching quality before saving","待测模型 · 保存前核对费用和教学质量")}
+          <select style={{width:"100%",padding:9,background:"var(--card)",color:"var(--text)"}} disabled={busyKey===fid}
+           value={candidates.some(c=>c.id===d.model)?d.model:""} onChange={e=>{if(e.target.value)setDraft(fid,{model:e.target.value})}}>
+           <option value="" disabled>OpenAI · USD / 1M tokens (in → out)</option>
+           {candidates.map(c=><option key={c.id} value={c.id}>{c.id} · ${c.input} → ${c.output}</option>)}
+          </select></label>}
         <div className="admmg-row" style={{ marginTop: 8 }}>
           <input className="aicreate-in" value={d.model || ""} disabled={busyKey === fid}
             onChange={e => setDraft(fid, { model: e.target.value })} placeholder="model id" style={{ flex: 1 }} />
@@ -344,6 +353,13 @@ export function AdminAIModels({ lang }) {
           "Switches instantly, no redeploy — every feature can run on a different model independently. Pick DeepSeek V4 Flash/Pro to cut cost, or Gemini/Claude for quality. Vision features (camera / slip-check) are limited to Claude/Gemini, and the Teach AI tab always uses Claude.",
           "立即切换，无需重新部署 — 每个功能可独立使用不同模型。选择 DeepSeek V4 Flash/Pro 降低成本，或用 Gemini/Claude 保证质量。需要图像的功能（手型/凭证）仅限 Claude/Gemini，训练 AI 始终使用 Claude。")}
       </div>
+      <details className="admsum" style={{padding:14,marginBottom:12}}>
+       <summary style={{cursor:"pointer",fontWeight:700}}>OpenAI · {aiReleases.updated} · {T("รุ่นสำหรับทดสอบ","Model watch","模型观察")}</summary>
+       <p>{T("รายการจาก OpenRouter ราคาโดยประมาณต่อ 1 ล้านโทเคน การอัปเดตรายการจะคงโมเดลที่ใช้งานอยู่ ตรวจผลสอน ความเร็วและค่าใช้จ่ายก่อนเปลี่ยนทีละฟีเจอร์","OpenRouter estimates per million tokens. Catalogue updates preserve live models. Compare teaching quality, latency and cost before changing one feature at a time.","OpenRouter 每百万令牌估价。更新列表不会切换线上模型，请逐项检查教学效果、速度和费用。")}</p>
+       {aiReleases.models.slice(0,5).map(m=><div key={m.id} dir="ltr" style={{fontSize:13,overflowWrap:"anywhere"}}>{m.id} · USD {m.input} in / {m.output} out</div>)}
+       {aiReleases.news.slice(0,3).map(url=><div key={url}><a href={url} target="_blank" rel="noreferrer" style={{overflowWrap:"anywhere"}}>{url.split("/").pop()}</a></div>)}
+       <a href="https://github.com/tigaalpha/tigaalpha.github.io/actions/workflows/ai-model-watch.yml" target="_blank" rel="noreferrer">GitHub Actions ↗</a>
+      </details>
       {renderSummary()}
       {renderCard("default", { icon: "⚙️", th: "", en: "", zh: "" }, true)}
       {AI_FEATURES.map(f => renderCard(f.id, f, false))}

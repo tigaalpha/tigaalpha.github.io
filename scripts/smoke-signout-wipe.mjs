@@ -66,7 +66,8 @@ ok(after.tg_sync_owner === null, "the owner marker is gone");
 ok(after.tg_chat_t_t1 === null && after.chatStash.length === 1, "the chat thread left the readable keys but is kept whole in the account's own stash (" + after.chatStash.length + " stash key)");
 let gl = null; try { gl = JSON.parse(after.tg_guest_profile || "{}").lang; } catch (e) {}
 ok(gl === "en", "the guest keeps the language the member was using (" + gl + ")");
-ok(/Login/.test(await page.innerText(".guestloginpill")), "...and the page is in English (the pill says Login)");
+// On mobile the pill is icon-only. Verify the translated button name on both layouts.
+ok(await page.locator(".guestloginpill").getAttribute("aria-label") === "Login", "...and the page is in English (the login button is named Login)");
 ok(after.tg_user_signed_out === "1", "the explicit sign-out marker is set (the stay-signed-in restore must not undo it)");
 ok(errors.length === 0, "no page errors" + (errors.length ? ": " + errors[0] : ""));
 

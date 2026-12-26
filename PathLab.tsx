@@ -381,6 +381,7 @@ const fresh = (from = 0) => ({
   offset: 0,
 });
 function Trainer({
+  onClock,
   study,
   w,
   lang,
@@ -476,6 +477,7 @@ function Trainer({
       window.removeEventListener("pagehide", flush);
       if (checkpoint.current === flush) checkpoint.current = null;
       flush();
+      onClock?.(false);
     };
   }, []);
   function silence() {
@@ -484,6 +486,7 @@ function Trainer({
   }
   function reset(m) {
     silence();
+    onClock?.(false);
     pause(false);
     show(0);
     mark("");
@@ -573,6 +576,7 @@ function Trainer({
     if (focus && countdown === 0) leaveFocus();
   }, [focus, countdown]);
   function hold() {
+    if(run.current.start)onClock?.(paused);
     const r = run.current;
     if (paused) r.offset += performance.now() - r.paused;
     else r.paused = performance.now();
@@ -584,7 +588,7 @@ function Trainer({
     const pos = r.from + r.times.length;
     const expected = transposeNotes(steps[pos], 0);
     const now = performance.now() - delay - r.offset;
-    if (!r.start) r.start = now;
+    if (!r.start) {r.start = now;onClock?.(true);}
     if (source === "touch") sound(notes);
     if (r.lastSource && r.lastSource !== source) {
       r.held.clear();
@@ -630,6 +634,7 @@ function Trainer({
       return;
     }
     r.done = true;
+    onClock?.(false);
     if (r.from || intro) {
       done({ partial: !!r.from, intro });
       return;
@@ -1050,6 +1055,7 @@ function Trainer({
   );
 }
 export function PathLab({
+  sessionBar=null, onClock=null, onRound=null, studioSlow=false,
   owner,
   lang,
   topics,
@@ -1110,7 +1116,7 @@ export function PathLab({
   const study = song || {
     ...studyFor(id, hand, variant),
     variant,
-    bpm: rec.bpm || 72,
+    bpm: studioSlow? Math.max(45,(rec.bpm||72)-12):rec.bpm || 72,
   };
   if (intro) {
     study.steps = study.steps.slice(0, 3);
@@ -1198,6 +1204,7 @@ export function PathLab({
     scene(t.read ? "theory" : isBoss ? "game" : "play");
   }
   function finish(stats) {
+    onRound?.(stats);
     const lab = readLab(owner);
     const clear = lab.resume?.id === id ? { resume: null } : {};
     prepare(null);
@@ -1351,6 +1358,7 @@ export function PathLab({
   return (
     <div className="pathpage lp3" ref={scroll}>
       <div className="plab">
+        {sessionBar}
         {view === "song" || view === "trial" ? (
           <LabSong
             trial={view === "trial"}
@@ -1448,7 +1456,7 @@ export function PathLab({
                 lesson={() => onLesson(id)}
               />
             ) : (
-              <Trainer
+              <Trainer onClock={onClock}
                 key={[id, hand, variant, view, !!focus].join("-")}
                 study={lesson}
                 checkpoint={checkpoint}
