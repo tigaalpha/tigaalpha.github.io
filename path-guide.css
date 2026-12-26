@@ -45,16 +45,13 @@
   border-color: var(--clay-ink);
   box-shadow: inset 0 0 0 1px var(--clay-ink), var(--sh1);
 }
-#root .tg .path-v3 .lab-actions button {
-  min-height: 42px;
+#root .tg .path-v3 .lab-launch {
+  box-sizing: border-box;
+  min-height: 40px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
-#root .tg .path-v3 .lab-actions .lab-config {
-  width: 42px;
-  flex: none;
-}
-#root .tg .path-v3 .lab-actions svg {
+#root .tg .path-v3 .lab-launch svg {
   flex: none;
 }
 .guide-door {
@@ -123,11 +120,8 @@
   cursor: pointer;
 }
 @media (max-width: 360px) {
-  #root .tg .path-v3 .lab-actions .lab-launch {
+  #root .tg .path-v3 .lab-launch {
     font-size: 12px;
-  }
-  #root .tg .path-v3 .lab-actions .lab-launch svg {
-    display: none;
   }
   #root .tg .path-v3 .pcard {
     padding: 7px;

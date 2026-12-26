@@ -726,18 +726,32 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
   // making the learner re-pick the type in STEP 1.
   const [openStageId, setOpenStageId] = useState(initialOpenStageId || null);
   const [selectedType, setSelectedType] = useState(initialSelectedType || null); // type obj from stage.types, or null
-  useEffect(() => {
-    if (!initialOpenStageId) return;
-    const el = document.getElementById("pcard-" + initialOpenStageId);
-    if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  function openCard(st) {
-    if (openStageId === st.id) { setOpenStageId(null); setSelectedType(null); return; }
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [progPickId, setProgPickId] = useState(null);
+  // All lesson taps, including the recommendation, go through the same picker.
+  const pickerRef = useRef(null);
+  function revealPicker() {
+    const panel = pickerRef.current, path = pathRef.current;
+    if (!panel || !path || !panel.getClientRects().length) return;
+    const box = panel.getBoundingClientRect(), viewport = path.getBoundingClientRect();
+    // Reveal the choices in the Path scroller only, keeping the selected row in reach.
+    const header = Math.min(104, path.clientHeight * .22);
+    const top = box.top - viewport.top - header;
+    const clipped = box.bottom - viewport.bottom + 10;
+    if (box.top < viewport.top) path.scrollTop += top;
+    else if (clipped > 0 && top > 0) path.scrollTop += Math.min(top, clipped);
+  }
+  useLayoutEffect(revealPicker, [openStageId, selectedType, progPickId]);
+  function openCard(st, fromGuide = false) {
+    if (fromGuide) {
+      setExpandedGroups(prev => ({...prev, [st.group]:true}));
+      if (openStageId === st.id) requestAnimationFrame(revealPicker);
+    }
+    setProgPickId(null);
+    setSelectedType(null);
+    if (!fromGuide && openStageId === st.id) { setOpenStageId(null); return; }
     logUsage("pathway", st.id);
     setOpenStageId(st.id);
-    setSelectedType(null);
   }
   function pickType(t) { setSelectedType(t); }
   /* Hit Chords doors (05/06): the chord-path length (2/4/8) is chosen on the
@@ -745,11 +759,12 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
      exactly like a lesson card's type/key panel — and the choice then opens
      the Sensei teaching page for that progression. Only these two cards grow
      a picker; every other practice door still jumps straight to Play Along. */
-  const [progPickId, setProgPickId] = useState(null); // pc.id of the open Hit Chords door
   const [progLenChoice, setProgLenChoice] = useState({}); // { pcId: 2|4|8 } remembered while the picker is open
   function openProgPick(pc) {
     if (progPickId === pc.id) { setProgPickId(null); return; }
     logUsage("pathway", pc.id);
+    setOpenStageId(null);
+    setSelectedType(null);
     setProgPickId(pc.id);
   }
   const pathDone = pathDoneSet();
@@ -758,6 +773,10 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
   const scaleMap = readScaleMap();
   const scaleMemN = scalesFromMemory(scaleMap);   // the card face counts scales (either hand from memory), not scale-and-hand pairs
   const currentId = guide.pick?.id;
+  function practiceLabel(card) {
+    return card.pending ? gw.resume : currentId===card.id && guide.pick.reason!=="new"
+      ? gw[guide.pick.reason] : history[card.id] ? words[10] : words[3];
+  }
   function playCard(st) {
     const card = guide.byId.get(st.id);
     const view = currentId===st.id ? guide.pick.view : card?.pending ? "resume" :
@@ -765,7 +784,6 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
     if(view==="lesson") resume(st);
     else launch(st,view);
   }
-  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   function chooseKey(stage, key) {
     const t = selectedType;
     setOpenStageId(null);
@@ -781,7 +799,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
     const isScale = openStage.id === "scale";
     const typeHasMark = isScale && !!selectedType && KEYS_12.some(k => scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "left" }) > 0 || scaleLevel(scaleMap, { typeId: selectedType.id, keyId: k.id, hand: "right" }) > 0);
     return (
-    <div className="keypanel" style={{
+    <div className="keypanel" id={"choices-"+openStage.id} ref={pickerRef} style={{
       "--ac": openStage.color,
       background: "var(--card2)",
       border: `1px solid ${openStage.color}`,
@@ -888,10 +906,11 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         </>
       )}
       <div className="lablinks">
+        <button className="guide-choice" onClick={()=>playCard(openStage)}>▶ {practiceLabel(detail)}</button>
         <button onClick={()=>launch(openStage,"game")}>⚡ {words[0]}</button>
         <button onClick={()=>launch(openStage,"theory")}>♫ {words[2]}</button>
         {!openStage.content && <button onClick={()=>launch(openStage,"song")}>{words[8]}</button>}
-        <button onClick={()=>resume(openStage)}>▶ {words[10]} {history['pick-'+openStage.id]?.key}</button>
+        {!(currentId===openStage.id && guide.pick.view==="lesson") && <button onClick={()=>resume(openStage)}>{words[27]} {history['pick-'+openStage.id]?.key}</button>}
       </div>
     </div>
     );
@@ -909,6 +928,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
       pc.cat === "chords-major" || pc.cat === "chords-minor" ? (
         <Fragment>
           <button id={"pcard-" + pc.id} className={`pcard pcard-play${progPickId === pc.id ? " active" : ""}`} style={{ "--ac": pc.color }}
+            aria-expanded={progPickId===pc.id} aria-controls={progPickId===pc.id?"choices-"+pc.id:undefined}
             onClick={() => openProgPick(pc)}>
             <span className="pcardglow" aria-hidden="true" />
             <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
@@ -921,7 +941,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
             </span>
           </button>
           {progPickId === pc.id && (
-            <div className="keypanel" style={{
+            <div className="keypanel" id={"choices-"+pc.id} ref={pickerRef} style={{
               "--ac": pc.color,
               background: "var(--card2)",
               border: `1px solid ${pc.color}`,
@@ -1046,7 +1066,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
               )}
               {!(gi === 0 && onMentor) && <span className="pgstep">{lc.stepLabel.replace("{n}", String(gi + 1))}</span>}
             </header>
-            {featured && <button className="guide-jump" type="button" onClick={()=>playCard(PATHWAY.find(st=>st.id===currentId))}>
+            {featured && <button className="guide-jump" type="button" onClick={()=>openCard(PATHWAY.find(st=>st.id===currentId),true)}>
               <span>▶ {gw[guide.pick.reason]}</span><strong>{guide.pick.topic.title}</strong><Chev size={14}/>
             </button>}
             <div className="pgmeter">
@@ -1055,7 +1075,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
               {!!doors.length && <span className="pgmeter-n">{words[15]} · {gw.today} {practised.size}/{doors.length}</span>}
             </div>
 
-            <div id={"lessons-"+g.id} className="pgrid" hidden={folded} style={{ display: folded ? "none" : "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))", gap: "10px" }}>
+            <div id={"lessons-"+g.id} className="pgrid" hidden={folded} style={{ display: folded ? "none" : "grid", gridTemplateColumns: "repeat(2,minmax(0,1fr))" }}>
               {cells.map((cell, pos) => {
                 const rowStart = pos - (pos % 2);
                 const rowEnd = pos % 2 === 1 || pos === cells.length - 1;
@@ -1076,12 +1096,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                 const st = cell.st;
                 const isOpen = openStageId === st.id;
                 const card = guide.byId.get(st.id);
-                const action = card.pending ? gw.resume : currentId===st.id && guide.pick.reason!=="new"
-                  ? gw[guide.pick.reason] : history[st.id] ? words[10] : words[3];
                 const isRead = !!st.content;
-                // Card label: for stages with types, show "เลือกชนิด" when open; otherwise "เลือกคีย์"
-                let cardLabel = isRead ? lc.readBtn : lc.learnBtn;
-                if (isOpen && !isRead) cardLabel = (st.types && !selectedType) ? lc.pickType : lc.pickKey;
                 const nKeys = (keyDone[st.id] || []).length; // keys studied in this topic
                 // Bronze/silver/gold from the best accuracy actually demonstrated on this
                 // stage's drill — isRead (knowledge chapters) have no drill to grade, so
@@ -1090,9 +1105,10 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                 const tierIcon = { bronze: "🥉", silver: "🥈", gold: "🥇" };
                 return (
                   <Fragment key={st.id}>
-                  <div className={"pcard lab-tile"+(isOpen?" active":"")+(pathDone.has(st.id)?" done":"")+(st.id===currentId?" current":"")}
-                    id={"pcard-"+st.id} style={{"--ac":st.color}} aria-current={st.id===currentId?"step":undefined}>
-                    <button className="lab-face" onClick={()=>playCard(st)}>
+                  <button type="button" className={"pcard lab-tile"+(isOpen?" active":"")+(pathDone.has(st.id)?" done":"")+(st.id===currentId?" current":"")}
+                    id={"pcard-"+st.id} style={{"--ac":st.color}} aria-current={st.id===currentId?"step":undefined}
+                    aria-expanded={isOpen} aria-controls={isOpen?"choices-"+st.id:undefined} onClick={()=>openCard(st)}>
+                    <span className="lab-face">
                       <span className="pcardlevel">{String(cardNo[st.id] || st.level).padStart(2, "0")}</span>
                       <Gem n={stageIcons[st.id]??[1,0,3,7,5,14][pos%6]}/>
                       {(history[st.id]?.rank>0||pathDone.has(st.id))&&<span className="lab-earned">{history[st.id]?.rank>0?<Gem n={[0,8,9,10,11,7][history[st.id].rank]}/>:tierIcon[tier]||"✓"}</span>}
@@ -1102,12 +1118,9 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                         card.skill ? gw[card.skill] : st.id==="scale"?(history.scale?.variant?"G Major":"C Major"):st.id==="interval"?"C → G":tr(st.subtitle,lang)}</span>
                       {st.id==="scale"&&scaleMemN>0?<small data-scale-count={scaleMemN}>☾ {scaleMemN} · {words[4]}</small>:nKeys>0&&!isRead?<small>{lc.keysLearned.replace("{n}",nKeys)}</small>:null}
                       {card.last!=null && <progress aria-label={gw.latest} max="100" value={card.last}/>}
-                    </button>
-                    <div className="lab-actions">
-                    <button className="lab-launch" onClick={()=>playCard(st)}><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {action}</button>
-                    <button className="lab-config" aria-label={cardLabel+" · "+tr(st.title,lang)} onClick={()=>openCard(st)} aria-expanded={isOpen}><Ico e="⚙️" size={18}/></button>
-                    </div>
-                  </div>
+                    </span>
+                    <span className="lab-launch"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {lang==="th"?"เล่น":words[3]}</span>
+                  </button>
 
                   {panelHere && openStage && renderStagePanel(openStage)}
                   {/* row-to-row trail segment — was previously only between the 4 group
