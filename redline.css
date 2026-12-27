@@ -95,3 +95,53 @@
 @media(max-width:360px){
  #root .redline .rl-top{gap:2px}
 }
+
+/* Neon Raid — lobby only. Keep the live match HUD independent. */
+#root .tg .redline.pvppage.pvplobby3{background:#030916!important}
+#root .redline .rl-stage{background:#02071b}
+.redline .rl-road{background:none}
+.redline .rl-road:before{
+  content:"";position:absolute;inset:0;background:var(--race) left center/200% 100% no-repeat;
+  filter:hue-rotate(-46deg) saturate(1.45);opacity:.78
+}
+.redline .rl-road:after{
+  background:linear-gradient(180deg,#030917 1%,#02091bc9 17%,#05092240 46%,#0108174a 61%,#030819eb 88%,#020715),
+    linear-gradient(110deg,#00eaff59,transparent 50%,#fa008045)
+}
+#root .tg .redline .rl-stage .rl-top{
+  background:#030b1bfa!important;border-bottom:1px solid #04e5ff;box-shadow:0 2px 14px #00cdff66
+}
+#root .redline .rl-top .rl-brand{gap:5px;font:italic 800 clamp(12px,3.7vw,19px)/1 Arial,sans-serif;white-space:nowrap;letter-spacing:-.035em}
+.rl-brand img{width:clamp(29px,8vw,40px);height:auto}
+#root .tg .redline .rl-top .pvpshop-hdr{background:linear-gradient(145deg,#ff238f,#ad005e)!important;box-shadow:inset 0 0 0 1px #ff84cc!important}
+#root .redline .rl-stage .arena-quest,.redline .rl-difficulty{
+  background:linear-gradient(125deg,#041b32f7,#070d21f5);border-color:#08efff;
+  box-shadow:inset 0 -2px #00dfff,0 0 14px #00eaff40
+}
+.redline .arena-quest em,.redline .rl-difficulty b{color:#69faff;text-shadow:0 0 9px #00dcff}
+#root .redline .rl-energy .gpbar{border-color:#ff38a7!important;background:linear-gradient(120deg,#12152b,#23092a)!important;box-shadow:0 0 13px #ff008959!important}
+#root .redline .rl-energy .gpbar-segs b.on{background:#ff83ce!important;box-shadow:0 0 7px #ff0099}
+.redline .rl-id{background:none;text-align:center;transform:skewY(-3deg);padding:0;text-shadow:0 2px 5px #000,0 0 15px #001233}
+.rl-id small{display:block;font:italic 800 clamp(10px,2.8vw,15px)/1.6 Arial,sans-serif;letter-spacing:.14em;color:#73ffff}
+.rl-id small i{color:#ff2796}
+#root .redline .rl-id .hx-n{text-shadow:2px 2px #004b82,0 0 18px #00ceff99,0 3px 8px #000}
+#root .redline .rl-id .hx-l{background:linear-gradient(95deg,#00ecff 0 48%,#ff138e 68%,transparent 68%),repeating-linear-gradient(90deg,#ff148e 0 9px,transparent 9px 14px);box-shadow:0 0 11px #ff159577}
+.redline .rl-league{position:relative;justify-self:center}
+.redline .rl-league .lv-gem{position:relative;filter:drop-shadow(0 0 10px #00eaff66)}
+.redline .rl-league .lv-gem:after{
+  content:"";position:absolute;inset:4%;border-radius:50%;z-index:-1;
+  background:radial-gradient(circle,#081332aa 56%,transparent 58%),conic-gradient(from 35deg,#ff1793 0 19%,transparent 19% 23%,#ff1793 23% 37%,transparent 37% 51%,#00edff 51% 83%,transparent 83% 86%,#00edff 86% 90%,transparent 90%);
+  mask:radial-gradient(circle,transparent 67%,black 68%);transform:skewY(-10deg)
+}
+.redline .rl-league strong{text-shadow:0 0 10px #00adff,0 2px 4px #020413}
+.redline .rl-difficulty input{accent-color:#ff1a98}
+#root .tg .redline .rl-go.pvpgo-hero{
+  background:linear-gradient(113deg,#02112d 9%,#52fdff 9% 10%,#07142a 10% 11%,#10eaff 11% 13%,transparent 13% 87%,#ff98dc 87% 89%,#270724 89% 90%,#ff168e 90%),linear-gradient(170deg,#ff60bc,#ee007f 46%,#a10065 90%,#fc0791)!important;
+  border-color:#ff8fda!important;box-shadow:inset 0 0 14px #ff89db!important;text-shadow:0 2px 6px #650041
+}
+.redline .rl-tabs button.on{background:#ad005e}
+#root .redline .rl-controls .pvppick-b.on{border-color:#00eaff;box-shadow:0 0 10px #00eaff60}
+@media(orientation:landscape){
+ .redline .rl-road:before{background-size:200% 186%;background-position:left 53%}
+ .rl-id small{font-size:clamp(9px,2.8vh,14px)}
+}
