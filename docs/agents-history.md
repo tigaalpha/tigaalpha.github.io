@@ -1460,3 +1460,8 @@ Every lesson tile is a single button. The orange Play area and the title open th
 ### 2026-12-27 — Whole-card controls on the Learning Path
 - Removed the Play and Practise now footers from all 15 lesson and four practice cards. The card itself remains a native button. Tapping its image, labels or padding follows the same route. Lessons and progressions keep their pickers, Song Practice and Scales open their respective Play Along lists.
 - Extended scripts/verify-games-library.mjs to cover the whole Path grid, keyboard activation and guest browsing. No new server requests, storage or AI calls.
+
+### 2026-12-27 — Shorter Songs and Learning Path headers
+- Removed the returning player's Continue and Up next block and the separate Favorites section. Stars stay in each song's normal genre, with the Favorites filter still available. Kept the first-song tip for new players.
+- Removed the recommendation shortcut between Foundation and its progress meter. Review clocks, lesson markers, choices and the Daily Mentor are unchanged.
+- Updated the Play Along headings checks for the Songs tab, saved stars and an overdue lesson. No storage changes, server requests or AI calls added.

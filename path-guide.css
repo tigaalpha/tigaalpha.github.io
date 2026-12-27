@@ -1,4 +1,4 @@
-/* Keep the recommendation inside the existing fold header and cards. */
+/* Show progress below each fold header and guidance inside the lesson cards. */
 .tg .path-v3 .pgmeter {
   flex-wrap: wrap;
 }
@@ -12,7 +12,6 @@
 .tg .path-v3 .pgmeter-bar {
   min-width: 28px;
 }
-.tg .path-v3 .guide-jump,
 .tg .path-v3 .guide-choice {
   display: flex;
   align-items: center;
@@ -29,17 +28,6 @@
   cursor: pointer;
   grid-column: 1/-1;
   overflow-wrap: anywhere;
-}
-.guide-jump span {
-  text-align: start;
-}
-.guide-jump strong {
-  color: var(--text);
-  margin-inline-start: auto;
-  text-align: end;
-}
-.guide-jump svg {
-  flex: none;
 }
 #root .tg .path-v3 .lab-tile.current {
   border-color: var(--clay-ink);
