@@ -1,3 +1,4 @@
+import { raidFrames, raidNames } from "./raid-shell";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
 import { readRef, clearRef } from "./local-identity";
 import { MY_REF_KEY, buildShareUrl } from "./share-links";
@@ -6310,6 +6311,9 @@ const SHOP_MODELS = [
   { id: "mdl-volta", model: "volta", cost: 38000, rarity: "legendary", th: "โวลตา", en: "VOLTA", zh: "伏塔",
     desc: { th: "โครงมนุษย์โรงงาน", en: "Factory humanoid", zh: "工厂类人机架" }, sw: ["#c8cdd2", "#0b0c0e"] },
 ];
+const raidShopModels = [...SHOP_MODELS].sort((a,b) =>
+  (raidFrames.indexOf(a.model) + 1 || 100) - (raidFrames.indexOf(b.model) + 1 || 100));
+
 
 /* ── the menagerie ──
    Every species on one shelf, at one price. The first pet is still free out
@@ -13008,9 +13012,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       const running = charModel === it.model;
       return (
         <button key={it.id} className={`shopitem ${it.rarity} mdlitem${running ? " equipped" : ""}`} onClick={() => { setModelDetail(it.id); playUi("click"); }}>
-          <span className="mdlitem-head"><HeadThumb model={it.model} px={112} /></span>
+          <span className="mdlitem-head" data-raid={raidNames[raidFrames.indexOf(it.model)]}><HeadThumb model={it.model} px={112} /></span>
           <span className="shopitem-nm">{tr(it, lang)}</span>
-          <span className="shopitem-desc">{tr(it.desc, lang)}</span>
+          <span className="shopitem-desc">{raidNames[raidFrames.indexOf(it.model)] ? "NEON · " + raidNames[raidFrames.indexOf(it.model)] : tr(it.desc, lang)}</span>
           <span className="shopitem-cls" style={{ "--cc": classOf(it.model).c }}>{tr(classOf(it.model), lang)}</span>
           <StatBars lang={lang} stats={MODEL_COMBAT[it.model]} compact />
           <span className="shopitem-sp">{tr((MODEL_COMBAT[it.model] || {}).sp, lang)}</span>
@@ -14394,7 +14398,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           skin: SHOP_SKINS, theme: SHOP_THEMES, frame: SHOP_FRAMES,
           keyboard: SHOP_KEYBOARDS, sticker: SHOP_STICKERS,
           charHat: SHOP_HATS, charOutfit: SHOP_OUTFITS,
-          charWeapon: SHOP_WEAPONS, charAccessory: SHOP_ACCESSORIES, charModel: SHOP_MODELS, pet: SHOP_PETS,
+          charWeapon: SHOP_WEAPONS, charAccessory: SHOP_ACCESSORIES, charModel: raidShopModels, pet: SHOP_PETS,
           gemWeapon: GEM_WEAPONS, gemOutfit: GEM_PLATING, gemHat: GEM_MODULES,
           gemAccessory: GEM_CORES, gemSticker: GEM_RELICS,
         };

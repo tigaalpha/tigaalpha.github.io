@@ -2363,6 +2363,7 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .char-modelpill b{font-family:var(--f-app);font-size:8.5px;color:#7f93b5}
 /* a chassis in the shop sells itself with the head it actually is */
 .mdlitem-head{display:block;width:100%;aspect-ratio:1/1.05;margin-bottom:2px}
+.mdlitem-head[data-raid]{background:radial-gradient(ellipse at 50% 70%,#00618a,#10102d 63%,#260a31);border-radius:12px;box-shadow:inset 0 1px #00dfff,inset 0 -2px #ff1691;overflow:hidden}
 .mdlitem-head svg{display:block;width:100%;height:100%}
 .shopitem.mdlitem{padding:8px 5px 10px;display:grid;grid-template-rows:auto 17px 26px 18px auto 25px 16px;align-content:start;justify-items:center;gap:4px}
 .shopitem.mdlitem>*{align-self:center;max-width:100%}

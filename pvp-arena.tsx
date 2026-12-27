@@ -1,3 +1,4 @@
+import { raidFrames } from "./raid-shell";
 import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import "./redline.css";
 import { robotFinish, COLORWAYS, COLORWAY_KEY, colorwayOf, readColorwayKey } from "./robot-finish";
@@ -68,8 +69,8 @@ const FIGHT_SHOTS = [["ready", 26], ["attack", 42], ["hit", 14], ["kick", 42], [
   ["jab", 26], ["hook", 26], ["upper", 26], ["front", 26], ["round", 26], ["sweep", 26]];
 const gearSig = (gear) => (gear || []).filter(g => g && g.id && /^(wpn|hat|acc|out)-/.test(String(g.id)))
   .map(g => `${g.id}:${g.art}:${(g.sw || []).join(",")}`).sort().join("~");
-const meKey = (me, pose, yaw, glow, accent, gsig) => `${ART_KEY}|alloy3|me|${me}|${pose}|${yaw}|${glow}|${accent}|${gsig}`;
-const opKey = (model, pose, yaw) => `${ART_KEY}|alloy3|op|${model}|${pose}|${yaw}`;
+const meKey = (me, pose, yaw, glow, accent, gsig) => `${ART_KEY}|raid4|me|${me}|${pose}|${yaw}|${glow}|${accent}|${gsig}`;
+const opKey = (model, pose, yaw) => `${ART_KEY}|raid4|op|${model}|${pose}|${yaw}`;
 const petKey = (species, lv, sad) => `${ART_KEY}|pet2|${species}|${lv}|${sad ? 1 : 0}`;
 import { AnswerReveal } from "./note-reveal";
 import { FpvVisor, FpvFightHands } from "./fpv";
@@ -862,6 +863,13 @@ const ROUNDS = 12;
 /* A friend has a chassis we cannot read from here, so derive a stable one from
    their name: the same opponent always shows up as the same robot, which is
    what makes a rematch feel like a rematch. */
+// Give the Neon Raid frames regular appearances without retiring the other bots.
+function raidRival(me) {
+  const pool = Math.random() < .75 ? raidFrames : CHAR_MODELS.map(m=>m.id);
+  const choices = pool.filter(model => model !== me);
+  return choices[Math.floor(Math.random()*choices.length)];
+}
+
 function chassisFor(seedStr) {
   let h = 0;
   for (let i = 0; i < String(seedStr).length; i++) h = (h * 31 + String(seedStr).charCodeAt(i)) >>> 0;
@@ -1671,7 +1679,10 @@ export const PvpPage = memo(function PvpPage({
 
             </label>
           </div>
-          <button type="button" className="rl-go pvpgo pvpgo-hero" onClick={() => startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === chassisFor(BOT_TIERS[tierIdx].key + Date.now())) || {}, lang))}>
+          <button type="button" className="rl-go pvpgo pvpgo-hero" onClick={() => {
+            const rival = raidRival(me);
+            startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === rival), lang));
+          }}>
             <b><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="M3 2l6 2 16 18 3-3 2 2-9 9-2-2 3-3L4 8zM29 2l-6 2-6 7 4 4 7-7zM12 17l-5 5-3-3-2 2 9 9 2-2-3-3 6-5z"/></svg> {T("สู้เลย", "Fight", "开战")}</b>
             <span>{tr3(BOT_TIERS[tierIdx], lang)}</span>
           </button>
@@ -2653,7 +2664,10 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const clsInfo = MODEL_CLASS[myCls] || MODEL_CLASS.striker;
   const myGlow = (colorway && colorway.glow) || "#00b8d4", myAccent = (colorway && colorway.accent) || "#7c4dff";
   /* the values below were `useRef(expr).current`: an initial-value expression is evaluated on EVERY render, and this fight renders about 30 times a second, so each one (and the stage pick, which also wrote to localStorage each time) ran for nothing. A lazy initialiser runs once; same hook, same order. */
-  const oppModel = useState(() => chassisFor(oppKind === "player" ? oppName : tier.key + "-" + Math.floor(Math.random() * 999)))[0];
+  const oppModel = useState(() => oppKind === "player" ? chassisFor(oppName)
+    : CHAR_MODELS.find(m => tr3(m,lang) === oppName)?.id || raidRival(me))[0];
+  const enemyFinish = raidFrames.includes(oppModel) ? {} :
+    {glow:"#8f6dff", accent:"#c3b0ff", armorA:"#16161f", armorB:"#46425e"};
   const oppCls = classKeyOf(oppModel);
   // a small, honest nudge from the class ring (+10%/-10%), not a hard counter
   const matchup = classMatchup(myCls, oppCls);
@@ -2763,7 +2777,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const meShot = (pose, yaw) => ({ key: meKey(me, pose, yaw, myGlow, myAccent, gsig), kind: "bot",
     el: () => <Bot model={me} yaw={yaw} pose={pose} glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} /> });
   const opShot = (pose, yaw) => ({ key: opKey(oppModel, pose, yaw), kind: "bot",
-    el: () => <Bot model={oppModel} yaw={yaw} pose={pose} mirror glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e" /> });
+    el: () => <Bot model={oppModel} yaw={yaw} pose={pose} mirror {...enemyFinish} /> });
   const petShot = (sad) => ({ key: petKey(petPic ? petPic.species : "", petLv, sad), kind: "pet",
     el: () => <PetArt species={petPic.species} level={petLv} mood={sad ? 20 : 80} /> });
   useEffect(() => {
@@ -4685,6 +4699,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         })()}
         <SpaceStage variant="arena" stage={ARENA.id} bus={G.bus} data={holo} onReady={onRoomReady} onLost={onRoomLost} gfx={gfx} />
         <canvas ref={G.bgRef} className="pvpbg" />
+        <div className="raid-city" aria-hidden="true" />
       <canvas ref={G.canvasRef} className="pvpfx" />
         {/* hit-stop brightening and the round's tone are a thin overlay whose opacity changes, not a CSS filter on the whole stage (a filter there made the room, both canvases, the fighters and the HUD render through an offscreen surface) */}
         <span className="pvptone" aria-hidden="true" />
@@ -4807,7 +4822,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           {(() => {
             const y = lunge === "op" ? -42 : opPose === "hit" ? -14 : -26;
             const live = <Bot model={oppModel} yaw={y} pose={opPose} mirror
-              glow="#8f6dff" accent="#c3b0ff" armorA="#16161f" armorB="#46425e" />;
+              {...enemyFinish} />;
             return PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}

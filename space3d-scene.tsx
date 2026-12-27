@@ -65,6 +65,7 @@ function makeTone(stage, variant) {
   const k = (t.lean + 1) / 2;
   const a = new THREE.Color(CYAN).lerp(new THREE.Color(VIOLET), k * 0.85);
   const b = new THREE.Color(VIOLET).lerp(new THREE.Color(CYAN), (1 - k) * 0.35);
+  if (variant === "arena") { a.set("#00eaff"); b.set("#ff108f"); }
   const key = new THREE.Color(ICE).lerp(new THREE.Color(CHAMPAGNE), t.warm);
   return { a, b, key, fog: t.fog, hexA: "#" + a.getHexString(), hexB: "#" + b.getHexString(), hexKey: "#" + key.getHexString() };
 }
