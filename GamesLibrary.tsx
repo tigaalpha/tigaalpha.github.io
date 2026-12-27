@@ -1,13 +1,13 @@
 import React, { useLayoutEffect, useRef } from "react";
-import { Gamepad2, Play, Crosshair, Swords, Orbit } from "lucide-react";
+import { Gamepad2 } from "lucide-react";
 import { by } from "./lang-extra";
 import { gameLabels } from "./AcademyHome";
 import "./games-library.css";
 
 const arcade = [
-  { id: "alien", title: "Alien Hunt", Icon: Crosshair },
-  { id: "adventure", title: "Adventure", Icon: Orbit },
-  { id: "arena", title: "PvP Arena", Icon: Swords },
+  { id: "alien", title: "Alien Hunt" },
+  { id: "adventure", title: "Adventure" },
+  { id: "arena", title: "PvP Arena" },
 ] as const;
 
 const labels = {
@@ -35,26 +35,21 @@ export function GamesLibrary({ lang, onArena, position }) {
   return (
     <div ref={shelf} aria-label={gameLabels[lang] || gameLabels.en} className="pathpage games-library">
       <section aria-label={heading}>
-        <h2><Gamepad2 />{heading}</h2>
+        <h2><Gamepad2 />{heading}<small dir="ltr">01 / NEON RAID</small></h2>
         <div className="gc-grid">
-          {arcade.map(({ id, title, Icon }) => (
+          {arcade.map(({ id, title }) => (
             <button
               type="button"
               key={id}
               className="gc-tile"
+              aria-label={title + " · " + play}
               data-game={id}
               onClick={() => {
                 if (shelf.current) position.current = shelf.current.scrollTop;
                 onArena(id);
               }}
             >
-              <span className={"gc-clip gc-" + id} aria-hidden="true">
-                <span className="gc-scene" />
-                <span className="gc-streak" />
-                <Icon className="gc-sight" strokeWidth={1.6} />
-              </span>
-              <strong>{title}</strong>
-              <span className="gc-play"><Play size={13} fill="currentColor" />{play}</span>
+              <span className="gc-art" aria-hidden="true" />
             </button>
           ))}
         </div>

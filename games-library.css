@@ -1,159 +1,69 @@
-#root .tg > .games-library {
-  padding: 0 clamp(12px, 3.6vw, 32px) 110px;
-  overflow-y: auto;
+#root .tg[data-screen=games] {
+  background:radial-gradient(ellipse at 78% 0%,#301435,transparent 45%),#030916;
+}
+#root .tg[data-screen=games] > .hdr {
+  background:#040b17;
+  border-bottom:1px solid #ec168c;
+  box-shadow:0 2px 13px #f5007d66;
+  min-height:52px;
+}
+#root .tg[data-screen=games] .hdr .lmark-tx {
+  color:white;font:bold italic clamp(11px,3.7vw,19px)/1 Arial,sans-serif;
+}
+#root .tg[data-screen=games] .hdr .hamb span {background:#ff249c;box-shadow:0 0 7px #ff007f}
+#root .tg[data-screen=games] .hdr :is(.flagbtn,.guestloginpill,.gpbar) {
+  color:white!important;background:#07172d!important;border:1px solid #00ebff!important;
+  box-shadow:0 0 9px #00deff55!important;border-radius:30px;
+}
+#root .tg[data-screen=games] .hdr .gpbar {
+  border-color:#ff1b98!important;box-shadow:0 0 10px #ff007866!important;
+}
+#root .tg[data-screen=games] .gpbar-v b {color:white}
+#root .tg[data-screen=games] > .games-library {
+  padding:0;
+  overflow:auto;background:transparent;color:white;scrollbar-width:none;
 }
 .games-library section {
-  width: min(100%, 1040px);
-  margin: 0 auto 24px;
+  margin:auto;width:min(100%, max(540px, 63dvh));height:100%;
+  display:flex;flex-direction:column;justify-content:center;
+  min-height:min(120vw,600px);max-height:168vw;
 }
 .games-library h2 {
-  font-size: clamp(17px, 4vw, 23px);
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin: 10px 0 14px;
+  display:flex;align-items:center;gap:2.5%;padding:0 4%;margin:0;
+  flex:0 0 11%;color:white;font-size:clamp(22px,7.6vw,40px);font-weight:800;
+  font-style:italic;text-shadow:0 0 14px #30dfff99;
+  background:linear-gradient(112deg,#001d30,transparent 60%),repeating-linear-gradient(110deg,#ff2b9b14 0 1px,transparent 1px 12px);
 }
-.gc-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: clamp(10px, 2.8vw, 18px);
-}
-@media (min-width: 740px) {
-  .gc-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
+.games-library h2 svg {width:1.35em;height:1.35em}
+.games-library h2 small {font:italic 700 clamp(10px,3.2vw,17px) Arial;margin-inline-start:auto;color:#ffeafa;text-shadow:0 0 10px #ff008a}
+.gc-grid {display:grid;flex:1;grid-template-rows:392fr 352fr 484fr;gap:.4%;padding-bottom:2%}
+/* Three independent buttons share the approved artwork. Sprite coordinates
+   are measured in the original 941 x 1672 design, excluding both nav bars. */
 #root .gc-tile {
-  font: inherit;
-  display: flex;
-  flex-direction: column;
-  text-align: start;
-  gap: 4px;
-  border: 1px solid #ffffffa0;
-  border-radius: 21px;
-  padding: 6px;
-  background: #fff8;
-  color: inherit;
-  box-shadow: inset 0 2px 2px #fffa, 0 8px 24px #9e432315;
-  cursor: pointer;
-  transition: transform 0.23s;
+  display:block;position:relative;min-height:0;padding:0;border:0;
+  cursor:pointer;background:#030916;transition:filter .2s,transform .2s;
 }
-#root .gc-tile:active {
-  transform: scale(0.97);
+.gc-tile[data-game=alien] {--y:258;--height:392}
+.gc-tile[data-game=adventure] {--y:650;--height:352}
+.gc-tile[data-game=arena] {--y:1002;--height:484}
+.gc-art {
+  position:absolute;inset:0;background-image:url("./assets/neon-raid.webp");
+  background-size:100% calc(167200% / var(--height));
+  background-position:center calc(100% * var(--y) / (1672 - var(--height)));
 }
-.gc-tile strong {
-  margin: 0 6px;
-  line-height: 1.3;
-  font-size: clamp(14px, 3.7vw, 17px);
-  padding-top: 4px;
+#root .gc-tile:focus-visible {outline:3px solid white;outline-offset:-4px;z-index:1}
+@media(hover:hover){#root .gc-tile:hover{filter:brightness(1.15)}}
+#root .gc-tile:active {transform:scale(.98)}
+#root .tg[data-screen=games] .room-dock {
+  background:#040c19;border:0;border-top:1px solid #00eaff;border-radius:0;
+  box-shadow:0 -3px 14px #00ecff40;width:100%;bottom:0;left:0;right:0;transform:none;
+  margin:0;padding:6px max(4px,calc((100% - 820px)/2)) calc(6px + env(safe-area-inset-bottom));
 }
-.gc-play {
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  justify-content: center;
-  font-size: 14px;
-  font-weight: 600;
-  color: #fff;
-  background: linear-gradient(118deg, #bd4b30, #932f1c);
-  border-radius: 15px;
-  min-height: 37px;
-  margin-top: auto;
+#root .tg[data-screen=games] .room-dock button:nth-child(n) {color:white;font-weight:700;font-style:italic;border-radius:12px}
+#root .tg[data-screen=games] .room-dock button[aria-current] {
+  background:linear-gradient(#ff128f,#ad005b);box-shadow:0 0 14px #ff027c99,inset 0 0 0 1px #ff87d5;
 }
-.gc-clip {
-  aspect-ratio: 1.58;
-  display: grid;
-  place-items: center;
-  isolation: isolate;
-  position: relative;
-  border-radius: 16px;
-  overflow: hidden;
-  direction: ltr;
-}
-.gc-scene {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  animation: gc-pan 6s ease-in-out infinite alternate;
-  background-image: url("./redline.webp");
-  background-size: 200% 300%;
-  background-position: right 0;
-}
-.gc-clip.gc-adventure .gc-scene {
-  background-position: right bottom;
-}
-.gc-clip.gc-arena .gc-scene {
-  background-size: 200% 160%;
-  background-position: left center;
-}
-.gc-streak {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(115deg, transparent 42%, #fff6, transparent 57%);
-  animation: gc-scan 4s ease-in infinite;
-}
-@keyframes gc-pan {
-  to {
-    transform: scale(1.16) translateX(-3%);
-  }
-}
-@keyframes gc-hover {
-  from {
-    transform: translateY(6%) rotate(-6deg);
-  }
-  to {
-    transform: translateY(-6%) rotate(7deg);
-  }
-}
-@keyframes gc-scan {
-  from {
-    transform: translateX(-100%);
-  }
-  55%,
-  to {
-    transform: translateX(100%);
-  }
-}
-.gc-sight {
-  position: absolute;
-  left: 12%;
-  width: 25%;
-  height: auto;
-  color: #fff;
-  filter: drop-shadow(0 0 7px #8bc8ff);
-  animation: gc-hover 1.6s ease-in-out alternate infinite;
-}
-.gc-alien .gc-sight {
-  animation: gc-hunt 4s ease-in-out infinite;
-}
-@keyframes gc-hunt {
-  0%,
-  100% {
-    transform: translate(-15%, 20%);
-  }
-  65%,
-  82% {
-    transform: translate(140%, -20%);
-    color: #ff9aa4;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .gc-clip * {
-    animation: none !important;
-  }
-}
-@media (width < 740px) {
-  .gc-tile[data-game="arena"] {
-    grid-column: 1 / -1;
-  }
-  .gc-tile .gc-arena {
-    aspect-ratio: 3.4;
-  }
-  .gc-tile .gc-arena .gc-scene {
-    background-size: 200% 300%;
-  }
-  .gc-arena .gc-sight {
-    width: 12%;
-    left: 6%;
-  }
+@media(max-height:480px){
+
+  .games-library section {justify-content:flex-start}
 }
