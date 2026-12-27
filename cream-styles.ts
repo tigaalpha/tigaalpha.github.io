@@ -452,7 +452,6 @@ html[data-theme="dark"] .tg .profrankbadge{color:color-mix(in srgb,var(--lv-c,#d
 .tg .pcardicon{font-size:24px;margin-bottom:5px}
 .tg .pcardtitle{font-size:13px;margin-bottom:2px;line-height:1.3}
 .tg .pcardsub{font-size:11px;line-height:1.4;margin-bottom:7px}
-.tg .pcardgo{padding-top:6px;font-size:10.5px}
 .tg .pgrouphdr{margin-bottom:6px}
 
 /* ══════════ a reading width on wide screens ══════════ */

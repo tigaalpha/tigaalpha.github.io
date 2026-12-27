@@ -44,7 +44,6 @@ export const UX2_CSS = `
 .ux2 .drawericon svg.uxi{display:block}
 .ux2 .pgicon{display:flex;align-items:center;color:var(--gc,var(--clay-ink))}
 .ux2 .pcardicon{display:flex;align-items:center;height:28px;line-height:0;color:var(--ac,var(--clay-ink))}
-.ux2 .pcardarrow{display:inline-flex;align-items:center}
 .ux2 .ptrail-node{color:var(--gc,var(--clay-ink))}
 @media (max-width:359px){.ux2 .tab-ic{width:46px}}
 @media (min-width:700px){.ux2 .tabbar{justify-content:center;gap:14px}.ux2 .tab{flex:0 0 118px}}

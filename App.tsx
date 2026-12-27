@@ -900,24 +900,21 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
      alone. */
   function renderDoor(pc) {
     const choice = history.doors?.[pc.id];
-    const doorLabel = <span className="guide-door">{practised.has(pc.id) ? "✓ "+gw.today : words[15]}</span>;
+    const isProgression = pc.cat === "chords-major" || pc.cat === "chords-minor";
+    const isOpen = isProgression && progPickId === pc.id;
     return (
-      pc.cat === "chords-major" || pc.cat === "chords-minor" ? (
-        <Fragment>
-          <button id={"pcard-" + pc.id} className={`pcard pcard-play${progPickId === pc.id ? " active" : ""}`} style={{ "--ac": pc.color }}
-            aria-expanded={progPickId===pc.id} aria-controls={progPickId===pc.id?"choices-"+pc.id:undefined}
-            onClick={() => openProgPick(pc)}>
-            <span className="pcardglow" aria-hidden="true" />
-            <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-            {doorLabel}<Gem n={doorIcons[pc.id]??5}/>
-            <span className="pcardtitle">{tr(pc.title, lang)}</span>
-            <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
-            <span className="pcardgo">
-              <span className="pcardgo-tx">{lc.playBtn}</span>
-              <span className="pcardarrow">{progPickId === pc.id ? "▾" : <Chev size={15} />}</span>
-            </span>
-          </button>
-          {progPickId === pc.id && (
+      <Fragment>
+        <button type="button" id={"pcard-" + pc.id} className={`pcard pcard-play${isOpen ? " active" : ""}`} style={{ "--ac": pc.color }}
+          aria-expanded={isProgression ? isOpen : undefined} aria-controls={isOpen ? "choices-" + pc.id : undefined}
+          onClick={() => isProgression ? openProgPick(pc) : onPlayAlong?.(pc.cat, pc.id)}>
+          <span className="pcardglow" aria-hidden="true" />
+          <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
+          <span className="guide-door">{practised.has(pc.id) ? "✓ "+gw.today : words[15]}</span>
+          <Gem n={doorIcons[pc.id]??5}/>
+          <span className="pcardtitle">{tr(pc.title, lang)}</span>
+          <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
+        </button>
+        {isOpen && (
             <div className="keypanel" id={"choices-"+pc.id} ref={pickerRef} style={{
               "--ac": pc.color,
               background: "var(--card2)",
@@ -973,22 +970,8 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                   : xl(lang, "AI teaches it Block and Broken, with Practice Mode for both")}
               </div>
             </div>
-          )}
-        </Fragment>
-      ) : (
-        <button className="pcard pcard-play" id={"pcard-" + pc.id} style={{ "--ac": pc.color }}
-          onClick={() => onPlayAlong?.(pc.cat, pc.id)}>
-          <span className="pcardglow" aria-hidden="true" />
-          <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
-          {doorLabel}<Gem n={doorIcons[pc.id]??5}/>
-          <span className="pcardtitle">{tr(pc.title, lang)}</span>
-          <span className="pcardsub">{tr(pc.subtitle, lang)}</span>
-          <span className="pcardgo">
-            <span className="pcardgo-tx">{lc.playBtn}</span>
-            <span className="pcardarrow"><Chev size={15} /></span>
-          </span>
-        </button>
-      )
+        )}
+      </Fragment>
     );
   }
   /* The "Play your first song" banner that used to sit at the top of this page
@@ -1096,7 +1079,6 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
                       {st.id==="scale"&&scaleMemN>0?<small data-scale-count={scaleMemN}>☾ {scaleMemN} · {words[4]}</small>:nKeys>0&&!isRead?<small>{lc.keysLearned.replace("{n}",nKeys)}</small>:null}
                       {card.last!=null && <progress aria-label={gw.latest} max="100" value={card.last}/>}
                     </span>
-                    <span className="lab-launch"><svg aria-hidden="true" width="13" height="13" viewBox="0 0 16 16"><path d="M2 1L15 8L2 15Z" fill="currentColor"/></svg> {lang==="th"?"เล่น":words[3]}</span>
                   </button>
 
                   {panelHere && openStage && renderStagePanel(openStage)}

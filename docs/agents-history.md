@@ -1456,3 +1456,7 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Games now offers only Alien Hunt, Adventure and PvP Arena. Retired Robot Adventure 3D and the Music Games section, including the map, rewards view and 60-second training. Removed the legacy external-games page, editor and advertising. Existing gamepage sessions reopen Games. Existing records, equipment, shared Adventure progress and player reports stay intact.
 - PvP has no game switches or training shortcut. Its remaining controls use the space for rank, difficulty and Fight. Recharge breaks remain independent. Both parts of the Foundation Song Practice card use the Studio Play Along song chooser and its existing return to Path.
 - Check the production build with scripts/verify-games-library.mjs and scripts/verify-arcade-phrase.mjs. No added server requests, server storage or AI calls.
+
+### 2026-12-27 — Whole-card controls on the Learning Path
+- Removed the Play and Practise now footers from all 15 lesson and four practice cards. The card itself remains a native button. Tapping its image, labels or padding follows the same route. Lessons and progressions keep their pickers, Song Practice and Scales open their respective Play Along lists.
+- Extended scripts/verify-games-library.mjs to cover the whole Path grid, keyboard activation and guest browsing. No new server requests, storage or AI calls.
