@@ -4,35 +4,31 @@ import {
   ChevronRight,
   Play,
   Timer,
-  Clock3,
   Music2,
   Check,
   LockKeyhole,
   ArrowRight,
   CalendarDays,
+  CalendarCheck,
   AudioLines,
   Piano,
   Target,
   ChartNoAxesCombined,
   Headphones,
-  Bolt,
   BookOpen,
   Music,
   Users,
   Medal,
-  CalendarCheck,
   Hand,
-  Brain,
   Star,
   GraduationCap,
   ScrollText,
   Trophy,
   ListMusic,
   ClipboardList,
-  Sparkles,
   Pause,
 } from "lucide-react";
-import { readLab, saveLab, studyFor } from "./path-lab";
+import { readLab } from "./path-lab";
 import { PathLab, labWords } from "./PathLab";
 import { LabReport } from "./LabInsights";
 import { guideWords } from "./path-guide-copy";
@@ -54,10 +50,6 @@ import "./studio.css";
 
 const clock = (s) => Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
 const icons = [
-  CalendarDays,
-  Bolt,
-  Brain,
-  CalendarCheck,
   BookOpen,
   Music,
   Headphones,
@@ -75,45 +67,19 @@ const icons = [
   ChartNoAxesCombined,
   ClipboardList,
 ];
-const heads = [Clock3, AudioLines, Piano, Medal, ChartNoAxesCombined];
-const staff = (
-  <svg aria-hidden="true" className="st-staff" viewBox="0 0 152 88" fill="none">
-    {[0, 1, 2, 3, 4].map((i) => (
-      <path
-        key={i}
-        d="M0 35 Q30 55 82 28 T160 12"
-        stroke="currentColor"
-        strokeWidth="1.15"
-        transform={"translate(0 " + i * 7 + ")"}
-      />
-    ))}
-    <g fill="currentColor" transform="rotate(-11 92 45)">
-      <ellipse cx="67" cy="49" rx="6.5" ry="4.5" />
-      <ellipse cx="103" cy="41" rx="6.5" ry="4.5" />
-      <path d="M71 49V19L109 10V41H106V18L74 26V49Z" />
-    </g>
-  </svg>
-);
+const heads = [AudioLines, Piano, Medal, ChartNoAxesCombined];
 
 export function useStudioPlan(owner, topics, level, version) {
   const lab = useMemo(() => readLab(owner), [owner, version]);
-  const [minutes, setMinutes] = useState(() =>
-    studioMinutes.includes(lab.minutes) ? lab.minutes : 5
-  );
+  const minutes = studioMinutes.includes(lab.minutes) ? lab.minutes : 5;
   const guide = learningGuide(topics, lab, Date.now(), (id) =>
     availableTrial(id, level, lab.rounds || [])
   );
   const [session, open] = useState(null);
   const reviews = studioReviews(guide, minutes);
-  function pick(m) {
-    setMinutes(m);
-    saveLab(owner, { minutes: m });
-  }
   return {
     lab,
     guide,
-    minutes,
-    pick,
     reviews,
     session,
     open,
@@ -293,7 +259,6 @@ export function StudioSession({
 
 export function StudioHub({
   owner,
-  level,
   lang,
   hub,
   cards,
@@ -302,19 +267,17 @@ export function StudioHub({
   log,
   topics,
   onQuickSongs,
-  onSongs,
   latest,
   song,
   entitled,
   event,
   onLesson,
 }) {
-  const { guide, minutes, reviews, lab } = hub;
-  const [expanded, toggle] = useState([0, 1]);
+  const { guide, lab } = hub;
+  const [expanded, toggle] = useState([0]);
   const [insights, show] = useState(false);
   const lc = L[lang],
     w = studioWords(lang),
-    g = guideWords(lang),
     lw = labWords(lang);
   const next = guide.pick;
   const pending =
@@ -322,42 +285,6 @@ export function StudioHub({
     (latest.status === "paused" || latest.status === "weak") &&
     latest.at >=
       Math.max(lab.resume?.at || 0, ...guide.cards.map((x) => x.at || 0));
-  const cue = pending
-    ? latest.status === "paused"
-      ? g.resume
-      : g.repair
-    : next
-    ? g[next.reason]
-    : lc.navToday;
-  const selected = next && lab[next.id];
-  const saved = next?.pending ? lab.resume : null;
-  const details = pending ? latest : saved || selected;
-  const hand = details?.hand;
-  const description = pending
-    ? [
-        w[12] + " " + latest.bar,
-        w[hand === "left" ? 13 : hand === "right" ? 14 : 15],
-        Math.round(song.bpm * latest.tempo) + " BPM",
-      ].join(" · ")
-    : saved?.songId
-    ? saved.songId
-    : next?.reason === "intro"
-    ? "C · D · E"
-    : next?.reason === "transfer"
-    ? g.apply
-    : next?.issue && next.needsHelp
-    ? g[next.issue] || g.notes
-    : next?.topic.read
-    ? next.topic.desc
-    : next
-    ? [
-        studyFor(next.id, hand || "right", details?.variant).title,
-        hand && w[hand === "left" ? 13 : 14],
-        details?.bpm && details.bpm + " BPM",
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    : lc.studioReadSub;
   const openGroup = (i) =>
     toggle((x) => (x.includes(i) ? x.filter((n) => n !== i) : x.concat(i)));
   const cardFor = (k) => cards.find((c) => c.k === k);
@@ -373,67 +300,8 @@ export function StudioHub({
   const active = next?.topic?.title;
   const title = pending ? tr(song, lang) : active || lc.navToday;
   const time = (m) => m + " " + lw[12];
-  const before = Array.isArray(lab.rounds)
-    ? lab.rounds.filter(
-        (r) => new Date(r.at).toDateString() === new Date().toDateString()
-      ).length
-    : 0;
   return (
     <div className="st-wrap">
-      <section className="st-panel">
-        {staff}
-        <div className="st-top">
-          <b>
-            <Sparkles size={17} /> {cue}
-          </b>
-          {before > 0 && (
-            <small>
-              <Check size={14} /> {g.today} · {before} {w[20]}
-            </small>
-          )}
-        </div>
-        <h2>{title}</h2>
-        <div className="st-sub">{description}</div>
-        {!pending && next?.view !== "lesson" && (
-          <div className="st-presets" aria-label={w[11]} role="group">
-            {studioMinutes.map((m) => (
-              <button
-                key={m}
-                aria-pressed={minutes === m}
-                aria-label={time(m)}
-                onClick={() => hub.pick(m)}
-              >
-                {m}
-              </button>
-            ))}
-            <small>{lw[12]}</small>
-          </div>
-        )}
-        <button
-          type="button"
-          className="st-primary"
-          data-studio-start
-          onClick={start}
-        >
-          <Play size={19} fill="currentColor" />
-          {pending || next?.view === "lesson"
-            ? cue
-            : w[5] + " · " + time(minutes)}
-        </button>
-        <div className="st-actions">
-          <button
-            className="st-link"
-            onClick={() => (next ? hub.start(3) : onQuickSongs())}
-          >
-            <Bolt size={16} />
-            {w[6]}
-          </button>
-          <button className="st-link" onClick={onSongs}>
-            <Music2 size={16} />
-            {w[7]}
-          </button>
-        </div>
-      </section>
       {goalToday && (
         <button className="st-goal" onClick={() => onPlay(goalToday.song)}>
           <Target size={20} />
@@ -450,7 +318,11 @@ export function StudioHub({
           <ChevronRight size={18} />
         </button>
       )}
+      <button type="button" className="st-link" onClick={onQuickSongs}>
+        <ListMusic size={16} /> {w[16]} <ChevronRight size={15} />
+      </button>
       {studioGroups.map((keys, i) => {
+        // The translated group labels start at 1 (word 0 is Today).
         const Icon = heads[i];
         const open = expanded.includes(i);
         return (
@@ -463,12 +335,12 @@ export function StudioHub({
               aria-controls={"st-group-" + i}
             >
               <Icon size={20} />
-              <strong>{w[i]}</strong>
+              <strong>{w[i + 1]}</strong>
               <small>{keys.length}</small>
               <ChevronDown size={18} />
             </button>
             <div id={"st-group-" + i} hidden={!open}>
-              {i === 4 && open && (
+              {keys.includes("report") && open && (
                 <>
                   <button
                     className="st-link"
@@ -497,7 +369,6 @@ export function StudioHub({
                   const premium = [
                     "exam",
                     "parent",
-                    "ai-plan",
                     "ai-report",
                     "analytics",
                     "maxsongs",
@@ -507,17 +378,11 @@ export function StudioHub({
                       ? w[8]
                       : k === "sight"
                       ? w[9]
-                      : k === "quick"
-                      ? w[6]
                       : k === "maxsongs"
                       ? String(c.t).replace(/Max/g, "Premium")
                       : c.t;
                   const sub =
-                    k === "quick"
-                      ? (next?.reason === "intro" ? g.intro : w[22]) +
-                        " · " +
-                        (sessionPlan(guide, 3, true)[0]?.topic.title || w[16])
-                      : k === "maxsongs"
+                    k === "maxsongs"
                       ? String(c.s).replace(/Max/g, "Premium")
                       : c.s;
                   return (
@@ -526,9 +391,7 @@ export function StudioHub({
                       key={k}
                       className="st-row"
                       data-studio={k}
-                      onClick={
-                        k === "quick" && next ? () => hub.start(3) : c.fn
-                      }
+                      onClick={c.fn}
                     >
                       <span className="st-icon">
                         <Ic size={21} strokeWidth={1.8} />
@@ -549,11 +412,6 @@ export function StudioHub({
                   );
                 })}
               </div>
-              {i === 0 && (
-                <button className="st-link" onClick={onQuickSongs}>
-                  <ListMusic size={16} /> {w[16]} <ChevronRight size={15} />
-                </button>
-              )}
             </div>
           </section>
         );

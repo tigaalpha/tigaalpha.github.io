@@ -97,7 +97,10 @@ async function session({ w = 412, h = 915, kind = false, intro = true, exp = 500
   for (let i = 0; i < 3; i++) { const x = await p.$(".atpopup button"); if (!x) break; await x.click().catch(() => {}); await p.waitForTimeout(400); }
   return { ctx, p, errs, usage };
 }
-async function openList(p) { await (await p.$$(".songcard"))[0].click(); await p.waitForTimeout(1200); }
+async function openList(p) {
+  await p.locator(".room-dock button").nth(2).click({ timeout: 7000 });
+  await p.waitForSelector(".songpage .songgrid .songcard");
+}
 // the list is drawn in slices (60 cards, then 120 more as its end comes near — SongListPage): scroll the end into view until all of it is there
 async function expandList(p) {
   for (let i = 0; i < 40; i++) {
@@ -415,10 +418,14 @@ if (want("headings")) {
     }
     return out;
   });
-  const ORANGE = "rgb(217, 119, 87)";
+  const ORANGE = "rgb(138, 57, 39)"; // Current light theme --clay-ink
   const tail = (h) => Number((h.sub.match(/(\d+)\s*$/) || [])[1]);
   const names = (g) => g.map(h => h.nm.replace(/^[^A-Za-z฀-๿一-鿿]+/, ""));
-  const levelBtn = async (p, i) => (await p.$$(".songfilters"))[1] ? (await (await p.$$(".songfilters"))[1].$$(".songfilter"))[i] : null;
+  const levelBtn = async (p, i) => {
+    const row = p.locator(".songpage .songfilters").nth(1);
+    if (!await row.isVisible()) await p.locator(".songfiltbtn").click();
+    return row.locator(".songfilter").nth(i);
+  };
 
   // (a) a new player, English: the first thing on the grid is an orange "Kids" heading, above its first card, and every section is complete once the list has been drawn
   {
@@ -466,7 +473,7 @@ if (want("headings")) {
     rec("headings-" + lang, first.test((g[0] || {}).nm || "") && all.some(h => era.test(h.nm)) && all.every(h => h.color === ORANGE), `${lang}: ${all.map(h => h.nm).join(" › ")}`);
     await done(s);
   }
-  // (c) favourites float to a section of their own, above the rest of the whole library, and are not listed twice; the player's own songs come before them
+  // (c) favourites stay in their genres. Custom songs still come first.
   {
     const mine = JSON.stringify([{ id: "my_1", diff: 1, bpm: 100, custom: true, th: "Mine", en: "Mine", zh: "Mine", seq: [["C4", 1], ["D4", 1], ["E4", 1], ["F4", 1], ["G4", 1], ["A4", 1], ["B4", 1], ["C5", 1]] }]);
     const s = await session({ exp: 0, extraLS: { tg_favs: JSON.stringify(["twinkle", "furelise"]), tg_mysongs: mine } });
@@ -476,7 +483,7 @@ if (want("headings")) {
     const nm = names(g);
     const total = g.reduce((n, h) => n + h.n, 0);
     const plain = await s.p.evaluate(() => document.querySelectorAll(".songgrid .songcard").length);
-    rec("headings-mine-fav", nm[0] === "My songs" && g[0].n === 1 && nm[1] === "Favorites" && g[1].n === 2 && nm[2] === "Kids" && g[2].n === 12 && total === plain && total > 1000, `${g.slice(0, 4).map(h => h.nm + " " + h.n).join(" › ")} · ${total} cards drawn, none listed twice`);
+    rec("headings-mine-fav", nm[0] === "My songs" && g[0].n === 1 && !nm.includes("Favorites") && nm[1] === "Kids" && g[1].n === 13 && total === plain && total > 1000, `${g.slice(0, 4).map(h => h.nm + " " + h.n).join(" › ")} · ${total} cards drawn, none listed twice`);
     // the Favorites filter is every favourite, by category
     const fbtn = await levelBtn(s.p, 1);
     if (fbtn) { await fbtn.click(); await s.p.waitForTimeout(250); }
@@ -485,20 +492,27 @@ if (want("headings")) {
     rec("headings-fav-errors", s.errs.length === 0, s.errs.join(" / ") || "none");
     await done(s);
   }
-  // (d) a returning player: Continue and Up next stay where they were, and the first heading opens the grid right under them — the spot the owner marked in red
+  // (d) A returning learner with a saved favourite goes straight from filters to the library.
   {
-    const s = await session({ exp: 5000, extraLS: { tg_last_song: "scale", tg_stars_scale: "3" } });
+    const s = await session({ page: "pathway", extraLS: {
+      tg_last_song: "row", tg_favs: '["twinkle"]',
+      tg_path_acc: JSON.stringify({seventh: {last: 89, best: 89, lastAt: 1, nextDue: 2}}),
+    } });
+    const due = await s.p.locator("#pcard-seventh .pcardtitle small").count();
+    const meter = await s.p.locator(".pgroup").first().locator(".pgrouphdr + .pgmeter").count();
+    rec("path-review-on-card", due === 1 && meter === 1 && !await s.p.$(".guide-jump"), "Review marker on the lesson, progress directly below Foundation");
     await openList(s.p);
     const r = await s.p.evaluate(() => {
-      const lbls = [...document.querySelectorAll(".songcontinue-lbl")].map(e => e.textContent.trim());
-      const conts = [...document.querySelectorAll(".songcontinue")];
-      const head = document.querySelector(".songgrid > .songsec"), first = document.querySelector(".songgrid > .songcard");
-      const q = (e) => e.getBoundingClientRect();
-      return { lbls, n: conts.length, contBottom: Math.round(q(conts[conts.length - 1]).bottom), headTop: Math.round(q(head).top), headBottom: Math.round(q(head).bottom), firstTop: Math.round(q(first).top), headName: head.querySelector(".songsec-nm").textContent.trim(), color: getComputedStyle(head.querySelector(".songsec-nm")).color };
+      const chips = document.querySelector(".genrefilters");
+      const head = document.querySelector(".songgrid > .songsec");
+      const gap = Math.round(head.getBoundingClientRect().top - chips.getBoundingClientRect().bottom);
+      const banners = document.querySelectorAll(".songpage .songcontinue, .songpage [data-sec=fav]").length;
+      const starred = document.querySelectorAll(".songgrid .favbtn.on").length;
+      return { gap, banners, starred, first: head.dataset.sec };
     });
-    await s.p.screenshot({ path: `${OUT}/headings-continue.png` });
-    rec("heading-under-continue", r.n === 2 && /Continue/.test(r.lbls[0]) && /Up next/.test(r.lbls[1]) && r.contBottom <= r.headTop && r.headBottom <= r.firstTop && /Kids/.test(r.headName) && r.color === ORANGE, `${r.lbls.join(" · ")} · Up next card ends ${r.contBottom} → heading "${r.headName}" ${r.headTop}–${r.headBottom} → first card ${r.firstTop}`);
-    rec("headings-continue-errors", s.errs.length === 0, s.errs.join(" / ") || "none");
+    await s.p.screenshot({ path: `${OUT}/headings-returning.png` });
+    rec("heading-under-filters", r.banners === 0 && r.starred === 1 && r.first === "kids" && r.gap >= 0 && r.gap < 40, JSON.stringify(r));
+    rec("headings-returning-errors", s.errs.length === 0, s.errs.join(" / ") || "none");
     await done(s);
   }
 }

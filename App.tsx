@@ -189,7 +189,7 @@ import { TabBar } from "./tab-bar";
 
 import { uxEnabled } from "./ux2";
 import { UxCtx, Ico, Chev } from "./ux-icons";
-import { dailySong, songStars, songMedal, songLengthSec, songLockInfo, songPlayable, nextSongAfter } from "./play-along-progress";
+import { dailySong, songStars, songMedal, songLengthSec, songLockInfo, songPlayable } from "./play-along-progress";
 import { loadOriginalManifest, loadOriginalPage, loadOriginalSong, ORIGINAL_SHELF } from "./originals-store";
 import OriginalContentPage from "./OriginalContentPage";
 import { useChat } from "./use-chat";
@@ -705,7 +705,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
   const [selectedType, setSelectedType] = useState(initialSelectedType || null); // type obj from stage.types, or null
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
   const [progPickId, setProgPickId] = useState(null);
-  // All lesson taps, including the recommendation, go through the same picker.
+  // All lesson taps go through the same picker.
   const pickerRef = useRef(null);
   function revealPicker() {
     const panel = pickerRef.current, path = pathRef.current;
@@ -719,14 +719,10 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
     else if (clipped > 0 && top > 0) path.scrollTop += Math.min(top, clipped);
   }
   useLayoutEffect(revealPicker, [openStageId, selectedType, progPickId]);
-  function openCard(st, fromGuide = false) {
-    if (fromGuide) {
-      setExpandedGroups(prev => ({...prev, [st.group]:true}));
-      if (openStageId === st.id) requestAnimationFrame(revealPicker);
-    }
+  function openCard(st) {
     setProgPickId(null);
     setSelectedType(null);
-    if (!fromGuide && openStageId === st.id) { setOpenStageId(null); return; }
+    if (openStageId === st.id) { setOpenStageId(null); return; }
     logUsage("pathway", st.id);
     setOpenStageId(st.id);
   }
@@ -998,7 +994,6 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         const nDone = stages.filter(s => pathDone.has(s.id)).length;
         const groupPick = guide.choose(g.id);
         const mission = stages.find(st=>st.id===groupPick?.id) || stages[0];
-        const featured = gi===0 && guide.pick && (guide.pick.topic.group!==g.id || expandedGroups[g.id]===false || guide.pick.id!=="scale");
         const doors = cells.filter(c=>c.kind==="door");
         const folded = expandedGroups[g.id] === false;
         return (
@@ -1026,9 +1021,6 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
               )}
               {!(gi === 0 && onMentor) && <span className="pgstep">{lc.stepLabel.replace("{n}", String(gi + 1))}</span>}
             </header>
-            {featured && <button className="guide-jump" type="button" onClick={()=>openCard(PATHWAY.find(st=>st.id===currentId),true)}>
-              <span>▶ {gw[guide.pick.reason]}</span><strong>{guide.pick.topic.title}</strong><Chev size={14}/>
-            </button>}
             <div className="pgmeter">
               <span className="pgmeter-bar" role="progressbar" aria-label={g.label+" · "+words[27]} aria-valuemin={0} aria-valuemax={stages.length} aria-valuenow={nDone}><i style={{ width: (stages.length ? Math.round(nDone / stages.length * 100) : 0) + "%" }} /></span>
               <span className="pgmeter-n" aria-hidden="true">{words[27]} {nDone}/{stages.length}</span>
@@ -2972,9 +2964,9 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
   }
   return (
     <div className="pathpage st-page">
-      <StudioHub {...{lang,owner,level,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
+      <StudioHub {...{lang,owner,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
        key={owner} entitled={isMax} song={lastSong} log={readActLog()}
-       onQuickSongs={()=>setQuickOpen(true)} onSongs={()=>onSongs()} cards={[...cards,...maxCards]} />
+       onQuickSongs={()=>setQuickOpen(true)} cards={[...cards,...maxCards]} />
       {/* B3: Quick 3-min Modal */}
       {quickOpen && (
         <div className="modal-ov" onClick={() => setQuickOpen(false)}>
@@ -3899,13 +3891,9 @@ const GENRE_CHIPS = [
   { code: "carol",  label: { th: "🎄 คริสต์มาส", en: "🎄 Carols", zh: "🎄 圣诞" } },
   { code: "cn",     label: { th: "🀄 จีน",        en: "🀄 Chinese", zh: "🀄 中文" } },
 ];
-/* The song grid is cut into sections, each opened by an orange heading with its name (owner, 2026-10-02, with a screenshot:
-   "put the era's name, in orange, at the spot marked in red" — the start of the grid, under Continue / Up next). The first
-   two are not categories: the player's own AI songs, and — while the whole library is shown — the favourites, which already
-   floated to the top of it. Then the songs everyone knows come first, so a beginner's list still opens on the songs they know,
-   and the four eras of the classical repertoire follow in the order of time, then the style pieces. A song with no category in
-   SONG_GENRES lands in "other" at the end, so a new song never goes missing. A chosen chip shows one heading, its own. */
-const SONG_SECTIONS = ["mine", "fav", ORIGINAL_SHELF, "kids", "folk", "carol", "gospel", "cn", "baroque", "classical", "romantic", "impressionism", "jazz", "soul", "neosoul", "other"];
+/* Keep each song in its category, even after a star is added. The Favorites
+   filter narrows these same sections without creating a separate shelf. */
+const SONG_SECTIONS = ["mine", ORIGINAL_SHELF, "kids", "folk", "carol", "gospel", "cn", "baroque", "classical", "romantic", "impressionism", "jazz", "soul", "neosoul", "other"];
 const SEC_RANK: Record<string, number> = Object.fromEntries(SONG_SECTIONS.map((k, i) => [k, i]));
 const SEC_LABEL: Record<string, { th: string; en: string; zh: string }> = {
   ...Object.fromEntries(GENRE_CHIPS.filter(g => g.code !== "all").map(g => [g.code, g.label])),
@@ -3942,10 +3930,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
       if (ks.includes("tg_mysongs")) setMySongs(JSON.parse(localStorage.getItem("tg_mysongs") || "[]"));
     } catch (e) {}
   }), []);
-  // "AI Create Song" card on the song list: OFF (owner request 2026-10-02, from a
-  // screenshot: the card sat between the era note and "Continue", pushing the songs
-  // themselves below the fold on a phone). Nothing else on the page changed — the
-  // filters, the era note, Continue, Up next and the grid are untouched.
+  // The AI Create Song card is disabled on this page.
   // The state, the generator and the modal are kept intact, so flipping this back
   // to true brings the card and the whole create flow back with zero other edits
   // (same pattern as LANG_PICKER_ENABLED). Songs a learner already made with it
@@ -4116,12 +4101,8 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const songQn = songQ.trim().toLowerCase();
   if (songQn) list = list.filter(s => [s.en, s.th, s.zh, tr(s, lang)].some(v => typeof v === "string" && v.toLowerCase().includes(songQn)));
   const eraInfo = SONG_ERAS.find(e => e.code === genreFilter) || null;
-  /* The section a song is shown under (SONG_SECTIONS). Favourites form a section of their own only above the rest of the whole
-     library — in a chip they stay inside their category, and in the Favorites filter every song is one — and, as before, the
-     player's own songs come first, then favourites, then the easier songs. */
-  const favUp = genreFilter === "all" && filter !== 0;
-  const secOf = (s) => s.custom ? "mine" : s.og ? ORIGINAL_SHELF : favUp && favs.includes(s.id) ? "fav" : (SONG_GENRES[s.id] || "other");
-  list.sort((a, b) => (SEC_RANK[secOf(a)] ?? 99) - (SEC_RANK[secOf(b)] ?? 99) || (favs.includes(b.id) ? 1 : 0) - (favs.includes(a.id) ? 1 : 0) || a.diff - b.diff);
+  const secOf = (s) => s.custom ? "mine" : s.og ? ORIGINAL_SHELF : (SONG_GENRES[s.id] || "other");
+  list.sort((a, b) => (SEC_RANK[secOf(a)] ?? 99) - (SEC_RANK[secOf(b)] ?? 99) || a.diff - b.diff);
   const secCount: Record<string, number> = {};
   for (const s of list) { const k = secOf(s); secCount[k] = (secCount[k] || 0) + 1; }
 
@@ -4212,7 +4193,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
     const era = SONG_ERAS.find(e => e.code === k);
     return (
       <h3 key={"sec-" + k} className="songsec" data-sec={k}>
-        <span className="songsec-nm">{k === "fav" ? "♥ " + lc.songFav : tr(SEC_LABEL[k] || SEC_LABEL.other, lang)}</span>
+        <span className="songsec-nm">{tr(SEC_LABEL[k] || SEC_LABEL.other, lang)}</span>
         <span className="songsec-sub">{era ? era.span + " · " : ""}{secCount[k]}</span>
       </h3>
     );
@@ -4362,9 +4343,7 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
             </div>
           )}
           {lockMsg && <div className="songlockmsg" role="status">🔒 {lockMsg}</div>}
-          {/* Continue + Up next share ONE block with one heading, so the top of the list
-              reads as "where you were / where to go" and not as two more sections. */}
-          {/* A first-time player has no "Continue": ONE song to start with instead (the shortest of the easy ones), so the first
+          {/* Show first-time players one song to start with (the shortest of the easy ones), so the first
               tap is not a guess among a thousand cards. It is a song card like the others, and it goes once a song has been played. */}
           {!lastSong && filter === -1 && genreFilter === "all" && !songQn && (() => {
             const st = SONGS.find(x => x.id === "hot_cross_buns") || SONGS.find(x => x.diff === 1 && (SONG_GENRES[x.id] || "") === "kids");
@@ -4374,18 +4353,6 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
                 {Card(st, "s-")}
               </div>
             ) : null;
-          })()}
-          {lastSong && filter === -1 && !songQn && (() => {
-            const nx = nextSongAfter(!lastSong.custom ? lastSong : null, level, plan);
-            const up = nx && nx.id !== lastSong.id ? nx : null;
-            return (
-              <div className="songcontinue songnow">
-                <div className="songcontinue-lbl">↻ {lc.songContinue}</div>
-                {Card(lastSong, "c-")}
-                {up && <div className="songnow-up">✦ {T("เพลงแนะนำถัดไป", "Up next", "推荐下一首")}</div>}
-                {up && Card(up, "n-")}
-              </div>
-            );
           })()}
           {genreFilter === ORIGINAL_SHELF && (
             /* The shelf says what it is doing: these pieces arrive in two requests, and a

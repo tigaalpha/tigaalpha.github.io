@@ -1,7 +1,6 @@
 // Local decisions only. Opening Studio never spends a guest use or advances a review.
 export const studioMinutes = [3, 5, 10, 15, 30];
 export const studioGroups = [
-  ["today", "quick", "srs", "ai-plan"],
   ["reading", "sight", "eargym", "camera"],
   ["songs", "maxsongs", "compose"],
   ["goal", "event", "exam", "challenging", "battle"],

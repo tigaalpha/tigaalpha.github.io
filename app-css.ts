@@ -3007,7 +3007,7 @@ html[data-theme="dark"] body[data-theme="starlight"] .tg{background:radial-gradi
 .gpscroll::-webkit-scrollbar-thumb{background:#d9775755;border-radius:3px}
 .gpscroll .gprow{height:clamp(118px,23vh,188px);gap:2px}
 .gpscroll .gpw span{font-size:10px}
-/* song library: filters, favorites, continue */
+/* song library: filters, favorites, first song */
 .songfilters{display:flex;gap:7px;overflow-x:auto;padding:0 14px 10px;scrollbar-width:none}
 .songfilters::-webkit-scrollbar{display:none}
 .songfilter{flex:0 0 auto;padding:7px 14px;border-radius:20px;border:1px solid var(--bd2);background:var(--card);color:var(--muted);font-family:var(--f-app);font-size:13px;font-weight:700;cursor:pointer}
@@ -3104,7 +3104,6 @@ html[data-theme="dark"] body[data-theme="starlight"] .tg{background:radial-gradi
    lands on first. */
 .songnow{display:flex;flex-direction:column;gap:8px;padding:12px;margin:0 14px 12px;border-radius:16px;background:var(--card);border:1px solid var(--bd2)}
 .songnow .songcontinue-lbl{margin:0}
-.songnow-up{font-size:12px;font-weight:700;color:var(--muted);margin-top:4px}
 .songfiltbtn{margin-left:auto;min-height:44px;padding:0 14px;border-radius:22px;border:1.5px solid var(--bd2);background:transparent;color:var(--text);font-family:var(--f-app);font-size:13.5px;font-weight:700;cursor:pointer;position:relative}
 .songfiltbtn.on{border-color:var(--clay);color:var(--clay)}
 .songfiltdot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--clay);margin-left:6px;vertical-align:middle}
