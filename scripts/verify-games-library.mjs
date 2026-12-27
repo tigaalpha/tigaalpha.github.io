@@ -66,6 +66,14 @@ try {
     const arena = await openShelf(width, height, lang);
     await arena.locator('[data-game="arena"]').click();
     await arena.waitForSelector(".rl-go");
+    const back = arena.locator(".rl-back");
+    const logo = await arena.locator(".rl-brand").boundingBox();
+    const rect = await back.boundingBox();
+    assert.ok(rect.y >= logo.y + logo.height && rect.x < logo.x + logo.width && rect.width >= 44);
+    await back.click();
+    await arena.waitForSelector(".games-library");
+    await arena.locator('[data-game="arena"]').click();
+    await arena.waitForSelector(".rl-go");
     assert.equal(await arena.locator(".rl-modes, .pvpadv, .rl-train, .note-training").count(), 0);
     await arena.locator(".rl-difficulty input").press("Home");
     assert.equal(await arena.locator(".rl-difficulty b").innerText(), "1/10");

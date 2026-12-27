@@ -1618,7 +1618,7 @@ export const PvpPage = memo(function PvpPage({
         <section className="rl-stage" aria-label="PvP Arena">
           <div className="rl-road" aria-hidden="true"/>
           <div className="pvphdr rl-top">
-            <button type="button" className="stgback rl-brand" onClick={onBack} aria-label={T("กลับไปหน้าเกม","Back to Games","返回游戏")}>
+            <button type="button" className="stgback rl-brand" onClick={onBack} aria-label="TIGA ALPHA">
               <img src={new URL("./titanium-red.webp", import.meta.url).href} alt="" width="36" height="36" />
               <span>TIGA ALPHA</span>
             </button>
@@ -1638,6 +1638,12 @@ export const PvpPage = memo(function PvpPage({
 
           </div>
           <div className="rl-status">
+            <button type="button" className="rl-back" onClick={onBack}
+              aria-label={T("ย้อนกลับ","Back","返回")} title={T("ย้อนกลับ","Back","返回")}>
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M20 12H4m7-7-7 7 7 7"/>
+              </svg>
+            </button>
             <button type="button" className="arena-quest" onClick={onPracticeWeakness} title={questTitle}>♫ {T("เควส","Quests","任务")} <em>›</em></button>
           <div className="rl-energy"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></div>
           </div>
