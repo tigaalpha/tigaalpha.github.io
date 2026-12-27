@@ -4259,25 +4259,35 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
       {/* Straight to the songs (owner, 2026-10-01): the title block, the Daily Song
           Quest card, the Concert Mode card and the search box that used to sit
           here pushed the list below the fold. */}
-      {onBack && (
-        <div className="songtop">
-          <button className="studioback" onClick={onBack}><Ico e="‹" size={18} className="uxi-inl" /> {lc.back}</button>
-          {/* The whole shelf has its own page now (owner, 2026-10-04): a hundred
-              thousand pieces behind one filter chip is a wall with no way in. */}
-          {cat === "songs" && (
-            <button className={"songfiltbtn" + (filter !== -1 ? " on" : "")} aria-expanded={filtersOpen} onClick={() => { haptic(); setFiltersOpen(o => !o); }}>
-              ⚙ {T("ตัวกรอง", "Filter", "筛选")}{filter !== -1 && <i className="songfiltdot" aria-hidden="true" />}
-            </button>
-          )}
-        </div>
-      )}
-      {/* category selector — Songs · Scales · Chords · Intervals */}
-      <div className="songfilters">
-        {cats.map(c => (
-          <button key={c.k} className={`songfilter${cat === c.k ? " on" : ""}`} onClick={() => { haptic(); setCat(c.k); }}>
-            {c.ic} {tr(c.t, lang)}
+      <div className="songtop">
+        {onBack && <button className="studioback" onClick={onBack}><Ico e="‹" size={18} className="uxi-inl" /> {lc.back}</button>}
+        <select className="song-category" aria-label={T("หมวดหมู่", "Category", "类别")}
+          value={cat === "songs" ? "genre:" + genreFilter : cat}
+          onChange={e => {
+            const value = e.currentTarget.value;
+            haptic();
+            if (!value.startsWith("genre:")) { setCat(value); return; }
+            const genre = value.slice(6);
+            if (genre === ORIGINAL_SHELF && onOpenOriginal) { onOpenOriginal(); return; }
+            setGenreFilter(genre);
+            setCat("songs");
+          }}>
+          <optgroup label={tr(cats[0].t, lang)}>
+            {GENRE_CHIPS.map(g => (
+              <option key={g.code} value={"genre:" + g.code}>
+                {by(g.label, lang) ?? g.label.en}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label={T("แบบฝึกหัด", "Exercises", "练习")}>
+            {cats.slice(1).map(c => <option key={c.k} value={c.k}>{c.ic} {tr(c.t, lang)}</option>)}
+          </optgroup>
+        </select>
+        {cat === "songs" && (
+          <button className={"songfiltbtn" + (filter !== -1 ? " on" : "")} aria-expanded={filtersOpen} onClick={() => { haptic(); setFiltersOpen(o => !o); }}>
+            ⚙ {T("ตัวกรอง", "Filter", "筛选")}{filter !== -1 && <i className="songfiltdot" aria-hidden="true" />}
           </button>
-        ))}
+        )}
       </div>
 
       {cat === "songs" ? (
@@ -4294,14 +4304,6 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
             <input className="songfind" type="search" inputMode="search" enterKeyHint="search" value={songQ} onChange={e => setSongQ(e.target.value.slice(0, 40))}
               placeholder={"🔎 " + T("ค้นหาเพลง", "Search songs", "搜索歌曲")} aria-label={T("ค้นหาเพลง", "Search songs", "搜索歌曲")} />
             {songQn && <button className="songfilter" onClick={() => setSongQ("")} aria-label={T("ล้างคำค้น", "Clear search", "清除搜索")}>✕</button>}
-          </div>
-          <div className="genrefilters">
-            {GENRE_CHIPS.map(g => (
-              <button key={g.code} className={"genrechip" + (genreFilter === g.code ? " active" : "")}
-                onClick={() => { haptic(); if (g.code === ORIGINAL_SHELF && onOpenOriginal) onOpenOriginal(); else setGenreFilter(g.code); }}>
-                {by(g.label, lang) ?? g.label.en}
-              </button>
-            ))}
           </div>
           {eraInfo && (
             <div className="erainfo" role="note">
@@ -14357,16 +14359,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {AUTH_RETURN_ERROR && <AuthReturnNotice error={AUTH_RETURN_ERROR} profileLang={!isGuest && profile ? profile.lang : null} onRetryGoogle={() => { saveGuestProfile(profile); signInWith("google"); }} onNewCode={() => setLoginModalOpen(true)} />}
 
       {shopOpen && (() => {
-        /* Categories, gear first. The weapon rack is the biggest and newest part
-           of the shop and it used to sit ninth in a strip that scrolled
-           sideways, so on a phone nobody ever reached it. The strip wraps now
-           instead of scrolling, so every category is on screen at once, and
-           "everything at once" is no longer one of them — it moved to its own
-           control in the top right, where a view switch belongs. */
         const T2 = (th, en, zh) => pickT(lang, th, en, zh);
-        /* ── Consolidated categories: 4 main tabs instead of 15 ── */
-        const shopIntroSeen = eduSeen("shopIntro");
-        const shopIntro = !shopIntroSeen;
         const ALL_CATS = [
           { key: "battle",  icon: "🤖", label: T2("สู้รบ", "Battle", "战斗") },
           { key: "studio",  icon: "🎹", label: T2("สตูดิโอ", "Studio", "工作室") },
@@ -14439,44 +14432,25 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                 <span className="coinpill gempill">💎 {gems}</span>
                 <button className="cbtn" onClick={() => { setShopOpen(false); setShopSubTab(null); }}>{lc.close}</button>
               </div>
-              {/* Shop intro banner (owner plan 2026-09-19 point 6): first visit only —
-                  teaches Battle-vs-Studio in one line, dismissible. */}
-              {shopIntro && (
-                <div className="shopintro" onClick={() => markEduSeen("shopIntro")}>
-                  <span>{lang === "th" ? "🛍️ ร้านค้ามี 2 โลก — Battle คือของใช้สู้จริง · Studio คือของตกแต่ง" : lang === "zh" ? "🛍️ 商店有两个世界——战斗装备真的能打 · 工作室装备负责好看" : xl(lang, "🛍️ Two worlds — Battle gear actually fights · Studio gear decorates")}</span>
-                  <b className="shopintro-x">×</b>
-                </div>
-              )}
-              {/* ── Main category tabs ── */}
-              <div className="shop-tabs">
+              <select className="shop-category" aria-label={T2("หมวดสินค้า", "Shop category", "商品分类")}
+                value={shopSubTab ? shopTab + ":" + shopSubTab : shopTab}
+                onChange={e => {
+                  const [tab, sub] = e.currentTarget.value.split(":");
+                  setShopTab(tab);
+                  setShopSubTab(sub || null);
+                }}>
+                <option value="all">🛍️ {allLabel}</option>
                 {ALL_CATS.map(c => (
-                  <button key={c.key} className={`shop-tab${shopTab === c.key ? " on" : ""}${c.gem ? " gem" : ""}`}
-                    title={`${c.label} · ${CAT_COUNTS[c.key] || 0}`}
-                    onClick={() => { setShopTab(c.key); setShopSubTab(null); }}>
-                    <span className="shop-tab-ic">{c.icon}</span>
-                    <span className="shop-tab-lbl">{c.label}</span>
-                    <span className="shop-tab-n">{CAT_COUNTS[c.key] || 0}</span>
-                  </button>
+                  <optgroup key={c.key} label={c.icon + " " + c.label}>
+                    <option value={c.key}>{c.label} · {allLabel} ({CAT_COUNTS[c.key]})</option>
+                    {SUB_CATS[c.key].map(sc => (
+                      <option key={sc.key} value={c.key + ":" + sc.key}>{sc.icon} {c.label} · {sc.label}</option>
+                    ))}
+                  </optgroup>
                 ))}
-              </div>
-              {/* ── Sub-category chips (when a main tab is active) ── */}
-              {shopTab !== "all" && SUB_CATS[shopTab] && (
-                <div className="shop-subtabs">
-                  <button className={`shop-subtab${!shopSubTab ? " on" : ""}`}
-                    onClick={() => setShopSubTab(null)}>
-                    {allLabel}
-                  </button>
-                  {SUB_CATS[shopTab].map(sc => (
-                    <button key={sc.key}
-                      className={`shop-subtab${shopSubTab === sc.key ? " on" : ""}${sc.gem ? " gem" : ""}`}
-                      onClick={() => setShopSubTab(sc.key)}>
-                      <span>{sc.icon}</span> {sc.label}
-                    </button>
-                  ))}
-                </div>
-              )}
+              </select>
               {/* ── Items grid ── */}
-              <div className="setbody shop-body">
+              <div key={shopTab + ":" + shopSubTab} className="setbody shop-body">
                 <div className="shop-summary">
                   <span>{lang === "th" ? "มีทั้งหมด" : lang === "zh" ? "共" : xl(lang, "Total")}: {filtered.length} {lang === "th" ? "ชิ้น" : lang === "zh" ? "件" : xl(lang, "items")}</span>
                   <span>{lang === "th" ? "เป็นเจ้าของ" : lang === "zh" ? "已拥有" : xl(lang, "Owned")}: {ownedCount}</span>

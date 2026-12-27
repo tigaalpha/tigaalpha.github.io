@@ -261,17 +261,19 @@ click(q(".pl-close") || q("[aria-label=close]") || q(".cbtn"));
 await settle(500);
 click(q(".studioback"));
 await settle(600);
-ok("Back returns to the song list", qa(".songfilters").length > 0, "the category row is back");
+ok("Back returns to the song list", qa(".song-category").length > 0, "the category row is back");
 
 /* ── 2. the shelf chip, and the one request it makes ── */
 /* The chip was renamed to "Original Content" on 2026-10-04 — same shelf, and the
    page it opens now has a name the shelf can be found by. */
-const chip = qa(".genrechip").find(b => /Original Content/i.test(txt(b)));
+const chip = qa(".song-category option").find(b => /Original Content/i.test(txt(b)));
 ok("the shelf's own chip is on the song page", !!chip, chip ? txt(chip) : "chips: " + qa(".genrechip").map(txt).slice(0, 6).join(" / "));
 if (!chip) { console.log(out.join("\n")); restoreChunks(); process.exit(1); }
 
 const beforeOpen = fetched.length;
-click(chip);
+const category = qa(".song-category")[0];
+category.value = chip.value;
+category.dispatchEvent(new window.Event("change", { bubbles: true }));
 await settle(1500);
 /* Two requests on a cold visit, and that is the fix rather than a regression:
    index.json is a manifest and the rows come from index-000.json. One request
