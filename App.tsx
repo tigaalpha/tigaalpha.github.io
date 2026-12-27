@@ -100,7 +100,6 @@ import {
   PC_SOLFA, PC_SOLFA_TH, EG_INT_BASE, EG_INT_FULL, EG_INT_MASTER, SEVENTH_TYPES, RC_LEVELS, CHORD_MOODS,
   _PC, playBackingChord, songTonic, detectSongMatch, learnerInputAgo,
 } from "./music-engine";
-import { loadHandLandmarker, HAND_BONES, handRoundness } from "./hand-pose";
 import {
   TTS_LOCALES, ttsSupported, getSR, sttSupported, cleanForTTS,
   speakRobust, stopSpeaking, stopCloudTTS, VM_VOICES, getVmVoiceKey, setTtsMood,
@@ -11323,7 +11322,14 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
   const [setAdvancedOpen, setSetAdvancedOpen] = useState(false); // progressive disclosure for Metronome BPM/tap-tempo
   const { sightOpen, setSightOpen, sightTarget, setSightTarget, sightClef, setSightClef, sightNoteClef, setSightNoteClef, sightIdx, setSightIdx, sightScore, setSightScore, sightFeedback, setSightFeedback, sightHint, setSightHint, sightTip, sightDone, setSightDone, sightSrc, setSightSrc, sightStreak, sightPhrasePos, sightPhraseLen, sightMode, sightSprintLeft, sightSprintSecs, sightBelts, sightBestStreakMap, sightBestSprintMap, sightTotalRead, sightTargetRef, sightClefRef, sightNoteClefRef, sightActiveRef, sightHandlerRef, sightScoreRef, sightMissRef, sightIdxRef, sightFbTimer, newSightNote, pickSightClef, pickSightMode, openSight, sightInput, finishSight, exitSight } = useSightReading({ owner: session?.user?.id || "guest", SIGHT_ROUND, lang, earnCoins, gainExp, bumpWeekly, guestStart });
-  const { camOpen, setCamOpen, camStatus, setCamStatus, camMsg, setCamMsg, camCoach, setCamCoach, camTry, setCamTry, camRecap, camSpeaking, camStreakInfo, camVideoRef, camCanvasRef, camStreamRef, camRafRef, camRunRef, camMsgRef, handRoundFramesRef, openCamera, exitCamera, closeCameraAfterRecap, analyzeHands, retryCamera, camGame, camPraise, camMission } = useCameraCoach({ lang, premium, setPricingOpen, guestStart, requireLogin, onReward: (xp, c) => { if (xp) gainExp(xp, { quest: true }); if (c) earnCoins(c); bumpWeekly("games", 1); } });
+  // Use the age already supplied, never estimate age or identity from an image.
+  const age = Number(profile?.age);
+  const cameraRestricted = (age > 0 && age < 20) || [profile?.ageBand, profile?.age].some(
+    band => ["child", "kid", "teen", "minor"].includes(band)
+  ) || kidModeOn(profile);
+  const cameraCoach = useCameraCoach({ lang, premium, setPricingOpen, guestStart, guestCanStart,
+    owner: session?.user?.id || "guest", restricted: cameraRestricted, onReward: (xp, c) => { if (xp) gainExp(xp, { quest: true }); if (c) earnCoins(c); bumpWeekly("games", 1); } });
+  const { camOpen, openCamera } = cameraCoach;
 
 
   // ── routing + secret admin unlock ──
@@ -14086,7 +14092,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* HAND-POSTURE COACH overlay (camera) */}
       {!(levelUp || badgeUp || eduTip) && <PowerToast lang={lang} />}
-      {camOpen && <SafeZone label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} exitCamera={exitCamera} camVideoRef={camVideoRef} camCanvasRef={camCanvasRef} camStatus={camStatus} camMsg={camMsg} camCoach={camCoach} retryCamera={retryCamera} setCamCoach={setCamCoach} analyzeHands={analyzeHands} premium={premium} camRecap={camRecap} camSpeaking={camSpeaking} camStreakInfo={camStreakInfo} closeCameraAfterRecap={closeCameraAfterRecap} camGame={camGame} camPraise={camPraise} camMission={camMission} /></Suspense></SafeZone>}
+      {camOpen && <SafeZone onFailure={cameraCoach.cancelCamera} label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} premium={premium} {...cameraCoach} /></Suspense></SafeZone>}
 
       {/* AI VOICE TUTOR overlay */}
       {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={() => { exitVoice(); setPage("studio"); }} vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}

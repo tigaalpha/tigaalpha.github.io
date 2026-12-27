@@ -226,8 +226,8 @@ export function waitForPageLeave(ms = 1200): Promise<boolean> {
 }
 // <inapp-escape:end>
 
-/* ── VERBATIM from app-shell.tsx PDPA_VERSION — keep in lockstep! ── */
-export const PDPA_VERSION = "2026-09-11";
+/* Shared notice identifier, without importing the application shell. */
+export { PDPA_VERSION } from "../privacy-version";
 
 /* ── landing-only: how long the page took to become usable ──
    The dashboard says visitors leave at a median of ~2s, which is around when

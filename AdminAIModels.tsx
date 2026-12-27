@@ -84,7 +84,7 @@ export const AI_FEATURES = [
   { id: "practice-tip", icon: "🎯", th: "คำชมท้ายฝึกซ้อม", en: "Practice Mode result praise", zh: "练习结果点评", prov: ["anthropic", "gemini", "deepseek", "openrouter"] },
   { id: "weekly-report", icon: "📋", th: "รายงานพัฒนาการ AI", en: "AI weekly report", zh: "AI 周报", prov: ["anthropic", "gemini", "deepseek", "openrouter"] },
   { id: "practice-plan", icon: "🗓️", th: "แผนซ้อมส่วนตัว AI", en: "AI practice plan", zh: "AI 练习计划", prov: ["anthropic", "gemini", "deepseek", "openrouter"] },
-  { id: "camera", icon: "✋", th: "กล้องจับท่ามือ", en: "Hand-posture coach", zh: "手型教练", prov: ["anthropic", "gemini", "openrouter"], vision: true,
+  { id: "camera", icon: "✋", th: "โค้ชท่ามือ (รุ่นเก่าเท่านั้น)", en: "Hand coach (legacy clients only)", zh: "手型教练（仅限旧版本）", prov: ["anthropic", "gemini", "openrouter"], vision: true,
     noteTh: "ต้องใช้โมเดลที่ดูรูปได้ — มีตัวเลือกฟรีคือ ② Nex N2.5 Pro (DeepSeek ยังไม่มีฟีเจอร์รูปภาพ)", noteEn: "Needs a vision model — the free option is ② Nex N2.5 Pro (DeepSeek has no image support yet)", noteZh: "需要视觉模型 — 免费选项为 ② Nex N2.5 Pro（DeepSeek 暂不支持图片）" },
   { id: "slip-check", icon: "🧾", th: "ตรวจสลิปโอนเงิน (แอดมิน)", en: "Slip verification (admin)", zh: "转账凭证核验（管理员）", prov: ["anthropic", "gemini", "openrouter"], vision: true,
     noteTh: "ต้องใช้โมเดลที่ดูรูปได้ — มีตัวเลือกฟรีคือ ② Nex N2.5 Pro (DeepSeek ยังไม่มีฟีเจอร์รูปภาพ)", noteEn: "Needs a vision model — the free option is ② Nex N2.5 Pro (DeepSeek has no image support yet)", noteZh: "需要视觉模型 — 免费选项为 ② Nex N2.5 Pro（DeepSeek 暂不支持图片）" },
@@ -234,10 +234,10 @@ export function AdminAIModels({ lang }) {
         🧭 {T("แต่ละตัวเลือกเหมาะกับอะไร:", "What each option is for:", "各选项用途：")}
         <br />🟣 {T("DeepSeek (ตรง) — API ของ DeepSeek โดยตรง ถูก แต่มีค่า peak ช่วงกลางวัน", "DeepSeek (direct) — cheap direct API, but peak pricing during Thai daytime", "DeepSeek（直连）— 直连 API 价格低，但泰国白天有高峰价")}
         <br />🌐 {T("OpenRouter — ทางเดียวที่มีรุ่นฟรีจริง (ดูอันดับด้านล่าง)", "OpenRouter — the only route with genuinely free models (ranked below)", "OpenRouter — 唯一有真正免费模型的通道（排名见下）")}
-        <br />🔵 {T("Google Gemini — key ฟรี (จำกัด quota) ใช้กับกล้อง/สลิปที่ต้องดูรูป", "Google Gemini — free key (rate-limited), used by camera/slip which need vision", "Google Gemini — 免费密钥（有限额），用于需要视觉的手型/凭证")}
+        <br />🔵 {T("Google Gemini — key ฟรี (จำกัด quota) ใช้กับกล้องรุ่นเก่า/สลิปที่ต้องดูรูป", "Google Gemini — free key (rate-limited), used by legacy camera/slip which need vision", "Google Gemini — 免费密钥（有限额），用于需要视觉的旧版手型/凭证")}
         <br />🟠 {T("Anthropic — คุณภาพสูงสุด ต้องตั้ง ANTHROPIC_API_KEY (ยังไม่ได้ตั้ง)", "Anthropic — highest quality, requires ANTHROPIC_API_KEY (not set yet)", "Anthropic — 质量最高，需要设置 ANTHROPIC_API_KEY（尚未设置）")}
         <br />🎙️ {T("ElevenLabs — เสียงภาษาไทย (โหมดเสียง + ปุ่มลำโพงในแชท) ~$0.10 ต่อ 1,000 ตัวอักษร", "ElevenLabs — Thai voice (voice mode + chat speaker) ~$0.10 per 1K chars", "ElevenLabs — 泰语语音（语音模式 + 聊天朗读）约 $0.10/千字符")}
-        <br />👁️ {T("กล้อง/สลิป ยังบังคับใช้ Claude/Gemini เสมอ แม้ตั้งเป็น OpenRouter ก็ตาม", "Camera/slip always run on Claude/Gemini, even if set to OpenRouter", "手型/凭证始终使用 Claude/Gemini，即使设为 OpenRouter")}
+        <br />👁️ {T("กล้องรุ่นเก่า/สลิป ยังบังคับใช้ Claude/Gemini เสมอ แม้ตั้งเป็น OpenRouter ก็ตาม", "Legacy camera/slip always run on Claude/Gemini, even if set to OpenRouter", "旧版手型/凭证始终使用 Claude/Gemini，即使设为 OpenRouter")}
       </div>
 
       {/* ── the free shelf, ranked ──
@@ -251,9 +251,9 @@ export function AdminAIModels({ lang }) {
         <br />① <b>Nemotron 3 Super</b> — {T("ฉลาดที่สุด 120B · ตัวเดียวที่รับบุคลิก “ครูตีก้า” มาใช้เอง · เขียน JSON ตาม schema ได้ · ไม่ดูรูป",
               "smartest at 120B · the only one that picked up the “ครูตีก้า” persona unprompted · schema-clean JSON · no vision",
               "最聪明的 120B · 唯一自动沿用「ครูตีก้า」人设 · 可输出规范 JSON · 无视觉")}
-        <br />② <b>Nex N2.5 Pro</b> — {T("ไทยดี อบอุ่น · JSON ได้ · ดูรูปได้ (อนาคตอาจย้ายกล้อง/สลิปมาที่นี่ได้) · ค่ายใหม่ ยังไม่มีประวัติยาว",
-              "warm Thai · JSON · vision, so camera/slip could move here later · new vendor, short track record",
-              "泰语温暖自然 · 支持 JSON · 有视觉（将来手型/凭证可迁移）· 新厂商，履历尚短")}
+        <br />② <b>Nex N2.5 Pro</b> — {T("ไทยดี อบอุ่น · JSON ได้ · ดูรูปได้ (อนาคตอาจย้ายกล้องรุ่นเก่า/สลิปมาที่นี่ได้) · ค่ายใหม่ ยังไม่มีประวัติยาว",
+              "warm Thai · JSON · vision, so legacy camera/slip could move here later · new vendor, short track record",
+              "泰语温暖自然 · 支持 JSON · 有视觉（将来旧版手型/凭证可迁移）· 新厂商，履历尚短")}
         <br />③ <b>Gemma 4 26B</b> — {T("เร็วที่สุดในสามอันดับแรก · จัดรูปแบบเป๊ะสุด · ไทยไว้ใจได้ · ไม่มี JSON schema",
               "fastest of the top three · cleanest formatting · dependable Thai · no JSON schema mode",
               "前三名中最快 · 排版最干净 · 泰语可靠 · 无 JSON schema")}
@@ -349,9 +349,9 @@ export function AdminAIModels({ lang }) {
         {T("🧠 โมเดล AI ของแต่ละฟีเจอร์", "🧠 AI model per feature", "🧠 各功能的 AI 模型")}
       </div>
       <div className="admstu-row-sub" style={{ margin: "0 2px 12px", whiteSpace: "normal" }}>
-        {T("เปลี่ยนได้ทันที ไม่ต้อง deploy ใหม่ — แต่ละฟีเจอร์ใช้โมเดลคนละตัวได้อิสระ เลือก DeepSeek V4 Flash/Pro เพื่อลดต้นทุน หรือ Gemini/Claude เพื่อคุณภาพ ฟีเจอร์ที่ต้องดูรูปภาพ (กล้อง/สลิป) ใช้ได้เฉพาะ Claude/Gemini และแท็บสอน AI ใช้ Claude เสมอ",
-          "Switches instantly, no redeploy — every feature can run on a different model independently. Pick DeepSeek V4 Flash/Pro to cut cost, or Gemini/Claude for quality. Vision features (camera / slip-check) are limited to Claude/Gemini, and the Teach AI tab always uses Claude.",
-          "立即切换，无需重新部署 — 每个功能可独立使用不同模型。选择 DeepSeek V4 Flash/Pro 降低成本，或用 Gemini/Claude 保证质量。需要图像的功能（手型/凭证）仅限 Claude/Gemini，训练 AI 始终使用 Claude。")}
+        {T("เปลี่ยนได้ทันที ไม่ต้อง deploy ใหม่ — แต่ละฟีเจอร์ใช้โมเดลคนละตัวได้อิสระ เลือก DeepSeek V4 Flash/Pro เพื่อลดต้นทุน หรือ Gemini/Claude เพื่อคุณภาพ ฟีเจอร์ที่ต้องดูรูปภาพ (กล้องรุ่นเก่า/สลิป) ใช้ได้เฉพาะ Claude/Gemini และแท็บสอน AI ใช้ Claude เสมอ",
+          "Switches instantly, no redeploy — every feature can run on a different model independently. Pick DeepSeek V4 Flash/Pro to cut cost, or Gemini/Claude for quality. Vision features (legacy camera / slip-check) are limited to Claude/Gemini, and the Teach AI tab always uses Claude.",
+          "立即切换，无需重新部署 — 每个功能可独立使用不同模型。选择 DeepSeek V4 Flash/Pro 降低成本，或用 Gemini/Claude 保证质量。需要图像的功能（旧版手型/凭证）仅限 Claude/Gemini，训练 AI 始终使用 Claude。")}
       </div>
       <details className="admsum" style={{padding:14,marginBottom:12}}>
        <summary style={{cursor:"pointer",fontWeight:700}}>OpenAI · {aiReleases.updated} · {T("รุ่นสำหรับทดสอบ","Model watch","模型观察")}</summary>
@@ -413,7 +413,7 @@ export const JEV_TASKS = [
     howTh: "หลังจบรอบ Jev ให้คะแนนว่ารอบถัดไปควร ง่ายลง/เท่าเดิม/ยากขึ้น (เปลี่ยนกุญแจ/รอบยาวขึ้น) — เกมอ่านโน้ตปรับตามฝีมือจริง",
     howEn: "After each round Jev scores step-down / stay / step-up (easier clef, longer round) so the next sight-reading round matches the learner.",
     howZh: "每轮结束后 Jev 评估下一轮视奏难度（降/保持/升）" },
-  { id: "coach-focus", icon: "✋", th: "เลือกจุดโฟกัสครูมือกล้อง", en: "Pick the camera coach's lead cue", zh: "镜头指导焦点",
+  { id: "coach-focus", icon: "✋", th: "คำแนะนำท่ามือ (รุ่นเก่าเท่านั้น)", en: "Hand coach lead cue (legacy clients only)", zh: "镜头指导焦点（仅限旧版本）",
     howTh: "Jev เลือกว่าคำแนะนำครูมือควรเริ่มที่อะไร: นิ้วแบน / ข้อมือตก / นิ้วโป้งหุบ / ชม — แก้จุดที่ใหญ่ที่สุดก่อน",
     howEn: "Jev picks which signal the AI hand critique leads with: flat fingers / dropping wrist / tucked thumb / praise — fixing the biggest issue first.",
     howZh: "Jev 选择手部指导的首要纠正点" },
