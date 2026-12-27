@@ -1618,9 +1618,9 @@ export const PvpPage = memo(function PvpPage({
         <section className="rl-stage" aria-label="PvP Arena">
           <div className="rl-road" aria-hidden="true"/>
           <div className="pvphdr rl-top">
-            <button type="button" className="stgback rl-brand" onClick={onBack} aria-label={T("เส้นทางเรียนรู้","Learning path","学习路径")}>
-              <svg viewBox="0 0 48 40" aria-hidden="true"><path fill="#ff2139" d="M0 38 20 2H31L11 38ZM16 38 32 10 48 38H36L31 29 26 38Z"/></svg>
-              <span>TIGA<br/>ALPHA</span>
+            <button type="button" className="stgback rl-brand" onClick={onBack} aria-label={T("กลับไปหน้าเกม","Back to Games","返回游戏")}>
+              <img src={new URL("./titanium-red.webp", import.meta.url).href} alt="" width="36" height="36" />
+              <span>TIGA ALPHA</span>
             </button>
           {onOpenShop && <button type="button" className="pvpshop-hdr" onClick={() => { if (playUi) playUi("click"); onOpenShop(); }}><span aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 3h4l3 13h11l3-9H6"/><circle cx="10" cy="20" r="1"/><circle cx="18" cy="20" r="1"/></svg></span> <span>{T("ร้านค้า", "Shop", "商店")}</span></button>}
           {FS_OK && (
@@ -1642,6 +1642,7 @@ export const PvpPage = memo(function PvpPage({
           <div className="rl-energy"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></div>
           </div>
           <div className="rl-id">
+            <small dir="ltr">PVP ARENA <i>/</i> 01 NEON RAID</small>
             {squadUsed === "pet" ? (<>
               <span className="hx-k">{T("สัตว์เลี้ยง", "PET", "宠物")} · {tr3(PET_TYPES[petSpecNow.type] || PET_TYPES.steel, lang)}</span>
               <b className="hx-n">{tr3(petSpecNow, lang)}</b>
