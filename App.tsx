@@ -7510,24 +7510,13 @@ const ProfilePage = memo(function ProfilePage({ lang, session, profile, onSignOu
         <Suspense fallback={<LazyBits />}><SkillTrack lang={lang} charModel={charModel} /></Suspense>
       </div>
 
-      {/* ── Character / Avatar Dress-up Section ── */}
-      <div className="charcard">
-        <div className="charcard-hdr">
-          <span>🎭 {lang === "th" ? "ตัวละครของฉัน" : lang === "zh" ? "我的角色" : xl(lang, "My Character")}</span>
-          {(() => {
-            const m = CHAR_MODELS.find(x => x.id === normalizeModel(charModel));
-            return m ? <span className="char-modelpill"><b>{m.code}</b>{tr(m, lang)}</span> : null;
-          })()}
-        </div>
-        <CharacterStage lang={lang} model={charModel} charHat={charHat} charOutfit={charOutfit} charWeapon={charWeapon} charAccessory={charAccessory} />
-        <div className="char-actions">
-          <button className="songbtn ghost" onClick={() => onOpenShop && onOpenShop()}>
-            🛍️ {lang === "th" ? "ซื้อไอเทมในร้านค้า" : lang === "zh" ? "在商店购买装备" : xl(lang, "Buy items in Shop")}
-          </button>
-          <button className="songbtn ghost stgbtn" onClick={() => onOpenStorage && onOpenStorage()}>
-            <ChestIcon size={15} /> {lang === "th" ? "คลังไอเทม" : lang === "zh" ? "道具仓库" : xl(lang, "Item Storage")}
-          </button>
-        </div>
+      <div className="char-actions">
+        <button className="songbtn ghost" onClick={() => onOpenShop && onOpenShop()}>
+          🛍️ {lang === "th" ? "ซื้อไอเทมในร้านค้า" : lang === "zh" ? "在商店购买装备" : xl(lang, "Buy items in Shop")}
+        </button>
+        <button className="songbtn ghost stgbtn" onClick={() => onOpenStorage && onOpenStorage()}>
+          <ChestIcon size={15} /> {lang === "th" ? "คลังไอเทม" : lang === "zh" ? "道具仓库" : xl(lang, "Item Storage")}
+        </button>
       </div>
 
       <div className="profstats">
