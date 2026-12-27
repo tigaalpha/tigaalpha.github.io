@@ -124,7 +124,14 @@ try {
     if (target === "title") await songCard.locator(".pcardtitle").tap();
     else await tapPadding(songCard);
     await home.waitForSelector(".songtop .studioback");
-    assert.equal(await home.locator(".songfilters .songfilter.on").first().innerText().then(s => /songs/i.test(s)), true);
+    const picker = home.locator(".song-category");
+    assert.equal(await picker.inputValue(), "genre:all");
+    assert.equal(await picker.locator("optgroup").count(), 2);
+    await picker.selectOption("major");
+    await home.waitForSelector('.drillcard[data-drill="sc_major_C"]');
+    await picker.selectOption("genre:baroque");
+    await home.waitForSelector(".erainfo");
+    await picker.selectOption("genre:all");
     await home.locator(".songcard:not(.locked)").first().waitFor();
     assert.equal(await uses(), 0);
     if (target === "title") {

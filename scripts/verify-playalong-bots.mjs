@@ -381,14 +381,14 @@ if (want("eras")) {
   const first = await s.p.evaluate(() => document.querySelectorAll(".songgrid .songcard").length);
   rec("list-slices-first", first > 0 && first <= 100, `${first} cards drawn first (of 1,000+)`);
   await expandList(s.p);
-  const all = await s.p.evaluate(() => ({ cards: document.querySelectorAll(".songgrid .songcard").length, chips: [...document.querySelectorAll(".genrechip")].map(c => c.textContent.trim()).filter(t => !/Original Content/.test(t)) }));
+  const all = await s.p.evaluate(() => ({ cards: document.querySelectorAll(".songgrid .songcard").length, chips: [...document.querySelectorAll(".song-category optgroup:first-child option")].map(c => c.textContent.trim()).filter(t => !/Original Content/.test(t)) }));
   rec("eras-1000", all.cards > 1000, `${all.cards} songs in "All" once the whole list has been scrolled in`);
   rec("eras-chips", ["Baroque", "Classical", "Romantic", "Impressionism"].every((n, i) => all.chips[i + 1] && all.chips[i + 1].includes(n)) && all.chips[0].includes("All"), all.chips.join(" | "));
   const chips = [];
-  for (const h of await s.p.$$(".genrechip")) if (!/Original Content/.test(await h.innerText())) chips.push(h);   // that chip opens its own page now
+  for (const h of await s.p.$$(".song-category optgroup:first-child option")) if (!/Original Content/.test(await h.innerText())) chips.push(h);   // that chip opens its own page now
   const seen = {}; let total = 0;
   for (let i = 1; i <= 4; i++) {
-    await chips[i].click(); await s.p.waitForTimeout(250);
+    await s.p.selectOption(".song-category", await chips[i].getAttribute("value")); await s.p.waitForTimeout(250);
     await expandList(s.p);
     const r = await s.p.evaluate(() => ({ cards: document.querySelectorAll(".songgrid .songcard").length, note: (document.querySelector(".erainfo") || {}).innerText || "" }));
     seen[all.chips[i]] = r.cards; total += r.cards;
@@ -397,7 +397,7 @@ if (want("eras")) {
   // an era is not a level: each has songs a level-1 player can open
   const open1 = await s.p.evaluate(() => document.querySelectorAll(".songgrid .songcard:not(.locked)").length);
   rec("era-open-for-level-1", open1 > 0, `Impressionism, level 1 player: ${open1} songs open`);
-  await chips[0].click(); await s.p.waitForTimeout(250);
+  await s.p.selectOption(".song-category", await chips[0].getAttribute("value")); await s.p.waitForTimeout(250);
   await expandList(s.p);
   rec("eras-all-again", !(await s.p.$(".erainfo")) && (await s.p.$$(".songgrid .songcard")).length === all.cards, `back to ${all.cards} songs, note gone`);
   rec("eras-errors", s.errs.length === 0, s.errs.join(" / ") || "none");
@@ -422,7 +422,7 @@ if (want("headings")) {
   const tail = (h) => Number((h.sub.match(/(\d+)\s*$/) || [])[1]);
   const names = (g) => g.map(h => h.nm.replace(/^[^A-Za-z฀-๿一-鿿]+/, ""));
   const levelBtn = async (p, i) => {
-    const row = p.locator(".songpage .songfilters").nth(1);
+    const row = p.locator(".songpage .songfilters").first();
     if (!await row.isVisible()) await p.locator(".songfiltbtn").click();
     return row.locator(".songfilter").nth(i);
   };
@@ -448,14 +448,14 @@ if (want("headings")) {
     rec("headings-era-years", eras.length === 4 && eras.every(h => /\d{4}[–-]\d{4} · \d+/.test(h.sub)), eras.map(h => h.nm + " " + h.sub).join(" | "));
     // a chosen chip shows one heading, its own, with its years
     const chips = [];
-    for (const h of await s.p.$$(".genrechip")) if (!/Original Content/.test(await h.innerText())) chips.push(h);
-    await chips[1].click(); await s.p.waitForTimeout(250);
+    for (const h of await s.p.$$(".song-category optgroup:first-child option")) if (!/Original Content/.test(await h.innerText())) chips.push(h);
+    await s.p.selectOption(".song-category", await chips[1].getAttribute("value")); await s.p.waitForTimeout(250);
     await s.p.screenshot({ path: `${OUT}/headings-era.png` });
     await expandList(s.p);
     const gb = await readGrid(s.p);
     rec("heading-one-chip", gb.length === 1 && /Baroque/.test(gb[0].nm) && /^1600–1750 · \d+$/.test(gb[0].sub) && tail(gb[0]) === gb[0].n, gb.map(h => `${h.nm} ${h.sub} (${h.n} cards)`).join(" | "));
     // the level chips keep the sections, with fewer songs: level 1 has most kinds of music and the counts still match
-    await chips[0].click(); await s.p.waitForTimeout(250);
+    await s.p.selectOption(".song-category", await chips[0].getAttribute("value")); await s.p.waitForTimeout(250);
     const lvBtn = await levelBtn(s.p, 2);
     if (lvBtn) { await lvBtn.click(); await s.p.waitForTimeout(250); await expandList(s.p); }
     const g1 = await readGrid(s.p);
@@ -503,7 +503,7 @@ if (want("headings")) {
     rec("path-review-on-card", due === 1 && meter === 1 && !await s.p.$(".guide-jump"), "Review marker on the lesson, progress directly below Foundation");
     await openList(s.p);
     const r = await s.p.evaluate(() => {
-      const chips = document.querySelector(".genrefilters");
+      const chips = document.querySelector(".songtop");
       const head = document.querySelector(".songgrid > .songsec");
       const gap = Math.round(head.getBoundingClientRect().top - chips.getBoundingClientRect().bottom);
       const banners = document.querySelectorAll(".songpage .songcontinue, .songpage [data-sec=fav]").length;

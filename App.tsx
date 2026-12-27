@@ -4259,25 +4259,35 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
       {/* Straight to the songs (owner, 2026-10-01): the title block, the Daily Song
           Quest card, the Concert Mode card and the search box that used to sit
           here pushed the list below the fold. */}
-      {onBack && (
-        <div className="songtop">
-          <button className="studioback" onClick={onBack}><Ico e="‹" size={18} className="uxi-inl" /> {lc.back}</button>
-          {/* The whole shelf has its own page now (owner, 2026-10-04): a hundred
-              thousand pieces behind one filter chip is a wall with no way in. */}
-          {cat === "songs" && (
-            <button className={"songfiltbtn" + (filter !== -1 ? " on" : "")} aria-expanded={filtersOpen} onClick={() => { haptic(); setFiltersOpen(o => !o); }}>
-              ⚙ {T("ตัวกรอง", "Filter", "筛选")}{filter !== -1 && <i className="songfiltdot" aria-hidden="true" />}
-            </button>
-          )}
-        </div>
-      )}
-      {/* category selector — Songs · Scales · Chords · Intervals */}
-      <div className="songfilters">
-        {cats.map(c => (
-          <button key={c.k} className={`songfilter${cat === c.k ? " on" : ""}`} onClick={() => { haptic(); setCat(c.k); }}>
-            {c.ic} {tr(c.t, lang)}
+      <div className="songtop">
+        {onBack && <button className="studioback" onClick={onBack}><Ico e="‹" size={18} className="uxi-inl" /> {lc.back}</button>}
+        <select className="song-category" aria-label={T("หมวดหมู่", "Category", "类别")}
+          value={cat === "songs" ? "genre:" + genreFilter : cat}
+          onChange={e => {
+            const value = e.currentTarget.value;
+            haptic();
+            if (!value.startsWith("genre:")) { setCat(value); return; }
+            const genre = value.slice(6);
+            if (genre === ORIGINAL_SHELF && onOpenOriginal) { onOpenOriginal(); return; }
+            setGenreFilter(genre);
+            setCat("songs");
+          }}>
+          <optgroup label={tr(cats[0].t, lang)}>
+            {GENRE_CHIPS.map(g => (
+              <option key={g.code} value={"genre:" + g.code}>
+                {g.code === "all" ? "🎵 " + tr(cats[0].t, lang) + " · " + T("ทั้งหมด", "All", "全部") : by(g.label, lang) ?? g.label.en}
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label={T("แบบฝึกหัด", "Exercises", "练习")}>
+            {cats.slice(1).map(c => <option key={c.k} value={c.k}>{c.ic} {tr(c.t, lang)}</option>)}
+          </optgroup>
+        </select>
+        {cat === "songs" && (
+          <button className={"songfiltbtn" + (filter !== -1 ? " on" : "")} aria-expanded={filtersOpen} onClick={() => { haptic(); setFiltersOpen(o => !o); }}>
+            ⚙ {T("ตัวกรอง", "Filter", "筛选")}{filter !== -1 && <i className="songfiltdot" aria-hidden="true" />}
           </button>
-        ))}
+        )}
       </div>
 
       {cat === "songs" ? (
@@ -4294,14 +4304,6 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
             <input className="songfind" type="search" inputMode="search" enterKeyHint="search" value={songQ} onChange={e => setSongQ(e.target.value.slice(0, 40))}
               placeholder={"🔎 " + T("ค้นหาเพลง", "Search songs", "搜索歌曲")} aria-label={T("ค้นหาเพลง", "Search songs", "搜索歌曲")} />
             {songQn && <button className="songfilter" onClick={() => setSongQ("")} aria-label={T("ล้างคำค้น", "Clear search", "清除搜索")}>✕</button>}
-          </div>
-          <div className="genrefilters">
-            {GENRE_CHIPS.map(g => (
-              <button key={g.code} className={"genrechip" + (genreFilter === g.code ? " active" : "")}
-                onClick={() => { haptic(); if (g.code === ORIGINAL_SHELF && onOpenOriginal) onOpenOriginal(); else setGenreFilter(g.code); }}>
-                {by(g.label, lang) ?? g.label.en}
-              </button>
-            ))}
           </div>
           {eraInfo && (
             <div className="erainfo" role="note">

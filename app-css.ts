@@ -3093,6 +3093,10 @@ html[data-theme="dark"] body[data-theme="starlight"] .tg{background:radial-gradi
 .studioback{position:absolute;left:12px;top:12px;background:rgba(255,255,255,.06);border:1px solid var(--bd4);color:var(--text2);border-radius:9px;padding:6px 12px;font-family:var(--f-app);font-size:13px;font-weight:600;cursor:pointer;z-index:2}
 /* the songs page opens on a back button alone — no title block (owner, 2026-10-01) */
 .songtop{padding:10px 14px 8px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.songtop .song-category{flex:1 1 95px;min-width:0;max-width:100%;height:44px;padding:0 10px;border-radius:22px;border:1px solid var(--bd2);font:600 14px var(--f-app);background:var(--clay-btn,#a73921);color:white;cursor:pointer;text-overflow:ellipsis}
+.song-category :is(option,optgroup){color:CanvasText;background:Canvas}
+.songtop .song-category:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+@media(max-width:440px){.songpage .songtop{gap:6px;padding-inline:10px}.songpage .songtop :is(.studioback,.songfiltbtn){padding-inline:9px;font-size:13px}.songtop .song-category{font-size:13px;padding-inline:6px}}
 .songtop .studioback{position:static;flex:0 0 auto}
 /* the Original Content page's own heading, sitting next to Back on the same row */
 .songh1{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em;color:var(--text1);display:flex;align-items:center;gap:6px}
