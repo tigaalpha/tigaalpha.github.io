@@ -7520,66 +7520,6 @@ const ProfilePage = memo(function ProfilePage({ lang, session, profile, onSignOu
           })()}
         </div>
         <CharacterStage lang={lang} model={charModel} charHat={charHat} charOutfit={charOutfit} charWeapon={charWeapon} charAccessory={charAccessory} />
-        {/* ── battle profile ──
-            What this chassis and this loadout are worth in a fight. The duel
-            mode is not shipped yet; the numbers are, because they are what turn
-            the weapon rack from decoration into a build. */}
-        {(() => {
-          const gear = [ALL_WEAPONS.find(x => x.id === charWeapon), ALL_OUTFITS.find(x => x.id === charOutfit),
-                        ALL_HATS.find(x => x.id === charHat), ALL_ACCESSORIES.find(x => x.id === charAccessory)];
-          const st = combatOf(charModel, gear);
-          return (
-            <div className="battlecard">
-              <div className="battlecard-h">
-                <span>⚔️ {lang === "th" ? "โปรไฟล์การต่อสู้" : lang === "zh" ? "战斗档案" : xl(lang, "Battle profile")}</span>
-                <span className="battlecard-t">{st.total}</span>
-              </div>
-              <StatBars lang={lang} stats={st} />
-              <div className="battlecard-sp">
-                <b>{lang === "th" ? "สายอาชีพ" : lang === "zh" ? "职业" : xl(lang, "Class")}</b>
-                <span className="mdv-cls" style={{ "--cc": classOf(charModel).c }}>
-                  <span className="mdv-cls-ic"><ItemArt art={classOf(charModel).art} sw={[classOf(charModel).c, "#22283a"]} /></span>
-                  {tr(classOf(charModel), lang)}
-                </span>
-              </div>
-              <div className="battlecard-skills">
-                {skillsOf(normalizeModel(charModel)).map((sk, i) => (
-                  <div key={i} className={`mdv-skill t-${sk.tier}`}>
-                    <span className="mdv-skill-ic"><ItemArt art={sk.art} sw={[classOf(charModel).c, "#1c2233"]} /></span>
-                    <span className="mdv-skill-b">
-                      <span className="mdv-skill-n">{tr(sk.n, lang)}<i>{tr(TIER_LABEL[sk.tier], lang)}</i></span>
-                      <span className="mdv-skill-d">{tr(sk.d, lang)}</span>
-                    </span>
-                  </div>
-                ))}
-              </div>
-              <button className="battlecard-soon as-btn" onClick={() => onOpenPvp && onOpenPvp()}>
-                {lang === "th" ? "⚔ เข้าสนามประลอง PvP — ตอบคำถามดนตรีแข่งกัน แล้วหุ่นสู้กันตามผล"
-                  : lang === "zh" ? "⚔ 进入 PvP 竞技场 — 比拼音乐问答，机体依结果开战"
-                  : xl(lang, "⚔ Enter the PvP Arena — answer music questions against an opponent, and your chassis fight it out")}
-              </button>
-            </div>
-          );
-        })()}
-        <div className="char-slots">
-          {[
-            { label: "🥽", val: charHat, items: SHOP_HATS, kind: "charHat" },
-            { label: "🦿", val: charOutfit, items: SHOP_OUTFITS, kind: "charOutfit" },
-            { label: "🦾", val: charWeapon, items: SHOP_WEAPONS, kind: "charWeapon" },
-            { label: "🔋", val: charAccessory, items: SHOP_ACCESSORIES, kind: "charAccessory" },
-          ].map(slot => {
-            const equipped = slot.items.find(x => x.id === slot.val);
-            return (
-              <div key={slot.kind} className="char-slot">
-                <span className="char-slot-ic">
-                  {equipped && equipped.art ? <ItemArt art={equipped.art} sw={equipped.sw} /> : slot.label}
-                </span>
-                <span className="char-slot-nm">{equipped ? tr(equipped, lang) : "—"}</span>
-                <span className="char-slot-rare">{equipped ? (equipped.rarity === "common" ? (lang === "th" ? "ทั่วไป" : lang === "zh" ? "普通" : xl(lang, "Common")) : equipped.rarity === "rare" ? (lang === "th" ? "หายาก" : lang === "zh" ? "稀有" : xl(lang, "Rare")) : equipped.rarity === "epic" ? (lang === "th" ? "พิเศษ" : lang === "zh" ? "史诗" : xl(lang, "Epic")) : (lang === "th" ? "ตำนาน" : lang === "zh" ? "传说" : xl(lang, "Legendary"))) : ""}</span>
-              </div>
-            );
-          })}
-        </div>
         <div className="char-actions">
           <button className="songbtn ghost" onClick={() => onOpenShop && onOpenShop()}>
             🛍️ {lang === "th" ? "ซื้อไอเทมในร้านค้า" : lang === "zh" ? "在商店购买装备" : xl(lang, "Buy items in Shop")}
