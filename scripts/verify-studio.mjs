@@ -31,7 +31,11 @@ globalThis.localStorage = {
   getItem: (k) => storage.get(k) || null,
   setItem: (k, v) => storage.set(k, v),
 };
-assert.equal(new Set(m.studioGroups.flat()).size, 20);
+assert.equal(m.studioGroups.length, 4);
+assert.equal(new Set(m.studioGroups.flat()).size, 16);
+assert.deepEqual(m.studioGroups[0], ["reading", "sight", "eargym", "camera"]);
+for (const removed of ["today", "quick", "srs", "ai-plan"])
+  assert.ok(!m.studioGroups.flat().includes(removed));
 for (const lang of [
   "th",
   "en",
@@ -230,7 +234,7 @@ assert(
   )
 );
 console.log(
-  "PASS Studio • 20 entries, 11 locales, lesson clock, 1/3/7 days, assisted vs independent, hand signal, reading, goals, exam, duets, recovery, identity and model release guards"
+  "PASS Studio • 16 entries, 11 locales, lesson clock, 1/3/7 days, assisted vs independent, hand signal, reading, goals, exam, duets, recovery, identity and model release guards"
 );
 
 import { grade, preflight, compare } from "./ai-piano-eval.mjs";

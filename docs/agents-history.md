@@ -1465,3 +1465,7 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Removed the returning player's Continue and Up next block and the separate Favorites section. Stars stay in each song's normal genre, with the Favorites filter still available. Kept the first-song tip for new players.
 - Removed the recommendation shortcut between Foundation and its progress meter. Review clocks, lesson markers, choices and the Daily Mentor are unchanged.
 - Updated the Play Along headings checks for the Songs tab, saved stars and an overdue lesson. No storage changes, server requests or AI calls added.
+
+### 2026-12-27 — Shorter Studio landing page
+- Removed the opening recommendation panel and Today group from the Practice tab. Short songs remains an independent shortcut above the expanded Skills section. The rest of the groups and the report's practice action keep their existing destinations.
+- The library has 16 Studio entries in four groups. No changes to saved goals, progress or review schedules.

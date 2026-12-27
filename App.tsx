@@ -2964,9 +2964,9 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
   }
   return (
     <div className="pathpage st-page">
-      <StudioHub {...{lang,owner,level,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
+      <StudioHub {...{lang,owner,hub,topics,goalToday,onPlay,latest,onLesson}} event={goalModel.settings.event && eventSubtitle}
        key={owner} entitled={isMax} song={lastSong} log={readActLog()}
-       onQuickSongs={()=>setQuickOpen(true)} onSongs={()=>onSongs()} cards={[...cards,...maxCards]} />
+       onQuickSongs={()=>setQuickOpen(true)} cards={[...cards,...maxCards]} />
       {/* B3: Quick 3-min Modal */}
       {quickOpen && (
         <div className="modal-ov" onClick={() => setQuickOpen(false)}>
