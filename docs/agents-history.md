@@ -1469,3 +1469,9 @@ Every lesson tile is a single button. The orange Play area and the title open th
 ### 2026-12-27 — Shorter Studio landing page
 - Removed the opening recommendation panel and Today group from the Practice tab. Short songs remains an independent shortcut above the expanded Skills section. The rest of the groups and the report's practice action keep their existing destinations.
 - The library has 16 Studio entries in four groups. No changes to saved goals, progress or review schedules.
+
+### 2026-12-27 — Hand Coach session privacy
+- Ask before camera access on every entry, including retries and voice/deep navigation. Under-20 and child-mode users have an illustrated alternative pending a verified guardian flow. Age confirmation is a declaration. The camera is not used for identification.
+- Replaced the remote photo critique, remote signal processing and cloud speech with local hand tracking, local cues and optional local device voices. Load the detector from the app's own assets only. Stop on close, loss of visibility, guide selection, track end, account change or failure. Discard late permission grants.
+- Separate the ephemeral recap from saving scores and rewards. An explicit save uses the existing 10-entry history, streak, activity log and profile sync. No new database or function deployment. Older client versions can still make the legacy remote request.
+- Verification: scripts/verify-hand-privacy.mjs after the build, scripts/verify-camera-open.mjs and tigamodel/scripts/smoke-camera-close.mjs. Use synthetic media in tests. Confirm the controller's legal identity, address, privacy contact and any DPO with the owner before describing this as a complete PDPA notice. The existing published legal contact is only a route to inquire, not a verified privacy mailbox.

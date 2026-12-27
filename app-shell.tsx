@@ -74,7 +74,11 @@ const solo = (lg: string, th: string, en: string) => (ownLang(lg) ? en : th);
 export class SafeZone extends Component {
   constructor(props) { super(props); this.state = { failed: false, err: "" }; }
   static getDerivedStateFromError(error) { return { failed: true, err: String((error && error.message) || error).slice(0, 160) }; }
-  componentDidCatch(error, info) { if (isChunkLoadError(error)) reloadForNewBuild(); console.error("SafeZone caught:", error, info && info.componentStack); }
+  componentDidCatch(error, info) {
+    this.props.onFailure?.();
+    if (isChunkLoadError(error)) reloadForNewBuild();
+    console.error("SafeZone caught:", error, info && info.componentStack);
+  }
   render() {
     if (!this.state.failed) return this.props.children;
     const lg = deviceLang(), ext = ownLang(lg);
@@ -352,7 +356,8 @@ export function EscapeGuide({ lg, onClose }: { lg: string; onClose: () => void }
    or why: consent is given to a specific notice, and a policy that changes
    underneath a stored "true" is not consent to the new one. The stored version
    is what makes it possible to tell who agreed to what. */
-export const PDPA_VERSION = "2026-09-11";
+import { PDPA_VERSION } from "./privacy-version";
+export { PDPA_VERSION };
 const PRIVACY_URL = "privacy-policy.html";
 
 /* A sentence with the privacy-policy link inside it, for the extra languages. The English key carries the link as [[Privacy Policy]] and the translator keeps the [[ ]] around the words that become the

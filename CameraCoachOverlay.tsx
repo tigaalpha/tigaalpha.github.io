@@ -1,12 +1,66 @@
 import { L } from "./i18n";
 import { xl, pickT } from "./lang-extra";
-/* ── CameraCoachOverlay ──
-   The hand-posture camera coach full-screen overlay (camOpen), extracted
-   verbatim from PianoApp's inline JSX as part of Phase 2 componentization —
-   no logic changes. lc is derived from lang internally, same convention as
-   the other overlay components. ── */
-export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef, camStatus, camMsg, camCoach, retryCamera, setCamCoach, analyzeHands, premium, camRecap = null, camSpeaking = false, camStreakInfo = null, closeCameraAfterRecap, camGame = null, camPraise = "", camMission = null }) {
+import { useEffect, useState, useRef } from "react";
+import { Camera, ShieldCheck, Hand, ChevronRight } from "lucide-react";
+import { handNotice } from "./hand-privacy-copy";
+
+function PolicyLink({ lang, label }) {
+  return <a className="hand-policy" href={"privacy-policy.html#hand-coach-"+(lang==="th"?"th":"en")} target="_blank" rel="noopener noreferrer">{label} <ChevronRight size={16}/></a>;
+}
+
+function HandNotice({ lang, agreeCamera, retryCamera, restricted }) {
+  const w = handNotice(lang);
+  const [adult, confirm] = useState(false);
+  return <div className="hand-scroll">
+    <section className="hand-notice" aria-labelledby="camera-choice">
+      <span className="hand-shield"><ShieldCheck size={30}/></span>
+      <h2 id="camera-choice">{restricted ? w.manual : w.title}</h2>
+      {!restricted && <><p>{w.purpose}</p><p>{w.local}</p><p>{w.stop}</p></>}
+      <p className="hand-minor">{w.minor}</p>
+      <PolicyLink lang={lang} label={w.policy}/>
+      {!restricted && <label className="hand-age">
+        <input type="checkbox" checked={adult} onChange={e=>confirm(e.target.checked)} /> {w.adult}
+      </label>}
+      <div className="hand-actions">
+        {!restricted && <button type="button" disabled={!adult} data-hand="allow" onClick={()=>agreeCamera(adult)}>
+          <Camera size={18}/>{w.allow}
+        </button>}
+        <button type="button" data-hand="manual" onClick={()=>retryCamera("guide")}><Hand size={18}/>{w.manual}</button>
+      </div>
+    </section>
+  </div>;
+}
+
+export function CameraCoachOverlay({ lang, restricted, agreeCamera, saveCameraResult, exitCamera, camVideoRef, camCanvasRef, camStatus, camMsg, camCoach, retryCamera, dismissCoach, analyzeHands, premium, camRecap = null, camSpeaking = false, camStreakInfo = null, closeCameraAfterRecap, camGame = null, camPraise = "", camMission = null }) {
   const lc = L[lang];
+  const w = handNotice(lang);
+  const dialog = useRef(null);
+  const close = useRef(exitCamera);
+  close.current = exitCamera;
+  useEffect(() => {
+    const previous = document.activeElement;
+    const node = dialog.current;
+    node?.focus();
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        close.current();
+      }
+      if (e.key !== "Tab") return;
+      const controls = Array.from(node.querySelectorAll("button:not(:disabled), input, a[href]"));
+      const first = controls[0], last = controls[controls.length - 1];
+      if (e.shiftKey && (document.activeElement === first || document.activeElement === node)) {
+        e.preventDefault(); last?.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault(); first?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      previous?.focus?.({preventScroll: true});
+    };
+  }, []);
   const T=(th,en,zh)=>pickT(lang,th,en,zh);
   const pass=camGame?.pass;
   const cue=T("ผ่อนข้อมือให้ตรง โค้งนิ้วสบาย ๆ เล่น C D E D C ช้า ๆ", "Relax your wrist in line with your arm. Curve your fingers gently and play C D E D C slowly.", "手腕放松并与前臂成一直线，手指自然弯曲，慢弹 C D E D C。");
@@ -14,7 +68,7 @@ export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef
   const cti = camGame ? (camGame.combo >= 60 ? 3 : camGame.combo >= 30 ? 2 : camGame.combo >= 12 ? 1 : 0) : 0;
   const comboName = [lc.camCombo0, lc.camCombo1, lc.camCombo2, lc.camCombo3][cti];
   return (
-        <div className="songov camov">
+        <div ref={dialog} tabIndex={-1} className="songov camov" role="dialog" aria-modal="true" aria-label={lc.camTitle}>
           <div className="songhdr">
             {/* back arrow (top-left, always works — same exitCamera as the
                 header close; the recap-aware fix in use-camera-coach.ts makes
@@ -32,7 +86,9 @@ export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef
             </div>
             <button className="cbtn" onClick={exitCamera}>{lc.close}</button>
           </div>
-          <div className="camstage">
+          {camStatus === "notice" && !camRecap
+            ? <HandNotice {...{lang, restricted, agreeCamera, retryCamera}}/>
+            : <><div className={"camstage"+(camRecap?" hand-finished":"")}>
             <video ref={camVideoRef} className="camvideo" playsInline muted />
             <canvas ref={camCanvasRef} className="camcanvas" />
             {camStatus==="guide" && <div className="camoverlay" style={{textAlign:"center",padding:18,overflow:"auto"}}>
@@ -41,7 +97,7 @@ export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef
                 <path d="M8 47L154 47" stroke="#87602c" strokeDasharray="6 3" strokeWidth="2"/>
                 <rect y="78" width="270" height="13" rx="4" fill="#fff"/>
               </svg>
-              <p>{cue}</p><button className="songbtn go" onClick={()=>retryCamera()}>↻ {lc.camRetry}</button>
+              <p>{cue}</p>{!restricted && <button data-hand="options" className="songbtn go" onClick={()=>retryCamera()}>{w.options}</button>}
             </div>}
             {camStatus==="adjusting" && <div className="cammsg">{camMsg || lc.camLoading}</div>}
             {camStatus==="running" && pass && <div className="cammsg" aria-live="polite">
@@ -82,26 +138,27 @@ export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef
             {camStatus === "error" && (
               <div className="camoverlay err">
                 <div>{camMsg || lc.camError}</div>
-                <button className="songbtn go" style={{ marginTop: 14 }} onClick={retryCamera}>↻ {lc.camRetry}</button>
+                <button className="songbtn go" style={{ marginTop: 14 }} onClick={()=>retryCamera()}>↻ {w.options}</button>
               </div>
             )}
             {camStatus === "running" && !pass && camMsg && <div className="cammsg">{camMsg}</div>}
             {camCoach && (
               <div className="camcoach">
-                {camCoach.loading ? <div className="camcoach-load">🎓 {lc.camCoachLoad}</div>
-                  : <><div className="camcoach-hd">🎓 {lc.camCoachTitle}{camSpeaking && <span className="camspeaking"> 🔊</span>}</div><div className="camcoach-tx">{camCoach.text}</div><button className="cbtn" onClick={() => setCamCoach(null)}>{lc.close}</button></>}
+                <div className="camcoach-hd">🎓 {lc.camCoachTitle}{camSpeaking && <span className="camspeaking"> 🔊</span>}</div>
+                <div className="camcoach-tx">{camCoach.text}</div>
+                <button className="cbtn" onClick={dismissCoach}>{lc.close}</button>
               </div>
             )}
             {camRecap && (
               <div className="camcoach camrecap">
-                <div className="camcoach-hd">📋 {lc.camRecapTitle}</div>
+                <div className="camcoach-hd">{w.off} · {lc.camRecapTitle}</div>
                 <div className="camrecap-pct">{camRecap.pct}%</div>
-                <div className="camrecap-trend">
+                {camRecap.saved && <div className="camrecap-trend">
                   {camRecap.trend === "up" ? lc.camRecapBetter
                     : camRecap.trend === "down" ? lc.camRecapWorse
                     : camRecap.trend === "first" ? lc.camRecapFirst
                     : lc.camRecapSame}
-                </div>
+                </div>}
                 {camRecap.streak > 0 && (
                   <div className={`camrecap-streak${camRecap.tierUp ? " tierup" : ""}`}>
                     {camRecap.tier ? camRecap.tier.icon : "🔥"} {lc.camStreakLbl}: {camRecap.streak}
@@ -119,22 +176,31 @@ export function CameraCoachOverlay({ lang, exitCamera, camVideoRef, camCanvasRef
                     {camRecap.bestCombo >= 3 && <span>🔥 {lang === "th" ? "คอมโบสูงสุด" : lang === "zh" ? "最高连击" : xl(lang, "best combo")} {camRecap.bestCombo}</span>}
                   </div>
                 )}
-                <button className="cbtn" onClick={closeCameraAfterRecap}>{lc.camRecapClose}</button>
+                {camRecap.saved ? <button className="cbtn" onClick={closeCameraAfterRecap}>{lc.camRecapClose}</button> :
+                  <>
+                    <strong>{w.saveTitle}</strong>
+                    <p>{w.saving}</p>
+                    <PolicyLink lang={lang} label={w.policy}/>
+                    <div className="hand-actions">
+                      <button type="button" data-hand="save" onClick={saveCameraResult}>{w.save}</button>
+                      <button type="button" data-hand="discard" onClick={closeCameraAfterRecap}>{w.discard}</button>
+                    </div>
+                  </>}
               </div>
             )}
           </div>
-          <div className="camfoot">
-            {!camRecap && <div className="st-opts" style={{margin:"0 auto 6px"}}>
+          {!camRecap && camStatus!=="guide" && <div className="camfoot">
+            <div className="st-opts" style={{margin:"0 auto 6px"}}>
               {camStatus==="running" && (!pass || pass.phase==="result")&&<button onClick={()=>retryCamera("phrase")}>{pass?"↻ ":""}{T("เทียบท่าข้อมือ 5 โน้ต","5-note wrist check","五音手腕对比")}</button>}
               {pass && <button onClick={()=>retryCamera("game")}>{lc.back}</button>}
-              {camStatus!=="guide" && <button onClick={()=>retryCamera("guide")}>{T("ฝึกโดยไม่ใช้กล้อง","Practise without camera","无摄像头练习")}</button>}
-            </div>}
+              <button data-hand="manual" onClick={()=>retryCamera("guide")}>{w.manual}</button>
+            </div>
             <div className="songsrcbar">{lc.camNote}</div>
             <div className="camfoot-btns">
-              <button className="songbtn go" onClick={analyzeHands} disabled={!!pass || camStatus !== "running" || (camCoach && camCoach.loading)}>🎓 {lc.camCoachBtn}{!premium && " 🔒"}</button>
+              <button className="songbtn go" onClick={analyzeHands} disabled={!!pass || camStatus !== "running"}>🎓 {lc.camCoachBtn}{!premium && " 🔒"}</button>
               <button className="songbtn ghost" onClick={exitCamera}>✕ {lc.camStop}</button>
             </div>
-          </div>
+          </div>}</>}
         </div>
   );
 }

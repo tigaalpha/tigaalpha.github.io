@@ -1,54 +1,17 @@
 import { useState, useRef, useEffect } from "react";
 import { loadHandLandmarker, HAND_BONES, handRoundness, wristDroop, thumbTucked } from "./hand-pose";
-import { getAC, playUi, THEORY_REF } from "./music-engine";
+import { playUi } from "./music-engine";
 import { L } from "./i18n";
-import { fetchChatCompletion } from "./ai-backend";
 import { logActivity, dayKey } from "./shared-infra";
-import { queuedUntilTiga } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5)
-import { freshGameState, gameStep, missionView, missionSolvedPraise, scoreRank, comboTier, praiseFor, rankUpPraise } from "./camera-coach-game";
-import { API_MODEL } from "./App";
-import { speakCloud, speakDeviceOrNative, stopSpeaking, stopCloudTTS } from "./speech";
+import { freshGameState, gameStep, missionView, missionSolvedPraise, rankUpPraise } from "./camera-coach-game";
 import { GUIDE_INSET, handCheck, sampleBrightness, newHandPass, sampleHandPass } from "./studio-hand-check";
 import { xl, pickT } from "./lang-extra";
-import { jevTask, jevChoice } from "./jev"; // coach-focus: Jev picks the critique's lead cue (admin-toggleable; ok:false = built-in priority)
-/* ── use-camera-coach.ts ──
-   Owns the hand-posture camera coach: live MediaPipe hand-landmark
-   tracking + shape feedback while the camera runs, and an on-demand AI
-   snapshot critique (analyzeHands, Max-only). CameraCoachOverlay.tsx
-   (Phase 2) is this hook's only external consumer beyond PianoApp; every
-   prop it already receives keeps its exact original name.
+import { CAMERA_NOTICE_VERSION } from "./privacy-version";
 
-   handleCoachNavigate()/goToRecommendation() - two broader PianoApp
-   navigation dispatchers that happen to call this hook's openCamera()
-   among many other destinations (sight-reading, play-along, ear
-   training, pathway) - sit textually between openCamera/exitCamera and
-   analyzeHands/retryCamera in the original source, but are NOT
-   camera-coach concerns and stay in PianoApp untouched, unchanged,
-   still referencing openCamera/openSight/etc. by their same bare names
-   (now hook-returned consts in PianoApp's scope).
-
-   API_MODEL is exported in place from App.tsx (not moved) - same
-   convention as use-practice-mode.ts's logPractice/scoreDynamics: it's
-   also used directly by AdminPayments, a separate top-level component,
-   so it can't be prop-threaded from PianoApp alone. premium/
-   setPricingOpen (use-payment.ts) and lang are threaded as ordinary
-   params; `lc` is derived from `lang` inside the hook, the same
-   convention every Phase 2 overlay component already uses.
-
-   Fun/value pass (feature audit item #4): the live tip is now graded
-   across three signals (roundness/wrist droop/thumb tuck), not just
-   good/flat — each debounced over ~20 recent frames so single-frame
-   camera noise doesn't flip the message every few tenths of a second.
-   analyzeHands()'s reply is now spoken aloud automatically through the
-   app's existing TTS pipeline (same speakCloud/speakDeviceOrNative
-   fallback chat-ui.tsx's SpeakBtn already uses), since the whole point
-   of this feature is keeping your eyes on your hands, not the screen.
-   exitCamera() now shows a brief session recap (this session's "good
-   shape" % vs a small rolling history in localStorage) before actually
-   closing, instead of silently discarding the number it already
-   computes. ── */
+// No photos, landmarks, or observations leave the detector's local session.
+// Only an explicit save after the camera has stopped records a result.
 const CAM_HISTORY_KEY = "tg_camhistory";
-function readCamHistory() { try { return JSON.parse(localStorage.getItem(CAM_HISTORY_KEY) || "[]"); } catch (e) { return []; } }
+function readCamHistory() { try { const h = JSON.parse(localStorage.getItem(CAM_HISTORY_KEY) || "[]"); return Array.isArray(h) ? h : []; } catch (e) { return []; } }
 function writeCamHistory(h) { try { localStorage.setItem(CAM_HISTORY_KEY, JSON.stringify(h.slice(-10))); } catch (e) {} }
 
 // Posture Streak — a day-streak specific to camera-coach practice, separate
@@ -57,7 +20,7 @@ function writeCamHistory(h) { try { localStorage.setItem(CAM_HISTORY_KEY, JSON.s
 // main streak) — every other per-feature best/streak added this pass
 // (belts, speed ranks, the ladder) is deliberately simpler than the
 // premium-currency-backed main streak too. Bumped once per calendar day on
-// any qualifying session (the same >=30-frame threshold exitCamera() already
+// any qualifying session (the same >=30-frame threshold the recap already
 // gates the recap/skill-score on) — showing up counts, regardless of how
 // good that session's hand shape actually was.
 const POSTURE_STREAK_KEY = "tg_posture_streak";
@@ -75,7 +38,7 @@ function postureStreakTier(count) {
 }
 function postureStreak() { try { return JSON.parse(localStorage.getItem(POSTURE_STREAK_KEY) || "null") || { count: 0, last: "" }; } catch (e) { return { count: 0, last: "" }; } }
 // Returns { count, tier, tierUp, bumped } — bumped is false on a same-day
-// re-call (a 2nd+ session today), so exitCamera() can pay that session's
+// re-call (a 2nd+ session today), so saving a result can pay that session's
 // quality-based reward without re-paying the once-per-day streak bonus.
 // tierUp is true only on a genuine CLIMB (tier.need > prevTier.need) — a
 // missed-day gap resets the count and can drop to a lower tier, which must
@@ -94,21 +57,25 @@ function bumpPostureStreak() {
   return { count: s.count, tier, tierUp: !!tier && (!prevTier || tier.need > prevTier.need), bumped: true };
 }
 
-export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestStart = null, requireLogin = null }) {
+export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestStart = null, guestCanStart = null, owner = "guest", restricted = false }) {
   const lc = L[lang];
 
   const [camOpen, setCamOpen] = useState(false);
-  const [camStatus, setCamStatus] = useState("idle");        // idle|loading|running|error
+  const [camStatus, setCamStatus] = useState("notice");
   const [camMsg, setCamMsg] = useState("");
-  const [camCoach, setCamCoach] = useState(null);            // {loading} | {text} AI hand-posture feedback
-  const [camTry, setCamTry] = useState(0);                    // bump to retry
-  const [camRecap, setCamRecap] = useState(null);             // {pct, trend:"up"|"same"|"first"} | null — shown on exit before actually closing
+  const [camCoach, setCamCoach] = useState(null);
+  const [camRecap, setCamRecap] = useState(null);
+  const [live, setLive] = useState(false);
+  const consent = useRef(null);
+  const charged = useRef(false);
+  const pendingScore = useRef(null);
+  const stopRef = useRef(null);
+  const voiceRef = useRef(null);
   const [camSpeaking, setCamSpeaking] = useState(false);
   const [camGame, setCamGame] = useState(freshGameState);     // LIVE GAME STATE (score bar/combo/stars/mission) — pure layer in camera-coach-game.ts
   const [camPraise, setCamPraise] = useState("");             // one-shot celebration text, auto-clears
   const camGameRef = useRef(camGame);                          // per-frame writes stay ref-only; state copy is for React rendering
   const camGameKeyRef = useRef("");
-  const [guide,setGuide] = useState(false);
   const [pass,setPass] = useState(null);
   const passRef = useRef(null);
   const session = useRef(0);
@@ -128,153 +95,171 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
   const camRunRef = useRef(false);
   const camMsgRef = useRef("");
   const handRoundFramesRef = useRef({ good: 0, total: 0 }); // Technique skill: hand-shape frames this session — see exitCamera()
-  const camLastRoundRef = useRef({ hands: 0, avgRoundness: null, wristDroop: null, thumbTuck: false }); // latest live geometry reading — fed to analyzeHands() so the AI critique is grounded in real numbers, not re-derived from the photo alone
   const camSignalWindowRef = useRef([]); // last ~20 frames' {round,wrist,thumb} for the debounced live tip
   const camLastTRef = useRef(0); // last gameStep timestamp (rAF clock) — FIX: was referenced in openCamera()/the game loop but never declared, so every openCamera() call threw ReferenceError and the overlay could never open from the Studio card
 
-  // ════ HAND-POSTURE COACH (camera) ════
-  function openCamera() { if (guestStart && !guestStart("camera")) return; session.current++; cameraValid.current=false; setGuide(false); showPass(null); setCamStatus("loading"); handRoundFramesRef.current = { good: 0, total: 0 }; camSignalWindowRef.current = []; const g = freshGameState(lang); camGameRef.current = g; setCamGame(g); setCamPraise(""); camGameKeyRef.current = ""; camLastTRef.current = 0; setCamOpen(true); setCamRecap(null); }
-  function exitCamera() {
+  function silence() {
+    if (voiceRef.current) {
+      voiceRef.current.onend = voiceRef.current.onerror = null;
+      voiceRef.current = null;
+      try { window.speechSynthesis.cancel(); } catch {}
+    }
+    setCamSpeaking(false);
+  }
+
+  function stopCapture() {
+    consent.current = null;
     session.current++;
+    stopRef.current?.();
+    setLive(false);
     cameraValid.current = false;
     camRunRef.current = false;
-    // FIX (owner report: "กดปิดแล้วไม่ย้อนกลับ"): when a qualifying session
-    // shows the recap and returns, every further tap on any close button
-    // re-entered the payment branch (paying rewards AGAIN) and re-showed the
-    // recap forever — the overlay looked unclosable. Now: if a recap is
-    // already on screen, ANY close just exits. And the frame counter is
-    // zeroed right after paying, so a stale ≥30 count can never double-pay.
-    if (camRecap) { setCamRecap(null); setCamOpen(false); return; }
-    stopSpeaking(); stopCloudTTS(); setCamSpeaking(false);
+    camSignalWindowRef.current = [];
+    camMsgRef.current = "";
+    setCamMsg("");
     setCamCoach(null);
-    // Technique skill: normalize to a fixed 10-point contribution regardless of
-    // session length, so one long camera session can't dominate the
-    // recency-weighted skill score the way a raw frame count would.
+    showPass(null);
+    silence();
+  }
+
+  function resetRound() {
+    handRoundFramesRef.current = { good: 0, total: 0 };
+    const g = freshGameState(lang);
+    camGameRef.current = g;
+    setCamGame(g);
+    setCamPraise("");
+    camGameKeyRef.current = "";
+    pendingScore.current = null;
+    setCamRecap(null);
+  }
+
+  function openCamera() {
+    stopCapture();
+    resetRound();
+    charged.current = false;
+    setCamStatus("notice");
+    setCamOpen(true);
+  }
+  function countStart() {
+    if (charged.current) return true;
+    if (guestStart && !guestStart("camera")) { setCamOpen(false); return false; }
+    charged.current = true;
+    return true;
+  }
+
+  function agreeCamera(adult) {
+    if (adult !== true || restricted || !camOpen || camStatus !== "notice" || consent.current || document.hidden) return;
+    if (!charged.current && guestCanStart && !guestCanStart()) { setCamOpen(false); return; }
+    consent.current = { owner, version: CAMERA_NOTICE_VERSION, at: Date.now() };
+    setCamStatus("loading");
+    setLive(true);
+  }
+
+  function exitCamera() {
+    const grant = consent.current;
     const { good, total } = handRoundFramesRef.current;
-    if (total >= 30) {
-      const ok = Math.round((good / total) * 10);
-      logActivity("drill", "hand_coach", ok, 10 - ok, 0, "technique");
+    stopCapture();
+    handRoundFramesRef.current = { good: 0, total: 0 };
+    setCamStatus("notice");
+    if (camRecap) { closeCameraAfterRecap(); return; }
+    if (grant && grant.owner === owner && total >= 30) {
       const pct = Math.round((good / total) * 100);
-      const hist = readCamHistory();
-      const prev = hist.length ? hist[hist.length - 1].pct : null;
-      writeCamHistory([...hist, { pct, t: Date.now() }]);
-      // A qualifying session used to pay zero EXP/coins, unlike every sibling
-      // feature — base reward scales with hand-shape quality; a genuine new
-      // day on the Posture Streak (see bumpPostureStreak above) pays a flat
-      // bonus on top, bigger again the moment it crosses into a new tier.
-      const { count: streak, tier, tierUp, bumped } = bumpPostureStreak();
-      // Base reward always pays (a 2nd session today still deserves credit for
-      // the quality of hand shape); the flat "showed up today" bonus and any
-      // tier-up bonus only pay on the day's FIRST qualifying session, so
-      // farming the streak bonus via repeated same-day sessions doesn't work.
-      let xp = 10 + Math.round(pct / 5), coins = pct >= 80 ? 8 : pct >= 60 ? 4 : pct >= 40 ? 2 : 0;
-      if (bumped) { xp += 15; coins += 5; }
-      // Every qualifying session earns something — there's no fail state here,
-      // just better/worse hand shape — so the sound is always positive:
-      // "reward" normally, escalating to "levelup" only on a genuine tier-up.
-      playUi(tierUp ? "levelup" : "reward");
-      if (tierUp) { xp += 30; coins += 15; }
-      if (onReward) onReward(xp, coins);
-      setCamRecap({ pct, trend: prev == null ? "first" : pct > prev + 3 ? "up" : pct < prev - 3 ? "down" : "same", streak, tier, tierUp, xp, coins, stars: camGameRef.current.stars, solved: camGameRef.current.solved, bestCombo: camGameRef.current.bestCombo });
-      handRoundFramesRef.current = { good: 0, total: 0 }; // paid once — zero so the next close exits instead of re-paying
-      return; // recap card shown; closeCameraForReal() is what actually hides the overlay
+      const { stars, solved, bestCombo } = camGameRef.current;
+      pendingScore.current = { grant, good, total, pct };
+      setCamRecap({ pct, stars, solved, bestCombo, saved: false });
+      return;
     }
+    resetRound();
     setCamOpen(false);
   }
-  function closeCameraAfterRecap() { setCamRecap(null); setCamOpen(false); }
 
-  // snapshot the camera and ask the AI teacher to critique hand posture/technique
-  async function analyzeHands() {
-    if (!cameraValid.current || passRef.current || guide || camRecap) return;
-    const ticket = session.current;
-    if (!premium) { setPricingOpen(true); return; }
-    if (requireLogin && requireLogin("ai")) return;   // the posture critique is a live-AI call: a guest gets the invitation, not the generic error line
-    const v = camVideoRef.current;
-    if (!v || !v.videoWidth || (camCoach && camCoach.loading)) return;
-    // Phase 4 bridge: the measured hand-posture window also flows into the
-    // TIGA teaching loop as real vision observations (spec §18/§21) — the
-    // loop's diagnosis/KB tip can then reference actual posture issues.
-    // Best-effort: camera coach must keep working even if the loop fails.
-    // (visionObservationsFromWindow lives in the lazily loaded tigamodel, so it is called on the
-    // module handed to queuedUntilTiga: a bare call here was a ReferenceError that the catch below
-    // swallowed, and the bridge never ran. scripts/check-undefined-names.mjs now fails the build on that.)
+  function saveCameraResult() {
+    const pending = pendingScore.current;
+    if (!pending || restricted || pending.grant.owner !== owner) return;
+    pendingScore.current = null;
+    const { good, total, grant, pct } = pending;
+    const ok = Math.round((good / total) * 10);
+    logActivity("drill", "hand_coach", ok, 10 - ok, 0, "technique");
+    const hist = readCamHistory();
+    const prev = hist.length ? hist[hist.length - 1].pct : null;
+    writeCamHistory([...hist, { pct, t: Date.now(), notice: grant.version, agreedAt: grant.at }]);
+    // A qualifying session used to pay zero EXP/coins, unlike every sibling
+    // feature — base reward scales with hand-shape quality; a genuine new
+    // day on the Posture Streak (see bumpPostureStreak above) pays a flat
+    // bonus on top, bigger again the moment it crosses into a new tier.
+    const { count: streak, tier, tierUp, bumped } = bumpPostureStreak();
+    // Base reward always pays (a 2nd session today still deserves credit for
+    // the quality of hand shape); the flat "showed up today" bonus and any
+    // tier-up bonus only pay on the day's FIRST qualifying session, so
+    // farming the streak bonus via repeated same-day sessions doesn't work.
+    let xp = 10 + Math.round(pct / 5), coins = pct >= 80 ? 8 : pct >= 60 ? 4 : pct >= 40 ? 2 : 0;
+    if (bumped) { xp += 15; coins += 5; }
+    // Every qualifying session earns something — there's no fail state here,
+    // just better/worse hand shape — so the sound is always positive:
+    // "reward" normally, escalating to "levelup" only on a genuine tier-up.
+    playUi(tierUp ? "levelup" : "reward");
+    if (tierUp) { xp += 30; coins += 15; }
+    if (onReward) onReward(xp, coins);
+    setCamRecap(prevState => ({ ...prevState, saved: true,
+      trend: prev == null ? "first" : pct > prev + 3 ? "up" : pct < prev - 3 ? "down" : "same",
+      streak, tier, tierUp, xp, coins }));
+  }
+
+  function closeCameraAfterRecap() {
+    resetRound();
+    setCamOpen(false);
+  }
+
+  // A short critique from the same recent local readings as the live tips.
+  // Never synthesize via a network voice, even as a fallback.
+  function analyzeHands() {
+    if (!consent.current || !cameraValid.current || passRef.current || !camRunRef.current) return;
+    if (!premium) { cancelCamera(); setPricingOpen(true); return; }
+    const win = camSignalWindowRef.current;
+    if (!win.length) return;
+    const mean = (key) => win.reduce((sum, frame) => sum + frame[key], 0) / win.length;
+    const tips = [mean("round") < .6 ? lc.camTipFlat : lc.camTipGood];
+    if (mean("wrist") > .15) tips.push(lc.camTipWrist);
+    if (mean("thumb") > .5) tips.push(lc.camTipThumb);
+    const text = tips.join("\n");
+    silence();
+    setCamCoach({ text });
     try {
-      const win = (camSignalWindowRef.current || []).slice();   // the window as it is at the tap, not as it is when the model lands
-      queuedUntilTiga(m => {
-        try {
-          const obs = m.visionObservationsFromWindow(win);
-          if (obs && obs.length) m.runTeachingLoopForPractice(null, { observations: obs });
-        } catch (e) {}
-      });
-    } catch (e) {}
-    getAC(); // unlock audio inside this tap gesture (iOS Safari) — the TTS call itself happens later, after the reply arrives
-    setCamCoach({ loading: true });
-    try {
-      const cv = document.createElement("canvas");
-      const w = 640, scale = w / v.videoWidth;
-      cv.width = w; cv.height = Math.round(v.videoHeight * scale);
-      cv.getContext("2d").drawImage(v, 0, 0, cv.width, cv.height);
-      const dataUrl = cv.toDataURL("image/jpeg", 0.7);
-      const sys = lang === "th"
-        ? "คุณคือครูเปียโนผู้เชี่ยวชาญ ดูรูปมือ/ท่านั่งของผู้เรียนที่กำลังเล่นเปียโน แล้วให้คำแนะนำสั้นๆ อบอุ่น 2-4 ข้อ เรื่องท่ามือ การวางนิ้ว ข้อมือ ท่านั่ง ชมสิ่งที่ดีก่อนแล้วบอกจุดที่ควรปรับ นอกจากภาพแล้วคุณจะได้ตัวเลขความโค้งของนิ้ว ระดับข้อมือ และนิ้วโป้งที่วัดจากกล้องแบบเรียลไทม์ด้วย ใช้ประกอบกับสิ่งที่เห็นในภาพ ตอบเป็นภาษาไทย ห้ามใช้มาร์กดาวน์"
-        : lang === "zh"
-        ? "你是专业钢琴老师。看学员弹琴的手型/坐姿照片，给出2-4条简短温暖的建议：手型、指法、手腕、坐姿。先表扬再指出可改进处。除了照片，你还会收到摄像头实时测得的手指弯曲度、手腕水平度和拇指位置数据，请结合两者判断。用中文回答，不要markdown"
-        : xl(lang, "You are an expert piano teacher. Look at this photo of the learner's hands/posture at the piano and give 2-4 short, warm tips on hand shape, finger placement, wrist and posture. Praise first, then what to adjust. Alongside the photo you'll also get real-time finger-curl, wrist-level, and thumb-position measurements from the camera — use them together with what you see in the image. Reply in plain text, no markdown.");
-      const { hands: handCount, avgRoundness, wristDroop: wd, thumbTuck } = camLastRoundRef.current;
-      // Jev coach-focus (admin ⚡ toggle): instead of the hardcoded roundness >
-      // wrist > thumb priority, one ~70-500ms call picks which measured signal
-      // the critique should LEAD with — the biggest real problem wins, and when
-      // all signals are fine Jev says "praise" so the teacher praises first.
-      // Awaited (capped) because the prompt below must carry the decision; the
-      // LLM itself takes seconds, so this never adds real latency. Unconfigured/
-      // disabled/erroring Jev → focus = null → the built-in priority is unchanged.
-      let jevFocus = null;
-      if (camSignalWindowRef.current.length >= 5) {
-        const n = camSignalWindowRef.current.length;
-        const mR = camSignalWindowRef.current.reduce((s2, w2) => s2 + w2.round, 0) / n;
-        const mW = camSignalWindowRef.current.reduce((s2, w2) => s2 + w2.wrist, 0) / n;
-        const mT = camSignalWindowRef.current.reduce((s2, w2) => s2 + w2.thumb, 0) / n;
-        const jr = await Promise.race([
-          jevTask("coach-focus", { avgRoundness: mR, wristDroop: mW, thumbTuckRatio: mT, frames: n, handsDetected: !!handCount }, {}, 2500),
-          new Promise(res => setTimeout(() => res(null), 3000)),
-        ]).catch(() => null);
-        const f = jr && jr.ok ? jevChoice(jr.answers && jr.answers.focus) : null;
-        if (f === "roundness" || f === "wrist" || f === "thumb" || f === "praise") jevFocus = f;
-      }
-      const geomTxt = !handCount
-        ? (lang === "th" ? "ข้อมูลกล้องเรียลไทม์: ไม่พบมือในเฟรมล่าสุด" : lang === "zh" ? "实时摄像头数据：最近一帧未检测到手" : xl(lang, "Real-time camera data: no hand detected in the latest frame"))
-        : (lang === "th" ? `ข้อมูลกล้องเรียลไทม์: พบ ${handCount} มือ, คะแนนความโค้งนิ้วเฉลี่ย ${avgRoundness.toFixed(2)}/1.00 (0=นิ้วเหยียดแบน, 1=โค้งดี), ข้อมือ${wd > 0.15 ? "ตกลงเล็กน้อย" : "อยู่ในระดับดี"}, นิ้วโป้ง${thumbTuck ? "หุบเข้าไปหน่อย" : "ผ่อนคลายดี"}`
-          : lang === "zh" ? `实时摄像头数据：检测到${handCount}只手，平均手指弯曲度 ${avgRoundness.toFixed(2)}/1.00（0=手指伸直平放，1=弯曲良好），手腕${wd > 0.15 ? "略微下垂" : "水平良好"}，拇指${thumbTuck ? "收得有点紧" : "放松良好"}`
-          : xl(lang, `Real-time camera data: ${handCount} hand(s) detected, average finger-curl score ${avgRoundness.toFixed(2)}/1.00 (0 = flat, 1 = well-curved), wrist ${wd > 0.15 ? "drooping slightly" : "at a good level"}, thumb ${thumbTuck ? "tucked in a bit" : "relaxed"}`));
-      const body = { model: API_MODEL, max_tokens: 500, system: sys + THEORY_REF + (jevFocus ? (lang === "th" ? `\n\n[ระบบตัดสินใจ Jev ชี้ว่าคำติชมนี้ควรเริ่มจากประเด็น "${jevFocus}" ก่อน — อธิบายประเด็นนี้เป็นข้อแรก สั้นและชัด]` : lang === "zh" ? `\n\n[Jev 决策指出这条点评应首先聚焦 "${jevFocus}"——把这一点放在第一条建议]` : xl(lang, `\n\n[Jev's decision layer says this critique should LEAD with the "${jevFocus}" cue — make it your first, shortest, clearest point.]`)) : ""), feature: "camera", messages: [{ role: "user", content: [
-        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: dataUrl.split(",")[1] } },
-        { type: "text", text: geomTxt + "\n\n" + (lang === "th" ? "ดูมือผมแล้วแนะนำหน่อยครับ" : lang === "zh" ? "看看我的手，给点建议" : xl(lang, "Check my hands and give feedback.")) }
-      ] }] };
-      if (ticket !== session.current) return;
-      const reply = (await fetchChatCompletion(body)).trim();
-      if (ticket !== session.current) return;
-      const text = reply || lc.err;
-      setCamCoach({ text });
-      if (reply) {
-        setCamSpeaking(true);
-        speakCloud(text, lang, null, () => setCamSpeaking(false),
-          () => { speakDeviceOrNative(text, lang, () => setCamSpeaking(false), () => setCamSpeaking(false)).catch(() => setCamSpeaking(false)); });
-      }
-    } catch (e) { if (ticket === session.current) setCamCoach({ text: lc.camCoachErr }); }
+      const voice = window.speechSynthesis.getVoices().find(v =>
+        v.localService === true && v.lang.toLowerCase().split(/[-_]/)[0] === lang);
+      if (!voice) return;
+      const utterance = new SpeechSynthesisUtterance(text);
+      voiceRef.current = utterance;
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+      utterance.onend = utterance.onerror = () => {
+        if (voiceRef.current === utterance) { voiceRef.current = null; setCamSpeaking(false); }
+      };
+      setCamSpeaking(true);
+      window.speechSynthesis.speak(utterance);
+    } catch { silence(); }
   }
   function retryCamera(action = "") {
-    if (action === "phrase") { showPass(newHandPass(passRef.current?.before ?? null)); return; }
+    if (action === "phrase" && cameraValid.current) { showPass(newHandPass(passRef.current?.before ?? null)); return; }
     if (action === "game") { showPass(null); return; }
-    session.current++;
-    cameraValid.current = false;
-    stopSpeaking(); stopCloudTTS(); setCamSpeaking(false); setCamCoach(null);
-    showPass(null);
-    setGuide(action === "guide");
-    setCamTry(t => t + 1);
+    stopCapture();
+    resetRound();
+    if (action === "guide" && countStart()) setCamStatus("guide");
+    else setCamStatus("notice");
+  }
+
+  function cancelCamera() {
+    stopCapture();
+    resetRound();
+    setCamOpen(false);
   }
   useEffect(() => {
-    if (!camOpen || camRecap) return;
-    if (guide) { setCamStatus("guide"); return; }
+    if (camOpen) cancelCamera();
+  }, [owner, restricted]);
+
+  useEffect(() => {
+    if (!camOpen || !live || restricted || consent.current?.owner !== owner) return;
+    const ticket = session.current;
     camSignalWindowRef.current = [];
     const T = (th,en,zh) => pickT(lang,th,en,zh);
     const messages = {
@@ -284,14 +269,46 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
       steady:T("นิ่งสักครู่เพื่อตรวจภาพ","Hold still to check the view.","稍等片刻，正在检查画面。")
     };
     let cancelled = false;
+    let detector = null, sample = null;
+    const gone = () => cancelled || ticket !== session.current || !consent.current;
+    const interrupt = () => { if (!gone()) retryCamera(); };
+    const hide = () => { if (document.hidden) interrupt(); };
+    function release() {
+      if (cancelled) return;
+      cancelled = true;
+      stopRef.current = null;
+      camRunRef.current = false;
+      cameraValid.current = false;
+      cancelAnimationFrame(camRafRef.current);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", interrupt);
+      for (const track of camStreamRef.current?.getTracks() || []) {
+        track.removeEventListener?.("ended", interrupt);
+        try { track.stop(); } catch {}
+      }
+      camStreamRef.current = null;
+      if (camVideoRef.current) camVideoRef.current.srcObject = null;
+      if (camCanvasRef.current) camCanvasRef.current.width = 0;
+      if (sample) sample.width = 0;
+      try { detector?.close(); } catch {}
+      detector = null;
+      camSignalWindowRef.current = [];
+      if (voiceRef.current) { try { window.speechSynthesis.cancel(); } catch {} }
+    }
+    stopRef.current = release;
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", interrupt);
+    if (document.hidden) { interrupt(); return release; }
     setCamStatus("loading"); setCamMsg(""); camMsgRef.current = "";
     (async () => {
       try {
         let stream;
         try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false }); }
-        catch (e0) { if (e0 && (e0.name === "OverconstrainedError" || e0.name === "NotFoundError")) stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e0; }
-        if (cancelled) { stream.getTracks().forEach(t => t.stop()); return; }
+        catch (e0) { if (gone()) return; if (e0 && (e0.name === "OverconstrainedError" || e0.name === "NotFoundError")) stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e0; }
+        if (gone()) { stream.getTracks().forEach(t => t.stop()); return; }
         camStreamRef.current = stream;
+        for (const track of stream.getTracks()) track.addEventListener?.("ended", interrupt);
+        if (document.hidden) { interrupt(); return; }
         // The overlay is lazy. On cached camera permission the stream may
         // resolve before its video node exists.
         for (let i=0; !cancelled && !camVideoRef.current && i<100; i++) await new Promise(r=>setTimeout(r,50));
@@ -300,11 +317,14 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
         if (!v) throw new Error("no video element");
         v.srcObject = stream;
         await v.play();
+        if (gone()) return;
         const lm = await loadHandLandmarker();
-        if (cancelled) return;
+        if (gone()) { lm.close(); return; }
+        detector = lm;
+        if (!countStart()) { release(); return; }
         camRunRef.current = true;
         setCamStatus("adjusting");
-        const sample = document.createElement("canvas");
+        sample = document.createElement("canvas");
         sample.width=16; sample.height=12;
         const meter = sample.getContext("2d",{willReadFrequently:true});
         let light=null, checked=-Infinity, stable=0, frameTime=-1, freshAt=0;
@@ -356,7 +376,6 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
             const avgRound = hands.length ? round / hands.length : 0;
             const avgWrist = hands.length ? wrist / hands.length : 0;
             const thumbBad = hands.length > 0 && thumbIn / hands.length >= 0.5;
-            camLastRoundRef.current = { hands: hands.length, avgRoundness: hands.length ? avgRound : null, wristDroop: avgWrist, thumbTuck: thumbBad };
             if (exercise) {
               const old = exercise.beat;
               sampleHandPass(exercise,now,hands.length===1,avgWrist<=.15);
@@ -430,26 +449,19 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
             : n === "NotFoundError" ? (lang === "th" ? "ไม่พบกล้องในเครื่องนี้" : lang === "zh" ? "未找到摄像头" : xl(lang, "No camera was found on this device"))
             : n === "NotReadableError" ? (lang === "th" ? "กล้องถูกแอปอื่นใช้อยู่ — ปิดแอปนั้นแล้วลองใหม่" : lang === "zh" ? "摄像头正被其他应用占用——请关闭后重试" : xl(lang, "The camera is in use by another app — close it and try again"))
             : (lang === "th" ? "โหลดโมเดลตรวจมือไม่สำเร็จ — ตรวจอินเทอร์เน็ตแล้วกดลองใหม่" : lang === "zh" ? "手部模型下载失败——请检查网络后重试" : xl(lang, "The hand model could not be downloaded — check your connection and try again"));
-          try { console.warn("hand coach:", n, e && e.message); } catch (e2) {}
-          camStreamRef.current?.getTracks().forEach(t=>t.stop());
-          camStreamRef.current=null;
+          stopCapture();
+          resetRound();
           setCamMsg(why); camMsgRef.current = why; setCamStatus("error");
         }
       }
     })();
-    return () => {
-      cancelled = true;
-      camRunRef.current = false;
-      cancelAnimationFrame(camRafRef.current);
-      if (camStreamRef.current) { try { camStreamRef.current.getTracks().forEach(t => t.stop()); } catch (e) {} camStreamRef.current = null; }
-      const v = camVideoRef.current; if (v) v.srcObject = null;
-    };
+    return release;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [camOpen, camTry, guide, camRecap]);
+  }, [camOpen, live, owner, restricted]);
   // Current (pre-session) streak, for a small "keep it alive" badge shown
   // the moment the camera opens — camRecap.streak below is the POST-session
   // number, shown separately once the session actually qualifies.
-  const camStreakInfo = (() => { const s = postureStreak(); return { count: s.count || 0, tier: postureStreakTier(s.count || 0) }; })();
+  const camStreakInfo = camOpen && live && (() => { const s = postureStreak(); return { count: s.count || 0, tier: postureStreakTier(s.count || 0) }; })();
   // praise auto-clear (2.4s) — one-shot celebration, never sticks on screen
   useEffect(() => {
     if (!camPraise) return;
@@ -457,5 +469,7 @@ export function useCameraCoach({ lang, premium, setPricingOpen, onReward, guestS
     return () => clearTimeout(t);
   }, [camPraise]);
   const camMission = camGame ? missionView(camGame, 0) : null;
-  return { camOpen, setCamOpen, camStatus, setCamStatus, camMsg, setCamMsg, camCoach, setCamCoach, camTry, setCamTry, camRecap, camSpeaking, camStreakInfo, camVideoRef, camCanvasRef, camStreamRef, camRafRef, camRunRef, camMsgRef, handRoundFramesRef, openCamera, exitCamera, closeCameraAfterRecap, analyzeHands, retryCamera, camGame: pass ? {...camGame,pass} : camGame, camPraise, camMission };
+  return { camOpen, camStatus, camMsg, camCoach, dismissCoach: () => { silence(); setCamCoach(null); }, camRecap, camSpeaking, camStreakInfo,
+    camVideoRef, camCanvasRef, handRoundFramesRef, openCamera, exitCamera, closeCameraAfterRecap,
+    agreeCamera, saveCameraResult, cancelCamera, restricted, analyzeHands, retryCamera, camGame: pass ? {...camGame,pass} : camGame, camPraise, camMission };
 }

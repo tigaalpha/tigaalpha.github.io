@@ -16,7 +16,7 @@
 <body>
 
 <h1>นโยบายความเป็นส่วนตัว — TIGA ALPHA (แอปเรียนเปียโน)</h1>
-<p class="muted">อัปเดตล่าสุด: 18 สิงหาคม 2026 · มีผลบังคับใช้ทันที</p>
+<p class="muted">อัปเดตล่าสุด: 27 ธันวาคม 2026 · มีผลบังคับใช้ทันที</p>
 
 <h2>0. แหล่งความรู้ของครู AI</h2>
 <p>หลักการเก็บความรู้การสอนดนตรีของครู AI (แหล่งที่มา วิธีการ ฐานทางกฎหมาย และช่องทางสำหรับเจ้าของสิทธิ์) อยู่ที่ <a href="knowledge-sources.html">แหล่งความรู้และสิทธิ์การใช้งาน</a></p>
@@ -30,6 +30,19 @@
   <li><b>ข้อมูลอุปกรณ์:</b> ภาษาที่ใช้, การตั้งค่าภายในแอป, การอนุญาตกล้อง/ไมโครโฟน (เฉพาะเมื่อใช้ฟีเจอร์นั้น)</li>
   <li><b>ข้อมูลการชำระเงิน:</b> จัดการโดยผู้ให้บริการชำระเงิน (Stripe / PromptPay / Alipay / WeChat) — แอปไม่เก็บเลขบัตรหรือรหัสสลิป</li>
 </ul>
+
+<section id="hand-coach-th" aria-labelledby="hand-th">
+<h2 id="hand-th">1.1 โค้ชท่ามือ (Hand Coach)</h2>
+<p>สำหรับ Hand Coach รุ่นที่แสดงหน้าขอความยินยอมก่อนเปิดกล้อง โปรดอัปเดตแอปก่อนใช้ รุ่นเก่าอาจส่งภาพนิ่งไปยังผู้ให้บริการ AI เมื่อเลือกให้ครูดูมือ</p>
+<p><strong>คุณเลือกได้ทุกครั้ง</strong> TIGA ALPHA ขอความยินยอมเฉพาะรอบก่อนใช้กล้องเพื่อแนะนำการวางนิ้ว ข้อมือ และให้คะแนนแบบฝึกหัด คุณปฏิเสธและเลือกฝึกตามภาพแทนได้โดยไม่เสียสิทธิใช้ส่วนอื่น แอปจำกัดการใช้กล้องในฟีเจอร์นี้ไว้สำหรับผู้ที่ยืนยันว่าอายุครบ 20 ปีและไม่ได้ใช้โหมดเด็ก ระหว่างที่ยังไม่มีระบบตรวจสอบความยินยอมของผู้ใช้อำนาจปกครอง ผู้เรียนอายุต่ำกว่า 20 ปีให้ใช้แบบฝึกไม่เปิดกล้อง เกณฑ์นี้เป็นมาตรการของบริการ</p>
+<ul>
+<li><strong>ข้อมูลชั่วคราว</strong> แบบจำลองในเครื่องอ่านภาพสดเพื่อประเมินแสงและตำแหน่งมือ นิ้ว และข้อมือ ใช้เฉพาะระหว่างฝึก ไม่เปิดไมโครโฟน ไม่ระบุหรือยืนยันตัวบุคคล ไม่ใช้ฝึกโมเดล ไม่บันทึกหรือส่งภาพ วิดีโอ พิกัดมือหรือคำแนะนำไปยังเซิร์ฟเวอร์หรือผู้ให้บริการ AI วางกล้องให้เห็นเฉพาะมือกับคีย์ หลีกเลี่ยงใบหน้าและบุคคลอื่น</li>
+<li><strong>การถอนความยินยอม</strong> กดปิดกล้อง ปิดหน้าฝึก หรือสลับแอปเพื่อหยุดและล้างข้อมูลภาพสดและจุดมือ การเปิดกล้องใหม่ต้องยินยอมอีกครั้ง คุณปิดสิทธิกล้องของเว็บไซต์หรือแอปในการตั้งค่าอุปกรณ์ได้ตลอดเวลา การถอนไม่กระทบการประมวลผลโดยชอบก่อนหน้า</li>
+<li><strong>บันทึกผลแยกต่างหาก</strong> เมื่อปิดกล้อง ระบบแสดงสรุปชั่วคราว กดออกโดยไม่บันทึกเพื่อทิ้งผล หากยินยอมบันทึก แอปจึงเก็บคะแนน วันเวลา เวอร์ชันประกาศและเวลาที่ตกลง สถิติฝึกต่อเนื่องและรางวัล เพื่อแสดงพัฒนาการและคำนวณรางวัล ประวัติท่ามือเก็บ 10 รอบล่าสุด บันทึกรวมการฝึกในเครื่องเก็บสูงสุด 1,500 รายการ สถิติต่อเนื่องและยอดสะสมจะอัปเดตในโปรไฟล์ การนับสิทธิทดลองใช้งานเป็นไปตามเงื่อนไขบริการ</li>
+<li><strong>ผู้รับข้อมูลผลที่เลือกบันทึก</strong> ผลบันทึกอยู่ในอุปกรณ์ และอาจซิงค์กับบัญชีเมื่อเข้าสู่ระบบผ่าน Supabase รวมถึงใช้ในรายงานการฝึกและสถิติการเรียน ข้อมูลบัญชีและรายงานเก็บระหว่างที่ใช้บัญชีจนกว่าจะลบหรือขอลบตามข้อ 6 ผู้ให้บริการอาจประมวลผลนอกประเทศไทย ดูข้อ 4–7 สำหรับรายละเอียดและสิทธิ</li>
+</ul>
+<p>คุณขอเข้าถึง รับสำเนา แก้ไข ลบ จำกัดการใช้ คัดค้าน โอนย้าย หรือถอนความยินยอมต่อการใช้ผลที่บันทึกไว้ได้ตามเงื่อนไขกฎหมาย และร้องเรียนต่อคณะกรรมการผู้เชี่ยวชาญผ่านสำนักงานคณะกรรมการคุ้มครองข้อมูลส่วนบุคคลได้ การไม่บันทึกรอบใหม่ไม่ลบข้อมูลย้อนหลัง</p>
+</section>
 
 <h2>2. เราใช้ข้อมูลอย่างไร</h2>
 <ul>
@@ -60,12 +73,12 @@
 <p>คุณลบบัญชีและข้อมูลทั้งหมดได้เองในแอปทันที: เมนู (☰) → "ลบบัญชี" ระบบจะลบบัญชีและข้อมูลของคุณจากเซิร์ฟเวอร์ถาวร หรือขอลบโดยติดต่อเจ้าของแอป (ข้อมูลติดต่อด้านล่าง) เราจะลบข้อมูลภายใน 30 วัน ยกเว้นข้อมูลที่กฎหมายกำหนดให้เก็บ</p>
 
 <h2>7. ติดต่อ</h2>
-<p>หากมีคำถามเกี่ยวกับนโยบายนี้ หรือต้องการขอลบข้อมูล: <b>(ใส่ที่อยู่อีเมลเจ้าของแอปที่นี่)</b></p>
+<p>บริการ TIGA ALPHA · <a href="knowledge-sources.html#legal-contact">ช่องทางติดต่อด้านกฎหมายที่เผยแพร่ไว้</a> ใช้สอบถามช่องทางรับคำขอด้านข้อมูลส่วนบุคคลก่อนเท่านั้น อย่าส่งภาพ บัตรประจำตัว รหัสผ่าน หรือข้อมูลบัญชีจนกว่าจะยืนยันผู้รับ</p>
 
 <hr style="margin:36px 0 20px;border:none;border-top:1px solid #eee" />
 
 <h1>Privacy Policy — TIGA ALPHA (Piano Learning App)</h1>
-<p class="muted">Last updated: August 18, 2026</p>
+<p class="muted">Last updated: December 27, 2026</p>
 
 <h2>1. Data we collect</h2>
 <ul>
@@ -76,6 +89,19 @@
   <li><b>Device info:</b> language, in-app settings, camera/mic permission state (only when used)</li>
   <li><b>Payments:</b> handled by payment providers (Stripe / PromptPay / Alipay / WeChat) — the app never stores card numbers or transfer slips</li>
 </ul>
+
+<section id="hand-coach-en" aria-labelledby="hand-en" lang="en">
+<h2 id="hand-en">1.1 Hand Coach</h2>
+<p>This applies to Hand Coach with a consent screen before camera access. Update before use. Older versions could send a still image to an AI provider when you asked for feedback.</p>
+<p><strong>Your choice each session.</strong> TIGA ALPHA asks for consent before using the camera to assess finger and wrist posture, suggest adjustments and score the exercise. You may practise with the illustration and keep using the rest of the app. As a service precaution, until verified parental authorisation is available, the camera option is for people who confirm they are 20 or older and are outside Kids mode. Younger learners should use the camera-free option.</p>
+<ul>
+<li><strong>Temporary data.</strong> An on-device model checks lighting and the positions of the hands, fingers and wrists during the exercise. There is no microphone access, identification, authentication or model training. We do not record or upload images, video, hand coordinates or coaching feedback to our servers or AI providers. Show only your hands and keys. Keep faces and bystanders out of view.</li>
+<li><strong>Withdrawal.</strong> Stop the camera, close the exercise or switch apps to stop capture and clear live images and hand points. Each restart requires fresh consent. You can also revoke site or app camera access in device settings. Withdrawal does not affect lawful processing that has already taken place.</li>
+<li><strong>Separate choice to save.</strong> A temporary result is shown when you stop. Leave without saving to discard it. Only if you agree to save do we record your score, time, notice version and consent time, practice streak and rewards for progress reports and rewards. Hand history retains the most recent 10 saved sessions. The device log contains up to 1,500 activities across exercises. Streaks and cumulative rewards update your profile. Normal trial usage limits still apply.</li>
+<li><strong>Recipients of saved results.</strong> Results are stored on your device and may sync to an account when signed in using Supabase, including for training reports and learning statistics. Account data and reports are held during the life of your account until deletion or a request under section 6. Service providers may process data outside Thailand. See sections 4–7.</li>
+</ul>
+<p>Subject to applicable law you may request access, copies, correction, deletion, restriction, objection or portability, withdraw consent to further use of saved results, and complain to the Expert Committee via Thailand’s Office of the Personal Data Protection Committee. Skipping a new save does not delete earlier results.</p>
+</section>
 
 <h2>2. How we use data</h2>
 <ul>
@@ -106,7 +132,7 @@
 <p>You can delete your account and all your data yourself, instantly, inside the app: menu (☰) → "Delete account". It permanently removes your account and data from our servers. You may also request deletion by contacting the app owner (below). We delete within 30 days, except where retention is required by law.</p>
 
 <h2>7. Contact</h2>
-<p>Questions or deletion requests: <b>(insert owner contact email here)</b></p>
+<p>TIGA ALPHA · <a href="knowledge-sources.html#legal-contact">Published legal contact</a>. Ask where to submit a privacy request first. Do not send images, identity documents, passwords or account information to an unverified recipient.</p>
 
 </body>
 </html>

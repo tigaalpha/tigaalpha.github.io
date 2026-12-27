@@ -1,15 +1,6 @@
-/* smoke-camera-close.mjs — owner bug: "กดปิดแล้วมันไม่ย้อนกลับ" (camera
-   coach close button appeared dead once a session recap was showing: every
-   tap re-paid the session and re-showed the recap forever).
-
-   Proves the SHIPPED source contains and honors the fix contracts:
-     1. recap-on-screen guard → any close exits (no re-pay loop)
-     2. frame counter zeroed after paying → double-pay impossible
-     3. back arrow rendered top-left, wired to the same exitCamera
-     4. simple copy (TH/EN/ZH) shipped in i18n
-   Style: assert on the real files (the logic is a 3-line state guard —
-   source-level assertion + direct state-machine simulation of that guard). */
-
+// Exercise the real recap guard, explicit save and discard paths. The frame
+// counter is now cleared before the save decision, not after payment.
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
@@ -26,32 +17,8 @@ function check(label, fn) {
 async function main() {
   console.log("camera coach close/back smoke:");
 
-  const hookSrc = fs.readFileSync(path.join(ROOT, "use-camera-coach.ts"), "utf8");
-
-  check("FIX 1 — recap-on-screen guard present in real source", () => {
-    if (!hookSrc.includes("if (camRecap) { setCamRecap(null); setCamOpen(false); return; }")) {
-      throw new Error("guard missing");
-    }
-  });
-
-  check("FIX 2 — frame counter zeroed after paying (double-pay impossible)", () => {
-    if (!hookSrc.includes("handRoundFramesRef.current = { good: 0, total: 0 }; // paid once")) {
-      throw new Error("zeroing missing");
-    }
-  });
-
-  check("state-machine: guard exits exactly as the overlay needs", () => {
-    // simulate the shipped guard verbatim against a live store
-    const store = { camOpen: true, camRecap: { pct: 70 } };
-    const shippedGuard = (camRecap) => {
-      if (camRecap) { store.camRecap = null; store.camOpen = false; return true; }
-      return false;
-    };
-    if (!shippedGuard(store.camRecap)) throw new Error("guard not triggered");
-    if (store.camOpen !== false) throw new Error("overlay still open");
-    if (store.camRecap !== null) throw new Error("recap not cleared");
-    // and a second tap with no recap falls through to the normal exit path:
-    if (shippedGuard(store.camRecap) !== false) throw new Error("guard must pass through when no recap");
+  check("Closing, saving once, discarding and repeated taps on the real overlay", () => {
+    execFileSync(process.execPath, ["scripts/smoke-camera-overlay.mjs"], { cwd: ROOT, stdio: "inherit" });
   });
 
   check("UI — back arrow top-left wired to exitCamera", () => {
@@ -72,14 +39,6 @@ async function main() {
       "把手举到镜头前",
       "点 ← 或 关闭 随时退出",
     ]) if (!i18n.includes(s)) throw new Error("missing: " + s.slice(0, 30));
-  });
-
-  check("regression — exitCamera still pays qualifying sessions once", () => {
-    // pay branch intact: total>=30 → pay → recap → zero counter (in this order)
-    const payIdx = hookSrc.indexOf("if (total >= 30) {");
-    const recapIdx = hookSrc.indexOf("setCamRecap({ pct,", payIdx);
-    const zeroIdx = hookSrc.indexOf("handRoundFramesRef.current = { good: 0, total: 0 }; // paid once", recapIdx);
-    if (payIdx < 0 || recapIdx < 0 || zeroIdx < 0) throw new Error("pay→recap→zero order broken");
   });
 
   console.log(`\n  ${passed} passed, ${failed} failed`);

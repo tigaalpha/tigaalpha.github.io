@@ -2,9 +2,9 @@
    (jsdom): renders the REAL CameraCoachOverlay driven by the REAL transpiled
    useCameraCoach hook, and can re-render (unlike SSR) so state changes from
    button handlers are observable. Covers:
-     1. overlay markup renders in the loading state (back arrow + close present),
-     2. exit handlers in the overlay source are all exit-bound (textual check),
-     3. exitCamera()'s recap branch pays rewards exactly once, then every
+     1. overlay markup renders before camera consent (back arrow + close present),
+     2. closing without consent never requests the camera,
+     3. saving the recap pays rewards exactly once, then every
         further close actually exits (the owner's original "กดปิดแล้วไม่ย้อนกลับ" bug),
      4. closeCameraAfterRecap() closes.
    Complements scripts/verify-camera-open.mjs, which proves openCamera()
@@ -59,7 +59,7 @@ function makeStubPlugin() {
 
 const COMMON = {
   bundle: true, format: "esm", platform: "node", target: "es2022", jsx: "automatic",
-  external: ["react", "react-dom", "@supabase/supabase-js"],
+  external: ["react", "react-dom", "lucide-react", "@supabase/supabase-js"],
   alias: { "@capacitor/core": "./" + CAP_STUB },
   plugins: [makeStubPlugin()],
   logLevel: "silent",
@@ -85,15 +85,7 @@ const flush = () => new Promise(r => setTimeout(r, 25));
 function Harness({ hookRef }) {
   const h = useCameraCoach({ lang: "en", premium: true, setPricingOpen: noop, onReward: (xp, coins) => hookRef.current.rewards.push({ xp, coins }) });
   hookRef.current.h = h;
-  return React.createElement(CameraCoachOverlay, {
-    lang: "en", exitCamera: h.exitCamera, camVideoRef: h.camVideoRef,
-    camCanvasRef: h.camCanvasRef, camStatus: "loading", camMsg: h.camMsg,
-    camCoach: h.camCoach, retryCamera: h.retryCamera, setCamCoach: h.setCamCoach,
-    analyzeHands: h.analyzeHands, premium: true, camRecap: h.camRecap,
-    camSpeaking: h.camSpeaking, camStreakInfo: h.camStreakInfo,
-    closeCameraAfterRecap: h.closeCameraAfterRecap, camGame: h.camGame,
-    camPraise: h.camPraise, camMission: h.camMission,
-  });
+  return h.camOpen ? React.createElement(CameraCoachOverlay, { ...h, lang: "en", premium: true }) : null;
 }
 
 const hookRef = { current: { rewards: [] } };
@@ -105,6 +97,14 @@ await flush();
 const h = hookRef.current.h;
 assert.ok(h, "hook never captured");
 const text = () => container.textContent || "";
+let calls = 0;
+Object.defineProperty(globalThis.navigator, "mediaDevices", { configurable: true, value: {
+  getUserMedia: async () => { calls++; return new Promise(() => {}); },
+}});
+h.openCamera();
+await flush();
+assert.equal(calls, 0);
+assert.equal(container.querySelector('[data-hand="allow"]').disabled, true);
 
 /* ── 1. overlay renders: back arrow + close + title present ── */
 assert.ok(text().includes("✋"), "overlay title missing");
@@ -120,13 +120,22 @@ console.log("PASS  overlay renders with back arrow + close button");
 // No qualifying session yet → exitCamera just closes (camOpen=false, no pay).
 backBtn.click();
 await flush();
-assert.equal(h.camOpen, false, "back arrow must close (no qualifying session)");
+assert.equal(hookRef.current.h.camOpen, false, "back arrow must close (no qualifying session)");
+assert.equal(calls, 0);
+async function allow() {
+  container.querySelector(".hand-age input").click();
+  await flush();
+  container.querySelector('[data-hand="allow"]').click();
+  await flush();
+}
 console.log("PASS  back arrow closes the overlay");
 
 /* ── 3. qualifying session: pays exactly once, recap shows, further taps exit ── */
 // Reopen, then simulate a qualifying session (>=30 tracked frames, 80% good).
 h.openCamera();
 await flush();
+await allow();
+assert.equal(calls, 1);
 h.handRoundFramesRef.current = { good: 24, total: 30 };
 const exitBtn = [...container.querySelectorAll("button")].find(b => b.textContent.includes("✕"));
 assert.ok(exitBtn, "✕ Stop button missing");
@@ -135,7 +144,17 @@ await flush();
 // Read FRESH hook state: every setState re-rendered the harness and replaced
 // hookRef.current.h — the pre-click `h` is a stale snapshot.
 const hAfterExit = hookRef.current.h;
-assert.equal(hookRef.current.rewards.length, 1, "first qualifying close must pay exactly once");
+assert.equal(hookRef.current.rewards.length, 0, "close must not save");
+assert.equal(localStorage.getItem("tg_camhistory"), null);
+const save = container.querySelector('[data-hand="save"]');
+save.click();
+save.click();
+await flush();
+assert.equal(hookRef.current.rewards.length, 1, "first save must pay exactly once");
+const history = JSON.parse(localStorage.getItem("tg_camhistory"));
+assert.equal(history.length, 1);
+assert.equal(history[0].pct, 80);
+assert.ok(history[0].notice && history[0].agreedAt <= history[0].t);
 assert.ok(hookRef.current.rewards[0].xp > 0, "reward must include EXP");
 assert.ok(hAfterExit.camRecap && hAfterExit.camRecap.pct === 80, `recap card must show 80% — got ${JSON.stringify(hAfterExit.camRecap)}`);
 assert.ok(text().includes("80"), "recap UI must show the 80% figure");
@@ -155,12 +174,15 @@ console.log("PASS  qualifying session pays once; every further close exits (no t
 /* ── 4. closeCameraAfterRecap() closes ── */
 h.openCamera();
 await flush();
+await allow();
 h.handRoundFramesRef.current = { good: 0, total: 40 };
-h.exitCamera();
+hookRef.current.h.exitCamera();
 await flush();
 assert.ok(hookRef.current.h.camRecap, "recap must show for the second qualifying session");
-h.closeCameraAfterRecap();
+container.querySelector('[data-hand="discard"]').click();
 await flush();
+assert.equal(hookRef.current.rewards.length, 1);
+assert.deepEqual(JSON.parse(localStorage.getItem("tg_camhistory")), history);
 assert.equal(hookRef.current.h.camRecap, null, "closeCameraAfterRecap must clear the recap");
 console.log("PASS  closeCameraAfterRecap() closes the recap");
 

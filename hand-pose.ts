@@ -1,42 +1,15 @@
-/* ── hand-pose.ts ──
-   MediaPipe hand-tracking wrapper (lazy-loaded from CDN) + finger-curl
-   geometry for the Hand-Posture Coach. Extracted from App.tsx verbatim —
-   no logic changes — as part of the App.tsx modularization. ── */
-
-
-/* ════════════════════════════════════════════════════════════
-   HAND-POSTURE COACH — lazy-load MediaPipe Tasks Vision (hand
-   landmarks) from CDN in the learner's browser, draw a live skeleton
-   and give simple posture feedback. Not key-detection — a mirror/coach.
-════════════════════════════════════════════════════════════ */
-export const MP_VER = "0.10.14";
-export let _handLm = null, _mpLoading = null;
+// The detector belongs to a single camera session. Its caller closes it on
+// stop, including when initialization resolves after the user has already left.
+// Load only first-party assets, never code from another origin in a camera session.
 export async function loadHandLandmarker() {
-  if (_handLm) return _handLm;
-  if (_mpLoading) return _mpLoading;
-  _mpLoading = (async () => {
-    // Our own copy first (public/mediapipe: the library, its two wasm builds and the hand model, same origin so nothing depends on a CDN or on
-    // the phone's network reaching Google), then the CDN as a fallback. The bundle is imported by its explicit ES-module file: a bare package
-    // URL resolves to whatever the CDN picks as "main", which for this package has a CommonJS twin.
-    const sources = [
-      { base: `${location.origin}/mediapipe`, model: `${location.origin}/mediapipe/hand_landmarker.task` },
-      { base: `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${MP_VER}`, model: "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task" },
-    ];
-    let lastErr: any = null;
-    for (const src of sources) {
-      try {
-        const vision: any = await import(/* @vite-ignore */ src.base + "/vision_bundle.mjs");
-        if (!vision || !vision.FilesetResolver || !vision.HandLandmarker) throw new Error("hand model library not available");
-        const fileset = await vision.FilesetResolver.forVisionTasks(src.base + "/wasm");
-        _handLm = await vision.HandLandmarker.createFromOptions(fileset, { baseOptions: { modelAssetPath: src.model }, numHands: 2, runningMode: "VIDEO" });
-        return _handLm;
-      } catch (e) { lastErr = e; }
-    }
-    throw lastErr || new Error("hand model could not be loaded");
-  })();
-  // a FAILED load must not be remembered: the retry button used to get the same rejected promise back, so "try again" could never work
-  _mpLoading.catch(() => { _mpLoading = null; });
-  return _mpLoading;
+  const base = new URL("/mediapipe", location.href).href;
+  const vision = await import(/* @vite-ignore */ base + "/vision_bundle.mjs");
+  const fileset = await vision.FilesetResolver.forVisionTasks(base + "/wasm");
+  return vision.HandLandmarker.createFromOptions(fileset, {
+    baseOptions: { modelAssetPath: base + "/hand_landmarker.task" },
+    numHands: 2,
+    runningMode: "VIDEO",
+  });
 }
 // bone connections for the 21-point MediaPipe hand
 export const HAND_BONES = [
