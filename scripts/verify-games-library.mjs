@@ -89,16 +89,37 @@ try {
     await arena.close();
     console.log("PASS PvP", width, height);
   }
-  // The Foundation shortcut and its orange CTA both lead to the Play Along song picker.
+  // Every Path card is a single native control, including the space around its text.
   const home = await openHome(390, 844, "en");
   const uses = () => home.evaluate(() => Number(localStorage.tg_guest_uses || 0));
-  for (const target of [".pcardtitle", ".pcardgo"]) {
-    await home.locator("#pcard-play-songs " + target).click();
+  const cards = home.locator(".path-v3 button.pcard");
+  assert.equal(await cards.count(), 19);
+  assert.equal(await cards.locator(".pcardgo, .lab-launch, button").count(), 0);
+  const tapPadding = async card => {
+    const {width, height} = await card.boundingBox();
+    await card.tap({position: {x: width / 2, y: height - 6}});
+  };
+  for (const card of await cards.and(home.locator("[aria-expanded]")).all()) {
+    const id = await card.getAttribute("id");
+    await tapPadding(card);
+    const panel = home.locator("#choices-" + id.slice("pcard-".length));
+    await panel.waitFor();
+    assert.equal(await card.getAttribute("aria-expanded"), "true");
+    await card.press("Enter");
+    await panel.waitFor({state: "detached"});
+  }
+  await home.locator("#pcard-play-scales .lv-gem").tap();
+  await home.waitForSelector('.drillcard[data-drill="sc_major_C"]');
+  await home.locator(".songtop .studioback").click();
+  for (const target of ["title", "padding"]) {
+    const songCard = home.locator("#pcard-play-songs");
+    if (target === "title") await songCard.locator(".pcardtitle").tap();
+    else await tapPadding(songCard);
     await home.waitForSelector(".songtop .studioback");
     assert.equal(await home.locator(".songfilters .songfilter.on").first().innerText().then(s => /songs/i.test(s)), true);
     await home.locator(".songcard:not(.locked)").first().waitFor();
     assert.equal(await uses(), 0);
-    if (target === ".pcardtitle") {
+    if (target === "title") {
       await home.locator(".songtop .studioback").click();
       await home.waitForSelector("#pcard-play-songs");
     }

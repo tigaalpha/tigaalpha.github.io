@@ -271,8 +271,6 @@ html, body, #root{background:var(--bg)}
    where a lesson says →. */
 .pcard.pcard-play{background:linear-gradient(160deg,var(--ac)14,var(--ac)06)}
 .pcard.pcard-play .pcardicon{filter:saturate(1.1)}
-.pcard.pcard-play .pcardgo{color:var(--ac);font-weight:700}
-.pcard.pcard-play .pcardarrow{font-size:.85em}
 
 /* The wait while a code-split page fetches itself. Same dots as the chat's
    typing indicator, centred and holding roughly the page's height so the
@@ -585,9 +583,6 @@ html, body, #root{background:var(--bg)}
 .pcardtitle{font-family:var(--f-app);font-size:11.5px;font-weight:700;letter-spacing:.2px;color:var(--text);margin-bottom:4px;line-height:1.3}
 .pcardsub{font-size:10.5px;color:var(--muted);line-height:1.4;flex:1;margin-bottom:10px}
 .pcardkeys{display:inline-block;align-self:flex-start;font-family:var(--f-app);font-size:10px;font-weight:700;color:#d97757;background:rgba(217,119,87,.12);border:1px solid #d9775744;border-radius:7px;padding:2px 7px;margin-bottom:8px}
-.pcardgo{display:flex;align-items:center;justify-content:space-between;font-family:var(--f-app);font-size:9px;letter-spacing:1px;color:var(--ac,#d97757);border-top:1px solid var(--bd3);padding-top:9px}
-.pcardarrow{font-size:14px;transition:transform .2s}
-.pcard:hover .pcardarrow{transform:translateX(4px)}
 .pathfoot{text-align:center;font-size:10px;color:var(--muted);font-family:var(--f-num);letter-spacing:1px;margin:10px 14px 0;padding-top:14px;line-height:1.6;border-top:1px solid #d977571a}
 /* ── inline key picker panel (spans full grid row) ── */
 .pcard.active{border-color:var(--ac,#d97757);box-shadow:0 0 24px -8px var(--ac,#d97757);transform:translateY(-2px)}
@@ -966,7 +961,6 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .pcardtitle{font-size:10.35px}
 .pcardsub{font-size:9.45px}
 .pcardkeys{font-size:9px}
-.pcardgo{font-size:8.1px}
 .tg.kid .pcardtitle{font-size:18px}
 .sensei-scroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;display:flex;flex-direction:column;-webkit-overflow-scrolling:touch}
 .sensei-scroll>*{flex-shrink:0}
@@ -4436,8 +4430,6 @@ html[dir="rtl"] .songanalysis-steps{padding-inline:18px 0}
 html[dir="rtl"] :is(.stgback,.vmback,.pet-back){transform:scaleX(-1)}
 html[dir="rtl"] :is(.rtlflip,.todaydone-arrow,.senseiback span:first-child){display:inline-block;transform:scaleX(-1)}
 html[dir="rtl"] .studioback .uxi{transform:scaleX(-1)}
-html[dir="rtl"] .pcardarrow{display:inline-flex;align-items:center;transform:scaleX(-1)}
-html[dir="rtl"] .pcard:hover .pcardarrow{transform:scaleX(-1) translateX(4px)}
 
 /* ── Pathway doors round (2026-12-10) ──
    Practice and the Teacher page: the lit key shows which HAND plays, in the pair Play Along uses (music-engine HAND_HUE: right hand
@@ -4493,7 +4485,7 @@ html[data-theme="dark"] .atpopup-ok.prbig.prquiet{color:#f0a184}
 .tg .pathpage .pisland .pcardsub{margin-bottom:4px}
 .tg .pathpage .pisland .pgicon{width:36px;height:36px}
 /* the card: a grid, so the icon, the tick and the number share one baseline row without touching the markup order */
-.tg .pathpage .pcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto 1fr auto auto;grid-template-areas:"icon badge level" "title title title" "sub sub sub" "keys keys keys" "go go go";
+.tg .pathpage .pcard{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto 1fr auto;grid-template-areas:"icon badge level" "title title title" "sub sub sub" "keys keys keys";
   column-gap:8px;align-items:start;text-align:start;padding:14px 14px 12px;border:1px solid var(--bd2);border-radius:16px;background:var(--card);box-shadow:var(--sh1);overflow:visible;transform:none;
   transition:transform .18s ease,box-shadow .18s ease,border-color .18s ease;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
 .tg .pathpage .pcard.pcard-play{background:var(--card)}
@@ -4506,19 +4498,12 @@ html[data-theme="dark"] .atpopup-ok.prbig.prquiet{color:#f0a184}
 .tg .pathpage .pcardtitle{grid-area:title;font-size:14.5px;font-weight:700;letter-spacing:0;line-height:1.35;margin:0 0 4px;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .tg .pathpage .pcardsub{grid-area:sub;font-size:12px;line-height:1.45;min-height:2.9em;margin:0 0 8px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:none}
 .tg .pathpage .pcardkeys{grid-area:keys;justify-self:start;font-size:11.5px;font-weight:600;line-height:1.3;color:var(--clay-ink);background:none;border:0;border-radius:0;padding:0;margin:0 0 8px}
-.tg .pathpage .pcardgo{grid-area:go;align-self:end;min-height:28px;gap:8px;padding:0;border-top:0;border-radius:10px;font-size:12.5px;font-weight:700;letter-spacing:.01em;line-height:1.2;color:var(--clay-ink);transition:background-color .18s ease}
-.tg .pathpage .pcardgo-tx{display:block;min-width:0;overflow-wrap:anywhere}
-.tg .pathpage .pcardarrow{font-size:14px;line-height:1;flex:none}
 /* states */
 .tg .pathpage .pcard.done,.tg .pathpage .pcard[class*="tier-"]{border-color:var(--bd2);box-shadow:var(--sh1)}
 .tg .pathpage .pcard.current{border-color:var(--clay);box-shadow:0 0 0 1px var(--clay),var(--sh2);animation:none}
 .tg .pathpage .pcard.active{border-color:var(--clay);box-shadow:0 0 0 1px var(--clay),var(--sh1);transform:none}
-/* the ONE primary action: the footer of the card the learner is on. While the guest's strip is above the table its "Try it now" is that action (it taps this very card), so the card's footer is only tinted. */
-.tg .pathpage .pcard.current .pcardgo{min-height:36px;padding:0 12px;background:var(--pw-go);color:#fff;box-shadow:inset 0 1px 0 rgba(255,255,255,.22),0 6px 12px -8px rgba(160,70,35,.8)}
-.tg .pathpage .ghero~.pgroup .pcard.current .pcardgo{background:var(--clay-t2);color:var(--clay-ink);box-shadow:none}
 .tg .pathpage .pcard:hover{transform:none;border-color:var(--bd2);box-shadow:var(--sh1)}
 .tg .pathpage .pcard.current:hover,.tg .pathpage .pcard.active:hover{border-color:var(--clay)}
-.tg .pathpage .pcard:hover .pcardarrow{transform:none}
 @media (hover:hover){
 .tg .pathpage .pcard:hover{transform:translateY(-1px);border-color:var(--clay-ln);box-shadow:var(--sh2)}
 .tg .pathpage .pcard.current:hover{box-shadow:0 0 0 1px var(--clay),var(--sh2)}
@@ -4549,8 +4534,6 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 /* Latin capitals in the English labels read as shouting to a young reader: sentence case, for the four languages whose catalog labels are capitals and where sentence case is correct (German keeps its capitals: nouns) */
 :root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage :is(.pglabel,.pgstep,.pcardhere){text-transform:lowercase}
 :root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage :is(.pglabel,.pgstep,.pcardhere)::first-letter{text-transform:uppercase}
-:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pcardgo-tx{text-transform:lowercase}
-:root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pcardgo-tx::first-letter{text-transform:uppercase}
 :root:is(:lang(en),:lang(fr),:lang(es),:lang(ru)) .tg .pathpage .pglabel{letter-spacing:.01em}
 /* Devanagari and Arabic need the taller line box (marks above and below are cut by a clamp) */
 :root:is(:lang(hi),:lang(ar)) .tg .pathpage :is(.pcardtitle,.pcardsub,.pgdesc,.pglabel,.pcont-t){line-height:1.65}
@@ -4621,7 +4604,7 @@ html[dir="rtl"] .tg .pathpage .pcont-go{transform:scaleX(-1)}
 .tg .hdr .gpbar-hdrp{position:relative}
 .tg .hdr .gpbar-hdrp .gpbar::after{content:"";position:absolute;inset:-3px 0}
 @media (prefers-reduced-motion:reduce){
-.tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial,.pcardgo),.tg .pathpage .pgmeter-bar i{transition:none}
+.tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial),.tg .pathpage .pgmeter-bar i{transition:none}
 .tg .pathpage :is(.pcard,.pcont,.pgmentor,.ghero-try,.ghero-trial):is(:hover,:active){transform:none}
 }
 /* PW2-END */

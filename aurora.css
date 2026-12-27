@@ -63,7 +63,7 @@ html:root[data-theme=dark],html:root[data-theme=dark] .tg {
 }
 #root .tg :is(.pcardtitle,.songcard-nm,.v12title,.songhtitle,.profname,.dashcard-v,.practicestats,.practicehdr,.pgrouphdr) {color:var(--text)}
 #root .tg :is(.pcardsub,.songcard-meta,.v12sub,.dashcard-d,.practicetip:not(.mem),.pr-sub) {color:var(--muted)}
-#root .tg :is(.pcardlevel,.songcard-go,.pcardgo,.plbl,.pathbadge,.songcard-ic,.tdico,.dh-streaknum,.pcont-k) {color:var(--clay-ink)}
+#root .tg :is(.pcardlevel,.songcard-go,.plbl,.pathbadge,.songcard-ic,.tdico,.dh-streaknum,.pcont-k) {color:var(--clay-ink)}
 #root .tg :is(.setcard,.flagmenu,.permprimer-card,.atpopup-card) {border-radius:22px;box-shadow:var(--sh3)}
 #root .tg :is(.practicebtn,.songbtn:not(.ghost),.practicerestart,button.tdgo,.dailyrec-go,.permprimer-btn,.cert-dl-btn,.atpopup-ok):not(:disabled) {
   background:var(--clay-btn);border-color:var(--clay-ln);color:white;border-radius:16px;box-shadow:var(--sh1)
@@ -155,11 +155,6 @@ html:root[data-theme=dark] {--rooms:url("./home-art/rooms-night.webp")}
 #root .tg .songcard .songcard-nm {font-size:clamp(14px,1.35vw,18px)}
 #root .tg .songcard-meta {font-size:12px;color:var(--muted)}
 #root .tg .pathpage .pcard {border-radius:21px}
-#root .tg .pathpage .pcard .pcardgo {border-radius:14px}
-#root .tg .pathpage .pcard[aria-current=step] .pcardgo {
-  color:white;background:var(--clay-btn);padding:7px 10px;box-shadow:var(--sh1)
-}
-#root .tg .pathpage .pcard[aria-current=step] .pcardgo-tx {color:inherit}
 #root .tg .tdstep {border-inline-start:3px solid var(--clay-ln)}
 #root .tg .tdstep.done {border-inline-start-color:var(--clay)}
 #root .tg .profhero .profava {background:var(--clay-btn);color:white}
