@@ -63,33 +63,20 @@ const mv = G.missionView(g, 0);
 check("missionView complete", !!mv.ch && typeof mv.prog === "number" && mv.secLeft >= 0);
 for (const lang of ["th", "en", "zh"]) check("praise text " + lang, G.missionSolvedPraise(lang).length > 3);
 
-// ── wiring guard (regression: "โค้ชท่ามือกดเข้าไปดูไม่ได้") — every game prop
-// the PianoApp render passes to CameraCoachOverlay must actually be destructured
-// from useCameraCoach in App.tsx, or the camera dies with a ReferenceError the
-// moment camOpen becomes true (no typecheck in this repo — this is the guard).
+// Check the actual hook spread. Referencing individual, out-of-scope game
+// variables in JSX used to crash the overlay on first open. The jsdom smoke
+// checks that the real hook produces all three props at runtime.
 {
   const app = fs.readFileSync(path.join(root, "App.tsx"), "utf8");
-  const hookLine = app.split("\n").find(l => l.includes("} = useCameraCoach("));
-  check("hook destructure exists in App.tsx", !!hookLine);
-  for (const n of ["camGame", "camPraise", "camMission"]) {
-    // \s*[,}] — tolerate both ", camGame" and ", camGame }" before the closing brace
-    check("App.tsx destructures " + n + " from useCameraCoach", !!hookLine && new RegExp("[,{\\s]" + n + "\\s*[,}]").test(hookLine));
-  }
-  // AND: every JSX prop the render passes must exist in PianoApp scope (the
-  // exact ReferenceError class that killed the camera button) — verified by
-  // asking the transpiled bundle to carry the destructured keys through.
-  {
-    const renderLine2 = app.split("\n").find(l => l.includes("<CameraCoachOverlay"));
-    for (const n of ["camGame", "camPraise", "camMission"]) {
-      const passed = new RegExp(n + "=\\{" + n + "\\}").test(renderLine2 || "");
-      check("render passes " + n + "={...} and hook provides it", passed && !!hookLine && new RegExp("[,{\\s]" + n + "\\s*[,}]").test(hookLine));
-    }
-  }
-  const renderLine = app.split("\n").find(l => l.includes("<CameraCoachOverlay"));
-  check("render passes camGame/camPraise/camMission", !!renderLine && renderLine.includes("camGame={camGame}") && renderLine.includes("camPraise={camPraise}") && renderLine.includes("camMission={camMission}"));
+  const render = app.match(/<CameraCoachOverlay\b[^>]+\/>/)?.[0] || "";
+  check("PianoApp binds the camera hook", /const\s+cameraCoach\s*=\s*useCameraCoach\(/.test(app));
+  check("overlay receives that hook", /\{\s*\.\.\.cameraCoach\s*\}/.test(render));
   const overlay = fs.readFileSync(path.join(root, "CameraCoachOverlay.tsx"), "utf8");
-  const sig = overlay.split("\n").find(l => l.includes("export function CameraCoachOverlay"));
-  for (const n of ["camGame", "camPraise", "camMission"]) check("overlay accepts " + n, !!sig && sig.includes(n + " ="));
+  const sig = overlay.match(/export function CameraCoachOverlay\(\{([\s\S]*?)\}\)/)?.[1] || "";
+  for (const name of ["camGame", "camPraise", "camMission"]) {
+    check("no separate JSX override of " + name, !new RegExp("\\b" + name + "\\s*=").test(render));
+    check("overlay accepts " + name, new RegExp("\\b" + name + "\\b").test(sig));
+  }
 }
 
 fs.rmSync(out, { recursive: true, force: true });

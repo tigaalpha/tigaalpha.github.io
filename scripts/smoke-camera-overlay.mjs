@@ -10,13 +10,13 @@
    Complements scripts/verify-camera-open.mjs, which proves openCamera()
    runs its full body on the real transpiled hook. */
 import { build } from "esbuild";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import assert from "node:assert";
 
-const OUT = "node_modules/.verify-cam";
-const ROOT = process.cwd().replace(/\\/g, "/");
+const OUT = "node_modules/.verify-camera-overlay";
+mkdirSync(OUT, { recursive: true });
 
 /* ── real DOM via jsdom, installed BEFORE any bundle executes ── */
 import { JSDOM } from "jsdom";
@@ -96,6 +96,9 @@ root.render(React.createElement(Harness, { hookRef }));
 await flush();
 const h = hookRef.current.h;
 assert.ok(h, "hook never captured");
+assert.ok(h.camGame && Number.isFinite(h.camGame.score), "hook provides game state");
+assert.equal(typeof h.camPraise, "string", "hook provides praise");
+assert.ok(h.camMission?.ch, "hook provides mission");
 const text = () => container.textContent || "";
 let calls = 0;
 Object.defineProperty(globalThis.navigator, "mediaDevices", { configurable: true, value: {
