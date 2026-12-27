@@ -287,7 +287,6 @@ export const EARN = {
   studio: 12,       // a Studio drill finished
   video: 25,        // a video lesson actually watched, once per video
   chat: 4,          // one real question to TIGA
-  game: 15,         // opening a Music Game, once per game per day
 };
 /* A YouTube iframe gives us no playback progress, so "watched" has to be
    inferred: a video pays only after it has been the video on screen, in a
@@ -296,28 +295,6 @@ export const VIDEO_WATCH_MS = 60000;
 /* Daily ceilings on the things you could otherwise repeat forever. Chapters
    are finite and only pay on a first read, so they need no cap. */
 export const EARN_CAP = { chat: 12, studio: 30, video: 20, partial: 12 };
-
-/* Music Games are links out to somebody else's game, so there is no score to
-   pay on — the only honest signal we have is that you opened one. Each game
-   therefore pays once a day: worth trying all of them, worth nothing to tap
-   the same card twenty times. */
-export function gamesPaidToday() {
-  try {
-    const v = JSON.parse(localStorage.getItem("tg_game_day") || "{}");
-    return v.d === new Date().toDateString() && Array.isArray(v.ids) ? new Set(v.ids) : new Set();
-  } catch (e) { return new Set(); }
-}
-export function takeGameEarn(id) {
-  try {
-    const today = new Date().toDateString();
-    let v = JSON.parse(localStorage.getItem("tg_game_day") || "{}");
-    if (v.d !== today || !Array.isArray(v.ids)) v = { d: today, ids: [] };
-    if (v.ids.includes(String(id))) return false;
-    v.ids.push(String(id));
-    localStorage.setItem("tg_game_day", JSON.stringify(v));
-    return true;
-  } catch (e) { return false; }
-}
 
 /* Videos pay once each, like chapters — rewatching is free and always will be. */
 export function videoPaidSet() {
@@ -1000,7 +977,7 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
         </Fragment>
       ) : (
         <button className="pcard pcard-play" id={"pcard-" + pc.id} style={{ "--ac": pc.color }}
-          onClick={() => pc.id==="play-songs"?launch(PATHWAY.find(s=>s.id==="scale"),"song"):onPlayAlong && onPlayAlong(pc.cat, pc.id)}>
+          onClick={() => onPlayAlong?.(pc.cat, pc.id)}>
           <span className="pcardglow" aria-hidden="true" />
           <span className="pcardlevel">{String(cardNo[pc.id] || 0).padStart(2, "0")}</span>
           {doorLabel}<Gem n={doorIcons[pc.id]??5}/>
@@ -10257,367 +10234,6 @@ function AdminEvent({ lang }) {
 }
 
 /* ── Admin chat (free-form AI + web search + image/link learning) ── */
-/* ── Admin: manage Music Games list (stored in app_settings key "music_games") ── */
-function AdminGames({ lang }) {
-  const T = (th, en, zh) => pickT(lang, th, en, zh);
-  const [games, setGames] = useState<any[] | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  const [editId, setEditId] = useState<number | null>(null);
-
-  // Add-form state
-  const [aTitle, setATitle] = useState("");
-  const [aDesc, setADesc] = useState("");
-  const [aLink, setALink] = useState("");
-  const [aCover, setACover] = useState("");       // data URL or https URL
-  const [aImgBusy, setAImgBusy] = useState(false);
-  const [showAddForm, setShowAddForm] = useState(false);
-  const aFileRef = useRef<HTMLInputElement>(null);
-
-  // Edit-form state
-  const [eTitle, setETitle] = useState("");
-  const [eDesc, setEDesc] = useState("");
-  const [eLink, setELink] = useState("");
-  const [eCover, setECover] = useState("");
-  const [eImgBusy, setEImgBusy] = useState(false);
-  const eFileRef = useRef<HTMLInputElement>(null);
-
-  const load = useCallback(() => {
-    setGames(null);
-    sb.from("app_settings").select("value").eq("key", "music_games").maybeSingle()
-      .then(({ data }) => setGames(data && data.value ? data.value : []), () => setGames([]));
-  }, []);
-  useEffect(() => { load(); }, [load]);
-
-  // Compress image file → JPEG data URL (max 600px wide, quality 0.78)
-  function compressImg(file: File): Promise<string> {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = ev => {
-        const img = new Image();
-        img.onload = () => {
-          const MAX = 600;
-          let w = img.width, h = img.height;
-          if (w > MAX) { h = Math.round(h * MAX / w); w = MAX; }
-          const c = document.createElement("canvas");
-          c.width = w; c.height = h;
-          c.getContext("2d")!.drawImage(img, 0, 0, w, h);
-          resolve(c.toDataURL("image/jpeg", 0.78));
-        };
-        img.onerror = reject;
-        img.src = ev.target!.result as string;
-      };
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  async function handleImgPick(file: File, setter: (v: string) => void, setBusy: (v: boolean) => void) {
-    if (!file.type.startsWith("image/")) return;
-    setBusy(true);
-    try { setter(await compressImg(file)); } catch (_) {}
-    setBusy(false);
-  }
-
-  async function saveList(next: any[]) {
-    const { error } = await sb.rpc("admin_set_app_setting", { p_key: "music_games", p_value: next });
-    if (!error) { setGames(next); return true; }
-    return false;
-  }
-
-  async function addGame() {
-    if (!aTitle.trim()) { setErr("notitle"); return; }
-    if (!aLink.trim() || !aLink.startsWith("http")) { setErr("badlink"); return; }
-    setErr(""); setBusy(true);
-    const cur = games || [];
-    const next = [...cur, { id: Date.now(), title: aTitle.trim(), desc: aDesc.trim(), link: aLink.trim(), cover: aCover }];
-    const ok = await saveList(next);
-    setBusy(false);
-    if (ok) { setATitle(""); setADesc(""); setALink(""); setACover(""); setShowAddForm(false); try { playUi("levelup"); } catch(_) {} }
-    else setErr("fail");
-  }
-
-  async function saveEdit(id: number) {
-    if (!eTitle.trim()) return;
-    if (!eLink.trim() || !eLink.startsWith("http")) { setErr("elink"); return; }
-    setBusy(true);
-    const next = (games || []).map((g: any) => g.id === id ? { ...g, title: eTitle.trim(), desc: eDesc.trim(), link: eLink.trim(), cover: eCover } : g);
-    const ok = await saveList(next);
-    setBusy(false);
-    if (ok) { setEditId(null); setErr(""); }
-    else setErr("fail");
-  }
-
-  function startEdit(g: any) {
-    setEditId(g.id); setETitle(g.title); setEDesc(g.desc || ""); setELink(g.link); setECover(g.cover || ""); setErr("");
-  }
-
-  async function delGame(id: number) {
-    if (!confirm(T("ลบเกมนี้?", "Delete this game?", "删除此游戏？"))) return;
-    const next = (games || []).filter((g: any) => g.id !== id);
-    await saveList(next);
-    if (editId === id) setEditId(null);
-  }
-
-  async function moveGame(idx: number, dir: -1 | 1) {
-    const arr = [...(games || [])];
-    const swapIdx = idx + dir;
-    if (swapIdx < 0 || swapIdx >= arr.length) return;
-    [arr[idx], arr[swapIdx]] = [arr[swapIdx], arr[idx]];
-    await saveList(arr);
-  }
-
-  const list = games || [];
-  const inputStyle: any = { width: "100%", boxSizing: "border-box", padding: "9px 12px", borderRadius: 10, border: "1.5px solid var(--bd6)", background: "var(--input)", color: "var(--fg)", fontSize: 13, marginBottom: 8, outline: "none" };
-  const errMsg = (key: string, msg: string) => err === key && <div style={{ color: "#ff5252", fontSize: 12, marginBottom: 6 }}>{msg}</div>;
-
-  // Shared cover-picker UI (used in both add and edit forms)
-  function CoverPicker({ cover, setCover, fileRef, imgBusy, setImgBusy }: any) {
-    return (
-      <div style={{ gridColumn: "1/-1" }}>
-        <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 6 }}>{T("รูปหน้าปก", "Cover Image", "封面图片")}</div>
-        {/* Upload zone */}
-        <div
-          onClick={() => fileRef.current?.click()}
-          onDragOver={e => e.preventDefault()}
-          onDrop={e => { e.preventDefault(); const f = e.dataTransfer.files[0]; if (f) handleImgPick(f, setCover, setImgBusy); }}
-          style={{ border: "2px dashed var(--bd6)", borderRadius: 12, padding: cover ? "10px" : "20px 10px", textAlign: "center", cursor: "pointer", background: "var(--bg2)", marginBottom: 8, transition: "border-color .2s" }}>
-          {imgBusy ? (
-            <div style={{ color: "var(--muted)", fontSize: 13 }}>⏳ {T("กำลังประมวลผล…", "Processing…", "处理中…")}</div>
-          ) : cover ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <img src={cover} alt="" style={{ width: 72, height: 54, objectFit: "cover", borderRadius: 8, flexShrink: 0 }} />
-              <div style={{ textAlign: "left" }}>
-                <div style={{ fontSize: 12, fontWeight: 600 }}>{T("รูปที่เลือก", "Image selected", "已选择图片")} ✅</div>
-                <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 2 }}>{T("คลิกเพื่อเปลี่ยนรูป", "Click to change", "点击更换")}</div>
-              </div>
-            </div>
-          ) : (
-            <div>
-              <div style={{ fontSize: 28, marginBottom: 6 }}>📷</div>
-              <div style={{ fontSize: 13, fontWeight: 600 }}>{T("คลิกหรือลากรูปมาวางที่นี่", "Click or drag image here", "点击或拖拽图片到这里")}</div>
-              <div style={{ fontSize: 11, color: "var(--muted)", marginTop: 4 }}>{T("รองรับ JPG, PNG, WebP · ย่อขนาดอัตโนมัติ", "JPG, PNG, WebP — auto-compressed", "支持 JPG/PNG/WebP · 自动压缩")}</div>
-            </div>
-          )}
-        </div>
-        <input ref={fileRef} type="file" accept="image/*" style={{ display: "none" }}
-          onChange={e => { const f = e.target.files?.[0]; if (f) handleImgPick(f, setCover, setImgBusy); e.target.value = ""; }} />
-        {/* OR: paste URL */}
-        <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
-          <div style={{ flex: 1, height: 1, background: "var(--bd6)" }} />
-          <div style={{ fontSize: 11, color: "var(--muted)" }}>{T("หรือวาง URL", "or paste URL", "或粘贴网址")}</div>
-          <div style={{ flex: 1, height: 1, background: "var(--bd6)" }} />
-        </div>
-        <input style={{ ...inputStyle, marginBottom: 0 }}
-          value={cover.startsWith("data:") ? "" : cover}
-          onChange={e => setCover(e.target.value)}
-          placeholder="https://example.com/cover.jpg" />
-        {cover && (
-          <button onClick={() => setCover("")} style={{ background: "none", border: "none", color: "#ff5252", fontSize: 11, cursor: "pointer", marginTop: 4, padding: 0 }}>
-            ✕ {T("ลบรูปออก", "Remove image", "删除图片")}
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  return (
-    <div className="admstu">
-      <div style={{ padding: "0 4px 24px" }}>
-      {/* Header + Add button */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
-        <div>
-          <div style={{ fontWeight: 700, fontSize: 16 }}>🎮 {T("จัดการเกมดนตรี", "Manage Music Games", "管理音乐游戏")}</div>
-          <div style={{ color: "var(--muted)", fontSize: 12, marginTop: 2 }}>{list.length} {T("เกมทั้งหมด", "games total", "个游戏")}</div>
-        </div>
-        <button className="songbtn go" style={{ padding: "9px 18px", fontSize: 13 }} onClick={() => { setShowAddForm(f => !f); setErr(""); }}>
-          {showAddForm ? "✕ " + T("ยกเลิก", "Cancel", "取消") : "➕ " + T("เพิ่มเกมใหม่", "Add Game", "添加游戏")}
-        </button>
-      </div>
-
-      {/* Add-form panel */}
-      {showAddForm && (
-        <div style={{ background: "var(--card)", borderRadius: 16, border: "1.5px solid var(--bd6)", padding: "18px 16px", marginBottom: 18 }}>
-          <div style={{ fontWeight: 600, fontSize: 14, marginBottom: 14 }}>➕ {T("เพิ่มเกมใหม่", "New Game", "添加新游戏")}</div>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 14px" }}>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("ชื่อเกม *", "Game Name *", "游戏名称 *")}</div>
-              <input style={inputStyle} value={aTitle} onChange={e => setATitle(e.target.value)} placeholder={T("เช่น Piano Tiles 2", "e.g. Piano Tiles 2", "例如 Piano Tiles 2")} />
-              {errMsg("notitle", T("ใส่ชื่อเกมก่อน", "Game name required", "请填写游戏名称"))}
-            </div>
-            <div>
-              <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("ลิงก์ URL *", "Game URL *", "游戏链接 *")}</div>
-              <input style={inputStyle} value={aLink} onChange={e => setALink(e.target.value)} placeholder="https://..." />
-              {errMsg("badlink", T("URL ต้องขึ้นต้นด้วย https://", "URL must start with https://", "URL必须以https://"))}
-            </div>
-            <div style={{ gridColumn: "1/-1" }}>
-              <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("คำอธิบาย", "Description", "描述")}</div>
-              <input style={inputStyle} value={aDesc} onChange={e => setADesc(e.target.value)} placeholder={T("อธิบายเกมสั้นๆ", "Short description", "简短描述")} />
-            </div>
-            <CoverPicker cover={aCover} setCover={setACover} fileRef={aFileRef} imgBusy={aImgBusy} setImgBusy={setAImgBusy} />
-          </div>
-          {errMsg("fail", T("บันทึกไม่สำเร็จ ลองใหม่", "Save failed. Try again.", "保存失败，请重试"))}
-          <button className="songbtn go" style={{ width: "100%", marginTop: 14 }} disabled={busy || aImgBusy} onClick={addGame}>
-            {busy ? "⏳" : "✅ " + T("บันทึกเกม", "Save Game", "保存游戏")}
-          </button>
-        </div>
-      )}
-
-      {/* Game list */}
-      {games === null ? (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--muted)" }}>⏳</div>
-      ) : !list.length ? (
-        <div style={{ textAlign: "center", padding: 40, color: "var(--muted)", fontSize: 14, background: "var(--card)", borderRadius: 16, border: "1.5px dashed var(--bd6)" }}>
-          🎮 {T("ยังไม่มีเกม กด \"เพิ่มเกมใหม่\" เพื่อเริ่ม", "No games yet — click \"Add Game\" to start", "还没有游戏 — 点击\"添加游戏\"开始")}
-        </div>
-      ) : (
-        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-          {list.map((g: any, idx: number) => (
-            <div key={g.id} style={{ background: "var(--card)", borderRadius: 16, border: editId === g.id ? "2px solid var(--acc)" : "1.5px solid var(--bd6)", overflow: "hidden" }}>
-              {/* Row header */}
-              <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "12px 14px" }}>
-                {/* Order controls */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 2, flexShrink: 0 }}>
-                  <button onClick={() => moveGame(idx, -1)} disabled={idx === 0} style={{ background: "none", border: "none", cursor: idx === 0 ? "default" : "pointer", fontSize: 14, opacity: idx === 0 ? 0.25 : 0.7, padding: "0 4px", lineHeight: 1 }}>▲</button>
-                  <button onClick={() => moveGame(idx, 1)} disabled={idx === list.length - 1} style={{ background: "none", border: "none", cursor: idx === list.length - 1 ? "default" : "pointer", fontSize: 14, opacity: idx === list.length - 1 ? 0.25 : 0.7, padding: "0 4px", lineHeight: 1 }}>▼</button>
-                </div>
-                {/* Cover thumbnail */}
-                {g.cover ? (
-                  <img src={g.cover} alt="" style={{ width: 60, height: 45, borderRadius: 10, objectFit: "cover", flexShrink: 0 }} />
-                ) : (
-                  <div style={{ width: 60, height: 45, borderRadius: 10, background: "linear-gradient(135deg,#d97757,#f5a623)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 22, flexShrink: 0 }}>🎮</div>
-                )}
-                {/* Info */}
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 14, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.title}</div>
-                  {g.desc && <div style={{ fontSize: 12, color: "var(--muted)", marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{g.desc}</div>}
-                  <a href={g.link} target="_blank" rel="noopener noreferrer" style={{ fontSize: 11, color: "var(--acc)", wordBreak: "break-all", display: "block", marginTop: 2, textDecoration: "none" }} onClick={e => e.stopPropagation()}>🔗 {g.link.replace(/^https?:\/\//, "").slice(0, 38)}{g.link.length > 48 ? "…" : ""}</a>
-                </div>
-                {/* Action buttons */}
-                <div style={{ display: "flex", flexDirection: "column", gap: 6, flexShrink: 0 }}>
-                  <button className="songbtn ghost" style={{ padding: "5px 12px", fontSize: 12 }}
-                    onClick={() => editId === g.id ? setEditId(null) : startEdit(g)}>
-                    {editId === g.id ? "✕" : "✏️ " + T("แก้ไข", "Edit", "编辑")}
-                  </button>
-                  <button className="songbtn ghost" style={{ padding: "5px 12px", fontSize: 12, color: "#ff5252" }}
-                    onClick={() => delGame(g.id)}>
-                    🗑 {T("ลบ", "Delete", "删除")}
-                  </button>
-                </div>
-              </div>
-
-              {/* Inline edit form */}
-              {editId === g.id && (
-                <div style={{ borderTop: "1.5px solid var(--bd6)", padding: "14px 16px", background: "var(--bg2)" }}>
-                  <div style={{ fontWeight: 600, fontSize: 13, marginBottom: 12 }}>✏️ {T("แก้ไขข้อมูลเกม", "Edit Game Details", "编辑游戏信息")}</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 14px" }}>
-                    <div>
-                      <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("ชื่อเกม *", "Game Name *", "游戏名称 *")}</div>
-                      <input style={inputStyle} value={eTitle} onChange={e => setETitle(e.target.value)} />
-                    </div>
-                    <div>
-                      <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("ลิงก์ URL *", "Game URL *", "游戏链接 *")}</div>
-                      <input style={inputStyle} value={eLink} onChange={e => setELink(e.target.value)} />
-                      {errMsg("elink", T("URL ต้องขึ้นต้นด้วย https://", "URL must start with https://", "URL必须以https://"))}
-                    </div>
-                    <div style={{ gridColumn: "1/-1" }}>
-                      <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>{T("คำอธิบาย", "Description", "描述")}</div>
-                      <input style={inputStyle} value={eDesc} onChange={e => setEDesc(e.target.value)} />
-                    </div>
-                    <CoverPicker cover={eCover} setCover={setECover} fileRef={eFileRef} imgBusy={eImgBusy} setImgBusy={setEImgBusy} />
-                  </div>
-                  {errMsg("fail", T("บันทึกไม่สำเร็จ", "Save failed", "保存失败"))}
-                  <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                    <button className="songbtn go" style={{ flex: 1 }} disabled={busy || eImgBusy} onClick={() => saveEdit(g.id)}>
-                      {busy ? "⏳" : "✅ " + T("บันทึก", "Save Changes", "保存更改")}
-                    </button>
-                    <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => { setEditId(null); setErr(""); }}>
-                      {T("ยกเลิก", "Cancel", "取消")}
-                    </button>
-                  </div>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-      </div>
-    </div>
-  );
-}
-
-/* ── Music Games page — shows game cards loaded from admin-managed list ── */
-const GamesPage = memo(function GamesPage({ lang, earnCoins, gainExp }) {
-  const T = (th, en, zh) => pickT(lang, th, en, zh);
-  const [games, setGames] = useState<any[] | null>(null);
-  const [paid, setPaid] = useState(() => gamesPaidToday());
-  const payFor = (id) => {
-    if (!takeGameEarn(id)) return;
-    if (earnCoins) earnCoins(EARN.game);
-    if (gainExp) gainExp(6, { quest: true });
-    try { playUi("reward"); } catch (e) {}
-    setPaid(gamesPaidToday());
-  };
-
-  useEffect(() => {
-    sb.from("app_settings").select("value").eq("key", "music_games").maybeSingle()
-      .then(({ data }) => setGames(data && data.value ? data.value : []), () => setGames([]));
-  }, []);
-
-  return (
-    <div className="profpage">
-      <div className="profhdr">
-        <div className="profavwrap">
-          <div style={{ fontSize: 36 }}>🎮</div>
-        </div>
-        <div className="profname">{pickT(lang, "เกมดนตรี", "Music Games", "音乐游戏")}</div>
-        <div className="profxp-lbl" style={{ color: "var(--muted)", fontSize: 13 }}>
-          {T(`เกมดนตรีจากทั่วโลก — เล่นเกมไหนก็ได้ 🪙 +${EARN.game} (เกมละครั้งต่อวัน)`,
-              `Music games from around the world — every game pays 🪙 +${EARN.game}, once each per day`,
-              `来自世界各地的音乐游戏 — 每款游戏 🪙 +${EARN.game}，每天各一次`)}
-        </div>
-      </div>
-      <div style={{ padding: "0 14px 24px" }}>
-        {games === null ? (
-          <div style={{ textAlign: "center", padding: 40, color: "var(--muted)" }}>⏳</div>
-        ) : games.length === 0 ? (
-          <div style={{ textAlign: "center", padding: 40, color: "var(--muted)", fontSize: 14 }}>
-            {T("ยังไม่มีเกม — แอดมินกำลังเพิ่มเกมใหม่เร็วๆ นี้!", "No games yet — admin is adding games soon!", "暂无游戏 — 管理员即将添加新游戏！")}
-          </div>
-        ) : (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill,minmax(160px,1fr))", gap: 14, marginTop: 12 }}>
-            {games.map((g: any) => (
-              <a key={g.id} href={g.link} target="_blank" rel="noopener noreferrer"
-                style={{ textDecoration: "none", display: "flex", flexDirection: "column", background: "var(--card)", borderRadius: 16, overflow: "hidden", border: "1px solid var(--bd6)", transition: "transform .15s", boxShadow: "0 2px 12px rgba(0,0,0,.12)" }}
-                onClick={() => { try { playUi("click"); } catch(_) {} payFor(g.id); }}>
-                {g.cover ? (
-                  <img src={g.cover} alt={g.title} style={{ width: "100%", height: 110, objectFit: "cover" }} />
-                ) : (
-                  <div style={{ width: "100%", height: 110, background: "linear-gradient(135deg,#d97757,#f5a623)", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 44 }}>🎮</div>
-                )}
-                <div style={{ padding: "10px 12px 14px" }}>
-                  <div style={{ fontWeight: 700, fontSize: 14, color: "var(--text)", marginBottom: 4 }}>{g.title}</div>
-                  {g.desc && <div style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.4 }}>{g.desc}</div>}
-                  <div style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
-                    <span style={{ display: "inline-block", background: "#d97757", color: "#fff", borderRadius: 8, padding: "4px 10px", fontSize: 12, fontWeight: 700 }}>
-                      ▶ {T("เล่น", "Play", "开始游戏")}
-                    </span>
-                    <span style={{ fontSize: 11, fontWeight: 700, color: paid.has(String(g.id)) ? "var(--muted)" : "#c8891f" }}>
-                      {paid.has(String(g.id))
-                        ? T("รับแล้ววันนี้", "Claimed today", "今日已领")
-                        : `🪙 +${EARN.game}`}
-                    </span>
-                  </div>
-                </div>
-              </a>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-});
-
 function AdminPage({ lang, onExit, adminTier }) {
   const tier = adminTier || 0;
   const lc = L[lang];
@@ -10787,7 +10403,6 @@ function AdminPage({ lang, onExit, adminTier }) {
         : adminTab === "broadcast" && tier >= 3 ? <AdminBroadcast lang={lang} />
         : adminTab === "weeklyreport" && tier >= 3 ? <AdminWeeklyReport lang={lang} />
         : adminTab === "event" && tier >= 3 ? <AdminEvent lang={lang} />
-        : adminTab === "games" && tier >= 3 ? <AdminGames lang={lang} />
         : adminTab === "blog" && tier >= 3 ? <Suspense fallback={<LazyBits tall />}><AdminBlog lang={lang} /></Suspense>
         : adminTab === "aimodel" && tier >= 3 ? <AdminAIModels lang={lang} />
         : adminTab === "jev" && tier >= 3 ? <AdminJevTasks lang={lang} />
@@ -11769,6 +11384,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       if (window.location.hash === "#pathway") return "pathway";
       const saved = sessionStorage.getItem("tiga_page");
       const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming;
+      if (nav?.type === "reload" && saved === "gamepage") return "games";
       if (nav?.type === "reload" && saved && !["academy","home","myclass","pathway","pvp"].includes(saved)) return saved;
     } catch {}
     return "pathway";
@@ -13991,8 +13607,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     askDirect(q);
   }
 
-  const inRoom = ["games","pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","gamepage","school"].includes(page);
-  const gamesLocked = !premium && !profile?.is_admin;
+  const inRoom = ["games","pathway","today","studio","myclass","eargym","reading","report","insights","profile","challenging","coach","blog","school"].includes(page);
   function roomGo(target) {
     if (target === "pvp") {
       arenaReturnPage.current = page;
@@ -14294,7 +13909,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── PAGE: MUSIC GAMES ─── */}
       {page === "blog" && <Suspense fallback={<LazyBits tall />}><BlogPage lang={lang} /></Suspense>}
-      {page === "gamepage" && <GamesPage lang={lang} earnCoins={earnCoins} gainExp={gainExp} />}
       {page === "storage" && (
         <StoragePage lang={lang} coins={coins} owned={owned} charModel={charModel}
           cats={[
@@ -14321,11 +13935,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           the arena so the page never owns a network call of its own: it is
           handed data and two callbacks, exactly like every other page. */}
       {page === "games" && (
-        <GamesLibrary level={levelInfo((profile && profile.exp)||0).level}
-          onSongs={cat=>{setSongsCat(cat);setSongsFromPath(false);setStudioView("songs");setPage("studio")}}
-          position={gamesPosition} guestStart={guestStart} lang={lang} owner={uid||"guest"} topics={labTopics(lang)}
-          onArena={mode=>{setArenaMode(mode);arenaReturnPage.current="games";setPage("pvp");}}
-          onLesson={id=>{setPathTarget(id);setPage("pathway");}} />
+        <GamesLibrary lang={lang} position={gamesPosition}
+          onArena={mode=>{setArenaMode(mode);arenaReturnPage.current="games";setPage("pvp");}} />
       )}
       {page === "pvp" && (
         <PvpArenaMount initialMode={arenaMode} onLanguage={setLang} learner={uid || "guest"} lang={lang} charModel={charModel} adminTier={(profile && profile.admin_tier) || (profile && profile.is_admin ? 3 : 0)}
@@ -14419,7 +14030,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           { p: "studio", sv: "songs", ic: "🎵", c: "#d97757", t: lc.studioPlayAlong },
           { p: "studio", sv: "menu", ic: "▶", c: "#d97757", t: lc.navStudio },
           { p: "videos", ic: "🎬", c: "#d97757", t: lc.navVideos },
-          { p: "gamepage", ic: "🎮", c: "#d97757", t: lang === "th" ? "เกมดนตรี" : lang === "zh" ? "音乐游戏" : xl(lang, "Music Games"), locked: gamesLocked },
           { p: "blog", ic: "📝", c: "#d97757", t: lang === "th" ? "บล็อก" : lang === "zh" ? "博客" : xl(lang, "Blog") },
           // no pet entry here on purpose — the pet lab is reached from the pod
           // beside the avatar on the profile, where the character lives

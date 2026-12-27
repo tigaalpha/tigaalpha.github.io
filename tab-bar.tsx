@@ -33,7 +33,7 @@ export const TABS = [
 const FAMILY = {
   myclass: "myclass",
   pathway: "learn",
-  studio: "practice", reading: "practice", eargym: "practice", today: "practice", challenging: "practice", gamepage: "practice",
+  studio: "practice", reading: "practice", eargym: "practice", today: "practice", challenging: "practice",
   sensei: "teacher", coach: "teacher",
   pvp: "arena",
   profile: "me", report: "me", insights: "me", storage: "me", pet: "me",

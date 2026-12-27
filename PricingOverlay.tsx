@@ -90,7 +90,7 @@ export function PricingOverlay({ plan: rawPlan, profile, billCycle, setBillCycle
                           {b2bPriceBlk("plus")}
                         </div>
                         {b2bYearNote("plus")}
-                        <ul className="prfeat"><li>{lc.prMax2}</li><li>{lc.prMax4}</li><li>{lc.prMax7}</li></ul>
+                        <ul className="prfeat"><li>{lc.prMax2}</li><li>{lc.prMax4}</li></ul>
                         <div style={{ fontSize: 10, color: "var(--clay-ink)", fontFamily: "var(--f-app, sans-serif)", letterSpacing: 1, margin: "10px 0 4px" }}>{lc.prB2bPerksLabel}</div>
                         <ul className="prfeat"><li>{lc.prB2bPerk1}</li><li>{lc.prB2bPerk2}</li><li>{lc.prB2bPerk4}</li></ul>
                         <button className="songbtn go" onClick={() => { setPricingOpen(false); setSchoolCheckout({ tier: "plus" }); }}>{lc.prB2bCta}</button>
@@ -147,7 +147,6 @@ export function PricingOverlay({ plan: rawPlan, profile, billCycle, setBillCycle
                         <li>{lc.prMax4}</li>
                         <li>{lc.prMax5}</li>
                         <li>{lc.prMax6}</li>
-                        <li>{lc.prMax7}</li>
                         <li>{lc.prF5}</li>
                       </ul>
                       {plan === "premium"
