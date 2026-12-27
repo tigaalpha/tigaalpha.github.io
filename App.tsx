@@ -1,3 +1,4 @@
+import "./neon-shop.css";
 import { raidFrames, raidNames } from "./raid-shell";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
 import { readRef, clearRef } from "./local-identity";
@@ -14431,7 +14432,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             <div className="setcard shop-full" onClick={e => e.stopPropagation()}>
               {/* ── Header: coins / gems ── */}
               <div className="sethdr shop-hdr">
-                <span className="shop-hdr-t">🛍️ {lc.shopTitle}</span>
+                <span className="shop-hdr-t"><i aria-hidden="true" />{lc.shopTitle}</span>
                 <span className="coinpill">🪙 {coins}</span>
                 <span className="coinpill gempill">💎 {gems}</span>
                 <button className="cbtn" onClick={() => { setShopOpen(false); setShopSubTab(null); }}>{lc.close}</button>
