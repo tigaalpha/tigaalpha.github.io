@@ -158,3 +158,13 @@
 @media(max-width:370px),(orientation:landscape){
   .rl-status .arena-quest em{display:none}
 }
+
+/* Layer the skyline behind effects, characters and combat controls. */
+.pvpstage.x3s > .raid-city{
+  position:absolute;inset:0;pointer-events:none;z-index:0;
+  background:linear-gradient(#03071980,transparent 54%,#03071930),url("./assets/neon-stage.webp") center/100% 100% no-repeat;
+  opacity:.82
+}
+.pvpstage.x3s.g3 > .raid-city{opacity:.62;mask-image:linear-gradient(#000 58%,#0003 89%)}
+.pvpstage.x3s .pvpfighter.me .ca{filter:drop-shadow(0 0 5px #17eaff88)}
+.pvpstage.x3s .pvpfighter.op .ca{filter:drop-shadow(0 0 5px #ff128788)}

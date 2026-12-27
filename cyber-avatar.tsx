@@ -1,3 +1,4 @@
+import { RaidHelm, RaidBack, RaidKeys, raidFrames } from "./raid-shell";
 /* ── cyber-avatar.tsx ──
    The character, drawn from specific references rather than invented, and
    drawn as a TURNTABLE rather than a portrait: every model is built on one
@@ -803,14 +804,14 @@ export const MODEL_BUILD = {
    loadout still recolours what it always recoloured and PvP keeps its
    side-identifying blue and red on top of a machine you can still recognise. */
 export const MODEL_SKIN = {
-  vanguard:  { s: ["#f0f4fb", "#889fc9", "#edf2fb", "#556789", "#2a3856", "#0e1420"], glow: "#7fd7ff", accent: "#4d7cff" },
-  sentinel:  { s: ["#ccd3dc", "#58667d", "#c1cad5", "#3b4658", "#232c3a", "#0f131a"], glow: "#8fe3ff", accent: "#ff8a4d" },
+  vanguard:  { s: ["#f0f4fb", "#889fc9", "#edf2fb", "#556789", "#2a3856", "#0e1420"], glow: "#00edff", accent: "#417bfa" },
+  sentinel:  { s: ["#ccd3dc", "#58667d", "#c1cad5", "#3b4658", "#232c3a", "#0f131a"], glow: "#ff932f", accent: "#ffba49" },
   specter:   { s: ["#c2c3ce", "#4f5172", "#b4b6c4", "#33354c", "#1d1e2c", "#0c0d14"], glow: "#b98cff", accent: "#7fd7ff" },
   nova:      { s: ["#d9f3e7", "#93e8c0", "#c4eeda", "#4ae49d", "#3d8464", "#223f33"], glow: "#9fe8c0", accent: "#7fd7ff" },
   phantom:   { s: ["#eeeaf5", "#9c95c2", "#eae5f4", "#7c7b9e", "#616682", "#373c50"], glow: "#c08bff", accent: "#7c4dff" },
-  reaper:    { s: ["#c6b9c3", "#63374d", "#bbaab6", "#412538", "#251727", "#0f0811"], glow: "#ff4d6a", accent: "#ff2d46" },
+  reaper:    { s: ["#c6b9c3", "#63374d", "#bbaab6", "#412538", "#251727", "#0f0811"], glow: "#ff164a", accent: "#ed1238" },
   ronin:     { s: ["#c18b8b", "#61181a", "#b67071", "#400f12", "#26090c", "#0d0405"], glow: "#ffb15c", accent: "#ff5a3c" },
-  aurora:    { s: ["#fdfafc", "#d2cded", "#fdf9fb", "#b8abd5", "#a18fc2", "#534679"], glow: "#ffc2f0", accent: "#a0e8ff" },
+  aurora:    { s: ["#fdfafc", "#d2cded", "#fdf9fb", "#b8abd5", "#a18fc2", "#534679"], glow: "#ff4fdf", accent: "#9c7fff" },
   pixel:     { s: ["#d8ebf9", "#8ecbfa", "#c2e0f8", "#3baaff", "#336894", "#1f3142"], glow: "#a0e8ff", accent: "#5cc8ff" },
   mochi:     { s: ["#fdeef3", "#ffcbdd", "#fde3ec", "#ff70a1", "#dc608d", "#49182b"], glow: "#ffb8d0", accent: "#ff8fd0" },
   scout:     { s: ["#f5f7fb", "#b3bed1", "#f2f6fa", "#929bab", "#767e8d", "#484f5a"], glow: "#9fe8ff", accent: "#5cc8ff" },
@@ -834,7 +835,7 @@ export const MODEL_SKIN = {
   snowbun:   { s: ["#ebf0f7", "#c5d6ef", "#dfe7f4", "#7ba4e2", "#526b91", "#272e3a"], glow: "#d8f0ff", accent: "#a0e8ff" },
   plushy:    { s: ["#f3ede9", "#e3d1c0", "#ede4dc", "#cea681", "#827164", "#303031"], glow: "#ffe0c0", accent: "#ffb8d0" },
   wraith:    { s: ["#beb7cb", "#463563", "#b0a7c1", "#2f2446", "#1c162e", "#0b0814"], glow: "#a86bff", accent: "#ff4dd0" },
-  magnus:    { s: ["#cbd2dd", "#4f617f", "#c0c9d7", "#354259", "#202939", "#0d121a"], glow: "#6fb6ff", accent: "#ffd23f" },
+  magnus:    { s: ["#cbd2dd", "#4f617f", "#c0c9d7", "#354259", "#202939", "#0d121a"], glow: "#30edff", accent: "#ffbd53" },
   saber:     { s: ["#e3e9f1", "#7a91b0", "#dde4ee", "#50637f", "#2d3d56", "#121b29"], glow: "#ff5a5a", accent: "#7fd7ff" },
   oracle:    { s: ["#faf7f0", "#c6c2ac", "#f9f6ec", "#94968e", "#6b7175", "#3b4249"], glow: "#ffe89a", accent: "#7fd7ff" },
   korax:     { s: ["#b3beb8", "#354d45", "#a2b0a9", "#23332f", "#141e1e", "#080c0d"], glow: "#6fe08a", accent: "#ff8a4d" },
@@ -899,6 +900,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
      caller equips. A caller that equips nothing gets the frame's own
      factory colours rather than the same cyan-and-violet every other
      frame used to fall back to. */
+  const raid = raidFrames.indexOf(v);
   const factory = MODEL_SKIN[v] || MODEL_SKIN.vanguard;
   // Repaint the actual facets, including their reflections, without changing the rig.
   const SK = armorAIn && armorBIn ? { ...factory, glow: glowIn || factory.glow, s: [
@@ -3517,6 +3519,10 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   })();
   const tail = tailArt ? <g transform={rot(PZ.lean + LEAN, 60, 200)}>{fd > 0 ? tailArt : <g transform="translate(120 0) scale(-1 1)">{tailArt}</g>}</g> : null;
   const armLowL = headOnly ? null : (<>
+                {v==="reaper" && <g transform={undefined}>
+                  <path d="M15 173L3 191 -9 277 15 220Z" fill="#aa0033" stroke="#ff2456" strokeWidth="3"/>
+                  <path d="M7 197L-6 265 9 217Z" fill="#fff0f5"/>
+                </g>}
                 <ellipse cx="21" cy="194" rx="15" ry="38" fill={`url(#${id}-ao)`} opacity=".9" />
                 {plate("M10 160 L30 163 L28 218 L14 216 Z", { deep: .9 })}
                 {castOn("M10 160 L30 163 L28 218 L14 216 Z", .45)}
@@ -3531,6 +3537,10 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {plate("M11 230 L14.2 230.4 L13.2 241 C11.8 243.6 9.2 243.2 8.8 240.6 Z", { lw: .8, deep: .9 })}
   </>);
   const armLowR = headOnly ? null : (<>
+                {v==="reaper" && <g transform={"translate(120 0) scale(-1 1)"}>
+                  <path d="M15 173L3 191 -9 277 15 220Z" fill="#aa0033" stroke="#ff2456" strokeWidth="3"/>
+                  <path d="M7 197L-6 265 9 217Z" fill="#fff0f5"/>
+                </g>}
                 <ellipse cx="99" cy="194" rx="15" ry="38" fill={`url(#${id}-ao)`} opacity=".9" />
                 {plate("M110 160 L90 163 L92 218 L106 216 Z", { deep: .9 })}
                 {castOn("M110 160 L90 163 L92 218 L106 216 Z", .45)}
@@ -3586,7 +3596,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   );
 
   return (
-    <svg className={`ca ca-${v} ca-pose-${pname || "live"}`} viewBox={headOnly ? (HEAD.hv || "31 1 58 74") : "-20 -16 160 416"} width="100%" height="100%" aria-hidden="true"
+    <svg className={`ca ca-${v} ca-pose-${pname || "live"}`} viewBox={headOnly && raid >= 0 ? "7 -7 106 95" : headOnly ? (HEAD.hv || "31 1 58 74") : "-20 -16 160 416"} width="100%" height="100%" aria-hidden="true"
       overflow={headOnly ? undefined : "visible"}>
       <defs>
         {/* Polished, worn chrome. A hard specular band with dark falloff either
@@ -4329,6 +4339,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           )}
           {(front > 0.01 || rear > 0.01) && (
             <g opacity={Math.max(front, rear).toFixed(3)} transform={`translate(0 ${(PZ.lift + dyUp).toFixed(2)})`}>
+              {raid >= 0 && <g transform={rot(PZ.lean + LEAN,60,200)}><RaidBack frame={raid} glow={glow}/></g>}
               {/* ── what it carries on its back ──
                   Drawn FIRST, so the arms and the torso cover it and only its
                   outline survives. That outline is the whole point: it is what
@@ -4560,7 +4571,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {vein("M60 113 L60 96 M60 149 L60 172", 1.3)}
                 {vein("M46 122 L33 112 M74 122 L87 112", 1.1)}
                 {vein("M38 170 L38 186 M82 170 L82 186", 1)}
-                <g className="ca-core">
+                {raid >= 0 ? <RaidKeys frame={raid} glow={glow}/> : <g className="ca-core">
                   {/* the light this core throws onto the plates around it */}
                   <circle cx="60" cy="131" r="46" fill={`url(#${id}-bloom)`} />
                   <circle cx="60" cy="131" r="18" fill="none" stroke={CC} strokeWidth="1.6" opacity=".7" />
@@ -4591,7 +4602,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                   <circle cx="60" cy="131" r="4" fill={mixc("#ffffff", glow, .25)} opacity=".85" />
                   <circle cx="57.2" cy="127.6" r="1.5" fill="#fff" opacity=".7" />
                   <circle cx="60" cy="131" r="62" fill={`url(#${id}-bloom)`} opacity=".55" />
-                </g>
+                </g>}
                 {groove("M40 254 L54 254 M66 254 L80 254", 1, .45)}
                 {groove("M34 372 L54 372 M66 372 L86 372", 1, .4)}
               </g>
@@ -4636,6 +4647,8 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
         ))}
 
         {/* ── head ── */}
+        {raid >= 0 && front > .01 ?
+          shell(<g opacity={front}><RaidHelm frame={raid} id={id} yaw={s} glow={glow}/></g>, "raid") : <>
         {profile}
         {rear > 0.01 && shell(<g opacity={rear.toFixed(3)}>
           <path d={HEAD.skull} fill={shellFill} stroke="none" />
@@ -4665,6 +4678,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
           {HEAD.shellArt}
         </g>, "shell")}
         {front > 0.01 && <g opacity={front.toFixed(3)}>{HEAD.art}</g>}
+        </>}
         {hatEl}
         </g>
       </g>
@@ -4675,5 +4689,10 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
 /** A chassis as a thumbnail: its baked head (sprite.tsx), shown about `px`
     CSS pixels wide, or the live head-only drawing when there is no image. */
 export function HeadThumb({ model, px }) {
+  const id = "thumb" + useId().replace(/[^a-zA-Z0-9]/g, "");
+  const v = normalizeModel(model), frame = raidFrames.indexOf(v);
+  if (frame >= 0) return <svg viewBox="7 -7 106 95" width={px} height={px} aria-hidden="true">
+    <RaidHelm frame={frame} id={id} yaw={0} glow={MODEL_SKIN[v].glow} />
+  </svg>;
   return <Sprite id={"head/" + normalizeModel(model)} px={px}><CyberAvatar model={model} headOnly /></Sprite>;
 }
