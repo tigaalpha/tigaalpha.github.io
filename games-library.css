@@ -20,7 +20,7 @@
 }
 @media (min-width: 740px) {
   .gc-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 #root .gc-tile {
@@ -41,18 +41,11 @@
 #root .gc-tile:active {
   transform: scale(0.97);
 }
-.gc-tile strong,
-.gc-tile small {
+.gc-tile strong {
   margin: 0 6px;
   line-height: 1.3;
-}
-.gc-tile strong {
   font-size: clamp(14px, 3.7vw, 17px);
   padding-top: 4px;
-}
-.gc-tile small {
-  font-size: 12px;
-  padding-bottom: 3px;
 }
 .gc-play {
   display: flex;
@@ -81,71 +74,10 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("./home-art/path-scenes.webp") 0 12%/200% 316% no-repeat;
   animation: gc-pan 6s ease-in-out infinite alternate;
-}
-.gc-rush .gc-scene {
-  background: url("./music-art/scale.webp") center/cover no-repeat;
-}
-.gc-echo .gc-scene {
-  background: url("./music-art/interval.webp") center/cover no-repeat;
-}
-.gc-forge .gc-scene {
-  background: url("./music-art/blockchord.webp") center/cover no-repeat;
-}
-.gc-trail .gc-scene {
-  background: url("./music-art/progression.webp") center/cover no-repeat;
-}
-.gc-clip:is(.gc-rush, .gc-trail) .gc-preview {
-  bottom: auto;
-  top: 8%;
-  right: 6%;
-  gap: 2px;
-}
-.gc-clip:is(.gc-rush, .gc-trail) .gc-preview b {
-  min-width: 19px;
-  height: 18px;
-}
-#root .gc-tile[data-game="training"] {
-  grid-column: 1 / -1;
-  display: grid;
-  grid-template-columns: min(44%, 154px) minmax(0, 1fr);
-  align-items: center;
-  gap: 6px 12px;
-  padding-inline-end: 12px;
-}
-.gc-tile[data-game="training"] .gc-clip {
-  grid-row: 1 / 3;
-  width: 100%;
-}
-.gc-tile[data-game="training"] .gc-play {
-  margin: 0;
-}
-@media (min-width: 540px) {
-  #root .gc-tile[data-game="training"] {
-    grid-template-columns: 154px 1fr min(30%, 200px);
-  }
-  .gc-tile[data-game="training"] .gc-clip {
-    grid-row: auto;
-  }
-}
-.gc-training .gc-scene {
-  filter: hue-rotate(45deg);
-}
-.gc-clip .lv-gem {
-  height: 59%;
-  margin-bottom: 14%;
-  width: auto;
-  aspect-ratio: 1;
-  animation: gc-hover 2.6s ease-in-out infinite alternate;
-}
-.gc-clip:is(.gc-alien, .gc-robot, .gc-adventure, .gc-arena) .gc-scene {
   background-image: url("./redline.webp");
   background-size: 200% 300%;
   background-position: right 0;
-}
-.gc-clip.gc-robot .gc-scene {
-  background-position: right center;
 }
 .gc-clip.gc-adventure .gc-scene {
   background-position: right bottom;
@@ -182,29 +114,6 @@
     transform: translateX(100%);
   }
 }
-.gc-preview {
-  position: absolute;
-  bottom: 6%;
-  display: flex;
-  gap: 4px;
-  justify-content: center;
-  align-items: center;
-}
-.gc-preview b {
-  font: 700 clamp(11px, 2.6vw, 13px) / 1 Arial;
-  display: grid;
-  place-items: center;
-  background: #fffaf0e8;
-  color: #702919;
-  border-radius: 7px;
-  min-width: 23px;
-  height: 21px;
-  box-shadow: 0 1px 6px #2601154a;
-  animation: gc-note 2.2s linear infinite;
-}
-.gc-forge .gc-preview b {
-  animation-delay: 0s !important;
-}
 .gc-sight {
   position: absolute;
   left: 12%;
@@ -216,37 +125,6 @@
 }
 .gc-alien .gc-sight {
   animation: gc-hunt 4s ease-in-out infinite;
-}
-.gc-rush .lv-gem {
-  animation: gc-run 3.3s ease-in-out infinite;
-}
-.gc-still * {
-  animation-play-state: paused !important;
-}
-@keyframes gc-note {
-  0%,
-  25%,
-  100% {
-    transform: none;
-  }
-  8%,
-  20% {
-    transform: translateY(-5px);
-    background: #a53922;
-    color: white;
-  }
-}
-@keyframes gc-run {
-  0%,
-  100% {
-    transform: translate(-42%, 10%) rotate(-10deg);
-  }
-  36% {
-    transform: translateY(-12%) scale(0.9);
-  }
-  68% {
-    transform: translate(48%, 5%) rotate(12deg);
-  }
 }
 @keyframes gc-hunt {
   0%,
@@ -264,40 +142,18 @@
     animation: none !important;
   }
 }
-.gc-world-links {
-  margin-inline-start: auto;
-  display: flex;
-  gap: 5px;
-}
-.gc-world-links button {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  border-radius: 20px;
-  border: 1px solid var(--rim);
-  background: var(--glass);
-  color: var(--clay-ink);
-  font: 600 12px var(--f-app, sans-serif);
-  min-height: 38px;
-  padding: 4px 10px;
-  cursor: pointer;
-}
-.gc-grid .gc-tile {
-  position: relative;
-}
-.gc-earned {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  position: absolute;
-  top: 13px;
-  right: 12px;
-  background: #25151ece;
-  color: #fff;
-  padding: 4px 8px;
-  border-radius: 18px;
-  font-size: 11px;
-}
-.games-library h2 {
-  flex-wrap: wrap;
+@media (width < 740px) {
+  .gc-tile[data-game="arena"] {
+    grid-column: 1 / -1;
+  }
+  .gc-tile .gc-arena {
+    aspect-ratio: 3.4;
+  }
+  .gc-tile .gc-arena .gc-scene {
+    background-size: 200% 300%;
+  }
+  .gc-arena .gc-sight {
+    width: 12%;
+    left: 6%;
+  }
 }

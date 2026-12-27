@@ -144,12 +144,12 @@ export const CONV_COPY = copyTable({
   price: { th: trialPriceFor("th"), en: trialPriceFor("en"), zh: trialPriceFor("zh") },
   year: { th: trialYearPriceFor("th"), en: trialYearPriceFor("en"), zh: trialYearPriceFor("zh") },
   perks: {
-    th: "เพลง Exclusive · สร้างเพลง AI · ทุกเกม",
-    en: "every exclusive piece, AI song creation, every game",
-    zh: "全部独家曲目、AI作曲、全部游戏",
-    items: "♾️ ครู AI 10 คำถาม/วัน\n👑 เพลง Exclusive ทั้งหมด\n🎵 สร้างเพลง AI\n🎮 เกมดนตรีทุกเกม\n📊 Daily Mentor + รายงานรายสัปดาห์",
-    itemsEn: "♾️ AI tutor, 10 questions/day\n👑 Every exclusive piece\n🎵 AI song creation\n🎮 Every music game\n📊 Daily Mentor + weekly AI report",
-    itemsZh: "♾️ AI老师 10个提问/天\n👑 全部独家曲目\n🎵 AI作曲\n🎮 全部音乐游戏\n📊 Daily Mentor + 每周AI报告",
+    th: "เพลง Exclusive · สร้างเพลง AI",
+    en: "every exclusive piece and AI song creation",
+    zh: "全部独家曲目、AI作曲",
+    items: "♾️ ครู AI 10 คำถาม/วัน\n👑 เพลง Exclusive ทั้งหมด\n🎵 สร้างเพลง AI\n📊 Daily Mentor + รายงานรายสัปดาห์",
+    itemsEn: "♾️ AI tutor, 10 questions/day\n👑 Every exclusive piece\n🎵 AI song creation\n📊 Daily Mentor + weekly AI report",
+    itemsZh: "♾️ AI老师 10个提问/天\n👑 全部独家曲目\n🎵 AI作曲\n📊 Daily Mentor + 每周AI报告",
   },
 });
 

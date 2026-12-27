@@ -1451,3 +1451,8 @@ Run node scripts/verify-studio.mjs and see docs/studio-ai-updates.md for the sch
 ## 2026-12-27 • Learning Path card interaction
 
 Every lesson tile is a single button. The orange Play area and the title open the same in-grid type, key or reading choices. Guided practice and exact resume are available in that panel. Opening the selector alone does not start a lesson or consume a guest use. The four practice cards retain their separate Play Along and progression routes. Spacing is scoped to .path-v3. Keep the controls aligned on mobile and let long translations wrap.
+
+### 2026-12-27 — Games library, PvP lobby and Foundation 02
+- Games now offers only Alien Hunt, Adventure and PvP Arena. Retired Robot Adventure 3D and the Music Games section, including the map, rewards view and 60-second training. Removed the legacy external-games page, editor and advertising. Existing gamepage sessions reopen Games. Existing records, equipment, shared Adventure progress and player reports stay intact.
+- PvP has no game switches or training shortcut. Its remaining controls use the space for rank, difficulty and Fight. Recharge breaks remain independent. Both parts of the Foundation Song Practice card use the Studio Play Along song chooser and its existing return to Path.
+- Check the production build with scripts/verify-games-library.mjs and scripts/verify-arcade-phrase.mjs. No added server requests, server storage or AI calls.
