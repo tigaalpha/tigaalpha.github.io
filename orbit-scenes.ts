@@ -12,8 +12,15 @@ export function scenery(stage:keyof typeof scenes,theme:keyof typeof scenes.city
   let img=cache.get(url);
   if(!img){
     img=new Image();
+    const timer=setTimeout(()=>{if(!img.complete) img.removeAttribute("src")},10000);
+    img.onload=img.onerror=()=>clearTimeout(timer);
     img.src=url;
     cache.set(url,img);
   }
   return img.complete && img.naturalWidth ? img : null;
+}
+
+export function sceneSettled(stage:keyof typeof scenes,theme:keyof typeof scenes.city){
+  scenery(stage,theme);
+  return cache.get(scenes[stage][theme])!.complete;
 }

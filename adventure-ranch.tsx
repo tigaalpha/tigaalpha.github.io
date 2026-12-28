@@ -1,3 +1,4 @@
+import {sceneSettled} from "./orbit-scenes";
 import {scenery} from "./orbit-scenes";
 import {tileStyle} from "./orbit-art";
 import {QuickWheel} from "./planet-controls";
@@ -105,6 +106,8 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
   const [musicOn, setMusicOn] = useState(() => { try { return localStorage.getItem("tg_adv_music") !== "0"; } catch (e) { return true; } });
   const camRef = useRef({ x: 0, y: 0, z: 0.64 }), tapBlock = useRef(0), ptrs = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef(0), dragged = useRef(false);
   const clampCam = () => { const c = camRef.current, zmin = Math.max(VW / WW, VH / WH); c.z = Math.max(zmin, Math.min(1.9, c.z)); c.x = Math.max(0, Math.min(WW - VW / c.z, c.x)); c.y = Math.max(0, Math.min(WH - VH / c.z, c.y)); };
+  const [loading,setLoading]=useState(true);
+  const waiting=useRef(true);
   const sfxRef = useRef<any>(null), musRef = useRef<any>(null), cvRef = useRef<HTMLCanvasElement>(null), boxRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth * 1.05);
@@ -118,11 +121,21 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
     // Graphics: High = the three.js layer, Lite = the cached 2D drawing; the gear pop-up flips it live (checked twice a second)
     let r3Mod: any = null, r3Busy = false;
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_ranch3d") !== "0";
-      if (want && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement, biome(P.id)); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); }).catch(() => { r3Busy = false; }); }
+      if (want && !failed && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || failed || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement, biome(P.id)); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); if(!r3)failed=true;}).catch(() => { failed=true;r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; setUse3DR(false); } } catch (e) {} };
+    sceneSettled("ranch",biome(P.id));
+    const started=performance.now();
+    let failed=false;
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
-    const draw = (now: number) => { if (!alive) return; raf = requestAnimationFrame(draw); if (now - lastDraw < 40 || !cv) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const k = cv.width / VW, cm = camRef.current; x.setTransform(k * cm.z, 0, 0, k * cm.z, -cm.x * k * cm.z, -cm.y * k * cm.z); try { drawRanch(x, S, now / 1000, P.kind || "moon",biome(P.id)); x.setTransform(k, 0, 0, k, 0, 0); if (!USE3D_R) finishLook(x, VW, VH, now / 1000, "255,226,170", 0.3); } catch (e) {}
-      if (r3) { try { r3.render(S, cm, cv.clientWidth, cv.clientHeight, Math.min(2, window.devicePixelRatio || 1), now / 1000, P.kind || "moon", GEO3); } catch (e) { try { r3.dispose(); } catch (e2) {} r3 = null; setUse3DR(false); } } };
+    const draw = (now: number) => { if (!alive) return; raf = requestAnimationFrame(draw); if (now - lastDraw < 40 || !cv) return; lastDraw = now;
+      if(waiting.current){
+        if(r3Busy && now-started>12000){failed=true;r3Busy=false}
+        if(r3Busy || !sceneSettled("ranch",biome(P.id)) || (r3 && !r3.ready()))return;
+      }
+      const x = cv.getContext("2d"); if (!x) return; const k = cv.width / VW, cm = camRef.current; x.setTransform(k * cm.z, 0, 0, k * cm.z, -cm.x * k * cm.z, -cm.y * k * cm.z); try { drawRanch(x, S, now / 1000, P.kind || "moon",biome(P.id)); x.setTransform(k, 0, 0, k, 0, 0); if (!USE3D_R) finishLook(x, VW, VH, now / 1000, "255,226,170", 0.3); } catch (e) {}
+      if (r3) { try { r3.render(S, cm, cv.clientWidth, cv.clientHeight, Math.min(2, window.devicePixelRatio || 1), now / 1000, P.kind || "moon", GEO3); } catch (e) { try { r3.dispose(); } catch (e2) {} r3 = null; failed=true; setUse3DR(false); return; } }
+      if(waiting.current){waiting.current=false;setLoading(false)}
+    };
     raf = requestAnimationFrame(draw);
     const step = (dt: number) => {
       S.t += dt; helpRef.current(dt);
@@ -133,7 +146,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
       S.fact = Math.floor(S.t / 25) % FACTS.length;
       if (S.delivered >= S.quota && !S.won) { S.won = true; S.ended = true; sfx.play("win"); const stars = S.t <= 200 ? 3 : S.t <= 300 ? 2 : 1; setTimeout(() => onWin({ ranch: { delivered: Math.round(S.delivered), target: S.quota, secs: Math.round(S.t), stars }, kills: 0, cry: 8 + 4 * stars, loot: {}, mode: "ranch" }), 2000); }
     };
-    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
+    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (waiting.current || energyHold.current || pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
     (window as any).__advRanch = { state: () => ({ t: S.t, stock: S.stock, delivered: S.delivered, plots: S.plots.map((c: any) => ({ crop: c.crop, p: c.p, locked: !!c.locked })), dug: S.dug, cam: { ...camRef.current }, animals: S.animals.map((a: any) => ({ fed: a.fed, prog: a.prog })), houses: S.houses.map((h: any) => ({ b: h.b, own: h.own })), helpers: S.helpers.map((h: any) => ({ kind: h.kind, job: h.job })), won: S.won, target: S.quota }), tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) step(0.1); }, give: (n: number) => { S.stock += n; }, buyHelper: (k: HKind) => buyHelper(k), setCam: (x: number, y: number, z: number) => { camRef.current = { x, y, z }; clampCam(); } };
     return () => { alive = false; clearInterval(gfxT); setUse3DR(false); try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); clearInterval(id); if (mus) mus.stop(); sfx.close(); try { delete (window as any).__advRanch; } catch (e) {} };
   }, []);
@@ -187,7 +200,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
   const openGear = () => { pausedRef.current = true; setGear(true); }, closeGear = () => { pausedRef.current = false; setGear(false); };
   const k = box.w / VW, pct = Math.min(100, S.delivered / S.quota * 100), fact = FACTS[S.fact];
   return (
-    <div data-orbit={biome(P.id)} className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
+    <div aria-busy={loading} data-orbit={biome(P.id)} className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
       <div className="arf-in">
       <div className="ar-stage" ref={boxRef} style={{ touchAction: "none" }}
         onWheel={(e) => { camRef.current.z *= e.deltaY < 0 ? 1.1 : 1 / 1.1; clampCam(); setTick(v => v + 1); }}

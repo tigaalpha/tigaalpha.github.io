@@ -194,3 +194,8 @@
 #root .redline .raid-picker button:nth-child(3){border-color:#ff239f;box-shadow:0 0 12px #ff148577}
 #root .redline .raid-picker button.raid-unlock{position:absolute;bottom:0;background:#83174c;width:auto;height:32px;padding:0 8px;font:700 13px sans-serif}
 #root .redline .rl-go:disabled{opacity:.52}
+
+/* Free the space above the difficulty control for the fighter. */
+#root .redline .rl-tools{justify-content:center}
+#root .redline .rl-tools .rl-difficulty{width:85%;height:68%;max-height:76.5px;min-height:44px}
+#root .redline .raid-picker .raid-body{scale:1.15;transform-origin:50% 40%}
