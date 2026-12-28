@@ -67,11 +67,16 @@ export function RaidBack({frame:f,glow}) {
   </g>)}</>;
 }
 
-export function RaidKeys({frame:f,glow}) {
-  return <g className="ca-core" transform={f===1?"translate(60 129) rotate(-12) scale(.88)":"translate(60 129)"}>
-    <path d="M-40 -18L-28 -23H28L40 -18 32 12 0 27 -32 12Z" fill="#080e20" stroke={f===4?"#e7ba65":glow} strokeWidth="2"/>
-    {Array.from({length:9},(_,i)=><rect key={i} x={i*6-26.5} y="-12" width="5.2" height="21" rx="1" fill="#fff" stroke={glow} strokeWidth="1.1"/>)}
-    {[1,2,4,5,6,8].map(i=><rect key={i} x={i*6-29} y="-13" width="4" height="13" fill="#071024"/>)}
-    <path d="M-18 14L-5 14 0 19 5 14H18" fill="none" stroke={glow} strokeWidth="2"/>
+export function RaidChest({frame:f,glow}) {
+  const trim=f===4?"#dfad61":f===0?"#cddcf0":f===3?"#bb93ff":"#59637e";
+  return <g className="ca-core" transform={f===1?"translate(60 129) scale(.88)":"translate(60 129)"}>
+    <path d="M-41 -20L0 -12 41 -20 32 11 0 27 -32 11Z" fill="#0b1020" stroke={trim} strokeWidth="2"/>
+    {[-1,1].map(s=><g key={s} transform={`scale(${s} 1)`}>
+      <path fill={trim} d="M7 -9L42 -24 34 -9 11 1Z"/>
+      <path fill="#334059" d="M8 10L34 1 29 11 2 23Z"/>
+      <path fill={glow} d="M11 4L33 -6 29 -1 12 7Z"/>
+    </g>)}
+    <path d="M-14 -12H14L0 21Z" fill="#080e20" stroke={trim} strokeWidth="2"/>
+    <path d="M-8 -6H8L0 12Z" fill={glow}/>
   </g>;
 }
