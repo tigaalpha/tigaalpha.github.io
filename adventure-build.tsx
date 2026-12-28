@@ -1,3 +1,4 @@
+import { QUESTION_SECONDS } from "./game-clock";
 import { energyHold } from "./arena-training";
 /* Adventure: the construction episodes (owner, 2026-10-13: "start solo mode with a spaceship-building game: robots build the ship together and we must answer music questions and
    learn music while we do; then separate episodes that build a Dyson sphere around a star, a gas-harvesting base at Jupiter and a mining base in the asteroid belt").
@@ -66,7 +67,7 @@ function makeAsk(lang: string, used: Set<string>): Ask {
   // half the time ask what this learner has studied (choice questions only), otherwise from the bank.
   // owner, 2026-10-15: this is the very first thing a brand-new player answers, so it is pinned to the easiest
   // level regardless of this player's own ladder — a returning player's harder level belongs in the beacons later, not here.
-  if (Math.random() < 0.5) { try { const r = nextQuestion(lang as any, { level: 1 }); if (r && r.q && r.q.kind === "choice" && r.q.opts && r.q.opts.length >= 2 && !used.has(r.q.id + r.q.q)) { used.add(r.q.id + r.q.q); return { q: r.q.q, opts: r.q.opts.map(o => ({ label: o.label, ok: o.ok })), why: r.q.teach.why, tier: r.q.tier }; } } catch (e) {} }
+  for(let attempt=0;attempt<12;attempt++) { try { const r = nextQuestion(lang as any, { level: 1 }); if (r && r.q && r.q.kind === "choice" && r.q.opts && r.q.opts.length >= 2 && !used.has(r.q.id + r.q.q)) { used.add(r.q.id + r.q.q); return { q: r.q.q, opts: r.q.opts.map(o => ({ label: o.label, ok: o.ok })), why: r.q.teach.why, tier: r.q.tier }; } } catch (e) {} }
   const pool = BANK.filter((_, i) => !used.has("b" + i)); const list = pool.length ? pool : BANK; const q = rngPick(list); used.add("b" + BANK.indexOf(q));
   const li = lang === "th" ? 0 : lang === "zh" ? 2 : xl(lang, 1);
   const pk = (a: L3) => (li === 1 ? xl(lang, a[1]) : a[li as number]);   // xl(lang, 1) above never translated anything: the English entry goes through the catalog for ja ko ru hi es fr ar de (en returns it unchanged), th / zh read their own entry as before
@@ -78,7 +79,7 @@ export default function AdventureBuild({ P, lang, onWin, onExit, onRetry }: any)
   const G = useRef<any>(null);
   if (!G.current) G.current = { built: 0, phase: "ask" as "ask" | "teach" | "build", ask: null as any, picked: -1, bp: 0, miss: 0, right: 0, used: new Set<string>(), notes: [] as string[], t: 0, ended: false, won: false, bot: 0 };
   const S = G.current; if (!S.ask) S.ask = makeAsk(lang, S.used);
-  const askAt = new Set([0, Math.round((N - 1) / 2), N - 1]);   // owner 2026-10-15: only THREE questions in a whole construction, the rest builds by itself
+  // First tutorial question is immediate. Only construction time counts toward the next one.
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth * 1.05);
   useEffect(() => { const f = () => setPortrait(window.innerHeight > window.innerWidth * 1.05); window.addEventListener("resize", f); return () => window.removeEventListener("resize", f); }, []);
   const [, setTick] = useState(0), [gear, setGear] = useState(false), pausedRef = useRef(false);
@@ -88,25 +89,29 @@ export default function AdventureBuild({ P, lang, onWin, onExit, onRetry }: any)
   const career = careerNow(), speed = career === "ship" ? 0.6 : career === "eng" ? 0.8 : 1, BUILD_S = 3.4 * speed;
   useEffect(() => {
     try { enterFs(); } catch (e) {} const sfx = createAdvSfx(); sfxRef.current = sfx; sfx.setOn(musicOn); const mus = createAdvMusic(P.id); musRef.current = mus; if (mus) { mus.setOn(musicOn); mus.start(); mus.setIntensity && mus.setIntensity(1); }
-    let last = performance.now();
+    let last = performance.now(), elapsed=0;
     const id = setInterval(() => {
-      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return;
+      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (document.hidden || energyHold.current || pausedRef.current || S.ended) return;
       S.t += dt;
-      if (S.phase === "build") { S.bp += dt / BUILD_S * 100; if (S.bp >= 100) { S.bp = 0; S.built++; S.bot = (S.bot + 1) % NAMES.length; sfx.play("win");
+      if (S.phase === "build") { elapsed+=dt; S.bp += dt / BUILD_S * 100; if (S.bp >= 100) { S.bp = 0; S.built++; S.bot = (S.bot + 1) % NAMES.length; sfx.play("win");
           if (S.built >= N) { S.won = true; S.ended = true; const stars = S.miss === 0 ? 3 : S.miss === 1 ? 2 : 1; setTimeout(() => { try { const b = JSON.parse(localStorage.getItem("tg_adv_built") || "[]"); if (!b.includes(P.kind)) { b.push(P.kind); localStorage.setItem("tg_adv_built", JSON.stringify(b)); } } catch (e) {} onWin({ build: { kind: P.kind, parts: N, miss: S.miss, right: S.right, stars, notes: S.notes.length }, kills: 0, cry: 8 + 4 * stars, loot: {}, mode: "build" }); }, 2600); }
-          else if (askAt.has(S.built)) { S.phase = "ask"; S.ask = makeAsk(lang, S.used); S.picked = -1; } } }
+          }
+        if(!S.ended && elapsed>=QUESTION_SECONDS) {
+          elapsed=0; S.phase="ask"; S.ask=makeAsk(lang,S.used); S.picked=-1;
+        }
+      }
       setTick(x => (x + 1) % 1e6);
     }, 100);
-    (window as any).__advBuild = { state: () => ({ built: S.built, N, phase: S.phase, miss: S.miss, right: S.right, notes: S.notes.length, won: S.won, ended: S.ended, kind: P.kind }), answerRight: () => { const i = S.ask.opts.findIndex((o: any) => o.ok); pick(i); }, answerWrong: () => { const i = S.ask.opts.findIndex((o: any) => !o.ok); pick(i); }, tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) { if (S.phase === "build") { S.bp += 0.1 / BUILD_S * 100; if (S.bp >= 100) { S.bp = 0; S.built++; if (S.built >= N) { S.won = true; S.ended = true; return; } if (askAt.has(S.built)) { S.phase = "ask"; S.ask = makeAsk(lang, S.used); S.picked = -1; } } } } } };
+    (window as any).__advBuild = { state: () => ({ built: S.built, N, phase: S.phase, miss: S.miss, right: S.right, notes: S.notes.length, won: S.won, ended: S.ended, kind: P.kind }), answerRight: () => { const i = S.ask.opts.findIndex((o: any) => o.ok); pick(i); }, answerWrong: () => { const i = S.ask.opts.findIndex((o: any) => !o.ok); pick(i); }, tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) { if (S.phase === "build") { elapsed+=0.1; S.bp += 0.1 / BUILD_S * 100; if (S.bp >= 100) { S.bp = 0; S.built++; if (S.built >= N) { S.won = true; S.ended = true; return; } } if (elapsed>=QUESTION_SECONDS) { elapsed=0; S.phase = "ask"; S.ask = makeAsk(lang, S.used); S.picked = -1; } } } } };
     return () => { clearInterval(id); if (mus) mus.stop(); sfx.close(); try { delete (window as any).__advBuild; } catch (e) {} };
   }, []);
   const play = (n: string) => sfxRef.current && sfxRef.current.play(n);
   const pick = (i: number) => {
     if (S.phase !== "ask" || S.ended) return; const o = S.ask.opts[i]; if (!o) return; S.picked = i; S.notes.push(S.ask.why);
-    if (o.ok) { S.right++; S.phase = "build"; S.bp = 0; play("pickup"); } else { S.miss++; S.phase = "teach"; play("hurt"); }
+    if (o.ok) { S.right++; S.phase = "build"; play("pickup"); } else { S.miss++; S.phase = "teach"; play("hurt"); }
     setTick(x => x + 1);
   };
-  const again = () => { S.phase = "build"; S.bp = 0; S.picked = -1; setTick(x => x + 1); };   // after the lesson the crew builds the part anyway: no second question
+  const again = () => { S.phase = "build"; S.picked = -1; setTick(x => x + 1); };   // after the lesson the crew builds the part anyway: no second question
   const openGear = () => { pausedRef.current = true; setGear(true); }, closeGear = () => { pausedRef.current = false; setGear(false); };
   const cur = Math.min(S.built, N - 1), part = sc.parts[cur], out = Math.round(S.built * sc.per * 10) / 10, pct = Math.round((S.built + (S.phase === "build" ? S.bp / 100 : 0)) / N * 100);
   const stars = S.miss === 0 ? 3 : S.miss === 1 ? 2 : 1;

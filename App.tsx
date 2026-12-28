@@ -6921,8 +6921,8 @@ const CharacterStage = memo(function CharacterStage({ lang, model, charHat, char
   const accG = useMemo(() => (acc ? { at: accMountOf(acc.art), node: <ItemArt art={acc.art} sw={acc.sw} size={64} /> } : null), [acc && acc.id]);
 
   const figure = (
-    <span className="cs-av"><CyberAvatar model={model} yaw={yaw} {...robotFinish(MSK, out)}
-      held={heldG} hat={hatG} acc={accG} hand="right" /></span>
+    <span className="cs-av"><RaidView model={model} yaw={yaw} items={[wpn,hat,acc]} finish={robotFinish(MSK,out)}><CyberAvatar model={model} yaw={yaw} {...robotFinish(MSK, out)}
+      held={heldG} hat={hatG} acc={accG} hand="right" /></RaidView></span>
   );
 
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -7106,7 +7106,7 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
               const finish = robotFinish(MSK, out);
               const avatar = <CyberAvatar model={model} yaw={turn.yaw} {...finish}
                 held={heldG} hat={hatG} acc={accG} hand="right" />;
-              return avatar;
+              return <RaidView model={model} yaw={turn.yaw} items={[wpn,hat,acc]} finish={finish}>{avatar}</RaidView>;
             })()}
           </ShopStage>
           <div className="mdv-sec">
@@ -14518,7 +14518,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               </div>
               <div className="mdlpick-body">
                 <div className="mdlpick-stage">
-                  <CyberAvatar model={sel} yaw={-22} pose="ready" />
+                  <RaidView model={sel} yaw={-22}><CyberAvatar model={sel} yaw={-22} pose="ready" /></RaidView>
                 </div>
                 <div className="mdlpick-info">
                   <span className="mdlpick-code">{selM.code}</span>

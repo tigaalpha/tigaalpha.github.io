@@ -172,3 +172,17 @@
 #root .pvppage.fight.land .pvphdr{background:linear-gradient(#04091bf5,transparent)!important;box-shadow:none!important;backdrop-filter:none!important}
 #root .pvppage.fight .pvphps{background:linear-gradient(#050820ee,#05082088 75%,transparent)!important}
 #root .pvppage.fight :is(.pvphp-n,.pvpvs b:not(.low),.pvpvs i,.pvphdr-t,.pvpscore,.pvparena){color:#ecfbff!important;text-shadow:0 1px 3px #000!important}
+.redline .rl-league{width:100%;height:100%;justify-content:center;min-height:0;pointer-events:none}
+.redline .raid-duel{display:block;width:100%;height:82%;object-fit:contain;mask-image:linear-gradient(#000 83%,transparent);margin-bottom:-4%;flex-shrink:1;min-height:0}
+.redline .rl-league strong,.redline .rl-league>span{position:relative;z-index:1}
+.redline .rl-league strong:after{content:"";display:block;height:2px;background:linear-gradient(90deg,transparent,#00eaff,#ff10a3,transparent);margin-inline:-60%}
+@media (orientation:landscape){
+ .redline .rl-league .raid-duel{width:113%;max-width:none;height:88%;margin-bottom:-8%}
+}
+.pvppage.fight .pvpopts.degree-pair{grid-template-columns:repeat(2,minmax(0,1fr));max-width:480px;margin-inline:auto}
+#root .pvppage.fight .degree-pair button.pvpopt:not(.right){
+  color:#fff!important;background:linear-gradient(135deg,#0d3854,#091127)!important;
+  border:1px solid #40eaff!important;box-shadow:inset 0 0 14px #11ccff33!important;
+  font-size:clamp(18px,4vh,27px);font-weight:800
+}
+#root .pvppage.fight .degree-pair button.pvpopt:nth-child(2):not(.right){border-color:#ff4dae!important;background:linear-gradient(135deg,#401837,#140b25)!important}

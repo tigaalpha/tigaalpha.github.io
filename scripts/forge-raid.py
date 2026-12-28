@@ -47,7 +47,7 @@ def blade(m,x,y,z,w,h,a):
     plate(m,x,y,z,w,.13,h,-a,.015,.49)
 for i,(name,col,trim,light) in enumerate([
  ('vanguard','d4e2ff','39638d','00dcff'),('sentinel','262e44','fc8727','ff7104'),
- ('reaper','292338','aa103d','ff002b'),('aurora','9571dd','ff9bdd','ff30ee'),('magnus','45516a','e0a555','00ffef')]):
+ ('reaper','28283a','81052e','ff002b'),('aurora','9571dd','ff9bdd','ff30ee'),('magnus','45516a','e0a555','00ffef')]):
     armor=material(name+' alloy',col,.58,.24)
     edge=material(name+' trim',trim,.65,.25)
     neon=material(name+' plasma',light,0,.24,True)
@@ -94,7 +94,15 @@ for i,(name,col,trim,light) in enumerate([
             plate(armor,s*.235,.36,3.824,.435,.21,.22,-s*28,.69)
             plate(edge,s*.298,.328,3.443,.136,.17,.41,s*28,.77)
             if i!=2:plate(neon,s*.176,.434,3.62,.23 if i==4 else .29,.042,.067,-s*22,.72)
-            if i in (2,3):blade(edge,s*.543,0,3.838,.238,.814,s*126)
+            if i==3:blade(edge,s*.543,0,3.838,.238,.814,s*126)
+            if i in (0,2):
+                # Swept ear vanes with a recessed plasma stripe.
+                blade(armor,s*.473,-.052,3.858,.211,.803,s*147)
+                blade(neon,s*.47,.023,3.86,.051,.688,s*147)
+                plate(armor,s*.254,.293,3.485,.137,.255,.344,s*23,.44)
+                for n in range(3):
+                    plate(rim,s*.132,.429,3.39+n*.041,.087,.027,.017,-s*18)
+                blade(armor,s*.368,-.245,3.798,.143,.625,s*128)
         if i==2:
             ball(edge,0,.42,3.62,.308,.13,.308);ball(neon,0,.481,3.62,.196,.1,.196)
         if i==3:blade(armor,0,.421,3.89,.37,.61,180)
@@ -117,7 +125,13 @@ for i,(name,col,trim,light) in enumerate([
             plate(armor,x+s*.303,0,3.01,.305,.79,.423)
         plate(edge,x,.352,2.99,.48*size,.055,.088,s*14)
         plate(neon,x,.386,3.018,.29*size,.03,.029,s*14)
-        if i==2:blade(armor,x+s*.28,0,3.13,.245,.69,s*121)
+        if i in (0,2):
+            ball(armor,x+s*.107,0,3.078,.781,.82,.465)
+            for layer in range(2):
+                plate(armor,x+s*(.305+layer*.07),.056,3.04-layer*.117,.312,.69,.291,-s*39,.3)
+            plate(dark,x+s*.146,.391,3.072,.315,.067,.124,-s*26)
+            plate(neon,x+s*.146,.432,3.072,.248,.025,.039,-s*26)
+            ball(rim,x+s*.34,.33,2.89,.133,.107,.133)
         plate(dark,x,0,2.6,.288*size,.37,.52)
         plate(rim,x,.156,2.634,.19,.076,.35)
         ball(dark,x,0,2.33,.37,.37,.37)

@@ -73,6 +73,23 @@ export function recordAnswer(ok: boolean, topic: string) {
 const weakOf = (): Record<string, number> => { try { return JSON.parse(localStorage.getItem(WK) || "{}") || {}; } catch (e) { return {}; } };
 
 /* ── question families, each with a minimum level it makes sense at ── */
+// One missing degree and a chromatic neighbour. Never offer two spellings of the same pitch.
+export function missingDegree(lang: Lang, lvl=1, r=Math.random) {
+  const key = lvl===1 ? KEYS[0] : pick(lvl===2 ? EASY_KEYS : MID_KEYS,r);
+  const scale=scaleOf(key,MAJOR);
+  const index=1+Math.floor(r()*6), d=index+1, note=scale[index];
+  const wrong=note.name.length>1 ? note.name[0] : note.name+("EB".includes(note.name) ? "b" : "#");
+  const notes=scale.map(n=>n.name);
+  const row=[...notes,key[2]].map((n,i)=>i===index?"[ ? ]":n).join(" ");
+  const label=key[2]+" Major";
+  const q: Question={
+    id:"missing-degree",topic:"scale",tier:lvl,kind:"choice",label:label+" · "+d,
+    q:label+" · "+row+" — "+T3(lang,"โน้ตตัวที่ "+d+" คืออะไร?", "Which is the "+ord("en",d)+" note?", "第"+d+"个音是什么？"),
+    opts:shuffle([{label:note.name,ok:true},{label:wrong,ok:false}],r),
+    teach:{lit:[onPiano(note.pc)],names:nm(scale),why:label+" · "+notes.join(" ")+" · "+d+" = "+note.name}
+  };
+  return {q,notes,answer:note.name};
+}
 function qDegree(lang: Lang, r: () => number, lvl: number): Question {
   const key = pick(lvl <= 1 ? EASY_KEYS : lvl <= 2 ? MID_KEYS : ALL_KEYS, r), sc = scaleOf(key, MAJOR);
   const d = 2 + Math.floor(r() * 6), note = sc[d - 1];
@@ -207,6 +224,7 @@ const ordered = <T extends { q: Question }>(r: T): T => { try { if (r.q.teach &&
 /** The next question for this learner: only from topics they have studied, at their ladder level, leaning on what they missed. */
 function nextQuestionRaw(lang: Lang, opts: { done?: string[]; level?: number; rand?: () => number } = {}): { q: Question; learned: string[]; level: number } {
   const r = opts.rand || Math.random, learned = learnedTopics(opts.done || readDone()), lvl = opts.level || readLadder().lvl;
+  if(lvl<=3) return {q:missingDegree(lang,lvl,r).q,learned,level:lvl};
   curDone = opts.done || null;
   if (!learned.length) return { q: qBasic(lang, r), learned, level: 1 };
   const weak = weakOf();
@@ -230,6 +248,7 @@ export function judgeKeys(q: Question, tapped: number[]): boolean {
     A chord they know (triad) if they have, else two notes (interval), else a scale degree, else a basic note. Never a choice question. */
 function nextSpellRaw(lang: Lang, opts: { done?: string[]; level?: number; rand?: () => number } = {}): { q: Question; learned: string[]; level: number } {
   const r = opts.rand || Math.random, learned = learnedTopics(opts.done || readDone()), lvl = opts.level || readLadder().lvl;
+  if(lvl<=3) return {q:missingDegree(lang,lvl,r).q,learned,level:lvl};
   curDone = opts.done || null;
   if (learned.includes("scale") && r() < 0.5) return { q: qBuildScale(lang, r, Math.min(lvl, 5)), learned, level: lvl };
   if (learned.includes("triad")) return { q: qTriad(lang, r, Math.min(lvl, 5)), learned, level: lvl };

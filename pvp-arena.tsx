@@ -1,3 +1,5 @@
+import duelArt from "./assets/neon-duel.webp";
+import { QUESTION_SECONDS } from "./game-clock";
 import { RaidView } from "./raid-view";
 import { raidFrames } from "./raid-shell";
 import { ArcadePhrase, strikeNote } from "./arcade-phrase";
@@ -79,7 +81,7 @@ import { NoteBreak } from "./arena-training";
 import { nextForm, recommendTier } from "./arena-rules";
 import { GamePowerBar, PowerSheet, usePlayDrain } from "./game-power-ui";
 import { enterGame, COST as POWER_COST } from "./game-power";
-import { learnedTopics, readDone } from "./quiz-quest";
+import { missingDegree, learnedTopics, readDone } from "./quiz-quest";
 
 import { pickT, xl, by } from "./lang-extra";
 /* ══════════════════════ Skill EXP ══════════════════════ */
@@ -1669,7 +1671,7 @@ export const PvpPage = memo(function PvpPage({
             </>)}
           </div>
           <div className="rl-league">
-            <span className="lv-gem" aria-hidden="true" style={{backgroundPosition:"100% 33.333%"}}/>
+            <img className="raid-duel" alt="" src={duelArt} />
             <strong>{tr3(rank.tier,lang)}</strong>
             <span>{T("ซีซัน","Season","赛季")} {season.id}</span>
           </div>
@@ -2231,23 +2233,9 @@ export const PvpPage = memo(function PvpPage({
    an overdrive; answering wrong takes a flat 30% off your bar. The music
    knowledge still decides duels, it just stops standing between the player and
    the game. */
-/* A music question every fifteen seconds, all the way through the fight. The
-   arena is a music game before it is a brawler: fifteen seconds of action, one
-   question, repeat. Eight of those is about two minutes, which is roughly what
-   a round used to take — the difference is that it now asks eight times rather
-   than four. The question itself stays untimed; the fifteen seconds is the gap
-   between questions, not a shot clock on your thinking. */
-/* ── the wave budget has to cover the fight ──
-   These two numbers and ROUND_TIME are one system, and deepening the HP pools
-   broke the relationship between them: at 15s a match ran out of questions
-   after 120 seconds while three 60-second rounds need closer to 170, so the
-   match ended on the quiz clock and was decided by an HP percentage instead
-   of by rounds won — which quietly bypassed the whole best-of-three. Twenty
-   seconds keeps the same EIGHT questions (the quiz is not the thing being
-   made harder) and spreads them across the longer fight, which also means
-   one fewer interruption per round. */
-const ASK_EVERY = 30000;
-const ASK_ROUNDS = 8;
+const ASK_EVERY = QUESTION_SECONDS * 1000;
+// Allow all three 55-second rounds to finish even with the shorter interval.
+const ASK_ROUNDS = 10;
 const WAVES = Array.from({ length: ASK_ROUNDS }, () => ASK_EVERY);
 const GUARD_MS = 900, GUARD_CD = 2400;
 /* The old fixed attack cadence, kept only as the shape of each tier's
@@ -3816,7 +3804,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         // the Tactician reads ahead: two wrong answers are gone before the
         // question is even asked — banked, because it is not asked yet
         cullNextRef.current = Math.max(cullNextRef.current, R.cull);
-        if (q) setCulled(shuffle(q.opts.filter(o => o !== q.ans)).slice(0, R.cull));
+        if (q && q.opts.length>2) setCulled(shuffle(q.opts.filter(o => o !== q.ans)).slice(0, R.cull));
         say("me", T("อ่านเกมออก", "READ AHEAD", "预判"), "buff");
       }
       if (R.readCounter) { const nb = { ...buffRef.current, crit: 1 }; buffRef.current = nb; setBuffs(nb); }
@@ -4305,18 +4293,21 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
 
   /* ── the wave clock, and the bot that fights through it ──
      Sudden death suspends the clock entirely: there is no question to ask
-     until one side lands the deciding blow, so the normal 15s countdown just
+     until one side lands the deciding blow, so the normal music countdown just
      stands down rather than sneaking in one more quiz mid-showdown. */
   useEffect(() => {
     if (phase !== "action" || doneRef.current || suddenDeath) return;
     const total = WAVES[Math.min(wave - 1, WAVES.length - 1)];
     // the clock only runs while the round is live: no question arrives in the
     // middle of ROUND 2 being announced
-    let el = 0;
-    const id = setInterval(() => {
-      if (doneRef.current) return;
-      if (!liveRef.current || restRef.current || gfxHoldRef.current) return;
-      el += 100;
+    let el=0,last=performance.now();
+    const syncVisibility=()=>{last=performance.now()};
+    document.addEventListener("visibilitychange",syncVisibility);
+    const id=setInterval(()=>{
+      const now=performance.now(), delta=now-last;
+      last=now;
+      if(document.hidden || doneRef.current || !liveRef.current || restRef.current || gfxHoldRef.current)return;
+      el+=delta;
       /* the bar moves every 100ms but React only hears about whole seconds:
          this alone was 10 re-renders of the fight a second */
       const lf = Math.max(0, total - el); leftLive.current = lf;
@@ -4324,7 +4315,10 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       setLeft(prev => (Math.ceil(prev / 1000) === Math.ceil(lf / 1000) ? prev : lf));
       if (el >= total) { clearInterval(id); toQuiz(); }
     }, 100);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange",syncVisibility);
+    };
   }, [phase, wave, suddenDeath]);
 
   /* The bot's aggression, rather than a fixed damage timer, is what the tier
@@ -4386,13 +4380,19 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
 
   /** The question is built HERE, on a deliberate press, so nothing can be
       answered by a finger that was already moving. */
+  function arenaQuestion(kind) {
+    if(wave>3)return makeQuestion(lang,kind);
+    const {q,notes,answer}=missingDegree(lang,wave);
+    return {tag:"degree",choiceOnly:true,q:q.q,ans:answer,opts:q.opts.map(o=>o.label),
+      teach:{notes,hi:[answer],label:q.teach.why}};
+  }
   function beginQuestion() {
     if (doneRef.current || !armed) return;
-    const nq = makeQuestion(lang, weightedTag());
+    const nq = arenaQuestion(weightedTag());
     setQ(nq); setPicked([]);
     // whatever was banked while the arena was still swinging is spent now
     const n = cullNextRef.current; cullNextRef.current = 0;
-    setCulled(n > 0 ? shuffle(nq.opts.filter(o => o !== nq.ans)).slice(0, n) : []);
+    setCulled(n > 0 && nq.opts.length>2 ? shuffle(nq.opts.filter(o => o !== nq.ans)).slice(0, n) : []);
     setLocked(false);
     setStandby(false);
     quizStartRef.current = Date.now();
@@ -4551,11 +4551,11 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     else if (k === "block") { nb.block = 1; say("me", tr3(FX_TEXT.block, lang), "buff"); }
     else if (k === "cull") {
       // works on the question on screen, or on the next one if there is none
-      if (q) setCulled(shuffle(q.opts.filter(o => o !== q.ans)).slice(0, 2));
+      if (q && q.opts.length>2) setCulled(shuffle(q.opts.filter(o => o !== q.ans)).slice(0, 2));
       else cullNextRef.current = Math.max(cullNextRef.current, 2);
       say("me", tr3(FX_TEXT.cull, lang), "buff");
     }
-    else if (k === "reroll") { if (q) { setQ(makeQuestion(lang, weightedTag())); setCulled([]); setPicked([]); } say("me", tr3(FX_TEXT.reroll, lang), "buff"); }
+    else if (k === "reroll") { if (q) { setQ(arenaQuestion(weightedTag())); setCulled([]); setPicked([]); } say("me", tr3(FX_TEXT.reroll, lang), "buff"); }
     else if (k === "patch") {
       const h = Math.min(MY_MAX, hpRef.current.me + Math.round(MY_MAX * 0.14));
       hpRef.current.me = h; setMyHp(h);
@@ -4577,7 +4577,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   function useUlt() {
     if (doneRef.current || Date.now() < skCd.current.u) return;
     skCd.current.u = Date.now() + SK_CD_ULT; setSkTick(t => t + 1); later(() => setSkTick(t => t + 1), SK_CD_ULT);
-    setUltQ({ q: makeQuestion(lang, (t => t === "build" ? "degree" : t)(weightedTag())), start: Date.now() });
+    setUltQ({ q: arenaQuestion((t => t === "build" ? "degree" : t)(weightedTag())), start: Date.now() });
     setUltArmed(false); later(() => setUltArmed(true), ULTQ_ARM);
     audioRef.current.sfx("charge");
     G.flash("#ffd23f", .5, .45);
@@ -4779,7 +4779,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 const live = <Bot model={me} yaw={y} pose={myPose}
                   glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} />;
                 const fallback = PICS ? <FigurePic fkey={meShot(myPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
-                return gfx === "low" ? fallback : <RaidView model={me} yaw={y} pose={myPose} guard={guarding} items={[heldGear,hatGear,accGear]}>{fallback}</RaidView>;
+                return <RaidView low={gfx==="low"} model={me} yaw={y} pose={myPose} guard={guarding} items={[wpn,myHat,myAcc]} finish={colorway}>{fallback}</RaidView>;
               })()
             )}
             {/* ── the thing you actually paid for ──
@@ -4826,7 +4826,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             const live = <Bot model={oppModel} yaw={y} pose={opPose} mirror
               {...enemyFinish} />;
             const fallback = PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
-                return gfx === "low" ? fallback : <RaidView model={oppModel} yaw={y} pose={opPose} guard={botGuard}>{fallback}</RaidView>;
+                return <RaidView low={gfx==="low"} model={oppModel} yaw={y} pose={opPose} guard={botGuard}>{fallback}</RaidView>;
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}
           {/* the wind-up has to be READABLE or blocking is a coin flip */}
@@ -5083,7 +5083,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           </div>
           <div className="pvpq">{q.q}</div>
           {q.tag === "build" && <div className="pvpshot-l">{picked.length} / {q.need.length}</div>}
-          {PLAYABLE[q.tag] ? (
+          {PLAYABLE[q.tag] && !q.choiceOnly ? (
             /* ── answer on the keys ──
                Three of the four question kinds ask for a NOTE, and a note has
                a place under the hand. Picking it off a piano instead of a list
@@ -5106,7 +5106,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
               })}
             </div>
           ) : (
-            <div className="pvpopts">
+            <div className={q.choiceOnly ? "pvpopts degree-pair" : "pvpopts"}>
               {q.opts.map(o => (
                 <button key={o} className={`pvpopt${culled.includes(o) ? " culled" : ""}${locked && o === q.ans ? " right" : ""}`}
                   disabled={locked || culled.includes(o)} onClick={() => answer(o)}>{o}</button>

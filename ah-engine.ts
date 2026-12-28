@@ -1,3 +1,4 @@
+import { QUESTION_SECONDS } from "./game-clock";
 /* Alien Hunt simulation (plan 38, phases A-D + the tune-up clock of E2). Pure: no three.js, no DOM, no storage, so scripts/smoke-alien-hunt.mjs runs the real file.
    Units are metres on the x/z plane, y is up; the player's eyes are 1.65 m above the floor. */
 
@@ -107,7 +108,7 @@ export type State = {
 
 export function mulberry(s: number) { return () => { s |= 0; s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 
-export function newState(seed = 7, tuneEvery = 30, level = 0, startGuns: WeaponId[] = [], shopW: ShopW | null = null, lvObj: Level | null = null): State {   // lvObj: a level that is not in the Alien Hunt campaign (Robot Adventure 3D passes its own)
+export function newState(seed = 7, tuneEvery = QUESTION_SECONDS, level = 0, startGuns: WeaponId[] = [], shopW: ShopW | null = null, lvObj: Level | null = null): State {   // lvObj: a level that is not in the Alien Hunt campaign (Robot Adventure 3D passes its own)
   if (shopW && !startGuns.includes(shopW.as)) startGuns = [...startGuns, shopW.as];
   const L = lvObj || (level > 0 ? LEVELS[Math.min(level, LEVELS.length) - 1] : null);
   const ammo: any = {}; for (const k of Object.keys(WEAPONS) as WeaponId[]) ammo[k] = { mag: WEAPONS[k].mag, res: WEAPONS[k].reserve };
@@ -119,7 +120,7 @@ export function newState(seed = 7, tuneEvery = 30, level = 0, startGuns: WeaponI
     enemies: [], acid: [], rk: [], boxes: L ? L.boxes : LEVEL_BOXES, pk: [], owned: Object.fromEntries(WORDER.map(w => [w, w === "pistol" || startGuns.includes(w)])) as Record<WeaponId, boolean>,
     wave: 0, waveLeft: 0, between: 3, spawnQ: [], spawnT: 0, done: false, won: false,
     kills: 0, heads: 0, shots: 0, hitsLanded: 0, score: 0, streak: 0, best: 0,
-    tuneEvery: L && L.mission && L.mission.type !== "survive" ? 0 : tuneEvery, tuneT: 0, frozen: false, grace: 0, tunes: 0, tuneRight: 0, tuneStreak: 0, boost: 0,
+    tuneEvery: tuneEvery, tuneT: 0, frozen: false, grace: 0, tunes: 0, tuneRight: 0, tuneStreak: 0, boost: 0,
     nextId: 1, ev: [],
     lv: L ? L.id : 0, waves: L ? L.waves : CLASSIC_WAVES, hpk: L ? L.hpk : 1, gunPool: L ? (L.guns.length ? L.guns : WORDER.filter(w => w !== "pistol")) : WORDER.slice(), hz: L ? L.hazards : [], hzClock: 0, hzT: 0,
   };
@@ -518,8 +519,8 @@ export function step(s: State, dt: number, inp: Input) {
     if (hit) { r.life = 0; if (r.rt === "rpg") explode(s, r.x, Math.max(0.2, r.y), r.z, 6.8, 260, 2, shopMul(s, "rpg")); else if (r.rt === "salvo") explode(s, r.x, Math.max(0.2, r.y), r.z, 3.1, 55, 0.6, shopMul(s, "salvo")); else explode(s, r.x, Math.max(0.2, r.y), r.z, BOOM_R, 130, 1, shopMul(s, "launcher")); }
   }
   s.rk = s.rk.filter(r => r.life > 0);
-  // the 15 s tune-up clock: counts active combat only
-  if (s.wave > 0 && s.tuneEvery > 0 && !s.done && s.enemies.some(e => e.dead === 0)) {
+  // music checks during active gameplay
+  if (s.tuneEvery > 0 && !s.done && (s.lv > 0 || (s.wave > 0 && s.enemies.some(e => e.dead === 0)))) {
     s.active += dt; s.tuneT += dt;
     if (s.tuneT >= s.tuneEvery) { s.tuneT = 0; s.frozen = true; s.tunes++; s.ev.push({ k: "tune" }); }
   }
