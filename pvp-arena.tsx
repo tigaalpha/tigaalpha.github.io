@@ -4836,7 +4836,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             const live = <Bot model={oppModel} yaw={y} pose={opPose} mirror
               {...enemyFinish} />;
             const fallback = PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
-                return <RaidView low={gfx==="low"} model={oppModel} yaw={y} pose={opPose} guard={botGuard}>{fallback}</RaidView>;
+                return <RaidView low={gfx==="low"} model={oppModel} yaw={y} pose={botTell && opPose==="ready" && botRef.current.act==="kick" ? "wind" : botTell && opPose==="ready" && botRef.current.act==="punch" ? "coil" : opPose} guard={botGuard}>{fallback}</RaidView>;
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}
           {/* the wind-up has to be READABLE or blocking is a coin flip */}

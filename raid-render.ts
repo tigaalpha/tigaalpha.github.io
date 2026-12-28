@@ -1,3 +1,4 @@
+import {combatMotion} from "./raid-motion";
 import {dress} from "./raid-gear";
 import * as T from "three";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
@@ -45,40 +46,51 @@ export async function prepare(){
       return {arm,fore,leg,shin};
     });
     const undress=dress(robot,core,head,sides,index,items,finish);
+    const fight=!!canvas.closest(".pvpfighter");
+    const animate=combatMotion(robot,core,head,sides);
+    let changed=0;
     const still=shop&&matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame,last=-100,visible=false,lastYaw,lastPose,lastGuard;
     function draw(now){
       frame=requestAnimationFrame(draw);
-      if(document.hidden||now-last< (shop?32:low?65:39))return;
+      if(document.hidden)return;
       if(renderer.getContext().isContextLost()){if(visible)show(false);visible=false;return}
       const {yaw,pose,guard}=read();
+      if(pose!==lastPose||guard!==lastGuard||yaw!==lastYaw)changed=now;
+      const active=fight&&(now-changed<540||/walk|run/.test(pose));
+      if(now-last<(active?(low?31:15):shop?32:low?65:39))return;
       const t=still?0:now*.001,dir=yaw<0?-1:1;
-      if(visible&&yaw===lastYaw&&(still||(low&&pose===lastPose&&guard===lastGuard)))return;
+      if(visible&&yaw===lastYaw&&(still||(low&&!active&&pose===lastPose&&guard===lastGuard)))return;
       lastPose=pose;lastGuard=guard;
       lastYaw=yaw;
-      const kick=/kick|front|round|sweep/.test(pose);
-      const strike=/attack|jab|hook|upper|shoot|beam|throw|punch/.test(pose);
-      const block=guard||pose==="guard",hurt=pose==="hit",walk=/run|walk/.test(pose);
-      const smooth=low?1:1-Math.exp(-Math.min(now-last,120)*.026);
-      last=now;
-      robot.rotation.y=yaw*Math.PI/180+(shop?0:dir*.18);
-      core.position.y=2+.019*Math.sin(t*3);
-      core.rotation.x+=((hurt?-.36:strike?.18:kick?-.2:.02)-core.rotation.x)*smooth;
-      core.rotation.y=shop?0:dir*(strike?.36:.09);
-      head.rotation.y=shop?.07*Math.sin(t):dir*.27;
-      head.rotation.x=hurt?-.28:.04;
-      sides.forEach(({arm,fore,leg,shin},i)=>{
-        const sign=i?1:-1,lead=sign===-dir,step=walk?sign*Math.sin(10*t):0;
-        const attack=strike&&lead,extend=kick&&lead;
-        const raise=pose==="win"?-2.64:block?-.82:attack?-1.56:shop?.05:lead?-.57:.02;
-        arm.rotation.x+=(raise+step*.42-arm.rotation.x)*smooth;
-        arm.rotation.z=sign*(attack?.06:.215+.028*Math.sin(t*2));
-        fore.rotation.x+=((block?-1.68:attack?-.06:shop?-.54:-.71)-fore.rotation.x)*smooth;
-        leg.rotation.x+=((extend?-1.68:step*.58+(shop?0:lead?-.23:.09))-leg.rotation.x)*smooth;
-        leg.rotation.z=sign*(shop?.138:.155);
-        shin.rotation.x=extend?.08:Math.max(0,step)*.52+(shop?.02:lead?.25:.1);
-      });
-      if(pose==="down")robot.rotation.z=dir*.8;else robot.rotation.z=0;
+      if(fight){
+        animate(now,visible?now-last:64,pose,yaw,guard);
+        last=now;
+      }else{
+        const kick=/kick|front|round|sweep/.test(pose);
+        const strike=/attack|jab|hook|upper|shoot|beam|throw|punch/.test(pose);
+        const block=guard||pose==="guard",hurt=pose==="hit",walk=/run|walk/.test(pose);
+        const smooth=low?1:1-Math.exp(-Math.min(now-last,120)*.026);
+        last=now;
+        robot.rotation.y=yaw*Math.PI/180+(shop?0:dir*.18);
+        core.position.y=2+.019*Math.sin(t*3);
+        core.rotation.x+=((hurt?-.36:strike?.18:kick?-.2:.02)-core.rotation.x)*smooth;
+        core.rotation.y=shop?0:dir*(strike?.36:.09);
+        head.rotation.y=shop?.07*Math.sin(t):dir*.27;
+        head.rotation.x=hurt?-.28:.04;
+        sides.forEach(({arm,fore,leg,shin},i)=>{
+          const sign=i?1:-1,lead=sign===-dir,step=walk?sign*Math.sin(10*t):0;
+          const attack=strike&&lead,extend=kick&&lead;
+          const raise=pose==="win"?-2.64:block?-.82:attack?-1.56:shop?.05:lead?-.57:.02;
+          arm.rotation.x+=(raise+step*.42-arm.rotation.x)*smooth;
+          arm.rotation.z=sign*(attack?.06:.215+.028*Math.sin(t*2));
+          fore.rotation.x+=((block?-1.68:attack?-.06:shop?-.54:-.71)-fore.rotation.x)*smooth;
+          leg.rotation.x+=((extend?-1.68:step*.58+(shop?0:lead?-.23:.09))-leg.rotation.x)*smooth;
+          leg.rotation.z=sign*(shop?.138:.155);
+          shin.rotation.x=extend?.08:Math.max(0,step)*.52+(shop?.02:lead?.25:.1);
+        });
+        if(pose==="down")robot.rotation.z=dir*.8;else robot.rotation.z=0;
+      }
       if(renderer.domElement.width!==size)renderer.setSize(size,size,false);
       renderer.render(world,cam);
       ctx.clearRect(0,0,size,size);ctx.drawImage(renderer.domElement,0,0);
