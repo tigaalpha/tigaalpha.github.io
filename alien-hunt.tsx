@@ -1,7 +1,8 @@
+import { QUESTION_SECONDS } from "./game-clock";
 import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
 import { threatBearing, bossPhase } from "./ah-engine";
-/* Alien Hunt (plan 38): a first-person shooter against human-sized insect aliens, with a music question every 15 s of fighting.
+/* Alien Hunt (plan 38): a first-person shooter against human-sized insect aliens, with a music question every 17 s of fighting.
    The shell: ready screen, input (touch sticks, mouse + keys), HUD, the tune-up question card, pause, results, Game Power. The rules are in ah-engine.ts, the picture in ah-render.ts. */
 import { useEffect, useRef, useState } from "react";
 import { ARENA, newState, step, noInput, tuneResult, answerTune, stats, setWeapon, WEAPONS, ALIENS, CLASSIC_WAVES, WORDER, type State, type Input, type WeaponId, type ShopW } from "./ah-engine";
@@ -30,7 +31,7 @@ const addCrystals = (n: number) => { try { localStorage.setItem("tg_adv_crystals
 type Camp = { cleared: number; stars: number[] };
 const readCamp = (): Camp => { try { const j = JSON.parse(localStorage.getItem("tg_ah_camp") || "{}"); return { cleared: Math.max(0, Math.min(LEVELS.length, j.cleared | 0)), stars: Array.isArray(j.stars) ? j.stars.map((x: any) => x | 0) : [] }; } catch (e) { return { cleared: 0, stars: [] }; } };
 const writeCamp = (c: Camp) => { try { localStorage.setItem("tg_ah_camp", JSON.stringify(c)); } catch (e) {} };
-const readTune = (): number => 30;   // owner 2026-10-23: a music question every 30 s of fighting (was 20), fixed: no choice on the ready screen
+const readTune = () => QUESTION_SECONDS;
 
 /** a note name like "F#4" -> key index 0..23 on the two-octave keyboard (C4..B5), and its staff position */
 const parseNote = (n: string) => { const m = /^([A-G])([#b♯♭]?)(-?\d)/.exec(n); if (!m) return null; const sh = m[2] === "#" || m[2] === "♯" ? 1 : m[2] ? -1 : 0; let oct = parseInt(m[3], 10); const pc = (PC_OF[m[1]] + sh + 12) % 12; if (PC_OF[m[1]] + sh < 0) oct--; if (PC_OF[m[1]] + sh > 11) oct++; oct = Math.max(4, Math.min(5, oct)); const L = "CDEFGAB".indexOf(m[1]); return { key: (oct - 4) * 12 + pc, letter: L, oct: Math.max(4, Math.min(5, parseInt(m[3], 10))), acc: sh }; };
@@ -142,7 +143,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
   };
   const begin = (level = 0) => {
     if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; }
-    if (playUi) playUi("click"); enterFs(); const lt = learnedTopics(readDone()); setLearned(lt); tuneLog.current = []; const cc = readCamp(); S.current = checkpoint(ra ? ra.data.level.id : level) || newState(Date.now() & 0xffff, readTune(), level, level && !ra ? gunsAfter(unlockAll ? LEVELS.length : Math.min(cc.cleared, level - 1)) : [], shopWeapon, ra ? ra.data.level : null); setCurLv(level); if (level) { const L = ra ? ra.data.level : LEVELS[level - 1]; setBanner(t("ด่าน ", "LEVEL ", "第") + level + (lang === "zh" ? "关" : xl(lang, "")) + " · " + T3(lang, ...L.name) + " — " + T3(lang, ...L.race)); bannerT.current = 3.2; if (ra) { setBanner(T3(lang, ...ra.data.brief)); bannerT.current = 4.5; } } AU.menuStop(); AU.warm(); AU.setDucked(false); AU.musicStart(); AU.sfx("go"); setRes(null); setQuiz(null); setPaused(false); setPhase("play");
+    if (playUi) playUi("click"); enterFs(); const lt = learnedTopics(readDone()); setLearned(lt); tuneLog.current = []; const cc = readCamp(); S.current = checkpoint(ra ? ra.data.level.id : level) || newState(Date.now() & 0xffff, readTune(), level, level && !ra ? gunsAfter(unlockAll ? LEVELS.length : Math.min(cc.cleared, level - 1)) : [], shopWeapon, ra ? ra.data.level : null); S.current.tuneEvery = QUESTION_SECONDS; S.current.tuneT = 0; setCurLv(level); if (level) { const L = ra ? ra.data.level : LEVELS[level - 1]; setBanner(t("ด่าน ", "LEVEL ", "第") + level + (lang === "zh" ? "关" : xl(lang, "")) + " · " + T3(lang, ...L.name) + " — " + T3(lang, ...L.race)); bannerT.current = 3.2; if (ra) { setBanner(T3(lang, ...ra.data.brief)); bannerT.current = 4.5; } } AU.menuStop(); AU.warm(); AU.setDucked(false); AU.musicStart(); AU.sfx("go"); setRes(null); setQuiz(null); setPaused(false); setPhase("play");
     try { logUsage(ra ? "ra" : "ah", `start:L${level}:${gfxHigh() ? "hd" : "sd"}:${S.current.tuneEvery}s`); } catch (e) {}
   };
 
@@ -235,7 +236,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
   /* the tune-up question */
   const openQuiz = () => {
     inp.current.fire = false; inp.current.reload = false; keys.current = {}; stick.current = { id: -1, x0: 0, y0: 0, mx: 0, mz: 0 }; lookId.current = -1; look.current = { x: 0, y: 0 }; AU.setDucked(true);
-    const nq = nextQuestion(lang as any, { done: readDone() }); setQuiz({ q: nq.q, phase: "gate", ok: null, sel: [], armed: false, lit: 0 });
+    const nq = nextQuestion(lang as any, { done: readDone(), level: Math.min(readLadder().lvl, S.current.lv || S.current.wave || 1) }); setQuiz({ q: nq.q, phase: "gate", ok: null, sel: [], armed: false, lit: 0 });
     setTimeout(() => setQuiz(c => (c && c.phase === "gate" ? { ...c, armed: true } : c)), 900);
   };
   const answer = (ok: boolean, patch?: Partial<Quiz>) => {
@@ -297,7 +298,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
           {hud.bearing!=null && !quiz && <div className="hunt-compass" aria-hidden="true" style={{transform:"rotate("+hud.bearing+"deg)"}}/>}
           <div className="ah-top">
             <div className="ah-wave" style={hud.obj && hud.obj.peaceful ? { display: "none" } : undefined}><b>{t("คลื่น", "WAVE", "波")} {hud.wave || 0}/{hud.nw || CLASSIC_WAVES.length}</b><span>{hud.between ? t("เตรียมตัว…", "get ready…", "准备…") : (hud.left ?? 0) + " " + t("ตัวเหลือ", "left", "剩余")}</span></div>
-            <div className={"ah-tune" + ((hud.tune || 99) <= 3 ? " soon" : "")} data-tunechip="1"><b>♪ {hud.tune ?? 15}s</b>{(hud.ts || 0) > 0 && <span>TUNE ×{hud.ts}</span>}</div>
+            <div className={"ah-tune" + ((hud.tune || 99) <= 3 ? " soon" : "")} data-tunechip="1"><b>♪ {hud.tune ?? QUESTION_SECONDS}s</b>{(hud.ts || 0) > 0 && <span>TUNE ×{hud.ts}</span>}</div>
             <div className="ah-score"><b>{(hud.score || 0).toLocaleString()}</b><span data-coins="1">🪙 {hud.coins || 0}</span>{hud.streak>0 && <span>🔥 {hud.streak} · 🛡 {hud.streak%5}/5</span>}</div>
             <button className="ah-gear" aria-label="pause" data-pause-btn="1" onClick={() => setPaused(true)}>⚙</button>
           </div>

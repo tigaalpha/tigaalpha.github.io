@@ -1,3 +1,4 @@
+import {dress} from "./raid-gear";
 import * as T from "three";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {RoomEnvironment} from "three/examples/jsm/environments/RoomEnvironment.js";
@@ -9,11 +10,11 @@ let loading, renderer, environment, idle, users=0;
 export async function prepare(){
   if(!loading) loading=new GLTFLoader().loadAsync(url).catch(e=>{loading=null;throw e});
   const {scene}=await loading;
-  return (canvas,index,read,mounts,show)=>{
+  return (canvas,index,read,items,finish,low,show)=>{
     const ctx=canvas.getContext("2d");
     const robot=scene.getObjectByName(raidFrames[index]).clone();
     const shop=!!canvas.closest(".shopstage-fig");
-    const size=shop?448:352;
+    const size=shop?448:low?212:352;
     canvas.width=canvas.height=size;
     if(!renderer){
       renderer=new T.WebGLRenderer({alpha:true,antialias:true,powerPreference:"low-power"});
@@ -41,17 +42,12 @@ export async function prepare(){
       core.attach(arm);arm.attach(fore);leg.attach(shin);
       return {arm,fore,leg,shin};
     });
-    const point=new T.Vector3();
-    function pin(i,parent,y){
-      const el=mounts[i];if(!el)return;
-      parent.localToWorld(point.set(0,y,.17)).project(cam);
-      el.style.left=(50+130*point.x)+"%";el.style.top=(50-50*point.y)+"%";
-    }
+    const undress=dress(robot,core,head,sides,index,items,finish);
     const still=shop&&matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame,last=-100,visible=false,lastYaw;
     function draw(now){
       frame=requestAnimationFrame(draw);
-      if(document.hidden||now-last< (shop?32:39))return;
+      if(document.hidden||now-last< (shop?32:low?65:39))return;
       if(renderer.getContext().isContextLost()){if(visible)show(false);visible=false;return}
       const {yaw,pose,guard}=read();
       const t=still?0:now*.001,dir=yaw<0?-1:1;
@@ -71,9 +67,9 @@ export async function prepare(){
       sides.forEach(({arm,fore,leg,shin},i)=>{
         const sign=i?1:-1,lead=sign===-dir,step=walk?sign*Math.sin(10*t):0;
         const attack=strike&&lead,extend=kick&&lead;
-        const raise=pose==="win"?-2.64:block?-.82:attack?-1.56:shop?.16:lead?-.39:.21;
+        const raise=pose==="win"?-2.64:block?-.82:attack?-1.56:shop?.05:lead?-.57:.02;
         arm.rotation.x+=(raise+step*.42-arm.rotation.x)*smooth;
-        arm.rotation.z=sign*(attack?.06:.16+.028*Math.sin(t*2));
+        arm.rotation.z=sign*(attack?.06:.215+.028*Math.sin(t*2));
         fore.rotation.x+=((block?-1.68:attack?-.06:shop?-.54:-.71)-fore.rotation.x)*smooth;
         leg.rotation.x+=((extend?-1.68:step*.58+(shop?0:lead?-.23:.09))-leg.rotation.x)*smooth;
         leg.rotation.z=sign*(shop?.138:.155);
@@ -83,12 +79,12 @@ export async function prepare(){
       if(renderer.domElement.width!==size)renderer.setSize(size,size,false);
       renderer.render(world,cam);
       ctx.clearRect(0,0,size,size);ctx.drawImage(renderer.domElement,0,0);
-      pin(0,sides[0].fore,-.68);pin(1,head,.69);pin(2,sides[1].fore,-.32);
+
       if(!visible){visible=true;show(true)}
     }
     frame=requestAnimationFrame(draw);
     return ()=>{
-      cancelAnimationFrame(frame);
+      cancelAnimationFrame(frame);undress();
       if(--users===0)idle=setTimeout(()=>{
         environment.dispose();renderer.dispose();renderer.forceContextLoss();renderer=null;
       },8000);

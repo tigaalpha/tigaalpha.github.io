@@ -1,3 +1,4 @@
+import { QUESTION_SECONDS } from "./game-clock";
 import { ArcadePhrase } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
 import { energyHold, NoteBreak } from "./arena-training";
@@ -982,7 +983,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   const [shipDone, setShipDone] = useState<any>(null);
   // a music relay in the ship maps asks ONE question (the same cards as the ground beacons); the ship waits, a right answer repairs and shields it
   const shipCtl = useRef<any>({ paused: false, ask: null, answer: null }); const [shipQuiz, setShipQuiz] = useState<any>(null);
-  shipCtl.current.ask = () => { const nq: any = nextSpell(lang, {}); setShipQuiz({ qs: [nq], i: 0, sel: [], res: null, right: 0, learned: nq.learned, spell: true }); };
+  shipCtl.current.ask = () => { const nq: any = nextSpell(lang, {level: Math.min(readLadder().lvl, Math.max(1,1+campList().findIndex(x=>x.id===planet?.id)))}); setShipQuiz({ qs: [nq], i: 0, sel: [], res: null, right: 0, learned: nq.learned, spell: true }); };
   const shipAnswer = (ok: boolean) => { const cur = shipQuiz; if (!cur || cur.res) return; const q = cur.qs[cur.i].q; const l = recordAnswer(ok, q.topic); try { recordMemory(q.label, ok ? 100 : 55); } catch (e) {} if (ok) { try { addRpgExpX(me, 10 + 6 * q.tier + (l.streak >= 2 ? 6 : 0)); addSkillSp(classKeyOf(me), 2 + q.tier); bumpQuest("right", 1); } catch (e) {} } setShipQuiz({ ...cur, res: ok ? "good" : "bad", right: cur.right + (ok ? 1 : 0) }); };
   const shipFinish = () => { const cur = shipQuiz; setShipQuiz(null); if (shipCtl.current.answer) shipCtl.current.answer(!!cur && cur.right > 0); logUsage("adv", "shipq:" + (cur && cur.right > 0 ? "ok" : "miss")); };
   const [fin, setFin] = useState(false);   // the Act 2 epilogue: once, the first time the menu opens after Kindred Haven, the Dark Forge and the Harvesters' Eye are all cleared
@@ -1508,15 +1509,15 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
   const chatRef = useRef<any>(null), pingRef = useRef<any>(null);
   const DIGBTN = P.mission === "mine" || P.mission === "dyson";   // the dig button shows on the resource maps
   const t = (th, en, zh) => T3(lang, th, en, zh);
-  // a beacon asks three questions, gently harder: from what THIS learner has finished in the Pathway
+  const stageLimit = Math.max(1,1+campList().findIndex(x=>x.id===P.id));
   // owner, 2026-10-11: ONE question at a time, never more — a string of questions kills the fun. The three beacons climb a step each.
   beaconRef.current = (idx = 0, tap = false) => {
     const qs: any[] = []; const base = readLadder().lvl;
-    qs.push(nextQuestion(lang, { level: Math.min(5, base + (idx === 2 ? 1 : 0)) }));
+    qs.push(nextQuestion(lang, { level: Math.min(stageLimit, base) }));
     setQuiz({ qs, i: 0, sel: [], res: null, right: 0, learned: qs[0].learned, tap });
   };
   // phase 3.4: the chord spell. The gauge fills as you hit things; when it is full, the spell button opens ONE question to answer on the piano.
-  castRef.current = () => { const nq: any = nextSpell(lang, {}); setQuiz({ qs: [nq], i: 0, sel: [], res: null, right: 0, learned: nq.learned, spell: true }); };
+  castRef.current = () => { const nq: any = nextSpell(lang, {level:Math.min(stageLimit,readLadder().lvl)}); setQuiz({ qs: [nq], i: 0, sel: [], res: null, right: 0, learned: nq.learned, spell: true }); };
   const finishQuiz = (q: any) => {
     setQuiz(null); quizOn.current = false;
     if (q?.spell && spellFire.current) spellFire.current(q.right > 0);
@@ -1952,9 +1953,17 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       if (pl.hp <= 0) { pl.hp = 0; pl.dead = net ? 8 : 2.2; setDown(true); if (WAR && net) { const at = lastHitBy ? warTeamOf(net, lastHitBy) : 1 - myTeam; net.sendEv("wdown:" + lastHitBy, at); warBump(at); } logUsage("adv", "die:" + P.id + ":x" + Math.round(pl.x / 100) * 100 + (boss.active && !boss.dead ? ":boss" : "")); }
     };
 
+    let musicElapsed = 0;
     const sim = (dt) => {
       if (streakT > 0) { streakT -= dt; if (streakT <= 0) streak = 0; }
       if (energyHold.current || quizOn.current || pausedRef.current) return;
+      if (!net && pl.dead<=0 && (musicElapsed+=dt)>=QUESTION_SECONDS && beaconRef.current) {
+        musicElapsed=0;
+        for(const k of Object.keys(keys.current)) keys.current[k]=false;
+        quizOn.current=true;
+        beaconRef.current(0,false);
+        return;
+      }
       time += dt;
       if (net && pl.dead <= 0) for (const q of net.peers.values()) { if (q.hp === undefined || q.hp > 0 || q.x === undefined || (WAR && net && warTeamOf(net, q.id) !== myTeam)) { reviveAcc[q.id] = 0; continue; } if (Math.abs(q.x - pl.x) < 90) { reviveAcc[q.id] = (reviveAcc[q.id] || 0) + dt; if (reviveAcc[q.id] >= 1.5) { reviveAcc[q.id] = 0; net.sendEv("revive:" + q.id, 1); q.hp = 1; pop(q.x, GROUND - 130, "✚ " + q.name, "#8dffb0"); sfx.play("win"); } } else reviveAcc[q.id] = 0; }
       if (net) { netT += dt; if (netT > 0.12) { netT = 0; net.sendPos(Math.round(pl.x), Math.round(pl.y), pl.face, Math.round(pl.hp)); } }
@@ -1969,7 +1978,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
         if (!boss.active && !boss.dead && pl.x > ARENA + 60) { boss.active = true; if (mus) mus.setBoss(true); logUsage("adv", "boss-wake:" + P.id); setBanner({ k: Date.now(), a: T3(lang, P.boss[0], P.boss[1], P.boss[2]), b: t("บอสท้ายด่าน — ประตูด้านหลังปิดแล้ว", "End-of-map boss — the way back is shut", "本图首领——退路已封闭") }); }
         if (kk.jump && pl.ground) { pl.vy = 360; pl.ground = false; sfx.play("jump"); }
         if (kk.atk) attack(); if (kk.dig) digMove(); if (kk.skl) castSlot(0); if (kk.fire) fireBolt(); if (kk.kick) kickMove(); if (kk.rocket) fireRocket(); if (kk.zap) zapBolt();
-        if (kk.spell && spellG >= 100 && !quizOn.current) { kk.l = kk.r = kk.atk = kk.skl = kk.jump = kk.fire = kk.kick = kk.spell = false; quizOn.current = true; if (castRef.current) castRef.current(); }
+        if (kk.spell && spellG >= 100 && !quizOn.current) { kk.l = kk.r = kk.atk = kk.skl = kk.jump = kk.fire = kk.kick = kk.spell = false; musicElapsed=0; quizOn.current = true; if (castRef.current) castRef.current(); }
         const tap=directionTap.current;
         const touchDash=performance.now()-tap.time<260 ? tap.dash : 0;
         tap.dash=0;
@@ -2143,7 +2152,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       for (let i = pops.length - 1; i >= 0; i--) if (pops[i].life <= 0) pops.splice(i, 1);
       for (const s of slashes) s.life -= dt; for (let i = slashes.length - 1; i >= 0; i--) if (slashes[i].life <= 0) slashes.splice(i, 1);
       if (P.id === "kindred" || P.id === "darkforge") for (const b of beacons) if (!b.used && !b.greet && Math.abs(pl.x - b.x) < 300) { b.greet = true; pop(b.x, GROUND - 170, P.id === "darkforge" ? T3(lang, "เราช่วยดูแลสสารมืดให้ — ตอบก่อนนะ", "We will help you steady the dark matter. Answer first.", "我们帮你稳住暗物质——先回答吧。") : T3(lang, "สวัสดี เพื่อนมนุษย์ — มาแลกความรู้กัน", "Greetings, friend. Let us trade knowledge.", "你好，朋友——来交换知识吧。"), "#8dffdc"); }
-      for (const b of beacons) if (!b.used && pl.dead <= 0 && Math.abs(pl.x - b.x) < 64) { b.used = true; keys.current.l = keys.current.r = keys.current.atk = keys.current.skl = keys.current.jump = false; quizOn.current = true; if (beaconRef.current) beaconRef.current(beacons.indexOf(b), !!b.tap); }
+      for (const b of beacons) if (!quizOn.current && !b.used && pl.dead <= 0 && Math.abs(pl.x - b.x) < 64) { b.used = true; if(!net && !b.tap) continue; musicElapsed=0; keys.current.l = keys.current.r = keys.current.atk = keys.current.skl = keys.current.jump = false; quizOn.current = true; if (beaconRef.current) beaconRef.current(beacons.indexOf(b), !!b.tap); }
       // the music follows the fight: calm 1, fighting 2, peak 3 (boss, a big combo, the spell ready, or low health with enemies near)
       mi -= dt; if (mi <= 0 && mus) { mi = 0.25; let near = false; for (const m of mons) if (!m.dead && Math.abs(m.x - pl.x) < 480) { near = true; break; } const peak = (boss.active && !boss.dead) || pl.combo >= 2 || spellG >= 100 || (near && pl.hp / hpMaxOf(info.lv) < 0.3); mus.setIntensity(peak ? 3 : near ? 2 : 1); }
       // camera: the robot a little ahead of centre, eased

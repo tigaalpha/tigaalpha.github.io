@@ -1,3 +1,4 @@
+import { QUESTION_SECONDS } from "./game-clock";
 import { energyHold } from "./arena-training";
 /* Adventure: the starship dogfight (owner request, 2026-10-11: "drive a spaceship and shoot the aliens").
    A side-scrolling shooter in its own lazy chunk. The robot pilots; waves of drones, fighters and bombers, then a mothership.
@@ -263,7 +264,7 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
     const far = Array.from({ length: 16 }, (_, i) => ({ x: Math.random() * W, y: Math.random() * H, r: 3 + Math.random() * 9, sp: 22 + Math.random() * 40, rot: Math.random() * 6, seed: i * 1.7 })), streaks: any[] = []; let streakT = 2;
     const bigGas = SKY === "gas" ? planetSprite("gas", 250, 9) : SKY === "jupiter" ? planetSprite("gas", 300, 5) : SKY === "saturn" ? planetSprite("gas", 170, 4) : null;
     const CAR = loadCar(); const saveCar = () => { try { localStorage.setItem(CAR_KEY, JSON.stringify(CAR)); } catch {} };
-    const reset = () => { S = { wp: 0, lz: 0, lzF: null as any, wport: null as any, lastK: 0, chg: { cell: 0, nuke: 0, h2: 0 }, form: null as any, t: 0, ship: { x: 140, y: H / 2, hp: HP, inv: 0, fireCd: 0, mCd: 0 }, bl: [], eb: [], en: [], ms: [], pk: [], pt: [], stars: S ? S.stars : Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 })), spawn: 1, kills: 0, cry: 0, loot: { scrap: 0, ore: 0, gold: 0, core: 0 }, boss: null as any, rk: [] as any[], mined: 0, fuel: 0, st: 0, sp: 0, stn: null as any, flares: [] as any[], flareT: 4, relay: null as any, relayT: 10, bolts: [] as any[], boltT: 3, ans: 0, bossSpawned: false, over: false, win: false, endT: 0, shake: 0 }; setUi({ hp: HP, boss: 0, bossOn: false, t: 0, kills: 0, over: false, win: false, ms: 0 }); };
+    const reset = () => { S = { wp: 0, lz: 0, lzF: null as any, wport: null as any, lastK: 0, chg: { cell: 0, nuke: 0, h2: 0 }, form: null as any, t: 0, ship: { x: 140, y: H / 2, hp: HP, inv: 0, fireCd: 0, mCd: 0 }, bl: [], eb: [], en: [], ms: [], pk: [], pt: [], stars: S ? S.stars : Array.from({ length: 90 }, () => ({ x: Math.random() * W, y: Math.random() * H, z: 0.2 + Math.random() * 0.8 })), spawn: 1, kills: 0, cry: 0, loot: { scrap: 0, ore: 0, gold: 0, core: 0 }, boss: null as any, rk: [] as any[], mined: 0, fuel: 0, st: 0, sp: 0, stn: null as any, flares: [] as any[], flareT: 4, relay: null as any, relayT: QUESTION_SECONDS, bolts: [] as any[], boltT: 3, ans: 0, bossSpawned: false, over: false, win: false, endT: 0, shake: 0 }; setUi({ hp: HP, boss: 0, bossOn: false, t: 0, kills: 0, over: false, win: false, ms: 0 }); };
     reset(); retry.current = () => { reset(); };
     if (ctl && ctl.current) ctl.current.answer = (ok: boolean) => { ctl.current.paused = false; last = performance.now(); S.ans++; if (ok) { S.ship.hp = Math.min(HP, S.ship.hp + 30); S.ship.inv = Math.max(S.ship.inv, 3); S.cry += 3; sfx.play("win"); burst(S.ship.x, S.ship.y, 24, "120,220,255", 260); } };
     const burst = (px: number, py: number, n: number, col: string, sp = 220) => { if (HI()) { n = Math.round(n * 1.8); if (hiX && n >= 24 && +col.split(",")[0] >= 170 && S.t - (S.fxT === undefined ? -9 : S.fxT) > 0.34) { const F = S.fx || (S.fx = []); if (F.length < 7) { S.fxT = S.t; F.push({ x: px, y: py, t0: S.t, r: 12 + Math.min(70, n * 0.9) }); } }   /* at most one lit fireball (and its white flare) per 0.34 s: never more than about 3 flashes a second, even in the boss-death chain of 16-36 bursts */ } for (let i = 0; i < n; i++) { const a = Math.random() * 6.28, v = Math.random() * sp; S.pt.push({ x: px, y: py, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0.5 + Math.random() * 0.4, max: 0.9, col }); } };
@@ -341,8 +342,14 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
       function hurtShip(d: number) { if (S.over || S.win || S.ship.inv > 0) return; if (S.form && S.form.k === "cell") d *= 0.7 - 0.08 * S.form.rk; S.ship.hp -= d; S.ship.inv = 0.9; S.shake = 6; sfx.play("hurt"); burst(S.ship.x, S.ship.y, 10, "255,90,110"); if (S.ship.hp <= 0) { S.ship.hp = 0; S.over = true; burst(S.ship.x, S.ship.y, 50, "255,150,90", 400); } }
       for (const b of S.eb) { b.x += b.vx * dt; b.y += b.vy * dt; if (!S.over && Math.hypot(b.x - S.ship.x, b.y - S.ship.y) < (b.big ? 16 : 12)) { b.dead = true; hurtShip((b.big ? 9 : 7) * Math.sqrt(hard)); } }
       S.eb = S.eb.filter((b: any) => !b.dead && b.x > -20 && b.x < W + 20 && b.y > -20 && b.y < H + 20);
-      // the music relay: fly into it to answer ONE question (the page pauses the ship); a right answer repairs and shields the ship
-      S.relayT -= dt; if (S.relayT <= 0 && !S.relay && !S.win && !S.over && !(MODE === "dogfight" && S.bossSpawned)) { S.relay = { x: W + 30, y: 90 + Math.random() * (H - 180), ph: 0 }; S.relayT = 30; }
+      // the music relay: pause active flight for one question (the page pauses the ship); a right answer repairs and shields the ship
+      S.relayT -= dt;
+      if(S.relayT<=0 && !S.win && !S.over && ctl?.current?.ask) {
+        S.relayT=QUESTION_SECONDS;
+        ctl.current.paused=true;
+        ctl.current.ask();
+        return;
+      }
       // refuel pods: a solar cell, a nuclear core or a hydrogen tank drifts in every ~8 s; flying into one turns it into ship health
       if (!S.win && !S.over) { S.podT = (S.podT === undefined ? 5 : S.podT) - dt; if (S.podT <= 0) { S.podT = 3 + Math.random() * 2; for (let pq = 0; pq < (Math.random() < 0.35 ? 2 : 1); pq++) S.pk.push({ x: W + 20, y: 90 + Math.random() * (H - 180), k: (["cell", "nuke", "h2"] as const)[Math.floor(Math.random() * 3)] }); } }
       if (S.relay) { const R = S.relay; R.x -= 80 * dt; R.ph += dt; if (R.x < -40) S.relay = null; else if (!S.over && Math.hypot(R.x - S.ship.x, R.y - S.ship.y) < 36) { S.relay = null; if (ctl && ctl.current && ctl.current.ask) { ctl.current.paused = true; ctl.current.ask(); } } }
