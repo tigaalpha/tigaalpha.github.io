@@ -189,7 +189,6 @@ export function rollLoot(exp: number, rnd2: () => number = Math.random): string 
 export const readDayCoins = (): number => { try { const v = JSON.parse(localStorage.getItem("tg_adv_coin_day") || "{}") || {}; return v.d === dayKey() ? Math.max(0, v.n | 0) : 0; } catch (e) { return 0; } };
 export const addDayCoins = (n: number) => { try { localStorage.setItem("tg_adv_coin_day", JSON.stringify({ d: dayKey(), n: readDayCoins() + n })); } catch (e) {} };
 const FINALE: any = { id: "finale", finale: true, th: "บทส่งท้ายภาค 3", en: "Act 2 epilogue", zh: "第三区尾声", c: ["#04060e", "#0a1830", "#2a5aa8"], glow: "120,255,220", acc: "255,200,90", boss: ["-", "-", "-"] };
-const PROLOGUE: any = { id: "prologue", prologue: true, th: "โครงการหุ่นยนต์ผู้บุกเบิก", en: "Pioneer Robot Program", zh: "先遣机器人计划", c: ["#04060e", "#0a1830", "#2a5aa8"], glow: "110,190,255", acc: "255,200,90", boss: ["-", "-", "-"] };
 let TINT: any = null;
 const AdventureShip = lazy(() => import("./adventure-ship"));
 const AdventureYard = lazy(() => import("./adventure-yard"));   // the Ark shipyard: place the eight modules
@@ -198,7 +197,7 @@ const AdventureRanch = lazy(() => import("./adventure-ranch"));   // the Space R
 const AdventureBuild = lazy(() => import("./adventure-build"));   // the construction episodes: the colony starship, a Dyson sphere, a gas base at Jupiter, an asteroid mining base
 const AdventureColony = lazy(() => import("./adventure-colony"));   // the Colony Builder: a SimCity-style management level for the Moon, Mars, Titan and Proxima b
    // the Ark farm decks: plants and gene-edited livestock   // the starship dogfight: its own chunk
-const AdventureCine = lazy(() => import("./adventure-cine"));   // the film before each map: its own chunk, loaded when a map is picked
+const AdventureCine = lazy(() => import("./adventure-cine"));   // load only for the Act 2 epilogue
 
 /* Lightning (owner, 2026-10-12: "make the BOLT look like real lightning, grander"). A bolt is a jagged path (midpoint displacement, redrawn every frame so it
    flickers), with side branches, a wide blue glow, a cyan body and a white core, and a bright flare where it lands. Screen space is the caller's. */
@@ -719,7 +718,6 @@ export const CSS = `
 .as-bot{display:flex;gap:10px;align-items:center;justify-content:center}.as-bot .go{background:linear-gradient(135deg,#ff8a5d,#d9482b);padding:0 22px;border-color:transparent;font-size:15px}.as-bot .go:disabled{opacity:.5}
 .adv-shop{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px;border-radius:14px;background:rgba(10,40,48,.55);border:1px solid rgba(140,255,220,.25)}
 .adv-shop b{font-size:13px}.adv-up,.adv-q{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(140,255,220,.3);background:rgba(4,30,36,.6);color:#fff;font-size:13px;min-height:44px}
-.adv-nocine{display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0}.adv-nocine input{width:20px;height:20px}
 .adv-load{display:flex;flex-direction:column;gap:4px}.adv-load small{opacity:.8}.adv-load>div{display:flex;flex-wrap:wrap;gap:6px}.adv-load button{padding:8px 10px;border-radius:10px;border:1px solid rgba(140,255,220,.3);background:rgba(4,30,36,.6);color:#fff;font-size:12px;min-height:40px}.adv-load button.on{background:rgba(61,220,151,.4);border-color:#3ddc97}.adv-load button:disabled{opacity:.45}
 .adv-up:disabled{opacity:.5}.adv-up em,.adv-q em{font-style:normal;font-weight:800;color:#7fe8ff}.adv-q.ok{opacity:.7}.adv-q.ok em{color:#7dffa8}
 .adv-key.dash{width:58px;height:58px;border-radius:20px;background:rgba(10,60,80,.65)}
@@ -974,7 +972,6 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   useEffect(() => { if (!planet) enterFs(); }, [planet]);   // the map is full screen and landscape (owner, 2026-10-16)
   useEffect(() => () => { if (KEEP_FS) KEEP_FS = false; else exitFsAndUnlock(); }, []);
   const pickSector = (v: "ground" | "space" | "act2" | "solar") => { setSector(v); try { localStorage.setItem("tg_adv_sector", v); } catch (e) {} };
-  const nocine = (() => { try { return localStorage.getItem("tg_adv_nocine") === "1"; } catch (e) { return false; } })();
   const gearOpen = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" || adminTier >= 3; } catch (e) { return false; } })();
   const firstVisit = (() => { try { return localStorage.getItem("tg_adv_seen") === null; } catch (e) { return false; } })();
   useEffect(() => { try { localStorage.setItem("tg_adv_seen", "1"); } catch (e) {} }, []);
@@ -988,12 +985,10 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   const shipFinish = () => { const cur = shipQuiz; setShipQuiz(null); if (shipCtl.current.answer) shipCtl.current.answer(!!cur && cur.right > 0); logUsage("adv", "shipq:" + (cur && cur.right > 0 ? "ok" : "miss")); };
   const [fin, setFin] = useState(false);   // the Act 2 epilogue: once, the first time the menu opens after Kindred Haven, the Dark Forge and the Harvesters' Eye are all cleared
   useEffect(() => { try { if (!planet && localStorage.getItem("tg_adv_finale") !== "1" && localStorage.getItem("tg_adv_nocine") !== "1" && ["kindred", "darkforge", "shadow"].every(id => readDone().includes(id))) setFin(true); } catch (e) {} }, [planet]);
-  const [pro, setPro] = useState(() => { try { return localStorage.getItem("tg_adv_prologue") === null && localStorage.getItem("tg_adv_nocine") !== "1"; } catch (e) { return false; } });   // the opening film, once, before the first map menu
   const [rankOpen, setRankOpen] = useState(false);
   const [galaxyOpen, setGalaxyOpen] = useState(false);
-  const [cined, setCined] = useState<string | null>(null);   // the id of the map whose film has been shown (or skipped) this time
-  useEffect(() => { RUN_NAME = pname; RUN_T0 = planet && (nocine || cined === planet.id) ? Date.now() : 0; if (RUN_T0 > 0) { if (readEnergy() >= 50) { writeEnergy(readEnergy() - 50); ENERGY_BOOST = 1.25; } else ENERGY_BOOST = 1; } else ENERGY_BOOST = 1; }, [planet && planet.id, cined]);   // the clock for the best-times board starts when the map does, not when its film does
-  const filming = (pro && !planet) || (fin && !planet) || (!!planet && cined !== planet.id && !nocine);
+  useEffect(() => { RUN_NAME = pname; RUN_T0 = planet ? Date.now() : 0; if (RUN_T0 > 0) { if (readEnergy() >= 50) { writeEnergy(readEnergy() - 50); ENERGY_BOOST = 1.25; } else ENERGY_BOOST = 1; } else ENERGY_BOOST = 1; }, [planet && planet.id]);   // start timing on map entry
+  const filming = fin && !planet;
   const menuMus = useRef<any>(null);
   /* A deploy deletes the old hashed chunks, so a tab that has not yet opened a map would 404 on it and reload the whole page (the owner's "it refreshes between levels"). Fetch every map's chunk once, in idle time, while the menu is up; the service worker keeps them across releases. */
   useEffect(() => {
@@ -1013,7 +1008,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   const [powerNeed, setPowerNeed] = useState(0);
   const powerNow = usePower();
   usePlayDrain(!!planet && !shipDone && !shipQuiz && !powerNeed, adminTier, () => setPowerNeed(1));
-  const startPlanet = (P: any) => { if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; } (window as any).__advTap = performance.now(); playUi && playUi("click"); warmAudio(); enterFs(); setStrike(null); setShipDone(null); setCined(null); setPlanet(P); };
+  const startPlanet = (P: any) => { if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; } (window as any).__advTap = performance.now(); playUi && playUi("click"); warmAudio(); enterFs(); setStrike(null); setShipDone(null); setPlanet(P); };
   const canStart = (P: any) => (net ? net.host : open(P));   // in a room only the host chooses the map (guests join whatever map the host opens)
   const connect = async (code: string | null, forcePub?: boolean) => {
     setNerr(""); setBusy(true);
@@ -1047,8 +1042,8 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   return (
     <div className="adv" role="region" aria-label="Adventure Mode">
       <style>{CSS}</style>
-      {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setCined(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
-      {fin && !planet && !pro ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={FINALE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_finale", "1"); } catch (e) {} setFin(false); exitFsAndUnlock(); }} /></Suspense> : pro && !planet ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={PROLOGUE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_prologue", "1"); } catch (e) {} setPro(false); exitFsAndUnlock(); }} /></Suspense> : !planet ? (
+      {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
+      {fin && !planet ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={FINALE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_finale", "1"); } catch (e) {} setFin(false); exitFsAndUnlock(); }} /></Suspense> : !planet ? (
         <div className={"adv-menu" + (online ? " onl" : "")}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button className="adv-btn" onClick={() => { playUi && playUi("click"); onBack(); }} aria-label="back">←</button>
@@ -1216,14 +1211,12 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
               </button>
             ))}
           </div>
-          <label className="adv-nocine"><input type="checkbox" checked={nocine} onChange={(e) => { try { localStorage.setItem("tg_adv_nocine", e.target.checked ? "1" : "0"); } catch (er) {} setTick(x => x + 1); }} /> {t("ข้ามหนังก่อนเริ่มด่าน", "Skip the film before each map", "跳过每张地图前的过场动画")}</label>
           <p style={{ fontSize: 11.5 }}>{t("ระบบเลือกให้ตามเครื่องของคุณ เปลี่ยนเองได้", "Chosen for your device; change it any time.", "已按设备自动选择，可随时更改。")}</p>
           </details>
           </div>
         </div>
       ) : (
-        <AdvGuard mapId={planet.id} lang={lang} onBack={() => { setPlanet(null); setCined(null); setShipDone(null); }}>{
-        cined !== planet.id && !nocine ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={planet} lang={lang} me={me} colorway={colorway} onDone={() => setCined(planet.id)} /></Suspense> :
+        <AdvGuard mapId={planet.id} lang={lang} onBack={() => { setPlanet(null); setShipDone(null); }}>{
         ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole", "farm", "yard", "colony", "build", "ranch"].includes(planet.mission) && shipDone ? (
           <div className="adv-clear" role="dialog" aria-label="ship clear"><b>{t("ชนะแล้ว!", "VICTORY!", "胜利！")}</b>
             <div className="ac-stats">
@@ -1233,7 +1226,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
             <span>{shipDone.mined ? " · ⛏ " + shipDone.mined : ""}{shipDone.mode === "skim" ? " · ⛽ 100%" : ""}{shipDone.mode === "harvest" ? " · ☀ 3/3" : ""}{shipDone.mode === "solar" ? " · 🔋 8/8" : ""}{shipDone.mode === "warp" ? " · 🌌 " + t("ข้ามกาแล็กซีแล้ว", "crossed over", "已跨越") : ""}{shipDone.farm ? " · 🌾 " + shipDone.farm.made + "/" + shipDone.farm.target + " · " + "★".repeat(shipDone.farm.stars) : ""}{shipDone.ark ? " · 👥 " + Math.round(shipDone.ark.people * (0.6 + 0.4 * shipDone.ark.hpFrac)).toLocaleString() + " " + t("คนถึงดาวดวงใหม่", "people reached the new star", "人抵达新恒星") + (shipDone.ark.foodOk ? " · 🌱 " + t("อาหารพอ", "food lasts", "食物充足") : " · ⚠ " + t("อาหารไม่พอ", "food runs short", "食物不足")) : ""}{shipDone.mode === "blackhole" ? " · ⚫ " + t("ข้ามจักรวาลแล้ว", "another universe", "已进入新宇宙") : ""}</span>
             {shipDone.coins > 0 && <small className="ac-coins">🪙 +{shipDone.coins} {t("ขายของที่เก็บได้แล้ว — ไปใช้ในร้านค้าได้", "loot sold — spend it in the shop", "战利品已出售——可在商店消费")}</small>}
             <div className="adv-clear-btns">
-              {shipDone.next && <button className="adv-btn go" onClick={() => { KEEP_FS = true; enterFs(); setStrike(null); setCined(null); setShipDone(null); setPlanet(shipDone.next); }}>▶ {T3(lang, shipDone.next.th, shipDone.next.en, shipDone.next.zh).split(" · ")[0]}</button>}
+              {shipDone.next && <button className="adv-btn go" onClick={() => { KEEP_FS = true; enterFs(); setStrike(null); setShipDone(null); setPlanet(shipDone.next); }}>▶ {T3(lang, shipDone.next.th, shipDone.next.en, shipDone.next.zh).split(" · ")[0]}</button>}
               <button className="adv-btn" onClick={() => { setShipDone(null); setPlanet(null); }}>{t("เมนูแผนที่", "Map menu", "地图菜单")}</button></div>
           </div>
         ) : planet.mission === "yard" ? <Suspense fallback={<div className="adv-cine" />}><AdventureYard key={planet.id + farmKey} P={planet} lang={lang} onExit={() => { setPlanet(null); }}
@@ -1250,7 +1243,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
         <Run learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
-          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setCined(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
+          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
         }</AdvGuard>
       )}
       {shipQuiz && <QuizGate key={gateKeyOf(shipQuiz)} quiz={shipQuiz} lang={lang} onKey={(pc, name) => {
