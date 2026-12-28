@@ -154,6 +154,7 @@ export function isoFg(kind: string): HTMLCanvasElement {
 /* ── per-frame pieces ── */
 function crop(x: CanvasRenderingContext2D, id: string, st: number, px: number, py: number, T: number, ph: number, col: string) {
   const sw = Math.sin(T * 1.6 + ph) * 1.2;
+  if(st===2 && paintTile(x,id,px,py,15,16))return;
   x.save(); x.translate(px, py); x.lineJoin = "round";
   const leaf = (lx: number, ly: number, rx: number, ry: number, rot: number, fill = "#3fcf4a") => { x.fillStyle = fill; x.strokeStyle = "#2a6a1a"; x.lineWidth = 1; x.beginPath(); x.ellipse(lx, ly, rx, ry, rot, 0, 7); x.fill(); x.stroke(); };
   if (st === 0) { leaf(-3, -2, 3, 1.6, -0.5); leaf(3, -2, 3, 1.6, 0.5); }

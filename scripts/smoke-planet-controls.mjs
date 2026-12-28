@@ -42,7 +42,7 @@ async function openShelf(width, height, lang) {
   return p;
 }
 try{
-for(const [title,style] of [["Space Ranch","solar"],["Titan Colony","neon"],["Mars Ranch","neon"],["Moon Colony","lunar"],["Proxima b Colony","solar"]]){
+for(const [title,style] of [["Space Ranch","solar"],["Titan Colony","neon"],["Mars Ranch","neon"],["Moon Colony","lunar"],["Proxima b Colony","solar"],["Titan Ranch","lunar"]]){
 const p=await openShelf(844,390,"en");
 await p.evaluate(()=>Object.assign(localStorage,{tg_adv_sector:"all",tg_adv_unlockall:"1",tg_adv_gfx:"standard"}))
 await p.locator('[data-game="adventure"]').click();
@@ -52,12 +52,23 @@ await p.waitForTimeout(550);
 if(title.includes("Colony")){await p.locator("[data-career]").first().click();await p.waitForTimeout(250)}
 console.log(title,style)
 if(style==="neon"){
-await p.locator(".orb-wheel>button").click({timeout:3000});
+await p.locator(".orb-wheel>button[aria-expanded=true]").waitFor();
 await p.locator(".orb-arc button").nth(1).click({timeout:3000});
 await p.waitForSelector(title.includes("Colony")?'[data-build=solar].on':'[data-seed=corn].on',{timeout:2000})
 console.log('wheel pass')
 }
-if(title.includes("Colony"))await p.locator('.orb-build select').selectOption("tech");
+if(title.includes("Colony")){
+  const count=await p.locator(".ac2-cell.has").count();
+  await p.locator(".confirm-site").click();
+  await p.locator(".cancel-site").waitFor();
+  assert.equal(await p.locator(".ac2-cell.has").count(),count);
+  await p.locator(".cancel-site").click();
+  assert.equal(await p.locator(".ac2-cell.has").count(),count);
+  await p.locator(".confirm-site").click();
+  await p.locator(".confirm-site").click();
+  await p.waitForFunction(n=>document.querySelectorAll(".ac2-cell.has").length===n+1,count);
+  await p.locator('.orb-build select').selectOption("tech");
+}
 else {await p.locator('[data-seed=tomato]').click({timeout:3000});await p.locator('[data-zoom=in]').click({timeout:3000});}
 await p.close();
 }

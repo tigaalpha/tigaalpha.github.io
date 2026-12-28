@@ -155,8 +155,11 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
       if (cur) world.remove(cur.g);
       const g = withBase(b, era, i); const cc = i % COLS, rr = Math.floor(i / COLS); g.position.set(cc + 0.5 - COLS / 2, 0, rr + 0.5 - ROWS / 2); world.add(g); placed.set(i, { key, g });
     }
-    { let sig = ""; for (let i = 0; i < S.grid.length; i++) sig += S.grid[i].b ? "b" : S.grid[i].f ? S.grid[i].f[0] : "."; if (sig !== landSig) { landSig = sig; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3(); let nr = 0, ni = 0, no = 0;
+    { let sig = [py0, sc2, rot, H].join(":"); for (let i = 0; i < S.grid.length; i++) sig += S.grid[i].b ? "b" : S.grid[i].f ? S.grid[i].f[0] : "."; if (sig !== landSig) { landSig = sig; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3(); let nr = 0, ni = 0, no = 0;
       for (let i = 0; i < S.grid.length; i++) { const cell = S.grid[i]; if (cell.b) continue; const cc = i % COLS, rr = Math.floor(i / COLS), bx = cc + 0.5 - COLS / 2, bz = rr + 0.5 - ROWS / 2;
+        // Keep surface details below the illustrated horizon as the camera moves.
+        const depth = (bx + bz) * Math.cos(rot) + (bx - bz) * Math.sin(rot);
+        if (py0 + sc2 * depth / (2 * Math.SQRT2) < H * 0.32) continue;
         if (cell.f === "ice") { for (let k = 0; k < 3 && ni < 300; k++) { q.setFromEuler(new THREE.Euler((hash(i + k) - 0.5) * 0.5, hash(i * 3 + k) * 6, (hash(i * 5 + k) - 0.5) * 0.5)); sc3.setScalar(0.7 + hash(i * 7 + k) * 0.9); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.6, 0.12, bz + (hash(i * 13 + k) - 0.5) * 0.6), q, sc3); ices.setMatrixAt(ni++, m4); } }
         else if (cell.f === "ore") { for (let k = 0; k < 4 && no < 300; k++) { q.setFromEuler(new THREE.Euler(hash(i + k) * 3, hash(i * 3 + k) * 6, 0)); sc3.setScalar(0.6 + hash(i * 7 + k) * 0.8); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.6, 0.05, bz + (hash(i * 13 + k) - 0.5) * 0.6), q, sc3); ores.setMatrixAt(no++, m4); } }
         else if (hash(i) < 0.5 && nr < RN) { const n = 1 + Math.floor(hash(i * 9) * 2); for (let k = 0; k < n && nr < RN; k++) { q.setFromEuler(new THREE.Euler(hash(i + k) * 3, hash(i * 3 + k) * 6, hash(i * 2 + k) * 3)); sc3.set(0.6 + hash(i * 7 + k) * 1.1, 0.5 + hash(i * 5 + k) * 0.7, 0.6 + hash(i * 17 + k)); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.8, 0.04, bz + (hash(i * 13 + k) - 0.5) * 0.8), q, sc3); rocks.setMatrixAt(nr++, m4); } } }
