@@ -81,6 +81,8 @@ export function cyberOverlay(x: Cx, W: number, H: number, T: number, kind: strin
 /* A realistic ground for the whole plot, painted once per site into a world-sized canvas: broad tonal blotches, wind ripples, rocks with a lit side and a long shadow,
    craters with a raised rim, scattered pebbles and a fine grain. Drawn under the plot lines, so the city stands on terrain instead of on flat tiles. */
 const GROUND: Record<string, HTMLCanvasElement> = {};
+import {terrain,surfaceLayer} from "./orbit-art";
+terrain.addEventListener("load",()=>{for(const key in GROUND)delete GROUND[key]});
 export function groundTerrain(kind: string, w: number, h: number): HTMLCanvasElement {
   if (GROUND[kind]) return GROUND[kind];
   const c = document.createElement("canvas"); c.width = Math.round(w); c.height = Math.round(h); const x = c.getContext("2d")!;
@@ -99,5 +101,5 @@ export function groundTerrain(kind: string, w: number, h: number): HTMLCanvasEle
     const g = x.createRadialGradient(px - rr * 0.35, py - rr * 0.45, 0.5, px, py, rr); g.addColorStop(0, pl[2]); g.addColorStop(0.6, pl[0]); g.addColorStop(1, pl[3]); x.fillStyle = g; x.beginPath(); x.ellipse(px, py, rr, rr * 0.72, 0, 0, 7); x.fill(); }
   // fine grain
   for (let i = 0; i < 9000; i++) { x.fillStyle = R() > 0.5 ? "rgba(255,240,220,.07)" : "rgba(20,8,4,.1)"; x.fillRect(R() * w, R() * h, 1.2, 1.2); }
-  GROUND[kind] = c; return c;
+  surfaceLayer(x,false,w,h,kind==="moon"?.86:.49);GROUND[kind] = c; return c;
 }

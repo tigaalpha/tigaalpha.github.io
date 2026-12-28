@@ -1,3 +1,4 @@
+import {paintTile,tileStyle,tileOf} from "./orbit-art";
 import {QuickWheel} from "./planet-controls";
 import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
@@ -166,7 +167,7 @@ function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kin
   { const lm = ptW(COLS * 0.5, -1.2); if (vis(lm[0], lm[1], 220)) { x.save(); x.fillStyle = "rgba(255,190,110,.16)"; x.beginPath(); x.ellipse(lm[0], lm[1] + 6, 120, 30, 0, 0, 7); x.fill(); x.fillStyle = "#222a36"; x.beginPath(); x.ellipse(lm[0], lm[1] + 4, 62, 16, 0, 0, 7); x.fill(); tower(x, lm[0] - 70, lm[1] + 4, 1.5, T); starship(x, lm[0], lm[1] + 4, 1.5, T, true); x.restore(); } }
   // buildings, back to front
   { const list: any[] = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const cell = S.grid[r * COLS + c]; if (!cell.b) continue; const m = ptW(c + 0.5, r + 0.5); if (!vis(m[0], m[1], TW0 * 2)) continue; list.push([m, cell.b, r * COLS + c]); }
-    list.sort((p, q) => p[0][1] - q[0][1]); if (!USE3D) for (const [m, b, i] of list) drawBuilding(x, b, m[0], m[1], TW0, era, T, pal, i); }
+    list.sort((p, q) => p[0][1] - q[0][1]); if (!USE3D) for (const [m, b, i] of list) if(!paintTile(x,b,m[0],m[1]+TW0*.23,TW0*.92,TW0*.76)) drawBuilding(x, b, m[0], m[1], TW0, era, T, pal, i); }
   { const h0 = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2) - 1, m0 = ptW(h0 % COLS + 1, Math.floor(h0 / COLS) + 0.5); if (!USE3D && vis(m0[0], m0[1], 400)) bigDome(x, m0[0], m0[1] + 8, TW0 * 4.2, TW0 * 2.9, T); }
   // rovers and drones moving between the modules
   const lanes = era === 0 ? 4 : era === 1 ? 8 : 14;
@@ -361,6 +362,8 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
         <button className={"cb-round" + (S.tool === "bulldoze" ? " on" : "")} data-tool="bulldoze" aria-label="bulldoze" onClick={() => { S.tool = S.tool === "bulldoze" ? "build" : "bulldoze"; setTick(x => x + 1); }}>🚧</button>
         <button className="cb-round" data-budget-open="1" aria-label="budget" onClick={() => { pausedRef.current = true; setBudget(true); }}>📊</button>
         <button className="cb-round" data-advisor-open="1" aria-label="advisor" onClick={() => { pausedRef.current = true; setAdvisor(true); }}>🧑‍🚀<em>{dm.ap}</em></button>
+      </div>
+      <div className="orbit-camera">
         <button className="cb-round sm" data-zoom="in" aria-label="zoom in" onClick={() => zoomRef.current && zoomRef.current(1.3)}>＋</button>
         <button className="cb-round sm" data-rot="1" aria-label="rotate" onClick={() => rotRef.current && rotRef.current(Math.PI / 4)}>↻</button>
         <button className="cb-round sm" data-zoom="out" aria-label="zoom out" onClick={() => zoomRef.current && zoomRef.current(0.77)}>－</button>
@@ -387,7 +390,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
           {GROUPS.map(g => (<div key={g.id} className="cb-sec sc-g" data-grp={g.id}><div className="sc-gh">{T3(lang, g.name[0], g.name[1], g.name[2])}</div><div className="cb-row">
             {g.ids.map(id => { const b = BUILD.find(q => q.id === id)!, locked = (b.needSci || 0) > S.stock.sc, cs = cost(b); return (
               <button key={b.id} className={"cb-card ac2-b" + (S.sel === b.id && S.tool === "build" ? " on" : "") + (locked ? " lock" : S.stock.ma < cs ? " poor" : "")} data-build={b.id} onClick={() => { S.sel = b.id; S.tool = "build"; S.info = -1; setTick(x => x + 1); }}>
-                <i>{b.icon}</i><b>{T3(lang, b.name[0], b.name[1], b.name[2])}</b><small>{locked ? "🔒 " + b.needSci + "🔬" : "🧱 " + cs}</small></button>); })}</div></div>))}
+                <i className={tileOf(b.id)>=0?"orbit-icon":""} style={tileStyle(b.id)}>{tileOf(b.id)<0?b.icon:null}</i><b>{T3(lang, b.name[0], b.name[1], b.name[2])}</b><small>{locked ? "🔒 " + b.needSci + "🔬" : "🧱 " + cs}</small></button>); })}</div></div>))}
           <div className="cb-sec sc-g" data-grp="tech"><div className="sc-gh">🔬 {t("วิจัย", "Research", "研究")}</div><div className="cb-row">
             {TECH.map((tc, i) => (<button key={tc.id} className={"cb-card af-t" + (S.tech[i] ? " on" : "")} data-tech={i} disabled={S.tech[i] || S.stock.sc < tcost(i)} onClick={() => buyTech(i)}><i>{["♻", "🌱", "☀"][i]}</i><b>{T3(lang, tc.name[0], tc.name[1], tc.name[2])}</b><small>{S.tech[i] ? "✓" : "🔬 " + tcost(i)}</small></button>))}</div></div>
         </div>

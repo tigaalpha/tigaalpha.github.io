@@ -186,3 +186,11 @@
   font-size:clamp(18px,4vh,27px);font-weight:800
 }
 #root .pvppage.fight .degree-pair button.pvpopt:nth-child(2):not(.right){border-color:#ff4dae!important;background:linear-gradient(135deg,#401837,#140b25)!important}
+#root .redline .rl-id.raid-picker{display:flex;align-items:center;justify-content:center;gap:clamp(27px,6vw,84px);height:96%;width:94%;transform:none;z-index:3;pointer-events:none}
+.raid-picker .raid-body{position:relative;height:100%;aspect-ratio:160/416;display:flex;justify-content:center;filter:drop-shadow(0 0 6px #26ceff99)}
+.raid-body:before{content:"";position:absolute;bottom:0;width:215%;height:10%;border-radius:50%;border:2px solid #63faff;box-shadow:0 0 12px cyan,inset 0 0 14px #ff30ce;background:#002341c9}
+.raid-body>svg{height:100%;width:auto}
+#root .redline .raid-picker button{pointer-events:auto;width:clamp(44px,9vh,62px);height:clamp(44px,9vh,62px);color:white;font:700 34px/1 Arial;background:#031025e8;border-radius:12px;border:1px solid #40faff;box-shadow:0 0 12px #00eaff77;cursor:pointer;display:grid;place-items:center;padding:0}
+#root .redline .raid-picker button:nth-child(3){border-color:#ff239f;box-shadow:0 0 12px #ff148577}
+#root .redline .raid-picker button.raid-unlock{position:absolute;bottom:0;background:#83174c;width:auto;height:32px;padding:0 8px;font:700 13px sans-serif}
+#root .redline .rl-go:disabled{opacity:.52}

@@ -96,8 +96,22 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
   const glowTex = glowTexture(64, 2.2), poolGeo = new THREE.CircleGeometry(1.25, 28), poolMats: THREE.MeshBasicMaterial[] = [];
   const poolMat = (id: string) => mk("pool" + id, () => { const m = new THREE.MeshBasicMaterial({ map: glowTex, color: RING[id] || 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); poolMats.push(m); return m; });
   const haloMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  function lunarHab(era:number){
+    const unit=new THREE.Group(),h=.24+Math.min(era,2)*.075;
+    unit.add(cyl(.44,.46,.08,dark()),cyl(.429,.44,h,white(),.075),cyl(.438,.438,.055,dark(),h+.04),
+      cyl(.434,.434,.025,glow(0xffac4b),h+.065),cyl(.44,.44,.04,steel(),h+.095));
+    const roof=dome(.415,white(),h+.13);roof.scale.y=.63;unit.add(roof);
+    for(let j=0;j<10;j++){
+      const a=j*Math.PI/5,r=.434;
+      const rib=box(.042,h+.1,.044,steel(),.04,r*Math.sin(a),r*Math.cos(a));
+      rib.rotation.y=a;unit.add(rib);
+    }
+    unit.add(cyl(.166,.19,.04,dark(),h+.365),cyl(.14,.14,.028,steel(),h+.4),
+      box(.24,.24,.2,steel(),.01,0,.41),box(.16,.18,.021,dark(),.01,0,.515),box(.14,.025,.025,glow(0xffbf51),.18,0,.525));
+    return unit;
+  }
   const withBase = (id: string, era: number, seed: number) => {
-    const g = id==="farm" || id==="oxy" || (id==="hab" && era===0) ? habitat(theme,id==="oxy"?.78:1) : build(id, era, seed), w = new THREE.Group();
+    const g = id==="hab" && theme==="lunar" ? lunarHab(era) : id==="farm" || id==="oxy" || (id==="hab" && era===0) ? habitat(theme,id==="oxy"?.78:1) : build(id, era, seed), w = new THREE.Group();
     const pad = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 28), mk("pad", () => std(0xd8d2c8, 0.8, 0.05)))); pad.position.y = 0.0; w.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.018, 8, 40), glow(RING[id] || 0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; w.add(ring);
     const ao = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), mk("aoMat", () => new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 }))); ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012; w.add(ao);
