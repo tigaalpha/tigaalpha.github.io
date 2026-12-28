@@ -1,3 +1,4 @@
+import {QuickWheel} from "./planet-controls";
 import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Colony Builder (owner, 2026-10-13: "a SimCity-style level where you build a colony on the Moon, on Saturn's moon, on Mars or on a planet
@@ -334,7 +335,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     <button key={i} className={"ac2-cell" + (bd ? " has" : "") + (c.f ? " " + c.f : "")} data-cell={i} data-b={c.b || ""} onClick={() => tapRef.current && tapRef.current(i)} aria-label={bd ? T3(lang, bd.name[0], bd.name[1], bd.name[2]) : "plot"}
       style={{ left: m[0] - TW0 / 2, top: m[1] - TW0 / 4, width: TW0, height: TW0 / 2 }} />); }), [gridSig, lang, rotV]);
   return (
-    <div className="adv-farm adv-colony cb" data-colony={P.kind}>
+    <div data-orbit={biome(P.id)} className="adv-farm adv-colony cb" data-colony={P.kind}>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => onExit()} aria-label="map">←</button>
         <div className="adv-hud">
@@ -371,8 +372,17 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
           {bd && !["solar", "reactor", "geo", "hab"].includes(bd.id) ? <span className={on ? "ok" : "bad"}>{on ? "● " + t("ทำงานอยู่", "Running", "运行中") : "○ " + t("ไฟไม่พอ หยุดทำงาน", "No power: idle", "断电：停工")}</span> : null}
           {c.f ? <span>{c.f === "ice" ? "❄ " + t("ช่องน้ำแข็ง: สกัดน้ำได้สองเท่า", "Ice plot: double water", "冰地：产水翻倍") : "◆ " + t("ช่องแร่: เหมืองได้สองเท่า", "Ore plot: double mining", "矿地：采矿翻倍")}</span> : null}
           <small>{t("แตะอีกครั้งเพื่อปิด", "Tap again to close", "再点一次关闭")}</small></div>); })()}
+      {biome(P.id)==="neon" && <QuickWheel label={t("สร้างด่วน","Quick build","快速建造")} items={BUILD.slice(0,5).map(b=>({
+        id:b.id,icon:b.icon,name:T3(lang,...b.name),selected:S.sel===b.id && S.tool==="build",
+        choose:()=>{S.sel=b.id;S.tool="build";S.info=-1;setTick(x=>x+1);
+          cityRef.current?.parentElement?.querySelector('[data-build="'+b.id+'"]')?.scrollIntoView({block:"nearest",inline:"nearest"});}
+      }))}/>}
       <div className="cb-tray" data-toolbox="1">
         <div className="cb-cats">{[...GROUPS, { id: "tech", icon: "🔬", name: ["วิจัย", "Research", "研究"] }].map((g: any) => (<button key={g.id} className="cb-cat" data-cat={g.id} aria-label={T3(lang, g.name[0], g.name[1], g.name[2])} onClick={() => { const el = document.querySelector(`[data-grp='${g.id}']`) as HTMLElement | null; if (el && el.scrollIntoView) el.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); }}>{g.icon}</button>))}</div>
+        <div className="orb-build"><span>{t("สร้าง","Build","建造")}</span>
+          <select aria-label={t("หมวดสิ่งก่อสร้าง","Building category","建筑类别")} value="" onChange={e=>{
+            e.currentTarget.closest(".cb-tray")?.querySelector('[data-grp="'+e.target.value+'"]')?.scrollIntoView({inline:"start",block:"nearest"});
+          }}><option value="" disabled>▾</option>{GROUPS.map(g=><option key={g.id} value={g.id}>{g.icon} {T3(lang,...g.name)}</option>)}<option value="tech">{t("วิจัย","Research","研究")}</option></select></div>
         <div className="cb-cards">
           {GROUPS.map(g => (<div key={g.id} className="cb-sec sc-g" data-grp={g.id}><div className="sc-gh">{T3(lang, g.name[0], g.name[1], g.name[2])}</div><div className="cb-row">
             {g.ids.map(id => { const b = BUILD.find(q => q.id === id)!, locked = (b.needSci || 0) > S.stock.sc, cs = cost(b); return (
