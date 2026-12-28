@@ -1,3 +1,4 @@
+import {sceneSettled} from "./orbit-scenes";
 import {scenery} from "./orbit-scenes";
 import {paintTile,tileStyle,tileOf} from "./orbit-art";
 import {QuickWheel} from "./planet-controls";
@@ -219,6 +220,8 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
   const [high, setHigh] = useState(() => gfxHigh());
   const [musicOn, setMusicOn] = useState(() => { try { return localStorage.getItem("tg_adv_music") !== "0"; } catch (e) { return true; } });
   const sfxRef = useRef<any>(null), musRef = useRef<any>(null), careerRef = useRef(career); careerRef.current = career;
+  const [loading,setLoading]=useState(true);
+  const waiting=useRef(true);
   const cvRef = useRef<HTMLCanvasElement>(null), cityRef = useRef<HTMLDivElement>(null), worldRef = useRef<HTMLDivElement>(null), camRef = useRef({ x: 0, y: 0, z: 1, W: 600, H: 300 }), tapBlock = useRef(0), tapRef = useRef<any>(null), focusRef = useRef<any>(null), zoomRef = useRef<any>(null), rotRef = useRef<any>(null), [rotV, setRotV] = useState(0);
   /* the camera (owner, 2026-10-15: the city is about five times bigger, SimCity BuildIt style): drag to pan, pinch or wheel to zoom, the world is drawn through it and the plots' buttons ride in a div that follows the same transform */
   useEffect(() => {
@@ -246,10 +249,20 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     let r3: any = null;   // the three.js buildings layer, loaded on its own; any failure leaves the 2D buildings in place
     let r3Mod: any = null, r3Busy = false;   // High = the three.js buildings, Lite = the 2D buildings; the gear pop-up flips it live
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_col3d") !== "0";
-      if (want && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement, biome(P.id)); USE3D = !!r3; }).catch(() => { r3Busy = false; }); }
+      if (want && !failed && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || failed || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement, biome(P.id)); USE3D = !!r3; if(!r3)failed=true;}).catch(() => { failed=true;r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; USE3D = false; NIGHTK = 0; } } catch (e) {} };
+    sceneSettled("city",biome(P.id));
+    const started=performance.now();
+    let failed=false;
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
-    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current), biome(P.id)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; USE3D = false; NIGHTK = 0; } } };
+    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now;
+      if(waiting.current){
+        if(r3Busy && now-started>12000){failed=true;r3Busy=false}
+        if(r3Busy || !sceneSettled("city",biome(P.id)) || (r3 && !r3.ready()))return;
+      }
+      const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current), biome(P.id)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; failed=true; USE3D = false; NIGHTK = 0; return; } }
+      if(waiting.current){waiting.current=false;setLoading(false)}
+    };
     raf = requestAnimationFrame(loop); return () => { alive = false; clearInterval(gfxT); USE3D = false; NIGHTK = 0; try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("wheel", wheel); };
   }, []);
   const cost = (b: B) => Math.round(b.cost * (careerRef.current === "eng" ? 0.8 : 1));
@@ -307,7 +320,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
       if (S.grid.some((c: any) => c.b === "port")) { S.portT -= dt; if (S.portT <= 0) { S.portT = careerRef.current === "ship" ? 14 : 20; const room = Math.max(0, Math.floor(homes - S.pop)); const add = Math.min(careerRef.current === "ship" ? 4 : 3, room); S.pop += add; S.stock.ma += 20; sfx.play("pickup"); } }
     };
     const id = setInterval(() => {
-      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000) * SPEEDS[speedRef.current]; last = now; if (energyHold.current || pausedRef.current || S.ended) return;
+      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000) * SPEEDS[speedRef.current]; last = now; if (waiting.current || energyHold.current || pausedRef.current || S.ended) return;
       S.t += dt; S.days = Math.floor(S.t / DAY); step(dt);
       if (net && net.host) { S.syncT = (S.syncT || 0) - dt; if (S.syncT <= 0) { S.syncT = 3; net.sendEv("colp", Math.round(S.pop * 100) / 100); net.sendEv("cols:" + ["en", "wa", "ox", "fo"].map(r => Math.round(S.stock[r] * 10) / 10).join(","), 0); } }
       if (S.pop >= site.target && !S.won && ["en", "wa", "ox", "fo"].every(k => S.stock[k] > 5)) { S.won = true; S.ended = true; sfx.play("win"); const stars = S.days <= 150 ? 3 : S.days <= 220 ? 2 : 1; setTimeout(() => onWin({ colony: { pop: Math.round(S.pop), target: site.target, days: S.days, stars, kind: P.kind, career: careerRef.current }, kills: 0, cry: 10 + 4 * stars, loot: {}, mode: "colony" }), 2200); }
@@ -360,7 +373,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     <button key={i} className={"ac2-cell" + (bd ? " has" : "") + (c.f ? " " + c.f : "")} data-cell={i} data-b={c.b || ""} onClick={() => tapRef.current && tapRef.current(i)} aria-label={bd ? T3(lang, bd.name[0], bd.name[1], bd.name[2]) : "plot"}
       style={{ left: m[0] - TW0 / 2, top: m[1] - TW0 / 4, width: TW0, height: TW0 / 2 }} />); }), [gridSig, lang, rotV]);
   return (
-    <div data-orbit={biome(P.id)} className="adv-farm adv-colony cb" data-colony={P.kind}>
+    <div aria-busy={loading} data-orbit={biome(P.id)} className="adv-farm adv-colony cb" data-colony={P.kind}>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => onExit()} aria-label="map">←</button>
         <div className="adv-hud">

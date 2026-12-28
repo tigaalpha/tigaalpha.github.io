@@ -1,3 +1,4 @@
+import { garden } from "./orbit-garden";
 import { orbitModel } from "./orbit-model";
 import {scenery} from "./orbit-scenes";
 import {climate} from "./planet-theme";
@@ -11,7 +12,7 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createRanchHi, type RanchHi, type Water } from "./adventure-ranch-hi";
 import { disposeTree } from "./adv3d-hi-util";
 
-export type Ranch3D = { el: HTMLCanvasElement; render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, T: number, kind: string, geo: Geo) => void; dispose: () => void };
+export type Ranch3D = { ready:()=>boolean; el: HTMLCanvasElement; render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, T: number, kind: string, geo: Geo) => void; dispose: () => void };
 export type Geo = { OX: number; OY: number; TW: number; TH: number; VW: number; FX: number; FY: number; COLS: number; ANIMALS: any[]; wander: (i: number, T: number) => { gx: number; gy: number; face: number; hop: number }; MILL: { x: number; y: number }; PAD: { x: number; y: number } };
 
 const SPL = 28 * Math.SQRT2;   // pixels per grid unit along a screen diagonal (TW * sqrt 2)
@@ -107,15 +108,7 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
   }
 
   /* ── crops: one plant, three stages (the group is scaled by progress each frame) ── */
-  function plant(id: string): THREE.Group {
-    const g = new THREE.Group(), leaf = 0x4fae4a;
-    if (id === "carrot") { g.add(cone(0.05, 0.16, 0xff8a2a, 0, 0, 0), cone(0.03, 0.12, leaf, 0.02, 0.16, 0), cone(0.03, 0.12, leaf, -0.03, 0.16, 0.02)); (g.children[0] as THREE.Mesh).rotation.x = Math.PI; g.children[0].position.y = 0.1; }
-    else if (id === "corn") { g.add(cyl(0.018, 0.024, 0.46, leaf, 0, 0, 0), cone(0.09, 0.2, leaf, 0.07, 0.18, 0), cone(0.09, 0.2, leaf, -0.07, 0.24, 0), sph(0.045, 0xffd23a, 0.03, 0.3, 0.03, 0.8, 1.7, 0.8)); }
-    else if (id === "tomato") { g.add(sph(0.12, leaf, 0, 0.12, 0, 1, 0.8, 1), sph(0.045, 0xe8392e, 0.08, 0.1, 0.06), sph(0.04, 0xe8392e, -0.07, 0.15, 0.04), sph(0.04, 0xe8392e, 0.01, 0.06, -0.09)); }
-    else { g.add(sph(0.14, 0xff7a14, 0, 0.1, 0, 1, 0.75, 1), cyl(0.014, 0.018, 0.07, 0x4a7a2a, 0, 0.2, 0), cone(0.07, 0.06, leaf, 0.1, 0.1, 0.05)); }
-    return sh(g);
-  }
-
+  const plant=garden();
   /* ── animals ── */
   function animal(id: string): THREE.Group {
     const g = new THREE.Group(), legs: THREE.Mesh[] = [], L = id === "cow" ? 1.1 : id === "pig" ? 0.78 : id === "sheep" ? 0.8 : 0.42, u = L;   // u = body length in grid units
@@ -149,11 +142,24 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     const shape = new THREE.Shape(); shape.moveTo(-w / 2 - 0.08, 0); shape.lineTo(w / 2 + 0.08, 0); shape.lineTo(0, 0.5); shape.closePath();
     const rg = new THREE.ExtrudeGeometry(shape, { depth: w + 0.16, bevelEnabled: false }); const r = new THREE.Mesh(rg, lam(roof)); r.position.set(0, h, -(w + 0.16) / 2); g.add(r);
     g.add(box(0.34, 0.5, 0.04, 0x3a2216, 0, 0, w / 2 + 0.01), box(0.26, 0.26, 0.04, 0xcfeaff, 0.4, 0.3, w / 2 + 0.01), box(0.26, 0.26, 0.04, 0xcfeaff, -0.4, 0.3, w / 2 + 0.01));
+    const trim=0xffefd4;
+    for(const sign of [-1,1]){
+      g.add(box(.07,h,.07,trim,sign*.63,0,.65),box(.07,h,.07,trim,sign*.63,0,-.65));
+      const cross=box(.037,.51,.035,trim,0,.02,.7);
+      cross.rotation.z=sign*.56;
+      g.add(cross,box(.32,.045,.06,trim,sign*.4,.57,.68));
+      for(const z of [-.32,.32])g.add(box(.04,.29,.34,0x42647c,sign*.65,.27,z),box(.05,.04,.36,trim,sign*.65,.39,z));
+    }
+    g.add(box(1.46,.07,1.46,trim,0,h-.05,0),box(.085,.075,1.52,trim,0,h+.46,0),
+      box(.2,.53,.2,0x873b2b,.31,.94,-.26),box(.25,.07,.25,trim,.31,1.43,-.26));
     return sh(g);
   }
 
   /* ── windmill and rocket ── */
-  const mill = new THREE.Group(); { const t = new THREE.Mesh(machined("tower",.49,2,.49), lam(0xf0e2c4)); t.position.y = 1.0; mill.add(t, cone(0.46, 0.5, 0xb0482e, 0, 2.0)); const hub = new THREE.Group(); hub.position.set(0, 1.9, 0.5); for (let k = 0; k < 4; k++) { const b = box(0.16, 1.2, 0.04, k % 2 ? 0xffffff : 0xffc45a, 0, 0, 0); b.position.y = 0.65; const pv = new THREE.Group(); pv.rotation.z = k * Math.PI / 2; pv.add(b); hub.add(pv); } hub.add(sph(0.1, 0x6a4a2a)); hub.userData.hub = 1; mill.add(hub); sh(mill); }
+  const mill = new THREE.Group(); { const t = new THREE.Mesh(machined("tower",.49,2,.49), lam(0xf0e2c4)); t.position.y = 1.0; for(const y of [.1,.5,1.65,1.94])mill.add(cyl(.31,.31,.065,0x713927,0,y,0));
+  for(const x of [-.16,.16])mill.add(box(.105,.22,.09,0x344559,x,.93,.195));
+  mill.add(box(.19,.41,.12,0x713927,0,0,.22));
+  mill.add(t, cone(0.46, 0.5, 0xb0482e, 0, 2.0)); const hub = new THREE.Group(); hub.position.set(0, 1.9, 0.5); for (let k = 0; k < 4; k++) { const b = box(0.16, 1.2, 0.04, k % 2 ? 0xffffff : 0xffc45a, 0, 0, 0); b.position.y = 0.65; const pv = new THREE.Group(); pv.rotation.z = k * Math.PI / 2; pv.add(b); hub.add(pv); } hub.add(sph(0.1, 0x6a4a2a)); hub.userData.hub = 1; mill.add(hub); sh(mill); }
   const rocket = new THREE.Group(); { const steel = mk("steel", () => std(0xdde3ec, 0.3, 0.8)); const b = new THREE.Mesh(machined("booster",.18,1.5,.18), steel); b.position.y = 0.75; const s = new THREE.Mesh(machined("booster",.175,1.6,.175), steel); s.position.y = 2.3; const nose = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 20), steel); nose.position.y = 3.35; const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.07, 20), lam(0x1c2026)); ring.position.y = 1.52; rocket.add(b, s, nose, ring); for (const sd of [-1, 1]) { rocket.add(box(0.04, 0.34, 0.22, 0x2a2f37, 1.0, 0.24 * sd, 0), box(0.04, 0.4, 0.26, 0x2a2f37, 2.0, 0.26 * sd, 0)); } sh(rocket); const fl = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.4, 14), new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9 })); fl.rotation.x = Math.PI; fl.position.y = -0.7; fl.visible = false; fl.userData.flame = 1; rocket.add(fl); }
   world.add(mill, rocket);
   const closeShip = orbitModel("ship",theme,model=>{
@@ -180,6 +186,9 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     const art=scenery("ranch",theme);
     if(art && !painted){
       painted=true;
+      for(const [x,z,size] of [[2,13,1.15],[3,14,.86],[18,17,1.22],[20,16,.87],[22,10,1.2],[23,9,.89]]){
+        const tree=plant("tree");tree.position.set(x,0,z);tree.scale.setScalar(size);world.add(tree);
+      }
       if(built){
         staticScene.forEach(obj=>obj.visible=false);
         if(hi){hi.dispose();hi=null}
@@ -224,7 +233,7 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     // houses (a foundation is drawn in 2D until the build starts) and animals
     geo.ANIMALS.forEach((a: any, i: number) => {
       const Hs = S.houses[i], id = a.id;
-      if (Hs.b > 0) { if (!houses[i]) { const h = i%2===0 ? habitat(theme,1.48) : house(id); const u = (a.x - geo.OX) / geo.TW, v = (a.y - 1.4 * geo.TH - geo.OY) / geo.TH; h.position.set((u + v) / 2 + 0.7, 0, (v - u) / 2 + 0.7); world.add(h); houses[i] = h; } houses[i]!.scale.set(1, Math.max(0.02, Math.min(1, Hs.b)), 1); }
+      if (Hs.b > 0) { if (!houses[i]) { const h = house(id); const u = (a.x - geo.OX) / geo.TW, v = (a.y - 1.4 * geo.TH - geo.OY) / geo.TH; h.position.set((u + v) / 2 + 0.7, 0, (v - u) / 2 + 0.7); world.add(h); houses[i] = h; } houses[i]!.scale.set(1, Math.max(0.02, Math.min(1, Hs.b)), 1); }
       if (Hs.own) {
         if (!animals[i]) { const an = animal(id); world.add(an); animals[i] = an; }
         const w = geo.wander(i, T), an = animals[i]!, A = S.animals[i];
@@ -244,7 +253,7 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     ren.render(scene, cam);
     if (hi) { try { hi.finish(ren); } catch (e) { try { hi.dispose(); } catch (e2) {} hi = null; } }
   };
-  return { el, render, dispose() {
+  return { ready:closeShip.ready, el, render, dispose() {
     closeShip();
     try { if (hi) hi.dispose(); } catch (e) {} hi = null;
     try { disposeTree(scene); if ((scene as any).environment) (scene as any).environment.dispose(); puffTex.dispose(); } catch (e) {}
