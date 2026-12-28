@@ -1336,6 +1336,19 @@ export const PvpPage = memo(function PvpPage({
   const [lobbyPop, setLobbyPop] = useState(null);   // landscape: "robot" | "skill" popup over the lobby                   // the robot strip, for LazyHead's observer
 
   const me = normalizeModel(charModel);
+  const [inspectSkin,inspect]=useState<string|null>(null);
+  const roster=CHAR_MODELS.filter(m=>m.id===me || ownedModels?.includes(m.id));
+  const lineup=roster.length>1 ? roster : CHAR_MODELS;
+  const preview=inspectSkin && roster.length===1 ? inspectSkin : me;
+  const cycleSkin=(step:number)=>{
+    const index=lineup.findIndex(m=>m.id===preview);
+    const next=lineup[(index+step+lineup.length)%lineup.length].id;
+    if(next!==me && !ownedModels?.includes(next)){inspect(next);return}
+    inspect(null);
+    if(squadUsed==="pet")setSquad("both");
+    if(next!==me)onPickModel?.(next);
+  };
+
   const myCls = classKeyOf(me);
   const myRank = skillRank(sp[myCls] || 0).rank;
   const mySkills = skillsOf(me);
@@ -1658,17 +1671,18 @@ export const PvpPage = memo(function PvpPage({
             <button type="button" className="arena-quest" onClick={onPracticeWeakness} title={questTitle}>♫ {T("เควส","Quests","任务")} <em>›</em></button>
           <div className="rl-energy"><GamePowerBar lang={lang} onOpen={() => { if (playUi) playUi("click"); setPowerSheet({ need: 0 }); }} /></div>
           </div>
-          <div className="rl-id">
-            <small dir="ltr">PVP ARENA <i>/</i> 01 NEON RAID</small>
-            {squadUsed === "pet" ? (<>
-              <span className="hx-k">{T("สัตว์เลี้ยง", "PET", "宠物")} · {tr3(PET_TYPES[petSpecNow.type] || PET_TYPES.steel, lang)}</span>
-              <b className="hx-n">{tr3(petSpecNow, lang)}</b>
-              <span className="hx-l" />
-            </>) : (<>
-              <span className="hx-k">{T("ยูนิต", "UNIT", "机体")} · {tr3(clsInfo, lang)}{squadUsed === "both" && petSpecNow ? " + " + tr3(petSpecNow, lang) : ""}</span>
-              <b className="hx-n">{CHAR_MODELS.find(m => m.id === me)?.en || me}</b>
-              <span className="hx-l" />
-            </>)}
+          <div className="rl-id raid-picker" role="group" aria-label={T("เลือกหุ่น","Choose fighter","选择机甲")}>
+            <button type="button" aria-label={T("ตัวก่อนหน้า","Previous robot","上一台")} onClick={()=>cycleSkin(-1)}>‹</button>
+            <div className="raid-body" aria-live="polite" aria-label={preview} data-preview={preview}>
+              <RaidView key={preview} model={preview} yaw={-14} pose="ready"
+                items={["wpn-","hat-","acc-"].map(prefix=>gear?.find(i=>i?.id?.startsWith(prefix)))}
+                finish={preview===me?colorway:robotFinish(MODEL_SKIN[preview])}>
+                <CyberAvatar model={preview} yaw={-14} {...robotFinish(MODEL_SKIN[preview])}/>
+              </RaidView>
+            </div>
+            <button type="button" aria-label={T("ตัวถัดไป","Next robot","下一台")} onClick={()=>cycleSkin(1)}>›</button>
+            {preview!==me && <button className="raid-unlock" type="button" onClick={()=>{inspect(null);onOpenShop?.()}}>🔒 {T("ร้านค้า","Shop","商店")}</button>}
+            {preview===me && squadUsed==="pet" && <button className="raid-unlock" type="button" onClick={()=>setSquad("both")}>{T("ใช้หุ่น","Equip","装备")}</button>}
           </div>
           <div className="rl-league">
             <img className="raid-duel" alt="" src={duelArt} />
@@ -1682,7 +1696,7 @@ export const PvpPage = memo(function PvpPage({
 
             </label>
           </div>
-          <button type="button" className="rl-go pvpgo pvpgo-hero" onClick={() => {
+          <button type="button" className="rl-go pvpgo pvpgo-hero" disabled={preview!==me} onClick={() => {
             const rival = raidRival(me);
             startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === rival), lang));
           }}>
