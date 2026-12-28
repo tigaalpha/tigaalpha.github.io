@@ -1,3 +1,4 @@
+import {scenery} from "./orbit-scenes";
 import {climate} from "./planet-theme";
 import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
@@ -44,12 +45,17 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
 
   /* ── the whole farm as 3D (owner, 2026-10-23: "rebuild the farm level with three.js, same content, in 3D"): meadow, lake, pond, paths, field beds, fences, pen, barn, silo, trees, props ── */
   let cloudGrp: THREE.Group | null = null; const waters: Water[] = [], cloudShadows: THREE.Object3D[] = []; let hi: RanchHi | null = null, lastRawT = -1;
+  const staticScene:THREE.Object3D[]=[];
+  let painted=false;
   let built = false; const beds: THREE.Group[] = []; let groundMat: THREE.MeshStandardMaterial | null = null; const lilies: THREE.Mesh[] = []; let waterMat: THREE.MeshStandardMaterial | null = null;
   const rnd = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
   const grassTex = () => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d")!; g.fillStyle = "#6fc84a"; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 60; i++) { const x = rnd() * 512, y = rnd() * 512, r = 30 + rnd() * 70, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, rnd() > 0.5 ? "rgba(190,240,120,.35)" : "rgba(40,120,40,.3)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } const G = ["#3f9a36", "#58b744", "#8ad65a", "#b4ee7a"]; for (let i = 0; i < 2600; i++) { const x = rnd() * 512, y = rnd() * 512; g.strokeStyle = G[Math.floor(rnd() * 4)]; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 3 - rnd() * 5); g.stroke(); } surfaceLayer(g,true,512,512,.77); const t = new THREE.CanvasTexture(c); if(!terrain.naturalWidth)terrain.addEventListener("load",()=>{surfaceLayer(g,true,512,512,.77);t.needsUpdate=true},{once:true}); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const fenceLine = (a: number[], b: number[], h = 0.5) => { const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.55)), g = new THREE.Group(), wood = 0xf6f1e6; for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; g.add(box(0.09, h, 0.09, wood, x, 0, z)); }
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const yy of [h * 0.35, h * 0.75]) { const r = box(len, 0.06, 0.05, wood, (a[0] + b[0]) / 2, yy, (a[1] + b[1]) / 2); r.rotation.y = -ang; g.add(r); } return sh(g); };
   const tree = (x: number, z: number, s: number, kind: number) => { const g = new THREE.Group(); if (kind === 0) { g.add(cyl(0.1 * s, 0.14 * s, 0.9 * s, 0x7a5230, 0, 0, 0, 8)); for (const [dx, dy, dz, r, c] of [[0, 1.2, 0, 0.7, 0x4caf3c], [0.35, 1.0, 0.1, 0.5, 0x5ec84a], [-0.3, 1.05, -0.15, 0.5, 0x3f9a36]] as number[][]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), lam(c)); m.position.set(dx * s, dy * s, dz * s); g.add(m); } if (rnd() < 0.45) for (let k = 0; k < 5; k++) g.add(sph(0.06 * s, 0xe0302e, (rnd() - 0.5) * 1.0 * s, (0.9 + rnd() * 0.6) * s, (rnd() - 0.5) * 1.0 * s)); } else { g.add(cyl(0.08 * s, 0.1 * s, 0.5 * s, 0x6a4a2a, 0, 0, 0, 8)); for (let k = 0; k < 4; k++) g.add(cone((0.62 - k * 0.13) * s, 0.7 * s, k % 2 ? 0x2f7d3a : 0x3a9244, 0, (0.4 + k * 0.38) * s, 0, 9)); } g.position.set(x, 0, z); g.rotation.y = rnd() * 6; return sh(g); };
+  function makeBeds(geo:Geo){
+    for (let i = 0; i < geo.COLS * 4; i++) { const c0 = geo.FX + (i % geo.COLS) * 2, r0 = geo.FY + Math.floor(i / geo.COLS) * 2, g = new THREE.Group(); g.add(box(1.96, 0.1, 1.96, 0xb8864a, c0 + 1, 0, r0 + 1), box(1.78, 0.14, 1.78, 0x7a4a26, c0 + 1, 0, r0 + 1)); for (let k = 0; k < 4; k++) g.add(box(1.7, 0.03, 0.04, 0x4a2a14, c0 + 1, 0.14, r0 + 0.3 + k * 0.45)); g.traverse((m: any) => { if (m.isMesh) m.receiveShadow = true; }); world.add(g); beds.push(g); }
+  }
   function buildScenery(geo: Geo) {
     const station=habitat(theme,2.6); station.position.set(3,0,3); world.add(station);
     built = true; try { const cg2 = new THREE.Group(); const sm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, fog: false, depthWrite: false }); const dm2 = new THREE.MeshBasicMaterial({ color: 0x1a2a10, transparent: true, opacity: 0.16, depthWrite: false });
@@ -68,7 +74,7 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     const tiles: number[][] = []; for (let gx = 1; gx <= 22; gx++) tiles.push([gx, 2]); for (let gy = 3; gy <= 12; gy++) tiles.push([4, gy]); for (let gx = 5; gx <= 17; gx++) tiles.push([gx, 12]); for (let gy = 13; gy <= 16; gy++) tiles.push([17, gy]);
     const st = new THREE.InstancedMesh(machined("panel",.92,.06,.92), std(0xc9c1b0, 0.85), tiles.length); const dm = new THREE.Object3D(), col = new THREE.Color(); tiles.forEach(([gx, gy], i) => { dm.position.set(gx + 0.5, 0.03, gy + 0.5); dm.rotation.y = (rnd() - 0.5) * 0.06; dm.updateMatrix(); st.setMatrixAt(i, dm.matrix); st.setColorAt(i, col.setHex([0xcfc7b4, 0xbdb5a4, 0xd8d0be][i % 3])); }); st.receiveShadow = true; world.add(st);
     // field beds: dug plots are soil with a plank border, the rest stay meadow until dug
-    for (let i = 0; i < geo.COLS * 4; i++) { const c0 = geo.FX + (i % geo.COLS) * 2, r0 = geo.FY + Math.floor(i / geo.COLS) * 2, g = new THREE.Group(); g.add(box(1.96, 0.1, 1.96, 0xb8864a, c0 + 1, 0, r0 + 1), box(1.78, 0.14, 1.78, 0x7a4a26, c0 + 1, 0, r0 + 1)); for (let k = 0; k < 4; k++) g.add(box(1.7, 0.03, 0.04, 0x4a2a14, c0 + 1, 0.14, r0 + 0.3 + k * 0.45)); g.traverse((m: any) => { if (m.isMesh) m.receiveShadow = true; }); world.add(g); beds.push(g); }
+    makeBeds(geo);
     // fences: field, pen
     const F = geo.FX, Y = geo.FY, CW = geo.COLS * 2, RW = 4 * 2; for (const [a, b] of [[[F - 0.6, Y - 0.6], [F + CW + 0.6, Y - 0.6]], [[F - 0.6, Y - 0.6], [F - 0.6, Y + RW + 0.6]], [[F + CW + 0.6, Y - 0.6], [F + CW + 0.6, Y + RW + 0.6]], [[F - 0.6, Y + RW + 0.6], [F + CW + 0.6, Y + RW + 0.6]], [[0, 13], [13, 13]], [[0, 13], [0, 22]], [[0, 22], [13, 22]], [[13, 13], [13, 22]]] as number[][][]) world.add(fenceLine(a, b));
     // pen floor and straw, trough
@@ -166,7 +172,26 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     { const az = 0.9 + T * 0.02, el = 0.9 + 0.25 * Math.sin(T * 0.03); sun.position.set(11 + Math.cos(az) * Math.cos(el) * 24, Math.sin(el) * 24, 11 + Math.sin(az) * Math.cos(el) * 24); sun.target.position.set(11, 0, 11); sun.intensity = 2.4 * (0.75 + 0.25 * Math.sin(el)); }
     fx.forEach(f => { if (f.life <= 0) return; f.life -= dt; const k = 1 - f.life / f.max; f.sp.position.x += f.vx * dt; f.sp.position.y += f.vy * dt; f.sp.position.z += f.vz * dt; const sz = f.s0 * (1 + k * 2.2); f.sp.scale.set(sz, sz, 1); (f.sp.material as THREE.SpriteMaterial).opacity = f.o * (1 - k); if (f.life <= 0) f.sp.visible = false; });
     const HQ = true;   // this layer only runs in High; Lite is the 2D drawing
-    if (!built) { buildScenery(geo); if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff).lerp(new THREE.Color(theme==="neon"?0x5441ac:theme==="lunar"?0xed9451:0xbfffc5),.62); }
+    const art=scenery("ranch",theme);
+    if(art && !painted){
+      painted=true;
+      if(built){
+        staticScene.forEach(obj=>obj.visible=false);
+        if(hi){hi.dispose();hi=null}
+      }else{makeBeds(geo);built=true}
+      el.style.backgroundImage='url("'+art.src+'")';
+      el.style.backgroundRepeat="no-repeat";
+      const shadows=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.ShadowMaterial({opacity:.28}));
+      shadows.rotation.x=-Math.PI/2; shadows.receiveShadow=true;world.add(shadows);
+    }
+    if(painted){
+      const k=W/geo.VW*c.z;
+      el.style.backgroundSize=1500*k+"px "+830*k+"px";
+      el.style.backgroundPosition=-c.x*k+"px "+(-c.y*k)+"px";
+    }
+    if (!built) { const start=world.children.length;buildScenery(geo);
+      staticScene.push(...world.children.slice(start).filter(o=>!beds.includes(o as THREE.Group)));
+       if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff).lerp(new THREE.Color(theme==="neon"?0x5441ac:theme==="lunar"?0xed9451:0xbfffc5),.62); }
       try { const gm = groundMat as THREE.MeshStandardMaterial | null; const gr = world.children.find((q: any) => q.material === gm) as THREE.Mesh | undefined; if (gm && gr) hi = createRanchHi({ scene, world, ground: gr, groundMat: gm, waters, oldClouds: cloudGrp, oldShadows: cloudShadows, kind, geo }); } catch (e) { hi = null; } }
     S.plots.forEach((cell: any, i: number) => { if (beds[i]) beds[i].visible = !cell.locked; });
     // plan 40 F: drifting clouds with their shadows on the meadow, and a lake that shimmers (High only, this whole layer is High)

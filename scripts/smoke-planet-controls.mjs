@@ -52,7 +52,7 @@ await p.waitForTimeout(550);
 if(title.includes("Colony")){await p.locator("[data-career]").first().click();await p.waitForTimeout(250)}
 console.log(title,style)
 if(style==="neon"){
-await p.locator(".orb-wheel>button").click({timeout:3000});
+await p.locator(".orb-wheel>button[aria-expanded=true]").waitFor();
 await p.locator(".orb-arc button").nth(1).click({timeout:3000});
 await p.waitForSelector(title.includes("Colony")?'[data-build=solar].on':'[data-seed=corn].on',{timeout:2000})
 console.log('wheel pass')
