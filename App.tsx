@@ -1,3 +1,4 @@
+import { RaidView } from "./raid-view";
 import "./neon-shop.css";
 import { raidFrames, raidNames } from "./raid-shell";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
@@ -7159,7 +7160,7 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
       const dt = t - last;
       if (dt < 32) return;
       last = t;
-      setYaw(y => wrapYaw(y + (dt / 1000) * 26));
+      setYaw(y => wrapYaw(y + (Math.min(80,dt) / 1000) * 26));
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -7195,7 +7196,7 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
           <div className="mdv-stage shopstage shop-bot">
             <SpaceStage variant="shop-bot" anchor={mdvFig} />
             <div className="shopstage-fig" ref={mdvFig} data-foot="0.018">
-              <CyberAvatar model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} yaw={yaw}/>
+              <RaidView model={model} yaw={yaw}><CyberAvatar model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} yaw={yaw}/></RaidView>
             </div>
             <div className="mdv-drag" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}
               role="slider" aria-label={T("หมุนโมเดล", "Rotate model", "旋转模型")} aria-valuenow={Math.round(wrapYaw(yaw))} aria-valuemin={-180} aria-valuemax={180} tabIndex={0}

@@ -1,3 +1,4 @@
+import { RaidView } from "./raid-view";
 import { raidFrames } from "./raid-shell";
 import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import "./redline.css";
@@ -4777,7 +4778,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 const y = lunge === "me" ? 42 : myPose === "hit" ? 14 : 26;
                 const live = <Bot model={me} yaw={y} pose={myPose}
                   glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} />;
-                return PICS ? <FigurePic fkey={meShot(myPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+                const fallback = PICS ? <FigurePic fkey={meShot(myPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+                return gfx === "low" ? fallback : <RaidView model={me} yaw={y} pose={myPose} guard={guarding} items={[heldGear,hatGear,accGear]}>{fallback}</RaidView>;
               })()
             )}
             {/* ── the thing you actually paid for ──
@@ -4823,7 +4825,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             const y = lunge === "op" ? -42 : opPose === "hit" ? -14 : -26;
             const live = <Bot model={oppModel} yaw={y} pose={opPose} mirror
               {...enemyFinish} />;
-            return PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+            const fallback = PICS ? <FigurePic fkey={opShot(opPose, y).key} kind="bot" el={live} cls="ca" vb={BOT_VB} /> : live;
+                return gfx === "low" ? fallback : <RaidView model={oppModel} yaw={y} pose={opPose} guard={botGuard}>{fallback}</RaidView>;
           })()}
           {flash && flash.side === "op" && <span className={`pvpflash ${flash.kind}`}>{flash.text}</span>}
           {/* the wind-up has to be READABLE or blocking is a coin flip */}
