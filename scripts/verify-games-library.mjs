@@ -49,11 +49,8 @@ try {
     ["adventure", ".adv-menu", '.adv-menu [aria-label="back"]'],
   ]) {
     await p.locator('[data-game="' + id + '"]').click();
-    if (id === "adventure") {
-      await p.waitForSelector(".ac-skip, .adv-menu");
-      if (await p.locator(".ac-skip").isVisible()) await p.locator(".ac-skip").click();
-    }
     await p.waitForSelector(entry);
+    if (id === "adventure") assert.equal(await p.locator(".adv-cine,.adv-nocine").count(), 0);
     await p.locator(back).first().click();
     await p.waitForSelector(".games-library");
     console.log("PASS open and return", id);

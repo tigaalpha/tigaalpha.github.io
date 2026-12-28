@@ -189,16 +189,14 @@ export function rollLoot(exp: number, rnd2: () => number = Math.random): string 
 export const readDayCoins = (): number => { try { const v = JSON.parse(localStorage.getItem("tg_adv_coin_day") || "{}") || {}; return v.d === dayKey() ? Math.max(0, v.n | 0) : 0; } catch (e) { return 0; } };
 export const addDayCoins = (n: number) => { try { localStorage.setItem("tg_adv_coin_day", JSON.stringify({ d: dayKey(), n: readDayCoins() + n })); } catch (e) {} };
 const FINALE: any = { id: "finale", finale: true, th: "บทส่งท้ายภาค 3", en: "Act 2 epilogue", zh: "第三区尾声", c: ["#04060e", "#0a1830", "#2a5aa8"], glow: "120,255,220", acc: "255,200,90", boss: ["-", "-", "-"] };
-const PROLOGUE: any = { id: "prologue", prologue: true, th: "โครงการหุ่นยนต์ผู้บุกเบิก", en: "Pioneer Robot Program", zh: "先遣机器人计划", c: ["#04060e", "#0a1830", "#2a5aa8"], glow: "110,190,255", acc: "255,200,90", boss: ["-", "-", "-"] };
 let TINT: any = null;
 const AdventureShip = lazy(() => import("./adventure-ship"));
 const AdventureYard = lazy(() => import("./adventure-yard"));   // the Ark shipyard: place the eight modules
 const AdventureFarm = lazy(() => import("./adventure-farm"));
 const AdventureRanch = lazy(() => import("./adventure-ranch"));   // the Space Ranch: a cartoon farm with crops, cows, chickens, pigs and sheep that feeds a colony
-const AdventureBuild = lazy(() => import("./adventure-build"));   // the construction episodes: the colony starship, a Dyson sphere, a gas base at Jupiter, an asteroid mining base
 const AdventureColony = lazy(() => import("./adventure-colony"));   // the Colony Builder: a SimCity-style management level for the Moon, Mars, Titan and Proxima b
    // the Ark farm decks: plants and gene-edited livestock   // the starship dogfight: its own chunk
-const AdventureCine = lazy(() => import("./adventure-cine"));   // the film before each map: its own chunk, loaded when a map is picked
+const AdventureCine = lazy(() => import("./adventure-cine"));   // load only for the Act 2 epilogue
 
 /* Lightning (owner, 2026-10-12: "make the BOLT look like real lightning, grander"). A bolt is a jagged path (midpoint displacement, redrawn every frame so it
    flickers), with side branches, a wide blue glow, a cyan body and a white core, and a bright flare where it lands. Screen space is the caller's. */
@@ -259,10 +257,6 @@ export const PLANETS = [
   { id: "arkbuild", th: "อู่ต่อยาน · สร้างเรือโนอาแห่งอวกาศ", en: "Shipyard · build the Ark", zh: "船坞 · 建造太空方舟", c: ["#04101a", "#10345a", "#60b8ff"], glow: "120,200,255", acc: "140,255,170", ok: true, hard: 3.4, mission: "yard", mons: ["drone", "scrapgolem", "wraith", "mantis", "eyeball", "capling", "manthood", "domestalker", "capling", "manthood", "domestalker"], tint: { glow: "120,200,255", body: "#0c2438" }, boss: ["-", "-", "-"] },
   { id: "arkfarm", th: "ฟาร์มไฮโดรโปนิกส์บนยาน · ปลูกอาหารให้ผู้อพยพ", en: "Ark Hydroponic Farm · grow food for the settlers", zh: "方舟水培农场 · 为移民种植粮食", c: ["#04141a", "#0a3a2a", "#60ffb0"], glow: "120,255,170", acc: "255,230,120", ok: true, hard: 3.4, mission: "farm", kind: "plants", mons: ["drone"], tint: null, boss: ["-", "-", "-"] },
   { id: "arkherd", th: "ฟาร์มสัตว์บนยาน · เลี้ยงสัตว์ตัดแต่งพันธุกรรม", en: "Ark Livestock Farm · gene-edited animals", zh: "方舟畜牧场 · 基因编辑的动物", c: ["#04141a", "#0a3a2a", "#60ffb0"], glow: "120,255,170", acc: "255,230,120", ok: true, hard: 3.4, mission: "farm", kind: "herd", mons: ["drone"], tint: null, boss: ["-", "-", "-"] },
-  { id: "shipbuild", th: "สร้างยานอาณานิคม · หุ่นยนต์ช่วยกันประกอบ ตอบคำถามดนตรี", en: "Build the Colony Starship · robots assemble it as you answer music questions", zh: "建造殖民星舰 · 机器人组装，你来回答音乐问题", c: ["#050816", "#1a1c40", "#6a8aff"], glow: "130,170,255", acc: "120,200,255", ok: true, hard: 1.2, mission: "build", kind: "ship", mons: [], tint: null, boss: ["-", "-", "-"] },
-  { id: "dysonbuild", th: "สร้างไดสันสเฟียร์ · เก็บพลังงานของดาวฤกษ์", en: "Build a Dyson Sphere · collect a star's energy", zh: "建造戴森球 · 收集恒星能量", c: ["#1a0a02", "#5a2a08", "#ffc040"], glow: "255,200,90", acc: "255,190,80", ok: true, hard: 2.0, mission: "build", kind: "dyson", mons: [], tint: null, boss: ["-", "-", "-"] },
-  { id: "gasbuild", th: "สร้างฐานเก็บก๊าซที่ดาวพฤหัส · ปั๊มก๊าซส่งกลับโลก", en: "Build the Jupiter Gas Base · pump gas home", zh: "建造木星气体基地 · 抽取气体运回地球", c: ["#1a0f06", "#6a3a14", "#ffa060"], glow: "255,170,100", acc: "255,160,90", ok: true, hard: 1.8, mission: "build", kind: "gas", mons: [], tint: null, boss: ["-", "-", "-"] },
-  { id: "minebuild", th: "สร้างฐานขุดแร่ในแถบดาวเคราะห์น้อย · ส่งแร่กลับโลก", en: "Build the Asteroid Mining Base · send ore home", zh: "建造小行星带采矿基地 · 把矿石运回地球", c: ["#07090f", "#2a2a34", "#9aa0b8"], glow: "170,180,210", acc: "180,190,220", ok: true, hard: 1.6, mission: "build", kind: "mine", mons: [], tint: null, boss: ["-", "-", "-"] },
   { id: "spaceranch", th: "ฟาร์มอวกาศ · ปลูกผัก เลี้ยงวัวและไก่ เลี้ยงอาณานิคม", en: "Space Ranch · crops, cows and chickens to feed a colony", zh: "太空牧场 · 种菜养牛养鸡，喂饱殖民地", c: ["#7ad0ff", "#a8e8a0", "#5fb83e"], glow: "150,230,150", acc: "255,200,90", ok: true, hard: 1.3, mission: "ranch", kind: "moon", mons: [], tint: null, boss: ["-", "-", "-"] },
   { id: "ranchmars", th: "ฟาร์มอวกาศบนดาวอังคาร · ปลูกผักใต้โดมในพายุฝุ่น", en: "Mars Ranch · crops and animals under a dome in the dust", zh: "火星牧场 · 沙尘中穹顶下的种养", c: ["#f7b56a", "#c97a4a", "#8a3a1a"], glow: "255,170,110", acc: "255,200,90", ok: true, hard: 1.6, mission: "ranch", kind: "mars", mons: [], tint: null, boss: ["-", "-", "-"] },
   { id: "ranchtitan", th: "ฟาร์มอวกาศบนไททัน · ฟาร์มอุ่นในความหนาวเหน็บ", en: "Titan Ranch · a warm farm in the deep freeze", zh: "土卫六牧场 · 严寒中的温暖农场", c: ["#d9a45a", "#a0762a", "#6a4a14"], glow: "255,200,120", acc: "255,200,90", ok: true, hard: 2.2, mission: "ranch", kind: "titan", mons: [], tint: null, boss: ["-", "-", "-"] },
@@ -287,7 +281,7 @@ const mindPts = (n: number): { x: number; y: number }[] => { const rows = n > 8 
   for (let i = 0; i < n; i++) { const r = i < r1 ? 0 : 1, j = r ? i - r1 : i, cnt = r ? n - r1 : r1, f = cnt > 1 ? j / (cnt - 1) : 0.5, x = r ? 93 - 86 * f : 7 + 86 * f, wob = Math.sin(i * 1.7) * 6 + ((mindHash("p" + i) % 5) - 2);
     out.push({ x: Math.max(6, Math.min(94, x + ((mindHash("q" + i) % 3) - 1))), y: (rows === 1 ? 45 : r ? 70 : 26) + wob }); }
   return out; };
-export const CAMPAIGN = ["shipbuild", "departure", "moonhe3", "moonbase", "colmoon", "spaceranch", "marscolony", "colmars", "ranchmars", "venussky", "asteroids", "minebuild", "mercury", "solarcharge", "jupitergas", "gasskim", "gasbuild", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild", "arkfarm", "arkherd", "arkexodus", "colproxima", "ranchproxima", "luma", "ferro", "jovia", "kryo", "pyra", "nexa", "cobalt", "helios", "ashfall", "warpjump", "starharvest", "voidgate", "deathstar", "blackhole", "dysonbuild", "dysondock", "dyson", "kindred", "darkforge", "shadow"];
+export const CAMPAIGN = ["departure", "moonhe3", "moonbase", "colmoon", "spaceranch", "marscolony", "colmars", "ranchmars", "venussky", "asteroids", "mercury", "solarcharge", "jupitergas", "gasskim", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild", "arkfarm", "arkherd", "arkexodus", "colproxima", "ranchproxima", "luma", "ferro", "jovia", "kryo", "pyra", "nexa", "cobalt", "helios", "ashfall", "warpjump", "starharvest", "voidgate", "deathstar", "blackhole", "dysondock", "dyson", "kindred", "darkforge", "shadow"];
 export const campList = (): any[] => { const by: any = {}; for (const P of PLANETS) by[P.id] = P; const seen = new Set<string>(); const out: any[] = []; for (const id of CAMPAIGN) if (by[id] && !seen.has(id)) { seen.add(id); out.push(by[id]); } for (const P of PLANETS) if (!seen.has(P.id)) out.push(P); return out; };
 
 
@@ -321,10 +315,6 @@ export const BRIEF: Record<string, string[]> = {
   titancolony: ["ไททันโคโลนี: ขุดน้ำแข็งและไฮโดรคาร์บอน ประกอบโมดูลอาณานิคมให้ครบ", "Titan Colony: dig ice and hydrocarbons and assemble every colony module", "土卫六殖民地：挖冰和碳氢化合物，组装全部殖民舱"],
   arkbuild: ["อู่ต่อยาน: ขุดวัสดุ ประกอบโมดูลของ Ark ครบสี่ส่วน — ตัวยาน วงแหวนแรงโน้มถ่วง ชั้นเกษตร และที่อยู่อาศัย", "Shipyard: dig materials and assemble the four Ark sections — hull, gravity ring, farm deck and habitat", "船坞：挖掘材料，组装方舟四大部分——船体、重力环、农业层和居住区"],
   arkfarm: ["ฟาร์มบน Ark: เพาะปลูกด้วยเทคโนโลยีขั้นสูง รดน้ำ ให้แสง LED และสารอาหาร รักษาโรคพืช จนผลผลิตพอเลี้ยงประชากร", "Ark Farm: grow crops with advanced tech: water, LED light and nutrients, treat blight, until the harvest can feed the population", "方舟农场：用先进技术种植——供水、LED 光照与营养液，治理病害，直到产量足以养活全体人口"],
-  shipbuild: ["สร้างยานอาณานิคม: ตอบคำถามดนตรีเพื่อให้หุ่นยนต์ประกอบยานทีละชิ้น ยานนี้จะพาเราออกไปตั้งอาณานิคม", "Build the Colony Starship: answer music questions so the robots assemble it part by part", "建造殖民星舰：回答音乐问题，让机器人逐件组装"],
-  dysonbuild: ["สร้างไดสันสเฟียร์: ประกอบแผงรวมแสงรอบดาวฤกษ์ทีละวง ทุกชิ้นต้องตอบคำถามดนตรีให้ถูก", "Dyson sphere: assemble the collector ring segment by segment; every part needs a right answer", "戴森球：逐段组装集光环，每一部件都要答对一题"],
-  gasbuild: ["ฐานก๊าซดาวพฤหัส: ประกอบแท่น ปากดูด เครื่องอัด และถังเก็บ ท่ามกลางพายุ", "Jupiter gas base: build the platform, scoop, compressor and tanks in the storms", "木星气体基地：在风暴中建好平台、进气口、压缩机和储罐"],
-  minebuild: ["ฐานขุดแร่: ยึดดาวเคราะห์น้อย ติดตั้งแท่นเจาะ เตาถลุง และเครื่องยิงแร่กลับโลก", "Mining base: anchor the asteroid, set the rig, smelter and mass driver", "采矿基地：锚固小行星，装好钻机、冶炼炉和质量加速器"],
   ranchmars: ["ฟาร์มดาวอังคาร: โควตาอาหาร 300 หน่วย พืชโตช้ากว่าเล็กน้อยเพราะแสงอ่อน", "Mars Ranch: a 300-unit food quota; crops grow a little slower in the weak light", "火星牧场：粮食定额 300 份，光照较弱所以作物长得稍慢"],
   ranchtitan: ["ฟาร์มไททัน: โควตา 340 หน่วย ความหนาวทำให้พืชโตช้าลงมาก", "Titan Ranch: a 340-unit quota; the cold slows every crop a lot", "土卫六牧场：定额 340 份，严寒让作物长得慢很多"],
   ranchproxima: ["ฟาร์มพร็อกซิมา b: โควตา 400 หน่วย แต่ดวงอาทิตย์สีแดงทำให้พืชโตไว", "Proxima b Ranch: a 400-unit quota, but the red sun makes crops grow fast", "比邻星 b 牧场：定额 400 份，不过红色恒星让作物长得很快"],
@@ -719,7 +709,6 @@ export const CSS = `
 .as-bot{display:flex;gap:10px;align-items:center;justify-content:center}.as-bot .go{background:linear-gradient(135deg,#ff8a5d,#d9482b);padding:0 22px;border-color:transparent;font-size:15px}.as-bot .go:disabled{opacity:.5}
 .adv-shop{display:flex;flex-direction:column;gap:6px;margin:10px 0;padding:10px;border-radius:14px;background:rgba(10,40,48,.55);border:1px solid rgba(140,255,220,.25)}
 .adv-shop b{font-size:13px}.adv-up,.adv-q{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:9px 12px;border-radius:10px;border:1px solid rgba(140,255,220,.3);background:rgba(4,30,36,.6);color:#fff;font-size:13px;min-height:44px}
-.adv-nocine{display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0}.adv-nocine input{width:20px;height:20px}
 .adv-load{display:flex;flex-direction:column;gap:4px}.adv-load small{opacity:.8}.adv-load>div{display:flex;flex-wrap:wrap;gap:6px}.adv-load button{padding:8px 10px;border-radius:10px;border:1px solid rgba(140,255,220,.3);background:rgba(4,30,36,.6);color:#fff;font-size:12px;min-height:40px}.adv-load button.on{background:rgba(61,220,151,.4);border-color:#3ddc97}.adv-load button:disabled{opacity:.45}
 .adv-up:disabled{opacity:.5}.adv-up em,.adv-q em{font-style:normal;font-weight:800;color:#7fe8ff}.adv-q.ok{opacity:.7}.adv-q.ok em{color:#7dffa8}
 .adv-key.dash{width:58px;height:58px;border-radius:20px;background:rgba(10,60,80,.65)}
@@ -965,8 +954,7 @@ export const AdventurePage = memo(function AdventurePage({ learner="guest", onRe
   const isSpace = (P: any) => ["dogfight", "launch", "belt", "skim", "harvest", "solar", "warp", "blackhole"].includes(P.mission);
   const [farmKey, setFarmKey] = useState(0);
   const [sector, setSector] = useState<"ground" | "space" | "act2" | "solar">(() => { try { const v = localStorage.getItem("tg_adv_sector"); return v === "space" ? "space" : v === "act2" ? "act2" : v === "solar" ? "solar" : v === "ground" ? "ground" : v === "all" ? ("all" as any) : (localStorage.getItem("tg_adv_unlockall") === "1" ? "ground" : "solar"); } catch (e) { return "solar"; } });
-  const COLONY = ["shipbuild", "spaceranch", "ranchmars", "ranchtitan", "ranchproxima", "colmoon", "colmars", "coltitan", "colproxima", "dysonbuild", "gasbuild", "minebuild"];
-const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar", moonhe3: "solar", moonbase: "solar", colmoon: "solar", spaceranch: "solar", marscolony: "solar", colmars: "solar", ranchmars: "solar", venussky: "solar", asteroids: "solar", minebuild: "solar", mercury: "solar", solarcharge: "solar", jupitergas: "solar", gasskim: "solar", gasbuild: "solar", gaspump: "solar", saturnrings: "solar", titanassault: "space", titancolony: "space", coltitan: "space", ranchtitan: "space", arkbuild: "space", arkfarm: "space", arkherd: "space", arkexodus: "space", colproxima: "ground", ranchproxima: "ground", luma: "ground", ferro: "ground", jovia: "ground", kryo: "ground", pyra: "ground", nexa: "ground", cobalt: "ground", helios: "ground", ashfall: "ground", warpjump: "ground", starharvest: "ground", voidgate: "ground", deathstar: "ground", blackhole: "ground", dysonbuild: "act2", dysondock: "act2", dyson: "act2", kindred: "act2", darkforge: "act2", shadow: "act2"};
+const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", moonbase: "solar", colmoon: "solar", spaceranch: "solar", marscolony: "solar", colmars: "solar", ranchmars: "solar", venussky: "solar", asteroids: "solar", mercury: "solar", solarcharge: "solar", jupitergas: "solar", gasskim: "solar", gaspump: "solar", saturnrings: "solar", titanassault: "space", titancolony: "space", coltitan: "space", ranchtitan: "space", arkbuild: "space", arkfarm: "space", arkherd: "space", arkexodus: "space", colproxima: "ground", ranchproxima: "ground", luma: "ground", ferro: "ground", jovia: "ground", kryo: "ground", pyra: "ground", nexa: "ground", cobalt: "ground", helios: "ground", ashfall: "ground", warpjump: "ground", starharvest: "ground", voidgate: "ground", deathstar: "ground", blackhole: "ground", dysondock: "act2", dyson: "act2", kindred: "act2", darkforge: "act2", shadow: "act2"};
   const sectorOf = (P: any): "ground" | "space" | "act2" | "solar" => (SECT_OF[P.id] as any) || (isSpace(P) ? "space" : "ground");
   const pathRef = useRef<HTMLDivElement>(null);
   const menuTools = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1"; } catch (e) { return false; } })();   // stat/skill/workshop/loadout live in the in-run upgrade page now; the bots keep them here as a test door
@@ -974,11 +962,10 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   useEffect(() => { if (!planet) enterFs(); }, [planet]);   // the map is full screen and landscape (owner, 2026-10-16)
   useEffect(() => () => { if (KEEP_FS) KEEP_FS = false; else exitFsAndUnlock(); }, []);
   const pickSector = (v: "ground" | "space" | "act2" | "solar") => { setSector(v); try { localStorage.setItem("tg_adv_sector", v); } catch (e) {} };
-  const nocine = (() => { try { return localStorage.getItem("tg_adv_nocine") === "1"; } catch (e) { return false; } })();
   const gearOpen = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" || adminTier >= 3; } catch (e) { return false; } })();
   const firstVisit = (() => { try { return localStorage.getItem("tg_adv_seen") === null; } catch (e) { return false; } })();
   useEffect(() => { try { localStorage.setItem("tg_adv_seen", "1"); } catch (e) {} }, []);
-  const done = readDone(); const crystals = readCrystals(); const ups = readUps(); const diff = readDiff(); const qs = readQuests(); const load = readLoad(); const ore = readOre(); const ostage = oreStage(ore);
+  const done = readDone().filter(id => PLANETS.some(p => p.id === id)); const crystals = readCrystals(); const ups = readUps(); const diff = readDiff(); const qs = readQuests(); const load = readLoad(); const ore = readOre(); const ostage = oreStage(ore);
   const [strike, setStrike] = useState<any>(null);
   const [shipDone, setShipDone] = useState<any>(null);
   // a music relay in the ship maps asks ONE question (the same cards as the ground beacons); the ship waits, a right answer repairs and shields it
@@ -988,12 +975,10 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   const shipFinish = () => { const cur = shipQuiz; setShipQuiz(null); if (shipCtl.current.answer) shipCtl.current.answer(!!cur && cur.right > 0); logUsage("adv", "shipq:" + (cur && cur.right > 0 ? "ok" : "miss")); };
   const [fin, setFin] = useState(false);   // the Act 2 epilogue: once, the first time the menu opens after Kindred Haven, the Dark Forge and the Harvesters' Eye are all cleared
   useEffect(() => { try { if (!planet && localStorage.getItem("tg_adv_finale") !== "1" && localStorage.getItem("tg_adv_nocine") !== "1" && ["kindred", "darkforge", "shadow"].every(id => readDone().includes(id))) setFin(true); } catch (e) {} }, [planet]);
-  const [pro, setPro] = useState(() => { try { return localStorage.getItem("tg_adv_prologue") === null && localStorage.getItem("tg_adv_nocine") !== "1"; } catch (e) { return false; } });   // the opening film, once, before the first map menu
   const [rankOpen, setRankOpen] = useState(false);
   const [galaxyOpen, setGalaxyOpen] = useState(false);
-  const [cined, setCined] = useState<string | null>(null);   // the id of the map whose film has been shown (or skipped) this time
-  useEffect(() => { RUN_NAME = pname; RUN_T0 = planet && (nocine || cined === planet.id) ? Date.now() : 0; if (RUN_T0 > 0) { if (readEnergy() >= 50) { writeEnergy(readEnergy() - 50); ENERGY_BOOST = 1.25; } else ENERGY_BOOST = 1; } else ENERGY_BOOST = 1; }, [planet && planet.id, cined]);   // the clock for the best-times board starts when the map does, not when its film does
-  const filming = (pro && !planet) || (fin && !planet) || (!!planet && cined !== planet.id && !nocine);
+  useEffect(() => { RUN_NAME = pname; RUN_T0 = planet ? Date.now() : 0; if (RUN_T0 > 0) { if (readEnergy() >= 50) { writeEnergy(readEnergy() - 50); ENERGY_BOOST = 1.25; } else ENERGY_BOOST = 1; } else ENERGY_BOOST = 1; }, [planet && planet.id]);   // start timing on map entry
+  const filming = fin && !planet;
   const menuMus = useRef<any>(null);
   /* A deploy deletes the old hashed chunks, so a tab that has not yet opened a map would 404 on it and reload the whole page (the owner's "it refreshes between levels"). Fetch every map's chunk once, in idle time, while the menu is up; the service worker keeps them across releases. */
   useEffect(() => {
@@ -1013,7 +998,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   const [powerNeed, setPowerNeed] = useState(0);
   const powerNow = usePower();
   usePlayDrain(!!planet && !shipDone && !shipQuiz && !powerNeed, adminTier, () => setPowerNeed(1));
-  const startPlanet = (P: any) => { if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; } (window as any).__advTap = performance.now(); playUi && playUi("click"); warmAudio(); enterFs(); setStrike(null); setShipDone(null); setCined(null); setPlanet(P); };
+  const startPlanet = (P: any) => { if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; } (window as any).__advTap = performance.now(); playUi && playUi("click"); warmAudio(); enterFs(); setStrike(null); setShipDone(null); setPlanet(P); };
   const canStart = (P: any) => (net ? net.host : open(P));   // in a room only the host chooses the map (guests join whatever map the host opens)
   const connect = async (code: string | null, forcePub?: boolean) => {
     setNerr(""); setBusy(true);
@@ -1047,8 +1032,8 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
   return (
     <div className="adv" role="region" aria-label="Adventure Mode">
       <style>{CSS}</style>
-      {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setCined(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
-      {fin && !planet && !pro ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={FINALE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_finale", "1"); } catch (e) {} setFin(false); exitFsAndUnlock(); }} /></Suspense> : pro && !planet ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={PROLOGUE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_prologue", "1"); } catch (e) {} setPro(false); exitFsAndUnlock(); }} /></Suspense> : !planet ? (
+      {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
+      {fin && !planet ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={FINALE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_finale", "1"); } catch (e) {} setFin(false); exitFsAndUnlock(); }} /></Suspense> : !planet ? (
         <div className={"adv-menu" + (online ? " onl" : "")}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button className="adv-btn" onClick={() => { playUi && playUi("click"); onBack(); }} aria-label="back">←</button>
@@ -1216,15 +1201,13 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
               </button>
             ))}
           </div>
-          <label className="adv-nocine"><input type="checkbox" checked={nocine} onChange={(e) => { try { localStorage.setItem("tg_adv_nocine", e.target.checked ? "1" : "0"); } catch (er) {} setTick(x => x + 1); }} /> {t("ข้ามหนังก่อนเริ่มด่าน", "Skip the film before each map", "跳过每张地图前的过场动画")}</label>
           <p style={{ fontSize: 11.5 }}>{t("ระบบเลือกให้ตามเครื่องของคุณ เปลี่ยนเองได้", "Chosen for your device; change it any time.", "已按设备自动选择，可随时更改。")}</p>
           </details>
           </div>
         </div>
       ) : (
-        <AdvGuard mapId={planet.id} lang={lang} onBack={() => { setPlanet(null); setCined(null); setShipDone(null); }}>{
-        cined !== planet.id && !nocine ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={planet} lang={lang} me={me} colorway={colorway} onDone={() => setCined(planet.id)} /></Suspense> :
-        ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole", "farm", "yard", "colony", "build", "ranch"].includes(planet.mission) && shipDone ? (
+        <AdvGuard mapId={planet.id} lang={lang} onBack={() => { setPlanet(null); setShipDone(null); }}>{
+        ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole", "farm", "yard", "colony", "ranch"].includes(planet.mission) && shipDone ? (
           <div className="adv-clear" role="dialog" aria-label="ship clear"><b>{t("ชนะแล้ว!", "VICTORY!", "胜利！")}</b>
             <div className="ac-stats">
               {shipDone.kills > 0 && <span><em>☠</em><b>{shipDone.kills}</b><small>{t("ศัตรูที่ล้ม", "Enemies beaten", "击败敌人")}</small></span>}
@@ -1233,14 +1216,12 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
             <span>{shipDone.mined ? " · ⛏ " + shipDone.mined : ""}{shipDone.mode === "skim" ? " · ⛽ 100%" : ""}{shipDone.mode === "harvest" ? " · ☀ 3/3" : ""}{shipDone.mode === "solar" ? " · 🔋 8/8" : ""}{shipDone.mode === "warp" ? " · 🌌 " + t("ข้ามกาแล็กซีแล้ว", "crossed over", "已跨越") : ""}{shipDone.farm ? " · 🌾 " + shipDone.farm.made + "/" + shipDone.farm.target + " · " + "★".repeat(shipDone.farm.stars) : ""}{shipDone.ark ? " · 👥 " + Math.round(shipDone.ark.people * (0.6 + 0.4 * shipDone.ark.hpFrac)).toLocaleString() + " " + t("คนถึงดาวดวงใหม่", "people reached the new star", "人抵达新恒星") + (shipDone.ark.foodOk ? " · 🌱 " + t("อาหารพอ", "food lasts", "食物充足") : " · ⚠ " + t("อาหารไม่พอ", "food runs short", "食物不足")) : ""}{shipDone.mode === "blackhole" ? " · ⚫ " + t("ข้ามจักรวาลแล้ว", "another universe", "已进入新宇宙") : ""}</span>
             {shipDone.coins > 0 && <small className="ac-coins">🪙 +{shipDone.coins} {t("ขายของที่เก็บได้แล้ว — ไปใช้ในร้านค้าได้", "loot sold — spend it in the shop", "战利品已出售——可在商店消费")}</small>}
             <div className="adv-clear-btns">
-              {shipDone.next && <button className="adv-btn go" onClick={() => { KEEP_FS = true; enterFs(); setStrike(null); setCined(null); setShipDone(null); setPlanet(shipDone.next); }}>▶ {T3(lang, shipDone.next.th, shipDone.next.en, shipDone.next.zh).split(" · ")[0]}</button>}
+              {shipDone.next && <button className="adv-btn go" onClick={() => { KEEP_FS = true; enterFs(); setStrike(null); setShipDone(null); setPlanet(shipDone.next); }}>▶ {T3(lang, shipDone.next.th, shipDone.next.en, shipDone.next.zh).split(" · ")[0]}</button>}
               <button className="adv-btn" onClick={() => { setShipDone(null); setPlanet(null); }}>{t("เมนูแผนที่", "Map menu", "地图菜单")}</button></div>
           </div>
         ) : planet.mission === "yard" ? <Suspense fallback={<div className="adv-cine" />}><AdventureYard key={planet.id + farmKey} P={planet} lang={lang} onExit={() => { setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(240 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense>
         : planet.mission === "ranch" ? <Suspense fallback={<div className="adv-cine" />}><AdventureRanch key={planet.id + farmKey} P={planet} lang={lang} coinApi={coinApi} onRetry={() => setFarmKey(k => k + 1)} onExit={() => { setPlanet(null); }}
-          onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(240 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense>
-        : planet.mission === "build" ? <Suspense fallback={<div className="adv-cine" />}><AdventureBuild key={planet.id + farmKey} P={planet} lang={lang} onRetry={() => setFarmKey(k => k + 1)} onExit={() => { setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(240 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense>
         : planet.mission === "colony" ? <Suspense fallback={<div className="adv-cine" />}><AdventureColony key={planet.id + farmKey} net={net} P={planet} lang={lang} onRetry={() => setFarmKey(k => k + 1)} onExit={() => { setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense>
@@ -1250,7 +1231,7 @@ const SECT_OF: Record<string, string> = {shipbuild: "solar", departure: "solar",
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
         <Run learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
-          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setCined(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
+          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
         }</AdvGuard>
       )}
       {shipQuiz && <QuizGate key={gateKeyOf(shipQuiz)} quiz={shipQuiz} lang={lang} onKey={(pc, name) => {
