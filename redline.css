@@ -199,3 +199,5 @@
 #root .redline .rl-tools{justify-content:center}
 #root .redline .rl-tools .rl-difficulty{width:85%;height:68%;max-height:76.5px;min-height:44px}
 #root .redline .raid-picker .raid-body{scale:1.15;transform-origin:50% 40%}
+/* Match the Fight control to the 85% difficulty panel. */
+#root .tg .redline .rl-go.pvpgo-hero{justify-self:center;width:85%!important;height:73.1%!important;min-height:44px!important}
