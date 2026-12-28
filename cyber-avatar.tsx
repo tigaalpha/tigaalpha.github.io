@@ -1,4 +1,4 @@
-import { RaidHelm, RaidBack, RaidKeys, raidFrames } from "./raid-shell";
+import { RaidHelm, RaidBack, RaidChest, raidFrames } from "./raid-shell";
 /* ── cyber-avatar.tsx ──
    The character, drawn from specific references rather than invented, and
    drawn as a TURNTABLE rather than a portrait: every model is built on one
@@ -4571,7 +4571,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {vein("M60 113 L60 96 M60 149 L60 172", 1.3)}
                 {vein("M46 122 L33 112 M74 122 L87 112", 1.1)}
                 {vein("M38 170 L38 186 M82 170 L82 186", 1)}
-                {raid >= 0 ? <RaidKeys frame={raid} glow={glow}/> : <g className="ca-core">
+                {raid >= 0 ? <RaidChest frame={raid} glow={glow}/> : <g className="ca-core">
                   {/* the light this core throws onto the plates around it */}
                   <circle cx="60" cy="131" r="46" fill={`url(#${id}-bloom)`} />
                   <circle cx="60" cy="131" r="18" fill="none" stroke={CC} strokeWidth="1.6" opacity=".7" />

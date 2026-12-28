@@ -15,7 +15,6 @@ def material(name,color,metal=.72,rough=.32,lit=False):
 dark=material('carbon','192039')
 rim=material('titanium','8899b3')
 glass=material('obsidian','070a16',.36,.16)
-white=material('ivory','e1f4ff',.32)
 def joint(name,x,y,z,parent=None):
     global part
     part=b.data.objects.new(name,None);b.context.collection.objects.link(part)
@@ -61,14 +60,20 @@ for i,(name,col,trim,light) in enumerate([
     plate(dark,0,0,1.96,.79*size,.58,.35,0,.65)
     plate(edge,0,.315,1.99,.34,.12,.22,0,.46)
     plate(neon,0,.38,2,.17,.03,.052)
-    plate(glass,0,.383,2.84,.79*size,.14,.33)
-    for j in range(9):
-        u=(j-4)*.077*size
-        plate(white,u,.46,2.84,.069*size,.03,.22)
-        if j in (0,1,3,4,5,7):plate(glass,u+.038*size,.484,2.89,.045*size,.026,.13)
-    plate(neon,0,.46,2.69,.66*size,.04,.025)
+    # Layered gorget with a recessed, tapered reactor and swept clavicle armour.
+    plate(dark,0,.347,2.825,1.14*size,.165,.49,0,.62)
+    plate(rim,0,.439,2.813,.417*size,.124,.425,0,.19)
+    plate(glass,0,.507,2.835,.358*size,.064,.381,0,.14)
+    plate(neon,0,.545,2.855,.237*size,.03,.236,0,.085)
+    plate(dark,0,.564,2.923,.153*size,.021,.059,0,.4)
+    rake=[24,30,35,32,16][i]
     for s in [-1,1]:
-        plate(edge,s*.38*size,.32,2.64,.43*size,.14,.13,-s*26,.75)
+        plate(edge,s*.305*size,.414,2.694,.51*size,.152,.127,-s*rake,.72)
+        plate(armor,s*.334*size,.435,2.943,.54*size,.185,.199,-s*rake,.77)
+        plate(rim,s*.349*size,.529,2.996,.422*size,.027,.035,-s*rake,.61)
+        plate(glass,s*.343*size,.478,2.825,.408*size,.066,.103,-s*rake,.75)
+        plate(neon,s*.342*size,.516,2.83,.339*size,.021,.032,-s*rake,.74)
+        plate(armor,s*.416*size,.415,2.735,.218*size,.133,.118,-s*rake,.47)
         plate(dark,s*.29,-.36,2.78,.26,.35,.69)
         for j in range(3): plate(neon,s*.29,-.55,2.65+j*.12,.16,.03,.038)
         if i in (0,3):
