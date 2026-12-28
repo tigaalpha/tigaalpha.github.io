@@ -1,3 +1,5 @@
+import {climate} from "./planet-theme";
+import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
 /* The colony's buildings as real 3D (owner, 2026-10-17: "use three.js so the graphics are prettier").
    An orthographic three.js layer lies over the 2D backdrop (sky, skyline, terrain) and draws ONLY the buildings, with lights, soft shadows,
@@ -24,7 +26,7 @@ const winTex = (w: number, h: number, lit: number, seed: number) => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 
-export function createColony3D(host: HTMLElement): Col3D | null {
+export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lunar"): Col3D | null {
   let ren: THREE.WebGLRenderer;
   try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" }); } catch (e) { return null; }
   if (!ren.getContext()) return null;
@@ -95,7 +97,7 @@ export function createColony3D(host: HTMLElement): Col3D | null {
   const poolMat = (id: string) => mk("pool" + id, () => { const m = new THREE.MeshBasicMaterial({ map: glowTex, color: RING[id] || 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); poolMats.push(m); return m; });
   const haloMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
   const withBase = (id: string, era: number, seed: number) => {
-    const g = build(id, era, seed), w = new THREE.Group();
+    const g = id==="farm" || id==="oxy" || (id==="hab" && era===0) ? habitat(theme,id==="oxy"?.78:1) : build(id, era, seed), w = new THREE.Group();
     const pad = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 28), mk("pad", () => std(0xd8d2c8, 0.8, 0.05)))); pad.position.y = 0.0; w.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.018, 8, 40), glow(RING[id] || 0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; w.add(ring);
     const ao = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), mk("aoMat", () => new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 }))); ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012; w.add(ao);
@@ -131,7 +133,7 @@ export function createColony3D(host: HTMLElement): Col3D | null {
       hemi.color.copy(cHemiSky).lerp(cHemiSkyN, dk); hemi.groundColor.copy(cHemiGnd).lerp(cHemiGndN, dk); rim.color.copy(cRim).lerp(cRimN, dk);
       const ei = 0.12 + 0.85 * dk; for (const m of WINMATS) m.emissiveIntensity = ei;
       for (const m of poolMats) m.opacity = fxOn ? 0.5 * dk : 0; nightK = fxOn ? dk : 0; }
-    sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff0d6); if (nightK > 0) sun.color.lerp(cMoon, nightK);
+    rim.color.set(climate[theme].rim); rim.intensity=theme==="neon"?1.85:.85; sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8).lerp(new THREE.Color(climate[theme].light),.74); if (nightK > 0) sun.color.lerp(cMoon, nightK);
     for (let i = 0; i < S.grid.length; i++) {
       const b = S.grid[i].b, cur = placed.get(i), key = b ? b + ":" + era : "";
       if (!b) { if (cur) { world.remove(cur.g); placed.delete(i); } continue; }

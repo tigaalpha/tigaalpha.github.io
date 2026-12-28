@@ -1,3 +1,4 @@
+import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Colony Builder (owner, 2026-10-13: "a SimCity-style level where you build a colony on the Moon, on Saturn's moon, on Mars or on a planet
    of another star such as Proxima Centauri, with farming to feed it, and, online, many careers").
@@ -134,9 +135,9 @@ let USE3D = false;   // true while the three.js layer (adventure-colony-3d.ts) d
 let NIGHTK = 0;   // High only (plan 40 F5): how dark the 3D layer's day cycle is (0 day .. 1 night); the sun sets behind the skyline with it. Always 0 in Lite.
 const ptW = (c: number, r: number) => { const dc = c - COLS / 2, dr = r - ROWS / 2, co = Math.cos(ROT), si = Math.sin(ROT), a = dc * co - dr * si, b = dc * si + dr * co; return [WORLD.x0 + (a - b) * TW0 / 2, WORLD.y0 + (COLS + ROWS) * TW0 / 8 + (a + b) * TW0 / 4]; };
 const unW = (wx: number, wy: number) => { const u = (wx - WORLD.x0) / (TW0 / 2), v = (wy - WORLD.y0 - (COLS + ROWS) * TW0 / 8) / (TW0 / 4), a = (u + v) / 2, b = (v - u) / 2, co = Math.cos(ROT), si = Math.sin(ROT); return [a * co + b * si + COLS / 2, -a * si + b * co + ROWS / 2]; };
-function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kind: string, cam: { x: number; y: number; z: number }, T: number, era: number) {
+function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kind: string, cam: { x: number; y: number; z: number }, T: number, era: number, theme:keyof typeof climate) {
   const sk = SKY[kind] || SKY.moon, pal = PALS[kind] || PALS.moon;
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, sk[0]); g.addColorStop(0.55, sk[1]); g.addColorStop(1, sk[2]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, climate[theme].sky); g.addColorStop(0.34, climate[theme].soil); g.addColorStop(1, sk[2]); x.fillStyle = g; x.fillRect(0, 0, W, H);
   for (let i = 0; i < 70; i++) { const a = (i * 97) % 100 / 100, b = (i * 53) % 40 / 100; x.fillStyle = "rgba(255,255,255," + (0.25 + 0.35 * Math.abs(Math.sin(T * 0.7 + i))) + ")"; x.fillRect(a * W, b * H, 1.4, 1.4); }
   const sunx = W * (kind === "proxima" ? 0.82 : 0.14), suny = H * 0.2 + (USE3D ? H * 0.3 * NIGHTK : 0), sr = kind === "proxima" ? H * 0.2 : kind === "titan" ? H * 0.13 : H * 0.07;   // the local star, or the planet in the sky
   const sg = x.createRadialGradient(sunx, suny, 2, sunx, suny, sr * 2.4); sg.addColorStop(0, kind === "proxima" ? "rgba(255,90,90,.95)" : kind === "titan" ? "rgba(255,200,120,.55)" : "rgba(255,240,200,.9)"); sg.addColorStop(1, "rgba(255,120,60,0)"); x.fillStyle = sg; x.beginPath(); x.arc(sunx, suny, sr * 2.4, 0, 7); x.fill();
@@ -227,10 +228,10 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     let r3: any = null;   // the three.js buildings layer, loaded on its own; any failure leaves the 2D buildings in place
     let r3Mod: any = null, r3Busy = false;   // High = the three.js buildings, Lite = the 2D buildings; the gear pop-up flips it live
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_col3d") !== "0";
-      if (want && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement); USE3D = !!r3; }).catch(() => { r3Busy = false; }); }
+      if (want && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement, biome(P.id)); USE3D = !!r3; }).catch(() => { r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; USE3D = false; NIGHTK = 0; } } catch (e) {} };
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
-    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; USE3D = false; NIGHTK = 0; } } };
+    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current), biome(P.id)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; USE3D = false; NIGHTK = 0; } } };
     raf = requestAnimationFrame(loop); return () => { alive = false; clearInterval(gfxT); USE3D = false; NIGHTK = 0; try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("wheel", wheel); };
   }, []);
   const cost = (b: B) => Math.round(b.cost * (careerRef.current === "eng" ? 0.8 : 1));
@@ -344,7 +345,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
       </div>
       {net && <div className="ac2-team" data-team="1">🤝 {t("ทีม: ", "Team: ", "团队：")}{[...net.peers.values()].map((q: any) => <span key={q.id}>{q.name} {(CAREERS.find(c => c.id === q.say) || { icon: "…" }).icon}</span>)}</div>}
       <div className="cb-map" ref={cityRef} data-city="1">
-        <canvas ref={cvRef} className="ac2-cv" aria-hidden="true" />
+        <canvas data-biome={biome(P.id)} style={{filter:climate[biome(P.id)].filter}} ref={cvRef} className="ac2-cv" aria-hidden="true" />
         <div className="cb-world" ref={worldRef} style={{ width: WORLD.w, height: WORLD.h }}>{cellsEl}</div>
         {(() => { const e = ERAS[eraOf(S)]; return <div className="ac2-era" data-era={e.y}><b>{t("ปี ", "YEAR ", "公元 ")}{e.y}</b><small>{T3(lang, e.n[0], e.n[1], e.n[2])}</small></div>; })()}
       </div>

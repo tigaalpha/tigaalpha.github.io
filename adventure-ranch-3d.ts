@@ -1,3 +1,5 @@
+import {climate} from "./planet-theme";
+import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
 /* The Space Ranch's crops, animals, houses, windmill and delivery rocket as real 3D (owner, 2026-10-17: "use three.js for the farm too, and make it prettier").
    Same idea as the colony: an orthographic three.js canvas over the cached 2D scenery (grass, fences, trees, barn, paths, pond), set so a tile lands where the
@@ -13,7 +15,7 @@ export type Geo = { OX: number; OY: number; TW: number; TH: number; VW: number; 
 const SPL = 28 * Math.SQRT2;   // pixels per grid unit along a screen diagonal (TW * sqrt 2)
 const CROP_COL: Record<string, number> = { carrot: 0xff8a2a, corn: 0xffd23a, tomato: 0xe8392e, pumpkin: 0xff7a14 };
 
-export function createRanch3D(host: HTMLElement): Ranch3D | null {
+export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lunar"): Ranch3D | null {
   let ren: THREE.WebGLRenderer;
   try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" }); } catch (e) { return null; }
   if (!ren.getContext()) return null;
@@ -48,6 +50,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const yy of [h * 0.35, h * 0.75]) { const r = box(len, 0.06, 0.05, wood, (a[0] + b[0]) / 2, yy, (a[1] + b[1]) / 2); r.rotation.y = -ang; g.add(r); } return sh(g); };
   const tree = (x: number, z: number, s: number, kind: number) => { const g = new THREE.Group(); if (kind === 0) { g.add(cyl(0.1 * s, 0.14 * s, 0.9 * s, 0x7a5230, 0, 0, 0, 8)); for (const [dx, dy, dz, r, c] of [[0, 1.2, 0, 0.7, 0x4caf3c], [0.35, 1.0, 0.1, 0.5, 0x5ec84a], [-0.3, 1.05, -0.15, 0.5, 0x3f9a36]] as number[][]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), lam(c)); m.position.set(dx * s, dy * s, dz * s); g.add(m); } if (rnd() < 0.45) for (let k = 0; k < 5; k++) g.add(sph(0.06 * s, 0xe0302e, (rnd() - 0.5) * 1.0 * s, (0.9 + rnd() * 0.6) * s, (rnd() - 0.5) * 1.0 * s)); } else { g.add(cyl(0.08 * s, 0.1 * s, 0.5 * s, 0x6a4a2a, 0, 0, 0, 8)); for (let k = 0; k < 4; k++) g.add(cone((0.62 - k * 0.13) * s, 0.7 * s, k % 2 ? 0x2f7d3a : 0x3a9244, 0, (0.4 + k * 0.38) * s, 0, 9)); } g.position.set(x, 0, z); g.rotation.y = rnd() * 6; return sh(g); };
   function buildScenery(geo: Geo) {
+    const station=habitat(theme,2.6); station.position.set(3,0,3); world.add(station);
     built = true; try { const cg2 = new THREE.Group(); const sm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, fog: false, depthWrite: false }); const dm2 = new THREE.MeshBasicMaterial({ color: 0x1a2a10, transparent: true, opacity: 0.16, depthWrite: false });
       for (let i = 0; i < 5; i++) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(1.1 + k % 2 * 0.5, 10, 8), sm); b.position.set(k * 1.2, k % 2 * 0.3, 0); b.scale.y = 0.55; g.add(b); } g.position.set(0, 14 + i % 2 * 2, 4 + i * 6); g.userData.x0 = i * 14; const sh = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16), dm2); sh.rotation.x = -Math.PI / 2; sh.scale.set(1.8, 1, 0.9); sh.position.set(0, 0.05, 4 + i * 6); g.userData.sh = sh; world.add(sh); cloudShadows.push(sh); cg2.add(g); }
       world.add(cg2); cloudGrp = cg2; } catch (e) { cloudGrp = null; }
@@ -154,7 +157,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     { const az = 0.9 + T * 0.02, el = 0.9 + 0.25 * Math.sin(T * 0.03); sun.position.set(11 + Math.cos(az) * Math.cos(el) * 24, Math.sin(el) * 24, 11 + Math.sin(az) * Math.cos(el) * 24); sun.target.position.set(11, 0, 11); sun.intensity = 2.4 * (0.75 + 0.25 * Math.sin(el)); }
     fx.forEach(f => { if (f.life <= 0) return; f.life -= dt; const k = 1 - f.life / f.max; f.sp.position.x += f.vx * dt; f.sp.position.y += f.vy * dt; f.sp.position.z += f.vz * dt; const sz = f.s0 * (1 + k * 2.2); f.sp.scale.set(sz, sz, 1); (f.sp.material as THREE.SpriteMaterial).opacity = f.o * (1 - k); if (f.life <= 0) f.sp.visible = false; });
     const HQ = true;   // this layer only runs in High; Lite is the 2D drawing
-    if (!built) { buildScenery(geo); if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff); }
+    if (!built) { buildScenery(geo); if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff).lerp(new THREE.Color(theme==="neon"?0x5441ac:theme==="lunar"?0xed9451:0xbfffc5),.62); }
       try { const gm = groundMat as THREE.MeshStandardMaterial | null; const gr = world.children.find((q: any) => q.material === gm) as THREE.Mesh | undefined; if (gm && gr) hi = createRanchHi({ scene, world, ground: gr, groundMat: gm, waters, oldClouds: cloudGrp, oldShadows: cloudShadows, kind, geo }); } catch (e) { hi = null; } }
     S.plots.forEach((cell: any, i: number) => { if (beds[i]) beds[i].visible = !cell.locked; });
     // plan 40 F: drifting clouds with their shadows on the meadow, and a lake that shimmers (High only, this whole layer is High)
@@ -164,7 +167,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     if (W !== cw || H !== ch || dpr !== cd) { cw = W; ch = H; cd = dpr; ren.setPixelRatio(dpr); ren.setSize(W, H, false); }
     const kk = W / geo.VW, sc2 = SPL * kk * c.z, px0 = (geo.OX - c.x) * kk * c.z, py0 = (geo.OY - c.y) * kk * c.z;
     cam.left = -px0 / sc2; cam.right = (W - px0) / sc2; cam.top = py0 / sc2; cam.bottom = -(H - py0) / sc2; cam.updateProjectionMatrix();
-    sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8);
+    rim.color.set(climate[theme].rim); rim.intensity=theme==="neon"?1.85:.85; sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8).lerp(new THREE.Color(climate[theme].light),.74);
     const gp = (px: number, py: number) => { const u = (px - geo.OX) / geo.TW, v = (py - geo.OY) / geo.TH; return [(u + v) / 2, (v - u) / 2]; };
     // crops: 4 x 4 plants per plot
     S.plots.forEach((cell: any, i: number) => {
@@ -182,7 +185,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     // houses (a foundation is drawn in 2D until the build starts) and animals
     geo.ANIMALS.forEach((a: any, i: number) => {
       const Hs = S.houses[i], id = a.id;
-      if (Hs.b > 0) { if (!houses[i]) { const h = house(id); const u = (a.x - geo.OX) / geo.TW, v = (a.y - 1.4 * geo.TH - geo.OY) / geo.TH; h.position.set((u + v) / 2 + 0.7, 0, (v - u) / 2 + 0.7); world.add(h); houses[i] = h; } houses[i]!.scale.set(1, Math.max(0.02, Math.min(1, Hs.b)), 1); }
+      if (Hs.b > 0) { if (!houses[i]) { const h = i%2===0 ? habitat(theme,1.48) : house(id); const u = (a.x - geo.OX) / geo.TW, v = (a.y - 1.4 * geo.TH - geo.OY) / geo.TH; h.position.set((u + v) / 2 + 0.7, 0, (v - u) / 2 + 0.7); world.add(h); houses[i] = h; } houses[i]!.scale.set(1, Math.max(0.02, Math.min(1, Hs.b)), 1); }
       if (Hs.own) {
         if (!animals[i]) { const an = animal(id); world.add(an); animals[i] = an; }
         const w = geo.wander(i, T), an = animals[i]!, A = S.animals[i];

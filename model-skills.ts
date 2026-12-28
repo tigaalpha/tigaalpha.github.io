@@ -620,6 +620,9 @@ export const MODEL_SKILLS = {
        "连招如流水线，每一环都比上一环更重。") ] },
 };
 
+MODEL_SKILLS["rift"]=MODEL_SKILLS["reaper"];
+MODEL_SKILLS["foundry"]=MODEL_SKILLS["magnus"];
+MODEL_SKILLS["vesper"]=MODEL_SKILLS["aurora"];
 /* the class a chassis belongs to, for anything that just needs the label */
 export function classOf(model) {
   const e = MODEL_SKILLS[model];
