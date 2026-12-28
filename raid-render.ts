@@ -3,14 +3,16 @@ import * as T from "three";
 import {GLTFLoader} from "three/examples/jsm/loaders/GLTFLoader.js";
 import {RoomEnvironment} from "three/examples/jsm/environments/RoomEnvironment.js";
 import url from "./assets/raid.glb?url";
-import {raidFrames} from "./raid-shell";
+import {raidFrames,raidRig,raidPaint} from "./raid-shell";
 
 // One offscreen GL context for both fighters. The existing fight loop owns movement and hit timing.
 let loading, renderer, environment, idle, users=0;
 export async function prepare(){
   if(!loading) loading=new GLTFLoader().loadAsync(url).catch(e=>{loading=null;throw e});
   const {scene}=await loading;
-  return (canvas,index,read,items,finish,low,show)=>{
+  return (canvas,skin,read,items,finish,low,show)=>{
+    const index=raidRig(skin);
+    if(skin>=5) finish={...raidPaint[skin-5],...Object.fromEntries(Object.entries(finish||{}).filter(([,v])=>v!=null)),variant:raidFrames[skin]};
     const ctx=canvas.getContext("2d");
     const robot=scene.getObjectByName(raidFrames[index]).clone();
     const shop=!!canvas.closest(".shopstage-fig");

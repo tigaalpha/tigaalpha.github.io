@@ -6221,6 +6221,9 @@ const SHOP_WEAPONS = [
    climbing with how hard the build is to earn a reason for. `model` is the id
    the avatar renders; the item id is namespaced so it cannot collide with gear. */
 const SHOP_MODELS = [
+  { id: "mdl-rift", model: "rift", cost: 20000, rarity: "legendary", th: "ริฟต์", en: "RIFT", zh: "裂隙", desc: { th: "นักล่าเกราะโครเมียม", en: "Chrome interceptor", zh: "银甲猎手" }, sw: ["#b5c8dc", "#ff1530"] },
+  { id: "mdl-foundry", model: "foundry", cost: 20000, rarity: "legendary", th: "ฟาวน์ดรี", en: "FOUNDRY", zh: "熔炉", desc: { th: "หมัดเตาหลอม", en: "Furnace gauntlets", zh: "熔炉重拳" }, sw: ["#343842", "#ff5300"] },
+  { id: "mdl-vesper", model: "vesper", cost: 20000, rarity: "legendary", th: "เวสเปอร์", en: "VESPER", zh: "暮星", desc: { th: "ดาบคู่สนธยา", en: "Twilight blades", zh: "暮光双刃" }, sw: ["#9255bf", "#ff0045"] },
   { id: "mdl-vanguard", model: "vanguard", cost: 20000, rarity: "legendary", th: "แวนการ์ด", en: "VANGUARD", zh: "先锋",
     desc: { th: "โครงกระดูกรบ", en: "Combat endoskeleton", zh: "战斗骨架" }, sw: ["#e9f1ff", "#ff2d46"] },
   { id: "mdl-sentinel", model: "sentinel", cost: 21000, rarity: "legendary", th: "เซนทิเนล", en: "SENTINEL", zh: "哨兵",

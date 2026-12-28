@@ -1,3 +1,4 @@
+import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Space Ranch (owner, 2026-10-13: "make the farming and animal level look like a farm game such as FarmVille, cartoon CG with cows and chickens, as its own separate level").
    A cheerful cartoon farm under a glass dome on a colony world: eight plots to plant, water and harvest, four pens of animals (cow, chicken, pig, sheep) that have to be fed
@@ -113,7 +114,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
     // Graphics: High = the three.js layer, Lite = the cached 2D drawing; the gear pop-up flips it live (checked twice a second)
     let r3Mod: any = null, r3Busy = false;
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_ranch3d") !== "0";
-      if (want && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); }).catch(() => { r3Busy = false; }); }
+      if (want && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement, biome(P.id)); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); }).catch(() => { r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; setUse3DR(false); } } catch (e) {} };
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
     const draw = (now: number) => { if (!alive) return; raf = requestAnimationFrame(draw); if (now - lastDraw < 40 || !cv) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const k = cv.width / VW, cm = camRef.current; x.setTransform(k * cm.z, 0, 0, k * cm.z, -cm.x * k * cm.z, -cm.y * k * cm.z); try { drawRanch(x, S, now / 1000, P.kind || "moon"); x.setTransform(k, 0, 0, k, 0, 0); if (!USE3D_R) finishLook(x, VW, VH, now / 1000, "255,226,170", 0.3); } catch (e) {}
@@ -191,7 +192,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
           if (ptrs.current.size === 2) { m.x = e.clientX; m.y = e.clientY; const [a, b] = [...ptrs.current.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch.current > 0) { cm.z *= d / pinch.current; clampCam(); } pinch.current = d; dragged.current = true; tapBlock.current = performance.now() + 250; setTick(v => v + 1); return; }
           if (!dragged.current && Math.hypot(rx, ry) < 7) return; dragged.current = true; tapBlock.current = performance.now() + 250; m.x = e.clientX; m.y = e.clientY; cm.x -= dx / (kk * cm.z); cm.y -= dy / (kk * cm.z); clampCam(); setTick(v => v + 1); }}
         onPointerUp={(e) => { ptrs.current.delete(e.pointerId); pinch.current = 0; }} onPointerCancel={(e) => { ptrs.current.delete(e.pointerId); pinch.current = 0; }}>
-        <canvas ref={cvRef} className="ar-cv" aria-hidden="true" />
+        <canvas data-biome={biome(P.id)} style={{filter:climate[biome(P.id)].filter}} ref={cvRef} className="ar-cv" aria-hidden="true" />
         <div className="ar-world" style={{ position: "absolute", left: 0, top: 0, width: WW, height: WH, transformOrigin: "0 0", transform: `translate(${-camRef.current.x * k * camRef.current.z}px,${-camRef.current.y * k * camRef.current.z}px) scale(${k * camRef.current.z})` }}>
           {PLOTS.map((p, i) => (<button key={i} className="ar-hit" data-plot={i} aria-label={"plot " + i} onClick={() => tapPlot(i)} style={{ left: p.x - 32, top: p.y - 30, width: 64, height: 52 }} />))}
           {ANIMALS.map((a, i) => (<button key={a.id} className="ar-hit ar-an" data-animal={a.id} aria-label={a.id} onClick={() => tapAnimal(i)} style={{ left: a.x - 50, top: a.y - 56, width: 100, height: 108 }} />))}

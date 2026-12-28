@@ -1,3 +1,4 @@
+import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* The Ark's farm decks (owner, 2026-10-12: grow food with advanced technology and raise gene-edited animals to feed the population that will cross the stars).
    Two maps share this one management game: `plants` (a hydroponic farm) and `herd` (gene-edited livestock). Six cells, three resources that drain while things grow
@@ -95,7 +96,7 @@ export default function AdventureFarm({ P, lang, onWin, onExit, onRetry }: any) 
   const openGear = () => { pausedRef.current = true; setGear(true); }, closeGear = () => { pausedRef.current = false; setGear(false); };
   const left = Math.max(0, Math.ceil(DUR - S.t)), pct = Math.min(100, S.made / target * 100);
   return (
-    <div className="adv-farm" data-farm={P.kind === "herd" ? "herd" : "plants"}>
+    <div className="adv-farm" data-biome={biome(P.id)} style={{background:"radial-gradient(ellipse at top,"+climate[biome(P.id)].soil+","+climate[biome(P.id)].sky+" 78%)","--edge":climate[biome(P.id)].rim} as React.CSSProperties} data-farm={P.kind === "herd" ? "herd" : "plants"}>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => onExit()} aria-label="map">←</button>
         <div className="adv-hud">
@@ -104,6 +105,7 @@ export default function AdventureFarm({ P, lang, onWin, onExit, onRetry }: any) 
         </div>
         <GearButton onClick={openGear} />
       </div>
+      <style>{".adv-farm[data-biome] .af-cell:not(.sick):not(.ready){border-color:var(--edge);background:linear-gradient(145deg,#ffffff22,#03081699);box-shadow:inset 0 1px 8px #ffffff25}"}</style>
       <div className="af-grid">
         {S.cells.map((c: any, i: number) => (
           <button key={i} className={"af-cell" + (c.ty ? (c.sick > 0 ? " sick" : c.p >= 100 ? " ready" : " grow") : "")} data-cell={i} onClick={() => tapCell(i)}>

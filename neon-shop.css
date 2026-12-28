@@ -67,3 +67,6 @@
   background:radial-gradient(ellipse at center,#13466d66,#080d22 70%);
   border-radius:9px;box-shadow:inset 0 -2px #23d9ff88
 }
+.shop-full .shopitem:has([data-raid=Rift]){--beam:#c7deff!important}
+.shop-full .shopitem:has([data-raid=Foundry]){--beam:#ff760c!important}
+.shop-full .shopitem:has([data-raid=Vesper]){--beam:#ce6aff!important}

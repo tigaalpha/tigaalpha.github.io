@@ -1,8 +1,14 @@
 import React from "react";
 
 // Stable chassis IDs preserve inventory, class and combat balance.
-export const raidFrames = ["vanguard","sentinel","reaper","aurora","magnus"];
-export const raidNames = ["Vanguard","Pulse","Reaper","Prism","Titan"];
+export const raidFrames = ["vanguard","sentinel","reaper","aurora","magnus","rift","foundry","vesper"];
+export const raidNames = ["Vanguard","Pulse","Reaper","Prism","Titan","Rift","Foundry","Vesper"];
+export const raidRig=(index:number)=>[0,1,2,3,4,2,4,3][index] ?? index;
+export const raidPaint=[
+  {armorA:"#b5c8dc",armorB:"#33435b",glow:"#ff1530"},
+  {armorA:"#343842",armorB:"#bd6922",glow:"#ff5300"},
+  {armorA:"#9255bf",armorB:"#321547",glow:"#ff0045"}
+];
 
 export function RaidHelm({frame:f,id,yaw,glow}) {
   const alloy = ["#ecf6ff","#30405e","#46203a","#ce96ff","#b28c53"][f];

@@ -27,6 +27,28 @@ export function dress(robot,core,head,sides,index,items,finish) {
     mesh.position.set(x,y,z);parent.add(mesh);return mesh;
   }
   const box=(p,m,x,y,z,w,h,d)=>add(p,new T.BoxGeometry(w,h,d),m,x,y,z);
+  if(finish?.variant){
+    const energy=own(new T.MeshBasicMaterial({color:primary,toneMapped:false}));
+    const shell=metal(finish.armorA);
+    sides.forEach(({fore},i)=>{
+      const sign=i?1:-1;
+      if(finish.variant==="foundry"){
+        box(fore,black,sign*.24,-.34,0,.27,.6,.51);
+        for(let j=0;j<3;j++)box(fore,energy,sign*.25,-.19-j*.14,.26,.21,.055,.025);
+      }else{
+        const blade=finish.variant==="vesper";
+        const edge=add(fore,new T.ConeGeometry(.115,blade?1.06:.78,4),blade?energy:shell,sign*.27,-.72,.035);
+        edge.rotation.z=Math.PI+sign*.12;
+        box(fore,shell,sign*.245,-.29,0,.18,.32,.22);
+        if(blade){
+          const horn=add(head,new T.TorusGeometry(.24,.046,6,16,2.25),shell,sign*.205,.39,0);
+          horn.rotation.z=i?-.8:Math.PI-1.45;
+        }else{
+          for(let j=0;j<3;j++)box(core,shell,sign*.29,.52-j*.142,.32,.39,.045,.095).rotation.z=sign*.32;
+        }
+      }
+    });
+  }
   const tube=(p,m,x,y,z,r,h,r2=r)=>add(p,new T.CylinderGeometry(r,r2,h,10),m,x,y,z);
   const ring=(p,m,x,y,z,r,t)=>add(p,new T.TorusGeometry(r,t,6,20),m,x,y,z);
   if(hat){
