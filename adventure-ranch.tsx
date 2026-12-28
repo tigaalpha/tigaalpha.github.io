@@ -1,3 +1,4 @@
+import {QuickWheel} from "./planet-controls";
 import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Space Ranch (owner, 2026-10-13: "make the farming and animal level look like a farm game such as FarmVille, cartoon CG with cows and chickens, as its own separate level").
@@ -183,7 +184,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
   const openGear = () => { pausedRef.current = true; setGear(true); }, closeGear = () => { pausedRef.current = false; setGear(false); };
   const k = box.w / VW, pct = Math.min(100, S.delivered / S.quota * 100), fact = FACTS[S.fact];
   return (
-    <div className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
+    <div data-orbit={biome(P.id)} className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
       <div className="arf-in">
       <div className="ar-stage" ref={boxRef} style={{ touchAction: "none" }}
         onWheel={(e) => { camRef.current.z *= e.deltaY < 0 ? 1.1 : 1 / 1.1; clampCam(); setTick(v => v + 1); }}
@@ -208,13 +209,17 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
           <GearButton onClick={openGear} />
         </div>
         <div className="ar-cnt"><span><i>⏱</i>{Math.floor(S.t)}s</span><span><i>🌾</i>{Math.floor(S.stock)}</span><span><i>🚀</i>{Math.round(S.delivered)}/{S.quota}</span></div>
+        <div className="orb-mission">{T3(lang,P.th,P.en,P.zh).split(" · ")[0]}<progress max={100} value={pct}/></div>
         <div className="ar-fv" data-fv="1"><span className="ar-star">★{S.lvl}</span><span className="ar-xp"><i style={{ width: Math.min(100, S.xp / xpNeed(S.lvl) * 100) + "%" }} /></span><button className="ar-ord" data-orders="1" onClick={() => setOrdersOpen(o => !o)}>📋 {t("ออเดอร์", "Orders", "订单")}{ready > 0 && <b>{ready}</b>}</button></div>
         {S.lvlUp > 0 && <div className="ar-lvup" role="status">★ {t("เลเวลอัป! ", "Level up! ", "升级！")}{S.lvl} · +5</div>}
         {ordersOpen && <div className="ar-orders" data-orderwin="1">{S.orders.map((o: Order) => (<div key={o.id} className="ar-o"><span>{COLONY_TXT[o.from].icon} {o.kind === "send" ? t("ส่งอาหาร", "Send food", "运送粮食") : (ITEM_ICON[o.item] || "") + " " + o.item}</span><span>{o.got}/{o.need}</span><button data-claim={o.id} disabled={o.got < o.need} onClick={() => claim(o.id)}>+{o.reward} · ★{o.xp}</button></div>))}</div>}
         <div className="ar-cols">{(["human", "alien"] as const).map(c => (<button key={c} data-colony={c} className={"ar-col" + (S.target === c ? " on" : "")} onClick={() => { S.target = c; setTick(v => v + 1); }}>{COLONY_TXT[c].icon} {T3(lang, COLONY_TXT[c].name[0], COLONY_TXT[c].name[1], COLONY_TXT[c].name[2])} <small>{Math.round(S.sent[c])}</small></button>))}</div>
         <div className="ar-helpers" style={{ position: "fixed", left: 10, top: 118, display: "flex", flexDirection: "column", gap: 6, zIndex: 6 }}>{(["tractor", "robot", "truck", "car"] as HKind[]).map(k => { const own = S.helpers.some((h: any) => h.kind === k); return (<button key={k} data-helper={k} disabled={own} onClick={() => buyHelper(k)} title={T3(lang, HELPER_NAME[k][0], HELPER_NAME[k][1], HELPER_NAME[k][2])} style={{ minWidth: 64, padding: "5px 8px", borderRadius: 999, border: "2px solid #f6efe0", background: own ? "#7fbf6a" : (coinApi ? coinApi.get() >= HELPER_COINS[k] : S.stock >= HELPER_COST[k]) ? "#fff8e6" : "rgba(255,255,255,.6)", color: "#3a2410", font: "bold 13px system-ui", opacity: own ? 0.9 : 1 }}>{HELPER_ICON[k]} {own ? "✓" : coinApi ? "🪙" + HELPER_COINS[k] : HELPER_COST[k]}</button>); })}</div>
+        {biome(P.id)==="neon" && <QuickWheel label={t("เมล็ดพันธุ์","Seeds","种子")} items={CROPS.map(c=>({
+          id:c.id,icon:c.icon,name:T3(lang,...c.name),selected:S.seed===c.id,choose:()=>{S.seed=c.id;setTick(v=>v+1)}
+        }))}/>}
         <div className="ar-bar">
-          <div className="ar-seeds">{CROPS.map(c => (<button key={c.id} data-seed={c.id} className={"ar-seed" + (S.seed === c.id ? " on" : "")} onClick={() => { S.seed = c.id; setTick(v => v + 1); }}>{c.icon}<small>{T3(lang, c.name[0], c.name[1], c.name[2])} · {Math.round(c.time * S.tm)}s · +{Math.round(c.yield * farmerBonus)}</small></button>))}</div>
+          <div className="ar-seeds">{CROPS.map(c => (<button key={c.id} data-seed={c.id} className={"ar-seed" + (S.seed === c.id ? " on" : "")} onClick={() => { S.seed = c.id; setTick(v => v + 1); }}>{c.icon}<b>{T3(lang,...c.name)}</b><small>{T3(lang, c.name[0], c.name[1], c.name[2])} · {Math.round(c.time * S.tm)}s · +{Math.round(c.yield * farmerBonus)}</small></button>))}</div>
           <button className="adv-btn go ar-send" data-send="1" disabled={S.stock < 1 || S.launch > 0} onClick={deliver}>🚀 {t("ส่งอาหารให้อาณานิคม", "Send the food to the colony", "把粮食运给殖民地")} ({Math.floor(S.stock)})</button>
         </div>
         <div className="af-fact">💡 {T3(lang, fact[0], fact[1], fact[2])}</div>
