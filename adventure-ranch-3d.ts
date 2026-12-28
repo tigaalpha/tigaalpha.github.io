@@ -1,3 +1,4 @@
+import { orbitModel } from "./orbit-model";
 import {scenery} from "./orbit-scenes";
 import {climate} from "./planet-theme";
 import {habitat} from "./planet-building";
@@ -155,6 +156,10 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
   const mill = new THREE.Group(); { const t = new THREE.Mesh(machined("tower",.49,2,.49), lam(0xf0e2c4)); t.position.y = 1.0; mill.add(t, cone(0.46, 0.5, 0xb0482e, 0, 2.0)); const hub = new THREE.Group(); hub.position.set(0, 1.9, 0.5); for (let k = 0; k < 4; k++) { const b = box(0.16, 1.2, 0.04, k % 2 ? 0xffffff : 0xffc45a, 0, 0, 0); b.position.y = 0.65; const pv = new THREE.Group(); pv.rotation.z = k * Math.PI / 2; pv.add(b); hub.add(pv); } hub.add(sph(0.1, 0x6a4a2a)); hub.userData.hub = 1; mill.add(hub); sh(mill); }
   const rocket = new THREE.Group(); { const steel = mk("steel", () => std(0xdde3ec, 0.3, 0.8)); const b = new THREE.Mesh(machined("booster",.18,1.5,.18), steel); b.position.y = 0.75; const s = new THREE.Mesh(machined("booster",.175,1.6,.175), steel); s.position.y = 2.3; const nose = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 20), steel); nose.position.y = 3.35; const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.07, 20), lam(0x1c2026)); ring.position.y = 1.52; rocket.add(b, s, nose, ring); for (const sd of [-1, 1]) { rocket.add(box(0.04, 0.34, 0.22, 0x2a2f37, 1.0, 0.24 * sd, 0), box(0.04, 0.4, 0.26, 0x2a2f37, 2.0, 0.26 * sd, 0)); } sh(rocket); const fl = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.4, 14), new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9 })); fl.rotation.x = Math.PI; fl.position.y = -0.7; fl.visible = false; fl.userData.flame = 1; rocket.add(fl); }
   world.add(mill, rocket);
+  const closeShip = orbitModel("ship",theme,model=>{
+    for(const part of rocket.children) if(!part.userData.flame) part.visible=false;
+    rocket.add(model);
+  });
 
   // fireflies / pollen drifting over the farm (High only; built once)
   const PN = 90, pg = new THREE.BufferGeometry(), ppos = new Float32Array(PN * 3), pseed = new Float32Array(PN); for (let i = 0; i < PN; i++) { ppos[i * 3] = 2 + Math.random() * 20; ppos[i * 3 + 1] = 0.3 + Math.random() * 1.6; ppos[i * 3 + 2] = 2 + Math.random() * 20; pseed[i] = Math.random() * 6.28; }
@@ -240,6 +245,7 @@ export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lun
     if (hi) { try { hi.finish(ren); } catch (e) { try { hi.dispose(); } catch (e2) {} hi = null; } }
   };
   return { el, render, dispose() {
+    closeShip();
     try { if (hi) hi.dispose(); } catch (e) {} hi = null;
     try { disposeTree(scene); if ((scene as any).environment) (scene as any).environment.dispose(); puffTex.dispose(); } catch (e) {}
     try { ren.dispose(); (ren as any).forceContextLoss && ren.forceContextLoss(); if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} } };

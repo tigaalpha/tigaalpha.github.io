@@ -1,3 +1,4 @@
+import { orbitModel } from "./orbit-model";
 import {climate} from "./planet-theme";
 import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
@@ -110,8 +111,10 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
       box(.24,.24,.2,steel(),.01,0,.41),box(.16,.18,.021,dark(),.01,0,.515),box(.14,.025,.025,glow(0xffbf51),.18,0,.525));
     return unit;
   }
+  let hub:THREE.Group | undefined;
+  const closeHub = orbitModel("hub", theme, model=>{ hub=model });
   const withBase = (id: string, era: number, seed: number) => {
-    const g = id==="hab" && theme==="lunar" ? lunarHab(era) : id==="farm" || id==="oxy" || (id==="hab" && era===0) ? habitat(theme,id==="oxy"?.78:1) : build(id, era, seed), w = new THREE.Group();
+    const g = id==="hab" && era===0 && hub ? hub.clone() : id==="hab" && theme==="lunar" ? lunarHab(era) : id==="farm" || id==="oxy" || (id==="hab" && era===0) ? habitat(theme,id==="oxy"?.78:1) : build(id, era, seed), w = new THREE.Group();
     const pad = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 28), mk("pad", () => std(0xd8d2c8, 0.8, 0.05)))); pad.position.y = 0.0; w.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.018, 8, 40), glow(RING[id] || 0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; w.add(ring);
     const ao = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), mk("aoMat", () => new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 }))); ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012; w.add(ao);
@@ -149,7 +152,7 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
       for (const m of poolMats) m.opacity = fxOn ? 0.5 * dk : 0; nightK = fxOn ? dk : 0; }
     rim.color.set(climate[theme].rim); rim.intensity=theme==="neon"?1.85:.85; sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8).lerp(new THREE.Color(climate[theme].light),.74); if (nightK > 0) sun.color.lerp(cMoon, nightK);
     for (let i = 0; i < S.grid.length; i++) {
-      const b = S.grid[i].b, cur = placed.get(i), key = b ? b + ":" + era : "";
+      const b = S.grid[i].b, cur = placed.get(i), key = b ? b + ":" + era + (hub && b==="hab" && era===0 ? ":glb" : "") : "";
       if (!b) { if (cur) { world.remove(cur.g); placed.delete(i); } continue; }
       if (cur && cur.key === key) continue;
       if (cur) world.remove(cur.g);
@@ -173,6 +176,7 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
   };
   return { render, night: (T: number) => (fxOn ? darkOf(T) : 0), grade: (x: CanvasRenderingContext2D, W: number, H: number, T: number, kind: string, cam: { x: number; y: number; z: number }) => { if (fxOn) gradeBackdrop(x, W, H, T, kind, cam); }, dispose() {
     try { placed.forEach(p => { world.remove(p.g); disposeTree(p.g); }); placed.clear(); } catch (e) {}
+    closeHub();
     try { for (const m of WINMATS) { if (m.map) m.map.dispose(); if (m.emissiveMap) m.emissiveMap.dispose(); m.dispose(); } disposeTree(scene); for (const k in mats) { const m: any = mats[k]; if (m.map) m.map.dispose(); m.dispose(); } glowTex.dispose(); poolGeo.dispose(); haloMat.dispose(); WINMATS.length = 0; poolMats.length = 0; if ((scene as any).environment) (scene as any).environment.dispose(); } catch (e) {}
     try { ren.dispose(); (ren as any).forceContextLoss && ren.forceContextLoss(); if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} } };
 }
