@@ -263,6 +263,19 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
 
     const close = () => { if (ra) { ra.onBack(); return; } exitFsAndUnlock(); onBack(); };
 
+  const backToStages = () => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    AU.musicStop();
+    inp.current = noInput();
+    keys.current = {};
+    look.current = {x:0,y:0};
+    stick.current = {id:-1,x0:0,y0:0,mx:0,mz:0};
+    lookId.current = -1;
+    setBanner("");
+    setCamp(readCamp());
+    setPhase("ready");
+  };
+
   const pad = phase === "play";
   const q = quiz && quiz.q;
   return (
@@ -297,7 +310,13 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
           <div className={"ah-cross" + (hitM ? " hit" : "")}><i /><i /><i /><i /></div>
           {hud.bearing!=null && !quiz && <div className="hunt-compass" aria-hidden="true" style={{transform:"rotate("+hud.bearing+"deg)"}}/>}
           <div className="ah-top">
+            <div className="ah-leading">
+              {!ra && <button type="button" className="ah-back" aria-label={t("กลับไปเลือกด่าน","Back to stages","返回关卡选择")}
+                onMouseDown={e=>e.stopPropagation()} onClick={backToStages}>
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+              </button>}
             <div className="ah-wave" style={hud.obj && hud.obj.peaceful ? { display: "none" } : undefined}><b>{t("คลื่น", "WAVE", "波")} {hud.wave || 0}/{hud.nw || CLASSIC_WAVES.length}</b><span>{hud.between ? t("เตรียมตัว…", "get ready…", "准备…") : (hud.left ?? 0) + " " + t("ตัวเหลือ", "left", "剩余")}</span></div>
+            </div>
             <div className={"ah-tune" + ((hud.tune || 99) <= 3 ? " soon" : "")} data-tunechip="1"><b>♪ {hud.tune ?? QUESTION_SECONDS}s</b>{(hud.ts || 0) > 0 && <span>TUNE ×{hud.ts}</span>}</div>
             <div className="ah-score"><b>{(hud.score || 0).toLocaleString()}</b><span data-coins="1">🪙 {hud.coins || 0}</span>{hud.streak>0 && <span>🔥 {hud.streak} · 🛡 {hud.streak%5}/5</span>}</div>
             <button className="ah-gear" aria-label="pause" data-pause-btn="1" onClick={() => setPaused(true)}>⚙</button>
@@ -441,6 +460,7 @@ const CSS = `
 .ah-cross i:nth-child(1){left:-1px;top:-14px;width:2px;height:8px}.ah-cross i:nth-child(2){left:-1px;top:6px;width:2px;height:8px}.ah-cross i:nth-child(3){left:-14px;top:-1px;width:8px;height:2px}.ah-cross i:nth-child(4){left:6px;top:-1px;width:8px;height:2px}
 .ah-cross.hit i{background:#ff4a3a;transform:scale(1.4)}
 .ah-top{position:absolute;top:8px;left:0;right:0;display:flex;justify-content:space-between;align-items:flex-start;padding:0 12px;pointer-events:none}
+.ah-leading{display:flex;gap:7px;align-items:flex-start}.ah-top .ah-back{pointer-events:auto;display:grid;place-items:center;width:44px;height:44px;padding:0;flex:none;color:#edffff;background:#03172bd9;border:1px solid #75dfffb3;border-radius:14px;box-shadow:inset 0 0 12px #28caff26;cursor:pointer;touch-action:manipulation}.ah-top .ah-back:active{background:#175783}
 .ah-top>*{pointer-events:none}.ah-top .ah-gear{pointer-events:auto}
 .ah-wave,.ah-tune,.ah-score{display:flex;flex-direction:column;padding:6px 12px;border-radius:14px;background:#0009;border:1px solid #ffffff22;font-size:11px}.ah-wave b,.ah-tune b,.ah-score b{font-size:15px}
 .ah-tune{border-color:#7ae0ff88;color:#aef}.ah-tune.soon{border-color:#ffb06a;color:#ffd9a8;animation:ahp .6s infinite alternate}.ah-tune span{color:#ffd34a;font-weight:800}
