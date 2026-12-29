@@ -3,7 +3,7 @@ import duelArt from "./assets/neon-duel.webp";
 import { QUESTION_SECONDS } from "./game-clock";
 import { RaidView } from "./raid-view";
 import { raidFrames } from "./raid-shell";
-import { ArcadePhrase, strikeNote } from "./arcade-phrase";
+import { strikeNote } from "./arcade-phrase";
 import "./redline.css";
 import { robotFinish, COLORWAYS, COLORWAY_KEY, colorwayOf, readColorwayKey } from "./robot-finish";
 export { COLORWAYS, colorwayOf, readColorwayKey };
@@ -36,7 +36,7 @@ import { addRpgExp, rpgOf, rpgMods, spendPoint, resetPoints, RPG_STATS, RPG_MAX_
 import { useState, useEffect, useRef, useCallback, useMemo, memo, lazy, Suspense } from "react";
 const AlienHuntPage = lazy(() => import("./alien-hunt").then(m => ({ default: m.AlienHuntPage })));   // Alien Hunt (first-person shooter, plan 38): its own chunk, fetched only when entered
 const AdventurePage = lazy(() => import("./adventure").then(m => ({ default: m.AdventurePage })));   // Adventure Mode: its own chunk, fetched only when entered
-import { createPortal } from "react-dom";
+
 import { voiceOf, robotFx, petFx } from "./fx-voice";
 import { CyberAvatar, HeadThumb, CHAR_MODELS, MODEL_COMBAT, MODEL_SKIN, combatOf, normalizeModel, RARITY_PTS, effRarityPts, itemLv, bestRarity, ITEM_MAX_LV } from "./cyber-avatar";
 import { MODEL_CLASS, TIER_LABEL, classOf, classKeyOf, skillsOf } from "./model-skills";
@@ -1374,12 +1374,6 @@ export const PvpPage = memo(function PvpPage({
     if (!PICS || phase !== "lobby" || standalone) return;
     const t = setTimeout(() => {
       const jobs = [];
-      /* the pet first: live, its idle bob repaints the whole animal every
-         frame of the fight, so its one picture saves more than any pose */
-      if (squadUsed !== "bot" && petNow) {
-        const sad = petNow.mood < 35, sp0 = petNow.species;
-        jobs.push({ key: petKey(sp0, petLvNow, sad), kind: "pet", el: () => <PetArt species={sp0} level={petLvNow} mood={sad ? 20 : 80} /> });
-      }
       if (squadUsed !== "pet") for (const [pose, yaw] of FIGHT_SHOTS) {
         jobs.push({ key: meKey(me, pose, yaw, colorway.glow, colorway.accent, lobbyGearSig), kind: "bot",
           el: () => <Bot model={me} yaw={yaw} pose={pose} {...colorway} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} /> });
@@ -2623,6 +2617,7 @@ function useFs() {
 }
 
 const ACT = {
+  missile: { cd: 4600, dmg: 3.2, range: 9, move: "grenade", sfx: "lob", frame:"rocket" },
   punch:  { cd: 400,  dmg: 1.55, range: 0.27, move: "punch",   sfx: "hit" },
   /* a kick is slower than a punch and reaches a little further, and it hits
      harder for it — the trade every fighting game makes between the two */
@@ -2743,12 +2738,14 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const actFor = (act) => {
     const base = ACT[act];
     if (!base) return null;
+    if (act==="rocket" && !petOnly && (!wpnKit || wpnKit.rocket?.move==="grenade")) return {...base,move:"laser"};
     const o = wpnKit && wpnKit[act];
     return o ? { ...base, ...o } : base;
   };
-  const kitLabel = (i) => (wpnKit ? T(wpnKit.th[i], wpnKit.en[i], wpnKit.zh[i])
+  const extraLaser = !petOnly && (!wpnKit || wpnKit.rocket?.move==="grenade");
+  const kitLabel = (i) => i===1 && extraLaser ? T("เลเซอร์","LASER","激光") : (wpnKit ? T(wpnKit.th[i], wpnKit.en[i], wpnKit.zh[i])
     : i === 0 ? T("ยิง", "FIRE", "射击") : T("จรวด", "ROCKET", "火箭"));
-  const kitIcon = (i) => (wpnKit ? wpnKit.ic[i] : i === 0 ? "\ud83d\udd2b" : "\ud83d\ude80");
+  const kitIcon = (i) => i===1 && extraLaser ? "✴" : (wpnKit ? wpnKit.ic[i] : i === 0 ? "\ud83d\udd2b" : "\ud83d\ude80");
   /* ── the gear you paid for, on the robot that is fighting ──
      CyberAvatar takes no gear props at all, so up to now everything bought in
      the shop was invisible the moment a fight started: the same grey chassis
@@ -2778,8 +2775,6 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     el: () => <Bot model={me} yaw={yaw} pose={pose} glow={myGlow} accent={myAccent} armorA={colorway?.armorA} armorB={colorway?.armorB} held={heldGear} hat={hatGear} acc={accGear} /> });
   const opShot = (pose, yaw) => ({ key: opKey(oppModel, pose, yaw), kind: "bot",
     el: () => <Bot model={oppModel} yaw={yaw} pose={pose} mirror {...enemyFinish} /> });
-  const petShot = (sad) => ({ key: petKey(petPic ? petPic.species : "", petLv, sad), kind: "pet",
-    el: () => <PetArt species={petPic.species} level={petLv} mood={sad ? 20 : 80} /> });
   useEffect(() => {
     if (!PICS) return;
     /* the opponent is the one side the lobby could not draw: its six most seen
@@ -2788,7 +2783,6 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
        starts on ~1,400 live SVG nodes and the pictures are made mid-round */
     const jobs = [];
     FIGHT_SHOTS.slice(0, 6).forEach(([pose, yaw]) => jobs.push(opShot(pose, -yaw)));
-    if (petPic) jobs.push(petShot(petPic.mood < 35));
     FIGHT_SHOTS.forEach(([pose, yaw], i) => {
       if (!petOnly) jobs.push(meShot(pose, yaw));
       if (i >= 6) jobs.push(opShot(pose, -yaw));
@@ -2952,15 +2946,9 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   });
   const [cool, setCool] = useState({ punch: 0, fire: 0, rocket: 0, jump: 0, guard: 0 });
   const [reveal, setReveal] = useState(null);   // the answered question, held until the learner moves on
-  /* ── the standby beat ──
-     A player in the middle of a fight is mashing PUNCH, and the answer
-     buttons used to appear underneath that finger — so the first thing that
-     happened at a question was often a wrong answer nobody chose. The round
-     stops on this card instead: it covers the whole stage so the mash lands
-     on nothing, and its own button does not accept a press until the arming
-     beat has passed. The question does not exist until they ask for it. */
-  const [standby, setStandby] = useState(false);
-  const [armed, setArmed] = useState(false);
+  // Protect the first taps after the controls change without a second prompt.
+  const [arming,setArming]=useState(false);
+  const [missileCooling,setMissileCooling]=useState(false);
   const [ultArmed, setUltArmed] = useState(false);
   /* A cull bought during the fight has to survive until there IS a question:
      the Tactician's rule and the cull skill both fire while the arena is
@@ -3103,6 +3091,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
 
   const say = (side, text, kind) => { setFlash({ side, text, kind }); later(() => setFlash(null), 900); };
 
+  const weaponFx=useRef({me:{laser:0,grenade:0},op:{laser:0,grenade:0}});
   const strike = useCallback((side, kind, colour, moveKey) => {
     const foe = side === "me" ? "op" : "me";
     const mv = MOVES[moveKey] || MOVES.punch;
@@ -3143,20 +3132,22 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       flourish(200);
       freeze(190);
     } else if (mv.fx === "laser") {
-      G.laser(side, colour, big ? 7 : crit ? 5 : 4, mv.part); a.sfx("laser", vo);
+      const style=weaponFx.current[side].laser++%3;
+      G.laser(side, ["#23eaff","#ff54c4","#a479ff"][style], big ? 7 : crit ? 5 : 4, mv.part,style); a.sfx("laser", vo);
       later(() => G.burst(foe, power * 1.1, colour), 130);
       flourish(140);
       if (big) later(() => { G.boom(foe, 1.5, colour); a.sfx("boom", vo); }, 260);
       freeze(130);
     } else if (mv.fx === "grenade") {
       a.sfx("lob", vo);
-      G.lob(side, colour, () => {
+      const pattern=weaponFx.current[side].grenade++%3;
+      G.lob(side, ["#ff9432","#28dcff","#ed59ff"][pattern], () => {
         G.boom(foe, big ? 2.4 : 1.5, "#ff9a3c"); G.flash("#fff4d0", big ? .6 : .34, .32);
         a.sfx("boom", vo); setShake(big ? 3 : 2); later(() => setShake(0), 480);
         flourish(0);
         // the lob's own callback IS its impact frame, so freeze from here
         freeze(0);
-      });
+      },pattern);
     } else {
       /* ── melee ──
          Three beats, because a hit that is only a burst of sparks has no
@@ -3527,12 +3518,23 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
      never repeats the move it just threw, and is remembered per side so the
      frame where the blow lands shows the same swing that was started. */
   const varRef = useRef({ me: null, op: null });
+  const chains=useRef({me:{at:0,n:0},op:{at:0,n:0}});
   function poseFor(side, mv, fresh) {
     const base = MOVES[mv] ? MOVES[mv].pose : "attack";
     const tab = STRIKE_VAR[mv] || null;
     if (!tab) return base;
     const last = varRef.current[side];
     if (!fresh && last && last.mv === mv) return last.pose;
+    // Follow the actual inputs. One press, one hit and the original recovery.
+    if (fresh && (mv==="kick" || mv==="punch")) {
+      const chain=chains.current[side], now=performance.now();
+      chain.n=now-chain.at<1250 && chain.at>0 ? (chain.n+1)%6 : 0;
+      chain.at=now;
+      const poses=mv==="kick"?["front","round","sweep","kick","sweep","round"]:["jab","hook","upper","attack","jab","upper"];
+      const pose=poses[chain.n];
+      varRef.current[side]={mv,pose};
+      return pose;
+    }
     const cw = (STRIKE_W[side === "me" ? A.cls : B.cls] || STRIKE_W.striker)[mv] || tab.map((_, i) => (i === 0 ? 2 : 1));
     // every chassis and every animal leans its own way, so two robots of one class still differ
     const hid = idHash(side === "me" ? (petOnly ? (petPic && petPic.species) : me) : oppModel);
@@ -3889,8 +3891,9 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     const U = usedRef.current;
     if (act === "punch" || act === "kick") U.melee += 1; else U.ranged += 1;
     const F = FRAMES[A2.frame || act] || FRAMES.punch;
-    const cd = A2.cd * RPG.cdMul * (act === "rocket" ? itemFx.rocketCdMul : 1);
+    const cd = A2.cd * RPG.cdMul * ((act === "rocket" || act === "missile") ? itemFx.rocketCdMul : 1);
     cdRef.current[act] = now + cd;
+    if(act==="missile"){setMissileCooling(true);later(()=>setMissileCooling(false),cd);}
     setCool(c => ({ ...c, [act]: now + cd }));
     myAtkRef.current = { startup: now + F.startup, recover: now + F.startup + F.recover, act };
     {
@@ -3939,7 +3942,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       * (matchup === 1 ? 1 + MATCHUP_DMG : matchup === -1 ? 1 - MATCHUP_DMG : 1)
       * (synergy ? SYNERGY_DMG : 1)
       * (isMelee ? itemFx.meleeDmg : act === "fire" ? itemFx.fireDmg : 1);   // eslint-disable-line
-    let kind = act === "rocket" ? "ult" : "hit";
+    let kind = (act === "rocket" || act === "missile") ? "ult" : "hit";
     if (nb.crit > 0) { dmg *= 2.2; nb.crit = 0; kind = "crit"; buffRef.current = nb; setBuffs(nb); }
     if (nb.anthem > 0) { dmg *= 1.4; nb.anthem -= 1; buffRef.current = nb; setBuffs(nb); }
     if (overdrive) dmg *= 1.6 * itemFx.overdriveDmg;
@@ -4382,11 +4385,11 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     if (doneRef.current) return;
     setPhase("quiz");
     setQ(null); setCulled([]); setLocked(false); setReveal(null);
-    setStandby(true); setArmed(false);
+    beginQuestion();
     setMyPose("ready"); setOpPose("ready");
     audioRef.current.sfx("bell");
     G.flash("#ffffff", .32, .3);
-    later(() => setArmed(true), STANDBY_ARM);
+
   }
 
   /** The question is built HERE, on a deliberate press, so nothing can be
@@ -4398,15 +4401,14 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       teach:{notes,hi:[answer],label:q.teach.why}};
   }
   function beginQuestion() {
-    if (doneRef.current || !armed) return;
+    if (doneRef.current) return;
     const nq = arenaQuestion(weightedTag());
     setQ(nq); setPicked([]);
     // whatever was banked while the arena was still swinging is spent now
     const n = cullNextRef.current; cullNextRef.current = 0;
     setCulled(n > 0 && nq.opts.length>2 ? shuffle(nq.opts.filter(o => o !== nq.ans)).slice(0, n) : []);
-    setLocked(false);
-    setStandby(false);
-    quizStartRef.current = Date.now();
+    setArming(true);
+    later(()=>{quizStartRef.current=Date.now();setArming(false);},350);
     if (playUi) playUi("click");
   }
 
@@ -4434,9 +4436,19 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     if (np.length >= q.need.length) answer(q.ans);
   }
 
+  const answeredRef=useRef(null);
+  function resumeQuiz(question) {
+    if(!question || answeredRef.current!==question || doneRef.current)return;
+    answeredRef.current=null;
+    setReveal(null);setQ(null);setBanner(null);setOverdrive(false);
+    nextWave();
+  }
   function answer(choice) {
-    if (locked || doneRef.current) return;
+    if (!q || arming || locked || answeredRef.current===q || doneRef.current) return;
+    answeredRef.current=q;
     setLocked(true);
+    setReveal({q,chosen:choice,correct:isRight(choice,q),until:Date.now()+600});
+    later(()=>resumeQuiz(q),2200);
     const took = Date.now() - quizStartRef.current;
     const usedForesee = buffRef.current.foresee > 0;
     const right = usedForesee ? true : isRight(choice, q);
@@ -4474,12 +4486,12 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       // three staged hits, so a right answer is the loudest thing in the round
       const bonus = fast ? 1.35 : quick ? 1.15 : 1;
       [0, 260, 520].forEach((d, i) => later(() => hitOp(A.dmg * 4.5 * bonus, i === 2 ? "ult" : "crit", null, { noCounter: true }), d));
-      later(() => { setOverdrive(false); setBanner(null); setReveal({ q, chosen: choice, correct: isRight(choice,q) }); }, 1500);
+
     } else {
       setBanner(T("ตอบผิด! เสียหลัก", "WRONG! STAGGERED", "答错！踉跄"));
       audioRef.current.sfx("miss");
       later(() => punish(), 320);
-      later(() => { setBanner(null); setReveal({ q, chosen: choice, correct: false }); }, 2100);
+
     }
   }
 
@@ -4780,8 +4792,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 style={{ "--pc": (PET_TYPES[petSpec.type] || PET_TYPES.steel).c }}>
                 {(() => {
                   const live = <PetArt species={petPic.species} level={petLv} mood={petPic.mood} />;
-                  const sad = petPic.mood < 35;
-                  return PICS ? <FigurePic fkey={petShot(sad).key} kind="pet" el={live} cls={"fig-pet" + (sad ? " sad" : "")} vb={PET_VB} /> : live;
+                return live;
                 })()}
               </span>
             ) : (
@@ -4823,8 +4834,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             <span className="pvppet3-in">
               {(() => {
                 const live = <PetArt species={petPic.species} level={petLv} mood={petPic.mood} />;
-                const sad = petPic.mood < 35;
-                return PICS ? <FigurePic fkey={petShot(sad).key} kind="pet" el={live} cls={"fig-pet" + (sad ? " sad" : "")} vb={PET_VB} /> : live;
+                return live;
               })()}
             </span>
           </div>
@@ -5006,7 +5016,11 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 onPointerLeave={() => { setDir(0); }} onPointerCancel={() => { setDir(0); }}>▶</button>
             </div>
             </div>
-            <div className="pvppad-r">
+            <div className="pvppad-r" style={{position:"relative"}}>
+              {!petOnly && <button className="pvpact missile" disabled={missileCooling} aria-label={T("จรวด","Rocket","火箭")}
+                onPointerDown={()=>attack("missile")} onClick={e=>{if(e.detail===0)attack("missile")}}>
+                <b>🚀</b><i>{T("จรวด","ROCKET","火箭")}</i>
+              </button>}
               <button className="pvpact fire" aria-label={kitLabel(0)} {...holdFire}>
                 <b>{kitIcon(0)}</b><i>{kitLabel(0)}</i>
               </button>
@@ -5041,49 +5055,9 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         </>
       )}
 
-      {/* ── the standby beat ──
-          The whole point is that it is IN THE WAY. It covers the arena, so a
-          finger still hammering the attack pad hits this and nothing else,
-          and its own button stays dead until the arming beat has passed —
-          because the mistake being fixed here is an answer nobody chose. */}
-      {standby && typeof document !== "undefined" && createPortal((
-        <div className="pvpstandby" onPointerDown={(e) => e.stopPropagation()}>
-          <div className="pvpstandby-card">
-            <span className="pvpstandby-ic" aria-hidden="true">✋</span>
-            <em>{T("ช่วงคำถาม", "KNOWLEDGE BREAK", "知识时刻")}</em>
-            <b>{T("พักมือก่อน", "HANDS OFF", "先放开手")}</b>
-            <p>{T("ปล่อยปุ่มต่อสู้ หายใจสักครั้ง แล้วค่อยกดเริ่ม",
-                  "Let go of the fight buttons, take a breath, then start when you are ready.",
-                  "松开战斗按键，喘口气，准备好再开始。")}</p>
-            <span className="pvpstandby-n">{T(`คำถามที่ ${asked + 1}`, `QUESTION ${asked + 1}`, `第 ${asked + 1} 题`)}</span>
-            <button type="button" className={`pvpstandby-go${armed ? " on" : ""}`}
-              disabled={!armed} onClick={beginQuestion}
-              style={{ "--arm": `${STANDBY_ARM}ms` }}>
-              <span>{armed ? T("พร้อมแล้ว", "I'M READY", "我准备好了") : T("เตรียมตัว…", "GET READY…", "准备中…")}</span>
-            </button>
-            <i>{T("ไม่มีจับเวลา คิดได้เต็มที่ — แต่ตอบเร็วกว่า 1.5 วิ ยังได้เกจเต็ม",
-                  "No clock — take your time. Answering inside 1.5s still fills the gauge.",
-                  "没有倒计时，慢慢想 — 1.5 秒内作答仍可充满能量。")}</i>
-          </div>
-        </div>
-      ), document.body)}
-
       {phase === "quiz" && q && (reveal ? (
-        /* The round holds on the answer. A tick and the next question tells a
-           learner they were right; the keyboard and the staff tell them what
-           the answer was, which is the only version of this that teaches. */
         <AnswerReveal q={reveal.q} chosen={reveal.chosen} correct={reveal.correct} lang={lang}
-          onNext={() => { setReveal(null); nextWave(); }}
-          nextLabel={T("สู้ต่อ", "Back to the fight", "继续战斗")}>
-          <ArcadePhrase lang={lang} notes={reveal.q.teach.notes.filter(n=>!reveal.q.teach.bad?.includes(n))}
-            power={oppKind==="bot" ? T("กัน 1 ครั้ง","Block one hit","格挡一次") : undefined}
-            onCharge={()=>{
-              if (oppKind!=="bot" || doneRef.current) return;
-              const next = {...buffRef.current,block:1};
-              buffRef.current=next; setBuffs(next);
-              G.shield("me","#75ffed");
-            }}/>
-        </AnswerReveal>
+          onNext={()=>{const wait=Math.max(0,reveal.until-Date.now());if(wait)later(()=>resumeQuiz(reveal.q),wait);else resumeQuiz(reveal.q)}} nextLabel={T("สู้ต่อ","Fight","继续")}/>
       ) : (
         <>
           {/* No clock — but speed is still worth something, so it still says so */}
@@ -5109,7 +5083,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                 return (
                   <button key={k.n} type="button"
                     className={`pvpkey${k.b ? " blk" : ""}${dim ? " culled" : ""}${isAns ? " right" : ""}`}
-                    disabled={locked || dim} onClick={() => { strikeNote(parseName(k.n).pc); q.tag === "build" ? tapBuild(k.n) : answer(k.n); }}
+                    disabled={arming || locked || dim} onClick={() => { strikeNote(parseName(k.n).pc); q.tag === "build" ? tapBuild(k.n) : answer(k.n); }}
                     aria-label={k.b ? `${k.n} / ${FLAT_OF[k.n]}` : k.n}>
                     <span>{k.b ? <><em>{k.n}</em><em>{FLAT_OF[k.n]}</em></> : k.n}</span>
                   </button>
@@ -5120,13 +5094,20 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             <div className={q.choiceOnly ? "pvpopts degree-pair" : "pvpopts"}>
               {q.opts.map(o => (
                 <button key={o} className={`pvpopt${culled.includes(o) ? " culled" : ""}${locked && o === q.ans ? " right" : ""}`}
-                  disabled={locked || culled.includes(o)} onClick={() => answer(o)}>{o}</button>
+                  disabled={arming || locked || culled.includes(o)} onClick={() => answer(o)}>{o}</button>
               ))}
             </div>
           )}
         </>
       ))}
 
+      <style>{`
+        .pvppage .pvppad-r .missile{background:linear-gradient(145deg,#ff8054,#c41954)!important;border:1px solid #ffb586;color:white;grid-column:span 2;justify-self:end}
+        .pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
+        .pvppage.land .pvppad-r .missile{position:absolute;right:0;bottom:calc(100% + 7px);pointer-events:auto}
+        .pvppage .pvppet3-in{width:clamp(88px,14vw,136px);height:100px}
+        .pvppet3-in .cy-pet{scale:-1 1}
+      `}</style>
       {land && skillsEl}
     </div>
   );

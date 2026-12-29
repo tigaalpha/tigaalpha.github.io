@@ -397,7 +397,6 @@ const HERO_FRAMES = ["ready", "attack", "kick", "jump", "jab", "hook", "upper", 
 function warmAdvFigures(me: any, cw: any, pet: any) {
   if (!FIGURES_OK) return; pauseFigures(false);
   const jobs: any[] = HERO_FRAMES.map(po => ({ key: advBotKey(me, cw, po), kind: "bot", el: () => <CyberAvatar model={me} yaw={52} pose={heroPoseOf(po)} {...cw} held={null} /> }));
-  if (pet) jobs.push({ key: advPetKey(pet), kind: "pet", el: () => <PetArt species={pet.species} level={petLevel(pet.bond).lv} mood={pet.mood} /> });
   prepareFigures(jobs, true);
 }
 const NEAR_STYLE: any = { moonhe3: "pipes", moonbase: "wire", marscolony: "pipes", mercury: "ember", titanassault: "frost", titancolony: "frost", arkbuild: "wire", ferro: "pipes", cobalt: "pipes", jovia: "wisp", kryo: "frost", pyra: "ember", helios: "ember", nexa: "wire", dyson: "wire", ashfall: "wire" };
@@ -2456,7 +2455,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
     <>
       <canvas ref={cvRef} />
       <div ref={comboRef} className="adv-combo" data-on="0" data-tier="0" aria-hidden="true"><b></b><i><u></u></i><small></small></div>
-      <div ref={petRef} className="adv-px" aria-hidden="true">{petNow ? (() => { const live = <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />; return FIGURES_OK ? <FigurePic fkey={petKeyOf()} kind="pet" el={live} cls="fig-pet" vb="-12 -18 144 156" /> : live; })() : null}</div>
+      <div ref={petRef} className="adv-px" aria-hidden="true">{petNow ? (() => { const live = <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />; return live; })() : null}</div>
       <div ref={pxRef} className="adv-px" aria-hidden="true">
         {(() => {   // profiled 2026-10-11: the live SVG robot cost half the frame on a slow CPU; a stored picture per pose costs almost nothing (same cache PvP uses on phones)
           const live = <CyberAvatar model={me} yaw={52} pose={pose} {...colorway} held={null} />;

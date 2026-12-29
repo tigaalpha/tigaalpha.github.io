@@ -1643,7 +1643,10 @@ export function useArenaFx(stage, opts = {}) {
         // a held beam stays in the barrel while the arm settles into the shot
         if (l.src) { const t = tip(l.src, l.part); if (t) { l.x0 = t.x; l.y0 = t.y; } }
         if (l.p >= 1) { S.lasers.splice(i, 1); continue; }
-        drawLaser(ctx, l, S.t);
+        if(l.lane){
+          const offset=l.lane*(l.style===1?9:18*Math.cos(l.p*9));
+          drawLaser(ctx,{...l,y0:l.y0+offset,y1:l.y1+(l.style===1?offset:0)},S.t);
+        } else drawLaser(ctx, l, S.t);
       }
 
       // ── lobbed shells: a real parabola, so a grenade arcs instead of sliding
@@ -1956,11 +1959,13 @@ export function useArenaFx(stage, opts = {}) {
   }, []);
 
   /** A held beam that connects instantly — a laser, from wherever it is fired. */
-  const laser = useCallback((from, colour = "#ff4d6a", w = 4, part = "hand") => {
+  const laser = useCallback((from, colour = "#ff4d6a", w = 4, part = "hand", style=0) => {
     const S = stateRef.current; if (!S) return;
     colour = paletteGate(colour);
     const a = from_(from, part), b = at(from === "me" ? "op" : "me", "body");
-    S.lasers.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, p: 0, dur: 0.42, c: colour, w, src: from, part });
+    const offsets=style===1?[-1,1]:style===2?[-1,0,1]:[0];
+    for(const lane of offsets) S.lasers.push({x0:a.x,y0:a.y,x1:b.x,y1:b.y,p:0,dur:.42,
+      c:lane===0&&style===2?"#65faff":colour,w:w/Math.sqrt(offsets.length),src:from,part,lane,style});
     muzzle(from, part, colour);
     /* ── what the far end does about being hit ──
        The beam itself is a held line, and a held line drawn onto somebody is
@@ -2168,7 +2173,7 @@ export function useArenaFx(stage, opts = {}) {
   }, []);
 
   /** A shell that arcs over and detonates where it lands. */
-  const lob = useCallback((from, colour = "#ff9a3c", onLand) => {
+  const lob = useCallback((from, colour = "#ff9a3c", onLand, pattern=0) => {
     const S = stateRef.current; if (!S) return;
     colour = paletteGate(colour);
     const foe = from === "me" ? "op" : "me";
@@ -2184,7 +2189,7 @@ export function useArenaFx(stage, opts = {}) {
       S.lobs.push({
         x0: a.x, y0: a.y,
         x1: b.x + (Math.random() - 0.5) * S.w * 0.06, y1: b.y + (Math.random() - 0.5) * S.h * 0.08,
-        p: -k * 0.16, dur: 0.5 + t * 0.12, arc: S.h * (0.3 + t * 0.34 + Math.random() * 0.06),
+        p: -k * 0.16, dur: 0.5 + t * 0.12, arc: S.h * (pattern===1?.05+.15*t:pattern===2?.44-.35*t:.30+t*.34+Math.random()*.06),
         c: colour, trail: 0, big: 1.7,
         onLand: last ? onLand : () => {
           const x = S.w * (S.pos[foe] || 0.5);
