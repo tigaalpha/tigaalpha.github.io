@@ -74,3 +74,61 @@
 #root .neon-chat .neon-lesson :is(ellipse,circle) {fill:var(--ice)}
 #root .neon-chat .mact {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
 #root .neon-chat .mact :is(.nlbl,.morebtn) {color:#b9d9ff}
+
+/* History is a sibling of the chat overlay, with its own scrolling list. */
+.tg .chhov.neon-history {
+  --text:#f6fbff; --muted:#a9bdd9; --ice:#53efff; --bd1:#284363; --bd2:#355474;
+  --card:#0e1c36; --card2:#122744; --card3:#101c35; --bg:#070e20;
+  background:#020619b8; backdrop-filter:blur(6px); color:var(--text);
+}
+.tg .neon-history .chhsheet {
+  box-sizing:border-box; width:min(100%,680px); max-width:none; max-height:92dvh;
+  padding:16px 14px calc(12px + env(safe-area-inset-bottom));
+  border:1px solid transparent; border-bottom:0; border-radius:22px 22px 0 0;
+  background:linear-gradient(155deg,#0b1d35,#070e20 42%,#110c24) padding-box,
+    linear-gradient(110deg,#42edff,#6355bd 50%,#ff3198) border-box;
+  box-shadow:0 -5px 34px #00bdff19; overflow:auto; overscroll-behavior:contain;
+}
+.tg .neon-history .chhsheet > :not(.chhlist),.tg .neon-history .chhcard { flex:none }
+.tg .neon-history :is(.chhhead b,.chhnew,.chhx,.history-search,.chhcard-b) {display:flex;align-items:center;justify-content:center;gap:5px}
+.tg .neon-history .chhhead b {justify-content:flex-start;gap:8px;color:white;font-size:18px}
+.tg .neon-history .chhhead svg:first-child {flex:none}
+.tg .neon-history .chhhead b svg {color:var(--ice)}
+.tg .neon-history .chhnew {background:linear-gradient(120deg,#f21c8c,#bc0959);border:1px solid #ff66ba;border-radius:12px;box-shadow:0 0 14px #ff268933}
+.tg .neon-history .chhx {border-radius:12px;background:var(--card)}
+.tg .neon-history .history-search {margin:12px 0 10px;background:#050f22;border:1px solid #31547c;border-radius:12px;padding-left:13px;color:var(--ice)}
+.tg .neon-history .history-search:focus-within {border-color:var(--ice)}
+.tg .neon-history .chhsearch {flex:1;min-width:0;background:transparent;color:white;outline:none;border:0;margin:0;font-size:16px;padding:0 10px}
+.tg .neon-history .chhsearch::placeholder {color:#98b1ce}
+.tg .neon-history :is(.chhcats,.chhbadges) {overflow-y:hidden;padding:2px 0 7px}
+.tg .neon-history .chhcat {background:#11203b;color:#cbe1ff;border:1px solid #29456a;border-radius:11px}
+.tg .neon-history .chhcat.on {color:var(--ice);border-color:#36dff7;background:#08324b}
+.tg .neon-history .chhcat-bar span {background:#3cecff}
+.tg .neon-history .chhbadge {flex-direction:row;gap:5px;min-width:auto;padding:5px 9px;opacity:1;background:#0a1429;border:1px dashed #354666;border-radius:9px}
+.tg .neon-history .chhbadge i {font-size:13px}
+.tg .neon-history .chhbadge.got {border:1px solid #b13983;background:#381435}
+.tg .neon-history .chhbadge.got em {color:#ff9dd8}
+.tg .neon-history .chhknow {padding:4px 0 12px;gap:6px 12px}
+.tg .neon-history .chhknow b {color:var(--ice)}
+.tg .neon-history .chhlist {min-height:0;scrollbar-width:thin;scrollbar-color:#325d84 transparent}
+.tg .neon-history .chhcard {background:linear-gradient(105deg,#102442,#10172f);border:1px solid #273e60;border-radius:14px;gap:0}
+.tg .neon-history .chhcard.cur {border-color:#35ddf5;box-shadow:inset 3px 0 #35ddf5}
+.tg .neon-history .chhcard-main {color:white;padding:13px 6px 13px 12px}
+.tg .neon-history .chhcard-ic {background:#092e48;border-radius:10px;padding:6px;font-size:18px}
+.tg .neon-history .chhcard-tx {gap:4px}
+.tg .neon-history .chhcard-tx em {color:#75d9ef;opacity:1}
+.tg .neon-history .chhcard-b {color:#b7d5ff;width:40px;padding:0}
+.tg .neon-history .chhcard-b:last-of-type {color:#ff83b7}
+.tg .neon-history .chhmove {background:#0c1932;border:1px solid #425780;max-height:35dvh;overflow:auto}
+.tg .neon-history :is(.chhmove button.on,button:hover) {color:var(--ice);background:#103253}
+.tg .neon-history .chhundo {background:#251732;color:white;border:1px solid #fb5199}
+.tg .neon-history .chhundo button {color:var(--ice)}
+@media(max-height:560px) {
+  .tg .neon-history .chhsheet {max-height:100dvh}
+  .tg .neon-history .chhlist {flex:none;overflow:visible}
+}
+@media(max-width:395px){
+  .tg .neon-history .chhhead b svg,.tg .neon-history .chhcard-ic {display:none}
+  .tg .neon-history .chhnew {padding:0 9px}
+  .tg .neon-history .chhhead b {font-size:16px}
+}
