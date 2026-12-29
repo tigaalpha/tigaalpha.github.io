@@ -2,7 +2,7 @@ import { QUESTION_SECONDS } from "./game-clock";
 import { ArcadePhrase, strikeNote } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
 import { threatBearing, bossPhase } from "./ah-engine";
-/* Alien Hunt (plan 38): a first-person shooter against human-sized insect aliens, with a music question every 17 s of fighting.
+/* Alien Hunt (plan 38): a first-person shooter against human-sized insect aliens, with a music question every 13 s of fighting.
    The shell: ready screen, input (touch sticks, mouse + keys), HUD, the tune-up question card, pause, results, Game Power. The rules are in ah-engine.ts, the picture in ah-render.ts. */
 import { useEffect, useRef, useState } from "react";
 import { ARENA, newState, step, noInput, tuneResult, answerTune, stats, setWeapon, WEAPONS, ALIENS, CLASSIC_WAVES, WORDER, type State, type Input, type WeaponId, type ShopW } from "./ah-engine";

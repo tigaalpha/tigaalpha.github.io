@@ -1,3 +1,4 @@
+import { saberMs } from "./saber-timing";
 import {squadOf} from "./mixed-squad";
 import duelArt from "./assets/neon-duel.webp";
 import { QUESTION_SECONDS } from "./game-clock";
@@ -2369,7 +2370,7 @@ const STRIKE_W = {
   virtuoso:  { punch: [1, 2, 3, 3], kick: [1, 1, 4, 3] },
 };
 const FRAMES = {
-  saber: { startup: 185, recover: 320 },
+  saber: { startup: saberMs(185), recover: saberMs(320) },
   punch:  { startup: 70,  recover: 150 },
   kick:   { startup: 130, recover: 250 },
   fire:   { startup: 60,  recover: 120 },
@@ -2618,7 +2619,7 @@ function useFs() {
 }
 
 const ACT = {
-  saber: { cd: 1250, dmg: 2.25, range: .39, move: "slash", sfx:"hit" },
+  saber: { cd: saberMs(1250), dmg: 2.25, range: .39, move: "slash", sfx:"hit" },
   missile: { cd: 4600, dmg: 3.2, range: 9, move: "grenade", sfx: "lob", frame:"rocket" },
   punch:  { cd: 400,  dmg: 1.55, range: 0.27, move: "punch",   sfx: "hit" },
   /* a kick is slower than a punch and reaches a little further, and it hits
@@ -2995,7 +2996,39 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const attackRef = useRef<any>(null);          // always the latest attack(), for the hold-to-rapid-fire timer
   const fireTimer = useRef<any>(0);
   const stopFire = () => { if (fireTimer.current) { clearInterval(fireTimer.current); fireTimer.current = 0; } };
-  useEffect(() => stopFire, []);
+  const saberTimer=useRef(0);
+  function stopSaber(){
+    window.clearTimeout(saberTimer.current);
+    saberTimer.current=0;
+  }
+  function repeatSaber(){
+    if(!liveRef.current || doneRef.current || document.hidden){stopSaber();return}
+    attackRef.current("saber");
+    // Use actual cooldown including player modifiers. Retry briefly after stun.
+    const delay=Math.max(45,(cdRef.current.saber || 0)-Date.now());
+    saberTimer.current=window.setTimeout(repeatSaber,delay);
+  }
+  const holdSaber={
+    onPointerDown(e){
+      if(e.button!==0)return;
+      stopSaber();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      repeatSaber();
+    },
+    onPointerUp:stopSaber,onPointerCancel:stopSaber,onLostPointerCapture:stopSaber,
+    onPointerLeave:stopSaber,onContextMenu:e=>e.preventDefault(),
+    onClick:e=>{if(e.detail===0)attack("saber")}
+  };
+  useEffect(()=>{
+    const cancel=()=>{stopSaber();stopFire()};
+    window.addEventListener("blur",cancel);
+    document.addEventListener("visibilitychange",cancel);
+    return ()=>{
+      cancel();
+      window.removeEventListener("blur",cancel);
+      document.removeEventListener("visibilitychange",cancel);
+    };
+  },[phase,wave,round]);
   const holdFire = {
     onPointerDown: () => { stopFire(); attackRef.current && attackRef.current("fire"); fireTimer.current = setInterval(() => { attackRef.current && attackRef.current("fire"); }, 70); },
     onPointerUp: stopFire, onPointerLeave: stopFire, onPointerCancel: stopFire, onLostPointerCapture: stopFire,
@@ -3935,7 +3968,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       audioRef.current.sfx("ignite");
       setSaberCooling(true);
       later(()=>setSaberCooling(false),cd);
-      later(()=>setMyPose(p=>p.startsWith("saber")?"ready":p),475);
+      later(()=>setMyPose(p=>p.startsWith("saber")?"ready":p),saberMs(475));
     }
     if(act==="missile"){setMissileCooling(true);later(()=>setMissileCooling(false),cd);}
     setCool(c => ({ ...c, [act]: now + cd }));
@@ -3943,7 +3976,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     {
       // a kick coils first (the chamber), then extends; a punch is too quick to show a coil
       const sp1 = act==="saber" ? drawSwordMove() : poseFor("me", A2.move, true);
-      if(sp1==="saberTwin")later(()=>audioRef.current.sfx("swing"),110);
+      if(sp1==="saberTwin")later(()=>audioRef.current.sfx("swing"),saberMs(110));
       if (A2.move === "kick" && F.startup >= 100) { setMyPose("wind"); later(() => setMyPose(sp1), Math.round(F.startup * 0.5)); }
       else setMyPose(sp1);
     }
@@ -5066,8 +5099,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             </div>
             </div>
             <div className="pvppad-r" style={{position:"relative"}}>
-              <button className="pvpact saber" disabled={saberCooling} aria-label={T("ฟันดาบเลเซอร์","Laser sword","激光剑")}
-                onPointerDown={()=>attack("saber")} onClick={e=>{if(e.detail===0)attack("saber")}}>
+              <button className="pvpact saber" data-cooling={saberCooling} {...holdSaber} aria-label={T("ฟันดาบเลเซอร์","Laser sword","激光剑")}
+                style={{touchAction:"none",WebkitTouchCallout:"none"}}>
                 <svg width="48%" height="48%" viewBox="0 0 32 32" aria-hidden="true" fill="none" strokeLinecap="round">
                   <path d="M10 22L28 4" stroke="#00faff" strokeWidth="7"/><path d="M10 22L28 4" stroke="white" strokeWidth="3"/>
                   <path d="M4 28L10 22M5 17L15 27" stroke="#ffd353" strokeWidth="4"/>
@@ -5182,13 +5215,13 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         .pvppage .saber svg{display:block;filter:drop-shadow(0 0 3px cyan);pointer-events:none}
         .pvppage .saber i{color:white;font-weight:900}
         .pvpfpet{position:relative}
-        .pet-saber{position:absolute;right:25%;top:60%;width:95%;height:4px;background:white;box-shadow:0 0 8px 4px cyan;transform-origin:right;animation:petBlade .47s both;z-index:4}
+        .pet-saber{position:absolute;right:25%;top:60%;width:95%;height:4px;background:white;box-shadow:0 0 8px 4px cyan;transform-origin:right;animation:petBlade ${saberMs(470)}ms both;z-index:4}
         @keyframes petBlade{from{transform:rotate(90deg) scaleX(0)}40%{transform:rotate(8deg)}to{transform:rotate(-45deg) scaleX(0)}}
         .strike-rank{position:absolute;left:50%;top:23%;transform:translateX(-50%) skew(-10deg);pointer-events:none;z-index:6;white-space:nowrap;font:italic 1000 clamp(17px,4vh,36px)/1.2 system-ui;text-shadow:0 2px 3px #000,0 0 12px currentColor;animation:rankPop 1.15s both}
         .strike-rank span{color:white}
         @keyframes rankPop{0%{scale:.78;opacity:.4}14%{scale:1.12;opacity:1}28%,80%{scale:1;opacity:1}100%{opacity:0;translate:0 -12px}}
         .pvppage.land .pvppad-r .saber{position:absolute;right:calc((100% + 7px)/3);bottom:calc(100% + 7px);pointer-events:auto}
-        .pvppage .saber:disabled,.pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
+        .pvppage .saber[data-cooling="true"],.pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
         .pvppage.land .pvppad-r .missile{position:absolute;right:0;bottom:calc(100% + 7px);pointer-events:auto}
         .pvppage .pvppet3-in{width:clamp(88px,14vw,136px);height:100px}
         .pvppet3-in .pa,.pvpfpet .pa{transform:scaleX(-1)}
