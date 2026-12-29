@@ -10,13 +10,17 @@
 // video-providers.ts (fal.ai, Runway), which are a separate concern from
 // chat models and already connected on their own keys.
 
+import { ProviderError } from "./openai-compatible.ts";
+
 export const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 
 export function requireOpenRouterKey(): string {
   const key = Deno.env.get("OPENROUTER_API_KEY");
   if (!key) {
-    throw new Error(
-      "ยังไม่ได้ตั้งค่า OPENROUTER_API_KEY — ไปที่ openrouter.ai สร้าง API key แล้ววางใน Supabase Dashboard > Edge Functions > Secrets"
+    throw new ProviderError(
+      503,
+      "ยังไม่ได้ตั้งค่า OPENROUTER_API_KEY — ไปที่ openrouter.ai สร้าง API key แล้ววางใน Supabase Dashboard > Edge Functions > Secrets",
+      "Missing OPENROUTER_API_KEY"
     );
   }
   return key;

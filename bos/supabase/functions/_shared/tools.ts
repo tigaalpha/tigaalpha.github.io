@@ -1543,8 +1543,8 @@ export async function executeTool(
 
     case "list_pending_approvals": {
       const { data: approvals, error: aErr } = await db
-        .from("approvals")
-        .select("id, action_type, action_payload, requested_by, status, created_at, notes")
+        .from("approval_requests")
+        .select("id, type, payload, requested_by, status, created_at, reason")
         .eq("status", "pending")
         .order("created_at", { ascending: false })
         .limit(50);

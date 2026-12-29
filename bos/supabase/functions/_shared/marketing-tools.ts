@@ -30,29 +30,39 @@ export async function executeMarketingTool(
     }
 
     case "get_daily_priorities": {
-      const today = new Date().toISOString().slice(0, 10);
-      const { data: pendingApprovals } = await db
-        .from("approvals")
-        .select("id, action_type")
-        .eq("status", "pending")
-        .limit(10);
-      const { data: recentLeads } = await db
-        .from("sales_pipeline")
-        .select("id, customer_name, status")
-        .in("status", ["new_lead", "contacted", "interested", "trial_booked"])
-        .order("updated_at", { ascending: false })
-        .limit(10);
-      const { data: todayLessons } = await db
-        .from("bookings")
-        .select("id")
-        .gte("start_time", today + "T00:00:00")
-        .lte("start_time", today + "T23:59:59")
-        .eq("status", "confirmed");
-      const { data: unscheduledContent } = await db
-        .from("content_history")
-        .select("id")
-        .is("scheduled_date", null)
-        .limit(5);
+      const bkkNow = new Date(Date.now() + 7 * 3600 * 1000);
+      const today = bkkNow.toISOString().slice(0, 10);
+      const bkkStartIso = new Date(Date.parse(`${today}T00:00:00.000Z`) - 7 * 3600 * 1000).toISOString();
+      const bkkEndIso = new Date(Date.parse(`${today}T23:59:59.999Z`) - 7 * 3600 * 1000).toISOString();
+      const [approvalsRes, leadsRes, lessonsRes, contentRes] = await Promise.all([
+        db
+          .from("approval_requests")
+          .select("id, type")
+          .eq("status", "pending")
+          .limit(10),
+        db
+          .from("customers")
+          .select("id, name, sales_status")
+          .in("sales_status", ["new_lead", "contacted", "interested", "trial_booked"])
+          .order("updated_at", { ascending: false })
+          .limit(10),
+        db
+          .from("bookings")
+          .select("id")
+          .gte("start_time", bkkStartIso)
+          .lte("start_time", bkkEndIso)
+          .eq("status", "confirmed"),
+        db
+          .from("content_calendar")
+          .select("id")
+          .eq("status", "draft")
+          .is("planned_date", null)
+          .limit(5),
+      ]);
+      const pendingApprovals = approvalsRes.data ?? [];
+      const recentLeads = leadsRes.data ?? [];
+      const todayLessons = lessonsRes.data ?? [];
+      const unscheduledContent = contentRes.data ?? [];
 
       const priorities: Array<{
         rank: number;
@@ -64,10 +74,10 @@ export async function executeMarketingTool(
         actionText: string;
       }> = [];
 
-      if ((pendingApprovals ?? []).length > 0) {
+      if (pendingApprovals.length > 0) {
         priorities.push({
           rank: priorities.length + 1,
-          task: `อนุมัติ ${(pendingApprovals ?? []).length} รายการที่รออนุมัติ`,
+          task: `อนุมัติ ${pendingApprovals.length} รายการที่รออนุมัติ`,
           category: "operational",
           impact: "สูง",
           difficulty: "ง่าย",
@@ -75,14 +85,15 @@ export async function executeMarketingTool(
           actionText: "ดูรายการรอการอนุมัติ",
         });
       }
-      if ((recentLeads ?? []).length > 0) {
-        const leadNames = (recentLeads ?? [])
+      if (recentLeads.length > 0) {
+        const leadNames = recentLeads
           .slice(0, 3)
-          .map((l: Record<string, string>) => l.customer_name)
+          .map((l: Record<string, string>) => l.name)
+          .filter(Boolean)
           .join(", ");
         priorities.push({
           rank: priorities.length + 1,
-          task: `ติดตาม lead ${(recentLeads ?? []).length} คน: ${leadNames}${(recentLeads ?? []).length > 3 ? "..." : ""}`,
+          task: `ติดตาม lead ${recentLeads.length} คน: ${leadNames}${recentLeads.length > 3 ? "..." : ""}`,
           category: "sales",
           impact: "สูงมาก",
           difficulty: "กลาง",
@@ -90,10 +101,10 @@ export async function executeMarketingTool(
           actionText: "ดู Sales Pipeline",
         });
       }
-      if ((unscheduledContent ?? []).length > 0) {
+      if (unscheduledContent.length > 0) {
         priorities.push({
           rank: priorities.length + 1,
-          task: `วางแผนโพสต์ content ${(unscheduledContent ?? []).length} ชิ้นที่สร้างแล้ว`,
+          task: `วางแผนโพสต์ content ${unscheduledContent.length} ชิ้นที่สร้างแล้ว`,
           category: "marketing",
           impact: "กลาง",
           difficulty: "ง่าย",

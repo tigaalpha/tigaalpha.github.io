@@ -5,7 +5,7 @@ import { respond } from "../_shared/chat-core.ts";
 import { findDepartment } from "../_shared/departments.ts";
 import { jsonResponse, handleOptions } from "../_shared/cors.ts";
 import { enforceRateLimit, RateLimitError } from "../_shared/rate-limit.ts";
-import { ModelUnavailableError } from "../_shared/openai-compatible.ts";
+import { ModelUnavailableError, ProviderError } from "../_shared/openai-compatible.ts";
 import { logSystemEvent, handleUnexpectedError } from "../_shared/monitor.ts";
 
 Deno.serve(async (req: Request) => {
@@ -18,7 +18,7 @@ Deno.serve(async (req: Request) => {
     const userId = await requireStaff(admin, req);
     await enforceRateLimit(admin, userId, "ai-chat", { windowMinutes: 5, maxRequests: 30 });
 
-    const { conversationId, message, mode } = await req.json();
+    const { conversationId, message, mode, retry } = await req.json();
     if (!message) return jsonResponse({ error: "message is required" }, 400);
 
     // "owner" mode is TIGA AI AGENT — the studio owner/staff commanding the
@@ -57,9 +57,10 @@ Deno.serve(async (req: Request) => {
       }
     }
 
+    const skipSaveInbound = Boolean(retry);
     const result = isOwner
-      ? await respond(admin, convId, message, ["owner", "sales", "booking", "knowledge"], userId, { department })
-      : await respond(admin, convId, message);
+      ? await respond(admin, convId, message, ["owner", "sales", "booking", "knowledge"], userId, { department, skipSaveInbound })
+      : await respond(admin, convId, message, undefined, null, { skipSaveInbound });
     return jsonResponse({ conversationId: convId, ...result });
   } catch (error) {
     if (error instanceof RateLimitError) {
@@ -69,6 +70,10 @@ Deno.serve(async (req: Request) => {
     if (error instanceof ModelUnavailableError) {
       await logSystemEvent(admin, "ai-chat", "warning", error.message);
       return jsonResponse({ error: error.message }, 502);
+    }
+    if (error instanceof ProviderError) {
+      await logSystemEvent(admin, "ai-chat", error.httpStatus >= 500 ? "error" : "warning", error.message);
+      return jsonResponse({ error: error.userMessage }, error.httpStatus);
     }
     return await handleUnexpectedError(admin, "ai-chat", error);
   }
