@@ -114,13 +114,34 @@ const rtlCss = (lang) => (dirOf(lang) === "rtl" ? RTL_CSS : "");
 const langCss = (lang) => rtlCss(lang) + (lang === "hi" ? HI_CSS : "");
 const dirAttr = (lang) => (dirOf(lang) === "rtl" ? ` dir="rtl"` : "");
 const arrowBack = (lang) => (dirOf(lang) === "rtl" ? "→" : "←");
+// Same GA4 head as / and /landing/: gtag.js + Consent Mode, then /ga.js for the cookie bar.
+// public/ga.js sees window.gtag and does not load gtag.js a second time. The measurement id is in the script URL and in the config call, as on those pages.
+export const BLOG_GA = `<!-- Google tag (gtag.js) — Consent Mode v2: analytics and ad storage denied until the visitor chooses in the banner (public/ga.js); measured only on the real domain -->
+<script defer src="https://www.googletagmanager.com/gtag/js?id=G-5JW3ZGS88V"></script>
+<script>
+window.dataLayer = window.dataLayer || [];
+function gtag(){dataLayer.push(arguments);}
+var __h = location.hostname.toLowerCase(), __ok = (__h === "www.tigaalpha.com" || __h === "tigaalpha.com"), __c = "";
+var __a = false, __m = false;   // ANALYTICS_DEFAULT_GRANTED lives in analytics.ts (false = wait for the choice); public/ga.js shows the banner
+try { var __j = JSON.parse(localStorage.getItem("tg_consent") || "null"); if (__j && typeof __j === "object") { __a = __j.a === 1; __m = __j.m === 1; } else { __c = localStorage.getItem("tg_ga") || ""; __a = __c === "1"; } } catch (e) {}
+gtag('consent', 'default', { analytics_storage: __a ? "granted" : "denied", ad_storage: __m ? "granted" : "denied", ad_user_data: __m ? "granted" : "denied", ad_personalization: __m ? "granted" : "denied", wait_for_update: 500 });
+gtag('js', new Date());
+if (__ok) gtag('config', 'G-5JW3ZGS88V', { anonymize_ip: true, allow_google_signals: false });
+</script>
+`;
+const GA_TAG = '<script src="/ga.js" defer></script>';
+// Pages kept from an earlier build (offline, or a failed database read) get the snippet in place. A page that already has the id is left alone.
+export function withBlogGa(html) {
+  if (!html || html.includes("G-5JW3ZGS88V") || !html.includes(GA_TAG)) return html;
+  return html.replace(GA_TAG, BLOG_GA + GA_TAG);
+}
 const head = (lang, title, desc, canon, extra, ld) => `<!doctype html>
 <html lang="${LG[lang].html}"${dirAttr(lang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${canon}">
 ${extra}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="article"><meta property="og:url" content="${canon}"><meta property="og:image" content="${SITE}/og-card.png"><meta property="og:locale" content="${LG[lang].loc}">
 <meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/icon.svg" type="image/svg+xml">
 <link rel="alternate" type="application/rss+xml" title="${esc(LG[lang].name)}" href="${SITE}/blog/${lang}/feed.xml">
-<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>${forLang(CSS, lang)}${CTA_CSS}.rel{margin-top:28px}.rel a{display:block;margin:6px 0}.pager{display:flex;gap:16px;margin:18px 0}${langCss(lang)}</style><script src="/ga.js" defer></script></head>
+<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>${forLang(CSS, lang)}${CTA_CSS}.rel{margin-top:28px}.rel a{display:block;margin:6px 0}.pager{display:flex;gap:16px;margin:18px 0}${langCss(lang)}</style>${BLOG_GA}${GA_TAG}</head>
 `;
 const topbar = (lang) => `<header class="top"><div><a href="${SITE}/">TIGA ALPHA</a><a href="${SITE}/blog/${lang}/" style="font-weight:600">${LG[lang].name}</a></div></header>`;
 const KW = { th: "สอนเปียโน, เรียนเปียโน, คอร์สเรียนเปียโน, เล่นเปียโน, เล่นดนตรี, สอนดนตรี, คอร์สเปียโน, เรียนเปียโนออนไลน์, เรียนดนตรี, แอปพลิเคชันสอนเปียโนออนไลน์, สอนเปียโนด้วยเอไอ, แอปสอนเปียโน, แอปสอนเปียโนออนไลน์, แอปสอนเปียโน AI, คอร์สเรียนเปียโนออนไลน์ AI", en: "piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course", zh: "钢琴教学, 学钢琴, 钢琴学习课程, 弹钢琴, 演奏音乐, 音乐教学, 钢琴课程, 在线学钢琴, 学音乐, 在线钢琴教学应用, 用AI教钢琴, 钢琴教学App, 在线钢琴教学App, AI钢琴教学App, AI在线钢琴课程",
@@ -497,12 +518,22 @@ if (!fetched) {
         if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
         h1 = addAlternates(h1, f.slice(0, -5), bySlug[baseSlug(f.slice(0, -5), lang)] || bySlug[f.slice(0, -5)]);   // a translation added after this page was rendered: link to it (and it links back, see the pages written from blog-src)
         if (isFictionalSlug(f.slice(0, -5)) && !h1.includes(NOINDEX_FOLLOW_META)) h1 = h1.replace(/(<link rel="canonical"[^>]*>)/, (m) => m + "\n" + NOINDEX_FOLLOW_META);   // a kept page of an invented article gets the noindex tag in place (idempotent)
+        h1 = withBlogGa(h1);   // a kept article gets the same GA4 head as a freshly written page (idempotent)
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }
-    // the list page of this language: same view numbers on its cards
+    // the list page of this language: same view numbers on its cards, and the GA4 head
     const ip = path.join(dir, "index.html");
-    if (!emittedIndex.has(lang) && fs.existsSync(ip)) { const i0 = fs.readFileSync(ip, "utf8"); const i1 = i0.replace(OLD_IDX, "").replace(lastBody, () => idxHtml(lang) + "</body>"); if (i1 !== i0) fs.writeFileSync(ip, i1); }
+    if (!emittedIndex.has(lang) && fs.existsSync(ip)) { const i0 = fs.readFileSync(ip, "utf8"); const i1 = withBlogGa(i0.replace(OLD_IDX, "").replace(lastBody, () => idxHtml(lang) + "</body>")); if (i1 !== i0) fs.writeFileSync(ip, i1); }
+    const pageDir = path.join(dir, "page");
+    if (!emittedIndex.has(lang) && fs.existsSync(pageDir)) {
+      for (const n of fs.readdirSync(pageDir)) {
+        const pp = path.join(pageDir, n, "index.html");
+        if (!fs.existsSync(pp)) continue;
+        const p0 = fs.readFileSync(pp, "utf8"), p1 = withBlogGa(p0);
+        if (p1 !== p0) fs.writeFileSync(pp, p1);
+      }
+    }
   }
 }
 if (!fetched) console.log("build-blog-pages: kept pages " + JSON.stringify(kept));
