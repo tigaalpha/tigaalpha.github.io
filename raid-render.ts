@@ -65,6 +65,7 @@ export async function prepare(){
     });
     const undress=dress(robot,core,head,sides,index,items,finish);
     const fight=!!canvas.closest(".pvpfighter");
+    const grip=new T.Vector3();
     const animate=combatMotion(robot,core,head,sides);
     let changed=0, lastX:number|undefined, lastAir=0;
     const still=shop&&matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -73,7 +74,7 @@ export async function prepare(){
       frame=requestAnimationFrame(draw);
       if(document.hidden)return;
       if(renderer.getContext().isContextLost()){if(visible)show(false);visible=false;return}
-      const {yaw,pose,guard,travel,side}=read();
+      const {yaw,pose,guard,travel,side,blade}=read();
       const x=travel?.current[side]??0, air=travel?.current[side+"Air"]??0;
       const dx=lastX===undefined?0:x-lastX;
       if(dx || air!==lastAir) changed=now;
@@ -115,6 +116,11 @@ export async function prepare(){
       }
       if(renderer.domElement.width!==size)renderer.setSize(size,size,false);
       renderer.render(world,cam);
+      if(pose==="saber" && blade?.current){
+        sides[0].fore.localToWorld(grip.set(-.095,-.68,.117)).project(cam);
+        blade.current.style.left=(50+130*grip.x)+"%";
+        blade.current.style.top=(48.5-50*grip.y)+"%";
+      }
       ctx.clearRect(0,0,size,size);ctx.drawImage(renderer.domElement,0,0);
 
       if(!visible){visible=true;show(true)}

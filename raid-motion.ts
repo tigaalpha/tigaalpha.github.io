@@ -45,26 +45,28 @@ export function combatMotion(robot,core,head,sides){
     const breath=Math.sin(t*3.8);
     const fire=/shoot|beam|throw/.test(pose)?1:0;
     const wind=pose==="coil"?ease(age/85):0;
-    const drive=punch+fire, lift=kick+chamber;
+    const cut=pose==="saber"?ease((age-65)/115)*(1-ease((age-245)/180)):0;
+    const load=pose==="saber"?ease(age/55)*(1-ease((age-78)/105)):0;
+    const drive=punch+fire+cut, lift=kick+chamber;
     blend=1-Math.exp(-stepMs/(49-31*ease((drive+lift+hurt)*2)));
     robot.rotation.y=follow(robot.rotation.y,yaw*Math.PI/180+dir*(.18+.15*twist-.08*sway-.08*wind));
     robot.rotation.z=follow(robot.rotation.z,pose==="down"?dir*.8:0);
     core.position.y=follow(core.position.y,2+.025*breath-.046*Math.abs(sway)-.12*landing-.085*chamber-.12*sweep-.06*wind-.07*hurt+.06*upper);
     core.rotation.x=follow(core.rotation.x,.04+.02*breath+.1*stride+.13*landing+.16*drive-.22*kick-.39*hurt+.17*sweep+.05*chamber);
-    core.rotation.y=follow(core.rotation.y,dir*(.09+.14*sway+.22*drive+.14*twist+.34*hook-.23*wind-.16*chamber+.42*round));
+    core.rotation.y=follow(core.rotation.y,dir*(.09+.14*sway+.22*drive+.14*twist+.34*hook-.48*load+.37*cut-.23*wind-.16*chamber+.42*round));
     core.rotation.z=follow(core.rotation.z,dir*(.13*lift+.12*upper-.08*drive+.07*sway-.08*hurt));
     head.rotation.y=follow(head.rotation.y,dir*(.27-.06*sway-.21*drive-.25*round+.13*wind));
     head.rotation.x=follow(head.rotation.x,.04-.32*hurt+.13*kick-.13*drive);
     sides.forEach(({arm,fore,leg,shin},i)=>{
       const sign=i?1:-1,lead=sign===-dir,step=sign*Math.sin(phase)*stride;
       const armX=pose==="win"?-2.64:block?-.87:lead?
-        -.57-.99*drive+.31*wind+.39*upper+.19*hook+.41*lift:
+        -.57-1.62*load-.99*drive+.31*wind+.39*upper+.19*hook+.41*lift:
         -.16-.32*drive-.55*lift-.19*wind;
       arm.rotation.x=follow(arm.rotation.x,armX+.40*step-.24*airborne+.22*hurt);
       arm.rotation.z=follow(arm.rotation.z,sign*(.28+.028*Math.sin(t*2)+.026*breath-.15*drive+.21*lift+(lead?.66*hook:0)));
       arm.rotation.y=follow(arm.rotation.y,sign*(lead?-.33*hook-.15*upper:.16*drive));
       fore.rotation.x=follow(fore.rotation.x,block?-1.68:lead?
-        -.84+.76*(elbow.punch+fire)-.85*hook-.71*upper-.47*wind:-.85-.47*(followThrough.punch+fire)-.42*lift-.1*stride);
+        -.84-.5*load+.76*(elbow.punch+fire+cut)-.85*hook-.71*upper-.47*wind:-.85-.47*(followThrough.punch+fire)-.42*lift-.1*stride);
       leg.rotation.x=follow(leg.rotation.x,.48*step-brace-(lead?.46:.07)*airborne+(lead?
         -.23-1.08*chamber-1.46*kick+.58*sweep-.12*punch:.09-.16*lift+.12*punch));
       leg.rotation.y=follow(leg.rotation.y,sign*(.16+.22*round+.12*twist));

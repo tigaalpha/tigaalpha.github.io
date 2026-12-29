@@ -185,7 +185,10 @@ const KB_W = 336, KB_H = 96, WHITES = 14, WW = KB_W / WHITES;
 const Keys = memo(function Keys({ notes, hi, bad }) {
   const litPc = useMemo(() => {
     const m = new Map();
-    for (const n of notes) m.set(n.midi, bad.includes(n.name) ? "bad" : hi.includes(n.name) ? "hi" : "on");
+    for (const n of notes) {
+      if (bad.includes(n.name)) m.set(n.midi,"bad");
+      else if (hi.includes(n.name) || !hi.length) m.set(n.midi,"hi");
+    }
     return m;
   }, [notes, hi, bad]);
   const nameOf = (midi) => (notes.find(n => n.midi === midi) || {}).name || "";

@@ -2369,6 +2369,7 @@ const STRIKE_W = {
   virtuoso:  { punch: [1, 2, 3, 3], kick: [1, 1, 4, 3] },
 };
 const FRAMES = {
+  saber: { startup: 185, recover: 320 },
   punch:  { startup: 70,  recover: 150 },
   kick:   { startup: 130, recover: 250 },
   fire:   { startup: 60,  recover: 120 },
@@ -2617,6 +2618,7 @@ function useFs() {
 }
 
 const ACT = {
+  saber: { cd: 1250, dmg: 2.25, range: .39, move: "slash", sfx:"hit" },
   missile: { cd: 4600, dmg: 3.2, range: 9, move: "grenade", sfx: "lob", frame:"rocket" },
   punch:  { cd: 400,  dmg: 1.55, range: 0.27, move: "punch",   sfx: "hit" },
   /* a kick is slower than a punch and reaches a little further, and it hits
@@ -2914,6 +2916,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
      browser rebuild its layer data for all ~3,000 SVG nodes each time) */
   const shown = useRef({ me: 0.24, op: 0.76, pet: 0.12, meAir: 0, opAir: 0 });
   useEffect(() => {
+    let stride=0,run=0;
+    const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0, last = performance.now();
     const k = (a, b, f) => (Math.abs(b - a) < 0.0004 ? b : a + (b - a) * f);
     const frame = (now) => {
@@ -2925,7 +2929,16 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       D.op = k(D.op, P.op, f); D.opAir = k(D.opAir, P.opAir, f); D.pet = k(D.pet, P.pet, f);
       if ((D.me !== pm || D.meAir !== pa) && meEl.current) meEl.current.style.transform = tfOf(D.me, D.meAir);
       if ((D.op !== po || D.opAir !== pb) && opEl.current) opEl.current.style.transform = tfOf(D.op, D.opAir);
-      if (D.pet !== pp && petEl.current) petEl.current.style.transform = tfOf(D.pet, 0);
+      const pet=petEl.current;
+      if(pet && D.pet!==pp) pet.style.transform=tfOf(D.pet,0);
+      if(pet && !reduce.matches && (D.pet!==pp || run>.005)){
+        const distance=Math.abs(D.pet-pp);
+        run+=(Math.min(1,distance/Math.max(dt,.001)*4)-run)*(1-Math.exp(-dt*16));
+        stride+=distance*54;
+        const bound=Math.abs(Math.sin(stride))*run;
+        pet.style.setProperty("--lift",(-bound*13)+"px");
+        pet.style.setProperty("--lean",(run*5*Math.cos(stride))+"deg");
+      }
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -2948,6 +2961,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const [reveal, setReveal] = useState(null);   // the answered question, held until the learner moves on
   // Protect the first taps after the controls change without a second prompt.
   const [arming,setArming]=useState(false);
+  const [saberCooling,setSaberCooling]=useState(false);
   const [missileCooling,setMissileCooling]=useState(false);
   const [ultArmed, setUltArmed] = useState(false);
   /* A cull bought during the fight has to survive until there IS a question:
@@ -3587,7 +3601,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     bot.startup = 0; bot.recover = now + HITSTUN_MS; bot.state = "hurt"; bot.act = null;
     setBotTell(false); setBotGuard(false);
     const mv = moveKey || pickMove(myCls);
-    setMyPose(poseFor("me", mv, false)); setOpPose("hit");
+    setMyPose(mv==="slash" && myAtkRef.current.act==="saber" ? "saber" : poseFor("me", mv, false)); setOpPose("hit");
     strike("me", counter ? "crit" : kind, myBolt, mv);
     if (counter) { FLAGS.counters += 1; say("op", T("สวนกลับ!", "COUNTER!", "反击!"), "crit"); }
     else say("op", "-" + d, kind === "crit" ? "crit" : "dmg");
@@ -3878,7 +3892,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     if (now < cdRef.current[act] || now < guardUntil.current) return;
 
     // a motion in the buffer turns the same button into something else
-    const sp = readMotion(act, now);
+    const sp = act==="saber" ? null : readMotion(act, now);
     if (sp && (freeSpecialRef.current || gauge >= SPECIAL_COST)) { doSpecial(sp, now); return; }
 
     // nose to nose against a guard, punch becomes a throw
@@ -3889,16 +3903,21 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     lastWasSpecialRef.current = false;
     // the histogram the bot reads at the round break
     const U = usedRef.current;
-    if (act === "punch" || act === "kick") U.melee += 1; else U.ranged += 1;
+    if (act === "punch" || act === "kick" || act==="saber") U.melee += 1; else U.ranged += 1;
     const F = FRAMES[A2.frame || act] || FRAMES.punch;
     const cd = A2.cd * RPG.cdMul * ((act === "rocket" || act === "missile") ? itemFx.rocketCdMul : 1);
     cdRef.current[act] = now + cd;
+    if(act==="saber"){
+      setSaberCooling(true);
+      later(()=>setSaberCooling(false),cd);
+      later(()=>setMyPose(p=>p==="saber"?"ready":p),475);
+    }
     if(act==="missile"){setMissileCooling(true);later(()=>setMissileCooling(false),cd);}
     setCool(c => ({ ...c, [act]: now + cd }));
     myAtkRef.current = { startup: now + F.startup, recover: now + F.startup + F.recover, act };
     {
       // a kick coils first (the chamber), then extends; a punch is too quick to show a coil
-      const sp1 = poseFor("me", A2.move, true);
+      const sp1 = act==="saber" ? "saber" : poseFor("me", A2.move, true);
       if (A2.move === "kick" && F.startup >= 100) { setMyPose("wind"); later(() => setMyPose(sp1), Math.round(F.startup * 0.5)); }
       else setMyPose(sp1);
     }
@@ -3915,7 +3934,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     if (Math.abs(posRef.current.me - posRef.current.op) > A2.range) {
       audioRef.current.sfx("miss");
       say("me", T("พลาด!", "WHIFF", "落空"), "miss");
-      later(() => setMyPose("ready"), 380);
+      if(act!=="saber") later(() => setMyPose("ready"), 380);
       return;
     }
     // the bot is holding guard: chip it, and let them know a throw beats this
@@ -5017,6 +5036,10 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             </div>
             </div>
             <div className="pvppad-r" style={{position:"relative"}}>
+              {!petOnly && <button className="pvpact saber" disabled={saberCooling} aria-label={T("ฟัน","Slash","斩击")}
+                onPointerDown={()=>attack("saber")} onClick={e=>{if(e.detail===0)attack("saber")}}>
+                <b>🗡️</b><i>{T("ฟัน","SLASH","斩击")}</i>
+              </button>}
               {!petOnly && <button className="pvpact missile" disabled={missileCooling} aria-label={T("จรวด","Rocket","火箭")}
                 onPointerDown={()=>attack("missile")} onClick={e=>{if(e.detail===0)attack("missile")}}>
                 <b>🚀</b><i>{T("จรวด","ROCKET","火箭")}</i>
@@ -5102,11 +5125,30 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       ))}
 
       <style>{`
-        .pvppage .pvppad-r .missile{background:linear-gradient(145deg,#ff8054,#c41954)!important;border:1px solid #ffb586;color:white;grid-column:span 2;justify-self:end}
-        .pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
+        .pvppage .pvppad-r .missile{background:linear-gradient(145deg,#ff8054,#c41954)!important;border:1px solid #ffb586;color:white;justify-self:end}
+        @keyframes raidCut{
+          0%{transform:rotate(-105deg) scaleX(0)}
+          21%{transform:rotate(-84deg) scaleX(1)}
+          41%{transform:rotate(-5deg) scaleX(1.15)}
+          65%{transform:rotate(42deg)}
+          100%{transform:rotate(54deg) scaleX(0)}
+        }
+        .pvppage .pvppad-r .saber{background:linear-gradient(145deg,#21defd,#4330bf)!important;border:1px solid #87faff;color:white}
+        .pvppage.land .pvppad-r .saber{position:absolute;right:calc((100% + 7px)/3);bottom:calc(100% + 7px);pointer-events:auto}
+        .pvppage .saber:disabled,.pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
         .pvppage.land .pvppad-r .missile{position:absolute;right:0;bottom:calc(100% + 7px);pointer-events:auto}
         .pvppage .pvppet3-in{width:clamp(88px,14vw,136px);height:100px}
-        .pvppet3-in .cy-pet{scale:-1 1}
+        .pvppet3-in .cy-pet{scale:-1 1;translate:0 var(--lift,0px);rotate:var(--lean,0deg);transform-origin:50% 98%;animation:petWatch 5.1s ease-in-out infinite}
+        .pvppet3-in .cy-pet[data-companion=lumen]{scale:1 1;animation:petSpring 3.8s infinite}
+        .pvppet3-in .cy-pet[data-companion=cindra]{animation:petSpring 4.6s infinite}
+        .pvppet3-in .cy-pet[data-companion=bolton]{animation:petWatch 6.2s infinite}
+        .pvppet3-in .cy-pet[data-companion=nimbo]{animation:petSoar 3s ease-in-out infinite}
+        .pvppet3.cast .cy-pet{animation:petRush .52s ease-out}
+        @keyframes petWatch{0%,45%,100%{transform:none}21%,79%{transform:scaleY(1.04) rotate(-2deg)}60%{transform:translateX(4%) scaleY(.91) rotate(3deg)}}
+        @keyframes petSpring{0%,36%,65%,100%{transform:none}22%,87%{transform:scaleY(1.05)}42%,58%{transform:scaleY(.88)}50%{transform:translateY(-18%) rotate(-5deg)}}
+        @keyframes petSoar{0%,100%{transform:translateY(-6%) rotate(5deg)}45%{transform:translate(-8%,-39%) rotate(-7deg)}72%{transform:translate(6%,-23%)}}
+        @keyframes petRush{20%{transform:scaleY(.8)}52%{transform:translate(26%,-22%) rotate(-9deg)}85%{transform:scaleY(.93)}}
+        @media(prefers-reduced-motion:reduce){.pvppet3-in .cy-pet[data-companion]{animation:none!important}}
       `}</style>
       {land && skillsEl}
     </div>
