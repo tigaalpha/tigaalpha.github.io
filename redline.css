@@ -220,3 +220,14 @@
   #root .redline .rl-tools .rl-difficulty{margin-top:4px}
   #root .redline .rl-tools .rl-difficulty input{margin-top:0}
 }
+
+/* Preserve the last row of melee controls on compact portrait phones. */
+@media (orientation:portrait) and (max-height:700px){
+  .pvppage.fight:not(.land) .pvphdr{flex-wrap:nowrap;padding:4px 8px;gap:5px}
+  .pvppage.fight:not(.land) .pvparena{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .pvppage.fight:not(.land) .pvppad{gap:6px;margin-top:5px;padding-inline:7px}
+  .pvppage.fight:not(.land) .pvppad-r{gap:4px}
+  .pvppage.fight:not(.land) .pvppad-r .pvpact{width:clamp(44px,8dvh,54px);height:clamp(44px,8dvh,54px)}
+  .pvppage.fight:not(.land) .pvpdir{width:46px;height:46px}
+  .pvppage.fight:not(.land) .pvpact i{font-size:8px}
+}

@@ -336,7 +336,7 @@ export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, on
   return (
     <div className={`msg ${m.role === "user" ? "u" : "a"}`}>
       <div className="bbl">
-        {m.role === "ai" && <div className="atag">◈ TIGA CHAT</div>}
+        {m.role === "ai" && <div className="atag">◈ TIGA Voice Coach</div>}
         {m.img && <img src={m.img} alt="" className="adminimg" />}
         {waiting
           ? <div className="typing" role="status" aria-live="polite"
@@ -409,7 +409,7 @@ export const Typing = memo(function Typing({ slow, lang }) {
   return (
     <div className="msg a">
       <div className="bbl">
-        <div className="atag">◈ TIGA CHAT</div>
+        <div className="atag">◈ TIGA Voice Coach</div>
         <div className="typing"><div className="tdd"/><div className="tdd"/><div className="tdd"/></div>
         {slow && <div className="slowhint">{slowText}</div>}
       </div>
