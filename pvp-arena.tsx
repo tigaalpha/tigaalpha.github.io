@@ -1232,7 +1232,7 @@ function LiveLazyHead({ model, rootRef }) {
 
 export const PvpPage = memo(function PvpPage({
   initialMode = null,
-  learner = "guest", lang, charModel: profileModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onShare, onApplyLoadout, onPracticeWeakness = null, questTitle = "", languagePicker = null,
+  learner = "guest", lang, charModel: profileModel = "vanguard", gear = [], onBack, onReward, coinApi = null, playUi, friends = null, onChallenge, duels = null, onRespondDuel, onApplyLoadout, onPracticeWeakness = null, questTitle = "", languagePicker = null,
   onOpenShop = null, modelCost = null, adminTier = 0,
 }) {
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -1623,7 +1623,7 @@ export const PvpPage = memo(function PvpPage({
   if (phase === "lobby" && initialMode === "adventure") {
     return (
       <Suspense fallback={<div style={{ position: "fixed", inset: 0, zIndex: 2400, background: "#02070c", color: "#9dffd6", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 800 }}>🪐 Adventure…</div>}>
-        <AdventurePage learner={learner} lang={lang} me={me} colorway={adventureLook} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={onBack} online={false} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
+        <AdventurePage learner={learner} lang={lang} me={me} colorway={adventureLook} held={lobbyHeld} hat={lobbyHat} acc={lobbyAcc} petNow={petNow} onBack={onBack} playUi={playUi} onReward={onReward} coinApi={coinApi} adminTier={adminTier} shopMul={(shopWeaponOf(gear, lang) || { m: 1 }).m} />
       </Suspense>
     );
   }
@@ -2208,9 +2208,6 @@ export const PvpPage = memo(function PvpPage({
             <button className="pvpghost" onClick={() => setPhase("lobby")}>{T("กลับสนาม", "Back to arena", "返回竞技场")}</button>
             <button className="pvpghost" onClick={() => { if (!enterGame(POWER_COST.fight, adminTier)) { setPowerSheet({ need: POWER_COST.fight }); return; } enterFs(); setPracticeMode(!!result.practice); setPhase("fight"); }}>{T("สู้อีกครั้ง", "Rematch", "再战")}</button>
           </div>
-          {onShare && (
-            <button className="pvpghost pvpshare" onClick={() => onShare(result)}>📤 {T("แชร์ผลการต่อสู้", "Share this fight", "分享战绩")}</button>
-          )}
         </div>
       </div>
     );

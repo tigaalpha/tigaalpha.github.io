@@ -25,7 +25,7 @@ import { createAdvSfx } from "./adventure-sfx";
 import { GearButton, SettingsPopup, AdvGuard } from "./adventure-settings";
 import { ARK_LINES, ARK_MAX, ARK_TRIP_DAYS, arkCost, readArk, buyArk, arkStats } from "./adventure-ark";
 import { paintMonster, paintBoss, paintKindred } from "./adventure-monsters";
-import { warTeamOf, openAdvRoom, MAX_PILOTS, submitAdvTime, listAdvTop, raidAdd, raidGet, RAID_GOAL, listPublicRooms, publicRoomOpen, publicRoomPing, publicRoomClose, type Net, type PublicRoom } from "./adv-online";
+import { warTeamOf, submitAdvTime, listAdvTop, raidAdd, raidGet, RAID_GOAL, type Net } from "./adv-online";
 import { treeOf, lvOf, buySkillLv, toggleEquip, readEquip, equippedOf, passiveSum, powerAt, cdAt, skillLook, skillSound, skillDesc, skillCost, isPassive, SKILL_MAX_LV, type Skill } from "./skill-tree";
 import { voiceOf } from "./fx-voice";
 import { PetArt, petLevel, petById, PET_TYPES } from "./pet-lab";
@@ -188,7 +188,6 @@ export function rollLoot(exp: number, rnd2: () => number = Math.random): string 
 }
 export const readDayCoins = (): number => { try { const v = JSON.parse(localStorage.getItem("tg_adv_coin_day") || "{}") || {}; return v.d === dayKey() ? Math.max(0, v.n | 0) : 0; } catch (e) { return 0; } };
 export const addDayCoins = (n: number) => { try { localStorage.setItem("tg_adv_coin_day", JSON.stringify({ d: dayKey(), n: readDayCoins() + n })); } catch (e) {} };
-const FINALE: any = { id: "finale", finale: true, th: "บทส่งท้ายภาค 3", en: "Act 2 epilogue", zh: "第三区尾声", c: ["#04060e", "#0a1830", "#2a5aa8"], glow: "120,255,220", acc: "255,200,90", boss: ["-", "-", "-"] };
 let TINT: any = null;
 const AdventureShip = lazy(() => import("./adventure-ship"));
 const AdventureYard = lazy(() => import("./adventure-yard"));   // the Ark shipyard: place the eight modules
@@ -196,7 +195,6 @@ const AdventureFarm = lazy(() => import("./adventure-farm"));
 const AdventureRanch = lazy(() => import("./adventure-ranch"));   // the Space Ranch: a cartoon farm with crops, cows, chickens, pigs and sheep that feeds a colony
 const AdventureColony = lazy(() => import("./adventure-colony"));   // the Colony Builder: a SimCity-style management level for the Moon, Mars, Titan and Proxima b
    // the Ark farm decks: plants and gene-edited livestock   // the starship dogfight: its own chunk
-const AdventureCine = lazy(() => import("./adventure-cine"));   // load only for the Act 2 epilogue
 
 /* Lightning (owner, 2026-10-12: "make the BOLT look like real lightning, grander"). A bolt is a jagged path (midpoint displacement, redrawn every frame so it
    flickers), with side branches, a wide blue glow, a cyan body and a white core, and a bright flare where it lands. Screen space is the caller's. */
@@ -929,21 +927,11 @@ function defaultGfx(): Gfx { try { const v = localStorage.getItem("tg_adv_gfx");
 const T3 = (lang, th, en, zh) => pickT(lang, th, en, zh);
 
 /** The page: a planet menu, then the run itself. */
-export const AdventurePage = memo(function AdventurePage({ learner="guest", onReward = null, lang, me, colorway, held = null, hat = null, acc = null, petNow = null, onBack, playUi = null, online = false, adminTier = 0, coinApi = null, shopMul = 1 }: any) {
+export const AdventurePage = memo(function AdventurePage({ learner="guest", onReward = null, lang, me, colorway, held = null, hat = null, acc = null, petNow = null, onBack, playUi = null, adminTier = 0, coinApi = null, shopMul = 1 }: any) {
   SHOP_MUL = shopMul > 0 ? shopMul : 1;
   const [planet, setPlanet] = useState(null);
-  // Adventure Online: a room of up to 4 pilots over a Realtime channel (adv-online.ts); the host picks the map for everybody
-  const [net, setNet] = useState<Net | null>(null), netRef = useRef<Net | null>(null), [peersL, setPeersL] = useState<any[]>([]), [warOpt, setWarOpt] = useState(false), [nerr, setNerr] = useState(""), [joinCode, setJoinCode] = useState(""), [busy, setBusy] = useState(false);
+  const net: Net | null = null;
   const [pname, setPname] = useState(() => { try { const g = JSON.parse(localStorage.getItem("tg_guest_profile") || "{}"); return (g && g.name) || "Pilot"; } catch (e) { return "Pilot"; } });
-  useEffect(() => () => { if (netRef.current) netRef.current.leave(); }, []);
-  // Public rooms (plan 33 O4): an optional advert for a room, and a list of other people's rooms to join. All calls fail soft.
-  const [pubOpt, setPubOpt] = useState(false), [pubOn, setPubOn] = useState(false), [pubRooms, setPubRooms] = useState<PublicRoom[]>([]), pubCodeRef = useRef<string | null>(null);
-  const refreshPub = () => { listPublicRooms().then(setPubRooms); };
-  useEffect(() => { if (online && !net) refreshPub(); }, [online, !!net]);
-  useEffect(() => { if (!pubOn || !net || !net.host) return; const id = setInterval(() => { publicRoomPing(net.code, 1 + peersL.length, "", warOpt); }, 30000); return () => clearInterval(id); }, [pubOn, net, peersL.length, warOpt]);
-  useEffect(() => { publicRoomPing && pubOn && net && net.host && publicRoomPing(net.code, 1 + peersL.length, "", warOpt); }, [peersL.length, warOpt]);
-  const closePub = () => { if (pubCodeRef.current) { publicRoomClose(pubCodeRef.current); pubCodeRef.current = null; } setPubOn(false); };
-  useEffect(() => () => { if (pubCodeRef.current) publicRoomClose(pubCodeRef.current); }, []);
   const [gfx, setGfx] = useState<Gfx>(defaultGfx);
   useEffect(() => { const f = () => setGfx("standard"); window.addEventListener("tg:adv-lite", f); return () => window.removeEventListener("tg:adv-lite", f); }, []);   // the frame-time watchdog of a run asks for Lite
   useEffect(() => { try { localStorage.setItem("tg_adv_gfx", gfx); } catch (e) {} }, [gfx]);
@@ -972,12 +960,9 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
   shipCtl.current.ask = () => { const nq: any = nextSpell(lang, {level: Math.min(readLadder().lvl, Math.max(1,1+campList().findIndex(x=>x.id===planet?.id)))}); setShipQuiz({ qs: [nq], i: 0, sel: [], res: null, right: 0, learned: nq.learned, spell: true }); };
   const shipAnswer = (ok: boolean) => { const cur = shipQuiz; if (!cur || cur.res) return; const q = cur.qs[cur.i].q; const l = recordAnswer(ok, q.topic); try { recordMemory(q.label, ok ? 100 : 55); } catch (e) {} if (ok) { try { addRpgExpX(me, 10 + 6 * q.tier + (l.streak >= 2 ? 6 : 0)); addSkillSp(classKeyOf(me), 2 + q.tier); bumpQuest("right", 1); } catch (e) {} } setShipQuiz({ ...cur, res: ok ? "good" : "bad", right: cur.right + (ok ? 1 : 0) }); };
   const shipFinish = () => { const cur = shipQuiz; setShipQuiz(null); if (shipCtl.current.answer) shipCtl.current.answer(!!cur && cur.right > 0); logUsage("adv", "shipq:" + (cur && cur.right > 0 ? "ok" : "miss")); };
-  const [fin, setFin] = useState(false);   // the Act 2 epilogue: once, the first time the menu opens after Kindred Haven, the Dark Forge and the Harvesters' Eye are all cleared
-  useEffect(() => { try { if (!planet && localStorage.getItem("tg_adv_finale") !== "1" && localStorage.getItem("tg_adv_nocine") !== "1" && ["kindred", "darkforge", "shadow"].every(id => readDone().includes(id))) setFin(true); } catch (e) {} }, [planet]);
   const [rankOpen, setRankOpen] = useState(false);
   const [galaxyOpen, setGalaxyOpen] = useState(false);
   useEffect(() => { RUN_NAME = pname; RUN_T0 = planet ? Date.now() : 0; if (RUN_T0 > 0) { if (readEnergy() >= 50) { writeEnergy(readEnergy() - 50); ENERGY_BOOST = 1.25; } else ENERGY_BOOST = 1; } else ENERGY_BOOST = 1; }, [planet && planet.id]);   // start timing on map entry
-  const filming = fin && !planet;
   const menuMus = useRef<any>(null);
   /* A deploy deletes the old hashed chunks, so a tab that has not yet opened a map would 404 on it and reload the whole page (the owner's "it refreshes between levels"). Fetch every map's chunk once, in idle time, while the menu is up; the service worker keeps them across releases. */
   useEffect(() => {
@@ -987,33 +972,17 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
   }, []);
   const [menuSnd, setMenuSnd] = useState(() => { try { return localStorage.getItem("tg_adv_music") !== "0"; } catch (e) { return true; } });
   useEffect(() => {   // the map has its own theme tune, stopped the moment a map or film starts
-    if (planet || filming) return;
+    if (planet) return;
     const m = createAdvMusic("menu"); menuMus.current = m; if (m) { m.setOn(menuSnd); m.start(); }
     return () => { if (m) { try { m.stop(); } catch (e) {} } menuMus.current = null; };
-  }, [planet, filming]);
+  }, [planet]);
   useEffect(() => { if (menuMus.current) menuMus.current.setOn(menuSnd); try { localStorage.setItem("tg_adv_music", menuSnd ? "1" : "0"); } catch (e) {} }, [menuSnd]);
-  useEffect(() => { if (filming) enterFs(); }, [filming]);   // every film is shown full screen in landscape (owner, 2026-10-11)
   // GAME POWER: a map costs power, which only learning earns (game-power.ts); admins and the bots' test door are free
   const [powerNeed, setPowerNeed] = useState(0);
   const powerNow = usePower();
   usePlayDrain(!!planet && !shipDone && !shipQuiz && !powerNeed, adminTier, () => setPowerNeed(1));
   const startPlanet = (P: any) => { if (!enterGame(POWER_COST.adventure, adminTier)) { setPowerNeed(POWER_COST.adventure); return; } (window as any).__advTap = performance.now(); playUi && playUi("click"); warmAudio(); enterFs(); setStrike(null); setShipDone(null); setPlanet(P); };
-  const canStart = (P: any) => (net ? net.host : open(P));   // in a room only the host chooses the map (guests join whatever map the host opens)
-  const connect = async (code: string | null, forcePub?: boolean) => {
-    setNerr(""); setBusy(true);
-    try {
-      const n = await openAdvRoom(code, { role: roleOf(classKeyOf(me)), name: (pname || "Pilot").slice(0, 14), model: me, glow: colorway && colorway.glow ? colorway.glow : "#7fe8ff" });
-      n.on({ onPeers: (l) => setPeersL(l), onStart: (id) => { const Q = PLANETS.find(z => z.id === id); if (Q) startPlanet(Q); } }); netRef.current = n; setNet(n);
-      if (!code && (pubOpt || forcePub)) { const okp = await publicRoomOpen(n.code, (pname || "Pilot").slice(0, 14), "", false); if (okp) { pubCodeRef.current = n.code; setPubOn(true); } }
-    } catch (e) { setNerr(T3(lang, "เชื่อมต่อไม่ได้ ลองใหม่อีกครั้ง", "Could not connect — try again", "连接失败，请重试")); }
-    setBusy(false);
-  };
-  const [recent, setRecent] = useState<string[]>(() => { try { return JSON.parse(localStorage.getItem("tg_adv_recent") || "[]").slice(0, 6); } catch (e) { return []; } });
-  useEffect(() => { try { const c = (new URLSearchParams(location.search).get("advroom") || "").toUpperCase(); if (/^[A-Z0-9]{6}$/.test(c)) setJoinCode(c); } catch (e) {} }, []);   // an invite link only fills the code box; the player still taps Join
-  useEffect(() => { if (!peersL.length) return; try { const names = peersL.map((q: any) => String(q.name || "").slice(0, 14)).filter(Boolean); const next = [...names, ...recent.filter(n => !names.includes(n))].slice(0, 6); localStorage.setItem("tg_adv_recent", JSON.stringify(next)); setRecent(next); } catch (e) {} }, [peersL.length]);
-  const quickPlay = async () => { setNerr(""); setBusy(true); let hit: string | null = null; try { const L = await listPublicRooms(); const r = L.find(x => !x.war && x.pilots < MAX_PILOTS); if (r) hit = r.code; } catch (e) {} setBusy(false); if (hit) await connect(hit); else await connect(null, true); };
-  const inviteLink = (code: string) => { try { return location.origin + location.pathname + "?advroom=" + code; } catch (e) { return code; } };
-  const leaveRoom = () => { closePub(); if (netRef.current) netRef.current.leave(); netRef.current = null; setNet(null); setPeersL([]); };
+  const canStart = (P: any) => open(P);
   const CAMP = campList();
   const visOf = (L: any[], sec: string) => L.filter((P: any) => sec === "all" || sectorOf(P) === sec);
   const LIST = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" && !localStorage.getItem("tg_adv_sector") ? PLANETS : CAMP; } catch (e) { return CAMP; } })();   // test door: the bots that set no tab see the original order (Luma first)
@@ -1032,8 +1001,8 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
     <div className="adv" role="region" aria-label="Adventure Mode">
       <style>{CSS}</style>
       {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
-      {fin && !planet ? <Suspense fallback={<div className="adv-cine" />}><AdventureCine P={FINALE} lang={lang} me={me} colorway={colorway} onDone={() => { try { localStorage.setItem("tg_adv_finale", "1"); } catch (e) {} setFin(false); exitFsAndUnlock(); }} /></Suspense> : !planet ? (
-        <div className={"adv-menu" + (online ? " onl" : "")}>
+      {!planet ? (
+        <div className="adv-menu">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button className="adv-btn" onClick={() => { playUi && playUi("click"); onBack(); }} aria-label="back">←</button>
             <h2 style={{ flex: 1 }}>🪐 Adventure Mode</h2>
@@ -1068,7 +1037,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
           </div>)}
           {rankOpen && <><RankPanel lang={lang} maps={PLANETS.filter(P => sectorOf(P) === sector)} /><button className="adv-x adv-x-fixed" data-close-pop aria-label="close" onClick={() => setRankOpen(false)}>✕</button></>}
           {(() => { const nx = CAMP.find(P => open(P) && !done.includes(P.id)); return nx && canStart(nx) ? (
-            <button className="adv-cta" data-continue={nx.id} onClick={() => { if (net) net.sendStart(nx.id, warOpt); startPlanet(nx); }}>
+            <button className="adv-cta" data-continue={nx.id} onClick={() => { startPlanet(nx); }}>
               <span className="adv-orb adv-pic" style={{ background: (orbPic(nx.id, nx.c[0], nx.c[2]) ? `center / contain no-repeat url(${orbPic(nx.id, nx.c[0], nx.c[2])})` : `radial-gradient(circle at 32% 28%,#fff6,${nx.c[2]} 45%,${nx.c[0]})`), "--g": `rgba(${nx.glow},.7)` } as any} />
               <span><small>{done.length ? t("เล่นต่อ", "Continue", "继续") : t("เริ่มเลย", "Start here", "从这里开始")}</small><b>{T3(lang, nx.th, nx.en, nx.zh)}</b></span><em>▶</em>
             </button>) : null; })()}
@@ -1076,58 +1045,13 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
             {(() => { const n = vis.length, pts = mindPts(n); return n > 1 ? (<svg className="adv-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{pts.slice(1).map((q, i) => { const a = pts[i], mx = (a.x + q.x) / 2, my = (a.y + q.y) / 2 + (i % 2 ? 6 : -6); return <path key={i} d={`M${a.x} ${a.y} Q${mx} ${my} ${q.x} ${q.y}`} className={"adv-rt" + (done.includes(vis[i].id) ? " clr" : "")} />; })}</svg>) : null; })()}
             {vis.map((P, vi) => (
               <button key={P.id} title={T3(lang, P.th, P.en, P.zh)} className={"adv-planet" + (open(P) ? "" : " lock") + (done.includes(P.id) ? " clr" : "") + (curId === P.id ? " cur" : "")} style={{ "--c0": P.c[0], "--c1": P.c[1], "--g": `rgba(${P.glow},.7)`, "--x": mindPts(vis.length)[vi].x + "%", "--y": mindPts(vis.length)[vi].y + "%", "--sz": mindSize(P.id) + "px" } as any} disabled={!canStart(P)}
-                onClick={() => { if (canStart(P)) { if (net) net.sendStart(P.id, warOpt); startPlanet(P); } }}>
+                onClick={() => { if (canStart(P)) { startPlanet(P); } }}>
                 <span className="adv-orb adv-pic" style={{ background: (orbPic(P.id, P.c[0], P.c[2]) ? `center / contain no-repeat url(${orbPic(P.id, P.c[0], P.c[2])})` : `radial-gradient(circle at 32% 28%,#fff6,${P.c[2]} 45%,${P.c[0]})`), "--g": `rgba(${P.glow},.55)` } as any}>{done.includes(P.id) && <u className="adv-tick" aria-label="cleared">✓</u>}</span>
                 <span><b><i className="adv-ch" data-ch={stepOf(P) + 1}>{t("ตอนที่ ", "Ep. ", "第") + (stepOf(P) + 1) + (lang === "zh" ? "集" : xl(lang, ""))}</i> {T3(lang, P.th, P.en, P.zh)}</b><small>{open(P) ? t((P.survival ? "เก็บพลังงาน · " : P.mission === "mine" ? "ขุดแร่ · " : P.mission === "capture" ? "ยึดดาวฤกษ์ · " : P.mission === "strike" ? "ทิ้งนิวเคลียร์ · " : "แผนที่ ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · ผ่านแล้ว ✓" : " · เล่นได้"), (P.survival ? "Harvest · " : "Map ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · cleared ✓" : " · playable"), (P.survival ? "采集 · " : "地图 ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · 已通关 ✓" : " · 可玩")) : P.ok ? (() => { const pv = prevOf(P), n = stepOf(P); return t("ต้องผ่านตอนที่ " + n + " หรือ " + (n - 1) + " ก่อน", "Clear episode " + n + (n > 1 ? " or " + (n - 1) : "") + " first" + (pv ? " (" + pv.en.split(" · ")[0] + ")" : ""), "先通关第 " + n + (n > 1 ? " 或 " + (n - 1) : "") + " 集"); })() : t("เร็ว ๆ นี้", "Coming soon", "敬请期待")}</small></span>
                 <em>{open(P) ? "▶" : "🔒"}</em>
               </button>
             ))}
           </div>
-          {online && (
-            <div className="adv-lobby" aria-label="Adventure Online">
-              <div className="al-head"><b>🌐 {t("เล่นกับเพื่อน", "Play with friends", "和好友一起玩")}</b><small>{t("ได้สูงสุด " + MAX_PILOTS + " คน · ไม่ต้องตั้งค่าอะไร", "Up to " + MAX_PILOTS + " pilots · nothing to set up", "最多 " + MAX_PILOTS + " 人 · 无需设置")}</small></div>
-              {!net ? (<div className="al-cols">
-                <section className="al-card">
-                  <button className="adv-btn go al-big" disabled={busy} onClick={quickPlay} data-quick="1">⚡ {t("เล่นเลย (จับคู่ให้)", "Quick Play", "快速开始")}</button>
-                  <small>{t("เข้าห้องที่มีที่ว่าง หรือเปิดห้องใหม่ให้ทันที", "Joins an open room, or starts one for you.", "加入有空位的房间，或立即新建一个。")}</small>
-                  <h4>{t("1. ใส่ชื่อของคุณ", "1. Your name", "1. 你的名字")}</h4>
-                  <input value={pname} maxLength={14} onChange={(e) => setPname(e.target.value)} aria-label={t("ชื่อของคุณ", "Your name", "你的名字")} />
-                  <small>{t("เพื่อนจะเห็นชื่อนี้ในเกม", "Friends see this name in the game.", "好友会在游戏里看到这个名字。")}</small>
-                  {recent.length > 0 && <div className="al-peers" data-recent="1"><small>{t("เคยเล่นด้วยกัน:", "Played with:", "一起玩过：")}</small>{recent.map(n => <span key={n} className="al-peer">{n}</span>)}</div>}
-                </section>
-                <section className="al-card">
-                  <h4>{t("2. สร้างห้อง หรือ เข้าห้องเพื่อน", "2. Make a room, or join a friend's", "2. 创建房间，或加入好友的房间")}</h4>
-                  <button className="adv-btn go al-big" disabled={busy} onClick={() => connect(null)} data-create="1">＋ {t("สร้างห้องใหม่", "Make a new room", "创建新房间")}</button>
-                  <small>{t("จะได้รหัส 6 ตัว ส่งให้เพื่อนเพื่อมาเล่นด้วยกัน", "You get a 6-letter code. Send it to your friends.", "会得到 6 位代码，发给好友即可。")}</small>
-                  <label className="al-war"><input type="checkbox" data-pub="1" checked={pubOpt} onChange={e => setPubOpt(e.target.checked)} /> {t("ให้คนอื่นเห็นห้องฉันในรายการ (ใครก็เข้าได้)", "Show my room in the list (anyone can join)", "在列表中显示我的房间（任何人可加入）")}</label>
-                  <div className="al-or">{t("หรือ ถ้าเพื่อนส่งรหัสมาให้", "or, if a friend sent you a code", "或者，如果好友发来了代码")}</div>
-                  <div className="al-row"><input className="al-code" placeholder="ABC123" value={joinCode} maxLength={6} onChange={(e) => setJoinCode(e.target.value.toUpperCase())} aria-label={t("รหัสห้อง", "Room code", "房间代码")} />
-                    <button className="adv-btn go" disabled={busy || joinCode.length !== 6} onClick={() => connect(joinCode)} data-join="1">{t("เข้าห้อง", "Join", "加入")}</button></div>
-                  {nerr && <small className="al-err">{nerr}</small>}
-                </section>
-                <section className="al-card al-pub" data-publist="1">
-                  <h4>{t("ห้องที่เปิดอยู่ตอนนี้", "Open rooms right now", "当前开放的房间")} <button className="adv-btn al-ref" onClick={refreshPub} data-pubrefresh="1" aria-label="refresh">↻</button></h4>
-                  {pubRooms.length === 0 ? <small>{t("ยังไม่มีห้องเปิดอยู่ — ลองสร้างห้องของคุณเองได้เลย", "No open rooms yet. Make your own!", "暂无开放房间，自己创建一个吧！")}</small> : pubRooms.map(r => (
-                    <div className="al-row al-prow" key={r.code} data-pubrow={r.code}><span>{r.host_name} · {r.pilots}/{MAX_PILOTS}{r.war ? " · ⚔" : ""}</span><button className="adv-btn go" disabled={busy} onClick={() => connect(r.code)}>{t("เข้าห้อง", "Join", "加入")}</button></div>))}
-                </section>
-              </div>) : (<div className="al-cols al-inroom">
-                <section className="al-card">
-                  <h4>{t("รหัสห้องของคุณ", "Your room code", "你的房间代码")}</h4>
-                  <div className="al-room"><b data-room="1">{net.code}</b><button className="adv-btn" onClick={leaveRoom}>{t("ออกจากห้อง", "Leave", "离开")}</button></div>
-                  <button className="adv-btn" data-invite="1" onClick={() => { try { navigator.clipboard.writeText(inviteLink(net.code)); } catch (e) {} }}>🔗 {t("คัดลอกลิงก์เชิญ", "Copy invite link", "复制邀请链接")}</button>
-                  <small>{t("บอกรหัสนี้ให้เพื่อน แล้วเพื่อนใส่รหัสเพื่อเข้าห้อง", "Tell friends this code so they can join.", "把代码告诉好友，他们输入后即可加入。")}</small>
-                </section>
-                <section className="al-card">
-                  <h4>{t("คนในห้อง", "Who is here", "房间里的人")}</h4>
-                  <div className="al-peers">{[{ id: "me", name: pname + " (" + t("คุณ", "you", "你") + ")", glow: colorway && colorway.glow }, ...peersL].map((q: any) => <span key={q.id} className="al-peer" style={{ borderColor: q.glow || "#7fe8ff" }}>{q.name}{q.role ? (q.role === "tank" ? " 🛡" : q.role === "support" ? " ✚" : " ⚔") : ""}{q.isHost ? " 👑" : ""}</span>)}</div>
-                  {net.host && <label className="al-war"><input type="checkbox" data-war="1" checked={warOpt} onChange={e => setWarOpt(e.target.checked)} /> {t("โหมดสู้กันเอง: ทีมแดงสู้ทีมฟ้า (ไม่มีรางวัล)", "Fight mode: red team vs blue team (no rewards)", "对战模式：红队对蓝队（无奖励）")}</label>}
-                </section>
-                <section className="al-card al-next">
-                  <h4>{t("ต่อไปทำอะไร?", "What next?", "接下来？")}</h4>
-                  <p>{net.host ? t("คุณเป็นเจ้าของห้อง: แตะดาวด้านล่างเพื่อเลือกด่าน ทุกคนจะเข้าด่านเดียวกันพร้อมกัน", "You are the host: tap a planet below. Everyone starts that map together.", "你是房主：点下面的星球选择关卡，所有人会一起进入。") : t("รอเจ้าของห้องเลือกด่าน แล้วเกมจะเริ่มให้เองครับ", "Wait for the host to pick a map. The game starts by itself.", "请等房主选择关卡，游戏会自动开始。")}</p>
-                </section>
-              </div>)}
-            </div>)}
           <div className="adv-foot">
           {(menuTools || sector === "space" || (sector as string) === "all") && <details className="adv-grp" data-grp="gear" open={gearOpen}>
             <summary>{t("🧰 อัปเกรดและอุปกรณ์", "🧰 Upgrades & gear", "🧰 升级与装备")}</summary>

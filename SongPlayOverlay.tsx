@@ -5,7 +5,7 @@ import { FingerHand } from "./PracticeOverlay";
 import { CountUp } from "./app-shell";
 import { useGameField, PA_LABELS, setPaLabels } from "./play-along-store";
 import { songStars, songBestAcc, songMedal, songLengthSec, readDailyState, DAILY_SONG_REWARD, logSongMood } from "./play-along-progress";
-import { logActivity, logUsage, LINE_OA_URL } from "./shared-infra";
+import { logUsage, LINE_OA_URL } from "./shared-infra";
 import { nextStarGoal, SONG_CHEST, SONG_CHEST_MEDAL } from "./play-along-judge";
 import { pickNextAction, afterDrillAction, reportLines, stripCells, barOfBeat, barsLabel } from "./play-along-report";
 import { barsToSeg } from "./mistake-drill";
@@ -13,7 +13,6 @@ import { useWeekly } from "./play-along-online";
 
 import { pickT, xl, by } from "./lang-extra";
 import { appIsDark, handColorFor, staffPalette } from "./play-along-look";
-import { buildShareUrl } from "./share-links";
 import { track as trackEvent } from "./analytics";
 /** "Song of the week" line for the ready screen: shown only when the chosen song is this week's, with the top of the board. Honour only, pays nothing. */
 function WeeklyLine({ songId, T }: { songId: string; T: (th: string, en: string, zh: string) => string }) {
@@ -57,87 +56,11 @@ function useAppDark() {
   return dark;
 }
 
-/* ── PLAN v3.8 ระลอก 12 (12.1) — the share signal JoyIndex reads ──
-   One row into the unified activity journal (k="share") from the result
-   card's existing share button, so the joy metric's fifth signal has a real
-   source. No new UI, no prompt — it rides along with what the player does. ── */
-function logSongShare(what: string) {
-  try { logActivity("share", String(what || ""), 0, 0, 0); } catch (e) {}
-  try { logUsage("share", String(what || "")); } catch (e) {}
-}
 const fmtTime = (sec) => { const s2 = Math.max(0, Math.floor(Number(sec) || 0)); return Math.floor(s2 / 60) + ":" + String(s2 % 60).padStart(2, "0"); };
 const starRow = (n) => "★".repeat(Math.max(0, n)) + "☆".repeat(Math.max(0, 3 - n));
 
-/* ── Online PvP room panel (Play Along plan #10) — the ready-screen UI for
-   realtime duel rooms: host a 6-char room / join by code / accept the
-   challenger / synchronized start. State + handlers live in use-play-along
-   (see pvp-online.ts for the transport). ── */
-function OnlinePvpPanel({ pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, songMeta, lang, codeInput, setCodeInput }) {
-  const T = T3(lang);
-  const p = pvpOnline;
-  const copyLink = () => {
-    try { navigator.clipboard.writeText(`${window.location.origin}${window.location.pathname}?pvp=${p.code}`); } catch (e) {}
-  };
-  if (!p) return (
-    <button className="songbtn ghost" style={{ width: "100%", marginTop: 8 }} onClick={openPvpOnline}>
-      ⚔ {T("ดวลออนไลน์กับเพื่อน", "Online duel with a friend", "与好友在线对决")}
-    </button>
-  );
-  return (
-    <div className="pl-pvp">
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <b>⚔ {T("ดวลออนไลน์", "Online Duel", "在线对决")}</b>
-        <button className="cbtn" onClick={closePvpOnline}>×</button>
-      </div>
-      {p.err && <div style={{ color: "#ff6b8a", fontSize: 13, marginTop: 6 }}>{p.err === "opponent-left" ? T("ฝ่ายตรงข้ามออกจากห้อง", "Opponent left", "对方已离开") : p.err === "declined" ? T("ถูกปฏิเสธ", "Declined", "被拒绝") : p.err}</div>}
-      {p.phase === "idle" && (
-        <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-          <button className="songbtn go" style={{ flex: 1 }} onClick={hostPvpOnline}>{T("สร้างห้อง", "Host room", "创建房间")}</button>
-          <div style={{ flex: 1, display: "flex", gap: 4 }}>
-            <input className="pl-code" value={codeInput} onChange={e => setCodeInput(e.target.value.toUpperCase().slice(0, 6))} placeholder={T("รหัสห้อง", "ROOM CODE", "房间码")} />
-            <button className="songbtn go" onClick={() => joinPvpOnline(codeInput)}>{T("เข้า", "Join", "加入")}</button>
-          </div>
-        </div>
-      )}
-      {p.phase === "hosting" && <div className="pl-muted">{T("กำลังสร้างห้อง...", "Creating room...", "正在创建...")}</div>}
-      {p.phase === "joining" && <div className="pl-muted">{T("กำลังเข้าห้อง...", "Joining...", "正在加入...")}</div>}
-      {p.phase === "waiting" && p.role === "host" && (
-        <div style={{ marginTop: 8 }}>
-          <div className="pl-muted">{T("รหัสห้อง — ส่งให้เพื่อน", "Room code — share it", "房间码 — 发给好友")}</div>
-          <div className="pl-roomcode">{p.code}</div>
-          <button className="songbtn ghost" style={{ width: "100%" }} onClick={copyLink}>🔗 {T("คัดลอกลิงก์เชิญ", "Copy invite link", "复制邀请链接")}</button>
-          {p.guestName ? (
-            <div style={{ marginTop: 10 }}>
-              <div style={{ marginBottom: 6 }}>🤝 {p.guestName} {T("ต้องการดวลด้วย — เพลง:", "wants to duel — song:", "请求对决 — 曲目：")} <b>{tr(songMeta, lang)}</b></div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button className="songbtn go" style={{ flex: 1 }} onClick={() => acceptPvpOnline(true)}>✓ {T("รับ", "Accept", "接受")}</button>
-                <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => acceptPvpOnline(false)}>✕ {T("ปฏิเสธ", "Decline", "拒绝")}</button>
-              </div>
-            </div>
-          ) : <div className="pl-muted">{T("รอผู้ท้าชิง...", "Waiting for a challenger...", "等待挑战者...")}</div>}
-          {p.accepted && <button className="songbtn go" style={{ width: "100%", marginTop: 8 }} onClick={startPvpTogether}>⚔ {T("เริ่มดวล", "Start the duel", "开始对决")}</button>}
-        </div>
-      )}
-      {p.phase === "waiting" && p.role === "guest" && (
-        <div className="pl-muted">
-          {p.accepted ? T("รับแล้ว — รอหัวห้องเริ่ม...", "Accepted — waiting for host to start...", "已接受 — 等待房主开始...") : T("ส่งคำขอแล้ว รอตอบรับ...", "Request sent, waiting...", "请求已发送...")}
-        </div>
-      )}
-      {p.phase === "racing" && (() => {
-        const waitMs = Math.max(0, (p.startAt || 0) - Date.now());
-        return (
-          <div style={{ marginTop: 8, textAlign: "center" }}>
-            {waitMs > 300 ? <b style={{ fontSize: 20 }}>⚔ {T("เริ่มใน", "Starting in", "即将开始")} {Math.ceil(waitMs / 1000)}s</b> : <b style={{ fontSize: 16 }}>⚔ {T("สู้ ๆ!", "Go!", "加油！")}</b>}
-          </div>
-        );
-      })()}
-      {p.phase === "waiting-result" && <div className="pl-muted" style={{ textAlign: "center" }}>{T("ส่งผลแล้ว — รอฝ่ายตรงข้ามจบ", "Result sent — waiting for opponent", "已发送 — 等待对方")}</div>}
-    </div>
-  );
-}
-
 /* ── the playing screen, piece by piece ── */
-const PaHud = memo(function PaHud({ store, lang, pvpOnline, onStopDrill, practice = false }) {
+const PaHud = memo(function PaHud({ store, lang, onStopDrill, practice = false }) {
   const hud = useGameField(store, "songHud");
   const ghost = useGameField(store, "songGhost");
   const setlist = useGameField(store, "songSetlistPos");
@@ -190,7 +113,6 @@ const PaHud = memo(function PaHud({ store, lang, pvpOnline, onStopDrill, practic
         </span>
         <span>{lc.practiceAcc} <b className="pl-num">{hud.acc}%</b></span>
         {ghost && <span className={`ghoststat ${ghost.diff >= 0 ? "ahead" : "behind"}`}>👻 {ghost.diff >= 0 ? "▲" : "▼"}{Math.abs(ghost.diff)}</span>}
-        {pvpOnline && pvpOnline.phase === "racing" && pvpOnline.opp && <span className="pvplive">⚔ {pvpOnline.opp.score}</span>}
         {setlist && <span className="setlistpos">🎤 {setlist.idx + 1}/{setlist.total}</span>}
       </div>
       <div className="songprog"><div style={{ width: hud.progress + "%" }} /></div>
@@ -494,7 +416,7 @@ const PaSetlistBadge = memo(function PaSetlistBadge({ store, lang }) {
   return <div className="setlistpos ready">🎤 {lc.setlistSong} {setlist.idx + 1}/{setlist.total}</div>;
 });
 
-export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songMeta, lang, songPhase, songResult, songCanvasRef, songDataRef, songTempo, setSongTempo, songAutoLoop, setSongAutoLoop, songInputRef, songAnalysisBusy, songAnalysis, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, profile, exitSong, startSongPlay, previewSong, shareCard, shareLine, styleTransform, songTigaTip = null, playAlongHand, changePlayAlongHand, drillPlan, drillActive, drillCleared = [], startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp = "track", setSongAccomp, songView = "fall", setSongView, songLook = "clean", setSongLook = null, songBand = 2, setSongBand, songFx = true, setSongFx, songPractice = false, songGfx = "auto", setSongGfx, songIntro, startIntro, skipIntro, sfxMuted, onToggleSfx, onRemind = null }) {
+export function SongPlayOverlay({ gameStore, songMeta, lang, songPhase, songResult, songCanvasRef, songDataRef, songTempo, setSongTempo, songAutoLoop, setSongAutoLoop, songInputRef, songAnalysisBusy, songAnalysis, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, profile, exitSong, startSongPlay, previewSong, styleTransform, songTigaTip = null, playAlongHand, changePlayAlongHand, drillPlan, drillActive, drillCleared = [], startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp = "track", setSongAccomp, songView = "fall", setSongView, songLook = "clean", setSongLook = null, songBand = 2, setSongBand, songFx = true, setSongFx, songPractice = false, songGfx = "auto", setSongGfx, songIntro, startIntro, skipIntro, sfxMuted, onToggleSfx, onRemind = null }) {
   const lc = L[lang];
   const T = T3(lang);
   const store = gameStore;
@@ -504,11 +426,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   const night = songLook === "night";
   const tone = night ? "night" : dark ? "dark" : "light";
   const staffPal = useMemo(() => (night ? null : staffPalette(dark)), [night, dark]);
-  /* the ready screen's "More options" (loop, the bars' labels, the online duel): closed by default and never saved anywhere. Two things open it by themselves, so that nothing that is ON
-     is ever out of sight: Loop left on from an earlier song of this visit, and a duel room (opened from here, or by an invitation link) whenever its state changes. */
   const [readyMore, setReadyMore] = useState(() => !!songAutoLoop);
-  const pvpSeen = pvpOnline ? [pvpOnline.phase || "open", pvpOnline.guestName || "", pvpOnline.accepted ? 1 : 0, pvpOnline.err || ""].join("|") : "";   // a challenger asking, an answer, an error: each is news the host must see
-  useEffect(() => { if (pvpSeen) setReadyMore(true); }, [pvpSeen]);
   /* the newest run functions, for the "do this next" button: it changes a setting (speed, hand) and starts the run a moment
      later, when the hook has seen the new setting, so it must call the functions of THAT render, not of the one that drew the button */
   const actsRef = useRef<any>(null);
@@ -540,7 +458,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
   }, [orientSkipped]);
   useEffect(() => { if (songPhase === "done") setMoreOpen(false); }, [songPhase, songResult]);
   const showOrientPrompt = isPortrait && !orientSkipped && songPhase === "playing" && !songMeta.intro && typeof window !== "undefined" && window.innerWidth < 600;
-  const racing = !!(pvpOnline && pvpOnline.phase === "racing");
   const intro = !!songMeta.intro;
 
   // what this player has earned on this song (current scoring rules)
@@ -641,7 +558,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
         <div className="pl-hdr-btns">
           <ViewMode lang={lang} mode={songView} setMode={setSongView} variant="hdr" />
           <AccompMode lang={lang} mode={songAccomp} setMode={setSongAccomp} bandOn={songBand > 0} variant="hdr" />
-          {songPhase === "playing" && !racing && pauseSong && (
+          {songPhase === "playing" && pauseSong && (
             <button className="pl-pausebtn" onClick={pauseSong} aria-label={T("หยุดชั่วคราว", "Pause", "暂停")}>⏸</button>
           )}
           <button className="cbtn" onClick={exitSong} aria-label={lc.close}>{songPhase === "playing" ? "✕" : lc.close}</button>
@@ -650,7 +567,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
 
       {songPhase === "playing" && (
         <>
-          <PaHud store={store} lang={lang} pvpOnline={pvpOnline} onStopDrill={endDrill} practice={songPractice} />
+          <PaHud store={store} lang={lang} onStopDrill={endDrill} practice={songPractice} />
           <PaStaff store={store} songMeta={songMeta} handMode={playAlongHand} sheet={sheetView} pal={staffPal} />
         </>
       )}
@@ -698,7 +615,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                   <div className="pl-startbar">
                     <button className="songbtn go pl-start" onClick={() => startSongPlay()}>▶ {lc.songStart}</button>
                     <div className="pl-startrow">
-                      {!racing && !store.localOnly && (
+                      {!store.localOnly && (
                         <button className="pl-link pl-practice-btn" onClick={() => startSongPlay(false, { practice: true })}>
                           🐢 {T("ฝึกก่อน (เพลงรอเรา)", "Practise first (song waits)", "先练习（歌曲等你）")}
                         </button>
@@ -709,7 +626,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                   {/* This run's settings. The choices a player makes for a run are always open: speed, hands and
                       kind mode here, the view and backing track / metronome in the header (behind a "Settings" link
                       most players never learned that they can be changed: owner, 2026-09-30). What is rarely touched
-                      (loop, the bars' labels, the online duel) sits behind ONE "More options" button, closed by
+                      (loop, the bars' labels) sits behind ONE "More options" button, closed by
                       default (owner, 2026-12-10, which reverses "no fold link on this screen" for those three). */}
                   <div className="pl-settings" role="group" aria-label={T("ตั้งค่ารอบนี้", "Settings for this run", "本轮设置")}>
                     <div className="pl-set-line">
@@ -760,7 +677,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                           ))}
                         </div>
                       )}
-                      <OnlinePvpPanel pvpOnline={pvpOnline} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} songMeta={songMeta} lang={lang} codeInput={codeInput} setCodeInput={setCodeInput} />
                     </div>
                   </div>
                 </>
@@ -948,7 +864,7 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
             </button>
           )}
           <button className="pl-link pl-more-btn" onClick={() => setMoreOpen(o => !o)} aria-expanded={moreOpen}>
-            {T("รายละเอียด แชร์ และท้าเพื่อน", "Details, share and challenge", "详情、分享与挑战")} {moreOpen ? "▴" : "▾"}
+            {T("รายละเอียด", "Details", "详情")}
           </button>
           {moreOpen && (
             <div className="pl-more">
@@ -1005,26 +921,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
                   💡 {T("ความรู้ที่เก็บได้", "Knowledge collected", "收集到的知识")}{kShelfCount > 0 ? " · " + kShelfCount : ""}
                 </button>
               )}
-              <div className="songready-btns" style={{ marginTop: 10 }}>
-                <button className="songbtn ghost" onClick={() => { logSongShare(String(songMeta && songMeta.id || "song")); shareCard({ title: tr(songMeta, lang), big: songResult.acc + "%", sub: starRow(songResult.stars), lines: [`${lc.songScore}: ${songResult.score}`, `${lc.songCombo} ${songResult.maxCombo}×`] }); }}>📤 {lc.shareBtn}</button>
-                <button className="songbtn ghost pl-line" onClick={() => shareLine(`🎹 ${tr(songMeta, lang)} — ${"★".repeat(songResult.stars)} ${songResult.acc}% 🎵 TIGA ALPHA ${buildShareUrl({ medium: "line", campaign: "song" })}`)}>LINE</button>
-                <button className="songbtn ghost" data-share-friend onClick={() => { const url = buildShareUrl({ medium: "native", campaign: "song" }); const text = `🎹 ${tr(songMeta, lang)} — ${"★".repeat(songResult.stars)} ${songResult.acc}% 🎵 TIGA ALPHA`; logSongShare(String(songMeta && songMeta.id || "song")); trackEvent("share", { method: (navigator as any).share ? "native" : "copy", content_type: "song" }); if ((navigator as any).share) { (navigator as any).share({ title: "TIGA ALPHA", text, url }).catch(() => {}); } else { try { navigator.clipboard.writeText(text + " " + url); } catch (e) {} } }}>🔗 {T("แชร์ให้เพื่อน", xl(lang, "Share with a friend"), "分享给朋友")}</button>
-              </div>
-              {/* C1: Friend Challenge — share a challenge link */}
-              <button className="songbtn ghost" style={{ width: "100%", marginTop: 6, fontSize: 12 }}
-                onClick={() => {
-                  const name = encodeURIComponent((profile && (profile.full_name || profile.email)) || "Friend");
-                  const link = `${window.location.origin}${window.location.pathname}?challenge=${songMeta.id}:${songResult.acc}:${name}`;
-                  const txt = lang === "th"
-                    ? `🏆 ฉันทำได้ ${songResult.acc}% ใน "${tr(songMeta, lang)}" บน TIGA ALPHA — แกสู้ได้ไหม? ${link}`
-                    : lang === "zh"
-                    ? `🏆 我在TIGA ALPHA弹 "${tr(songMeta, lang)}" 得了 ${songResult.acc}%，你能超过我吗？${link}`
-                    : xl(lang, `🏆 I scored ${songResult.acc}% on "${tr(songMeta, lang)}" in TIGA ALPHA — can you beat me? ${link}`);
-                  try { navigator.clipboard.writeText(txt); } catch (_) {}
-                  shareLine(txt);
-                }}>
-                🏆 {T("ท้าเพื่อน!", "Challenge a Friend!", "挑战朋友!")}
-              </button>
               {/* D2: Style Transformer — shown after getting ≥1 star */}
               {songResult.stars >= 1 && (
                 <div style={{ marginTop: 10 }}>
@@ -1045,24 +941,6 @@ export function SongPlayOverlay({ gameStore, pvpOnline, openPvpOnline, closePvpO
               )}
             </div>
           )}
-          {pvpOnline && (pvpOnline.phase === "done" || pvpOnline.phase === "waiting-result") && (() => {
-            const mine = pvpOnline.myResult, theirs = pvpOnline.oppResult;
-            const winner = mine && theirs ? (mine.score > theirs.score ? "me" : theirs.score > mine.score ? "them" : "tie") : null;
-            return (
-              <div className="pl-pvp" style={{ marginTop: 10 }}>
-                <div style={{ fontWeight: 800, marginBottom: 4 }}>
-                  ⚔ {T("ดวลเพลงออนไลน์", "Online Duel", "在线对决")}
-                  {winner === "me" && <span style={{ color: "#5cf2c8" }}> — {T("คุณชนะ!", "You win!", "你赢了！")}</span>}
-                  {winner === "them" && <span style={{ color: "#ff6b8a" }}> — {T("แพ้แล้ว ลองใหม่!", "Defeated — rematch!", "惜败 — 再来！")}</span>}
-                  {winner === "tie" && <span> — {T("เสมอ!", "Tie!", "平局！")}</span>}
-                  {!winner && <span> — {T("รอผลฝ่ายตรงข้าม...", "Waiting for opponent...", "等待对方...")}</span>}
-                </div>
-                <div className="pl-muted">
-                  {T("ฉัน", "Me", "我")}: {mine ? mine.score : "–"} · {T("ฝ่ายตรงข้าม", "Opponent", "对手")}: {theirs ? theirs.score : (pvpOnline.opp ? pvpOnline.opp.score : "–")}
-                </div>
-              </div>
-            );
-          })()}
           <button className="pl-link pl-back" onClick={exitSong}>↩ {lc.songBackList}</button>
         </div>
       )}

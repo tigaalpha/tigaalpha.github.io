@@ -15,7 +15,6 @@ import { accMult } from "./game-power";
 import { jevTask, jevScore, jevChoice, jevNoul } from "./jev";
 import { recordMemory, readMemory } from "./ai-chat-context";
 import { streamChatCompletion, fetchChatCompletion } from "./ai-backend";
-import { hostOnlineDuel, joinOnlineDuel, leaveOnlineRoom, sendAccept, sendStart, sendScore, sendResult, sendRematch } from "./pvp-online";
 import { analyzeSongRun, buildSongFallback } from "./song-analysis";
 import { buildDrillPlan, nextDrillTempo, slowerDrillTempo, climbDrillTempo, firstDrillTempo, bossRewardCoins, knowledgeDropFor, smartBackingPlan } from "./mistake-drill";
 import { queuedUntilTiga, tigaNow } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5) — hub reads guard on tigaNow() and keep their existing fallbacks
@@ -531,15 +530,6 @@ function laneGlowSprite(hue) {
 export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell, profile = null, level = 1, plan = "", studioOwner = isGuest ? "guest" : profile?.id }) {
   useEffect(() => {
     const p = new URLSearchParams(window.location.search);
-    // ?pvp=CODE — an online-duel invite: prefill the room code and open the PvP panel
-    // so joining is one tap away on the song's ready screen (plan #10).
-    const rawPvp = p.get("pvp");
-    if (rawPvp) {
-      const url2 = new URL(window.location.href); url2.searchParams.delete("pvp");
-      window.history.replaceState({}, "", url2.pathname + (url2.search || ""));
-      const pvpCode = String(rawPvp).trim().toUpperCase();
-      if (/^[A-Z0-9]{6}$/.test(pvpCode)) { setCodeInput(pvpCode); openPvpOnline(); }
-    }
     const raw = p.get("challenge");
     if (!raw) return;
     const url = new URL(window.location.href);
@@ -829,89 +819,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   const startSetlistRef = useRef((songs) => {});   // always the latest startSetlist — the test hook below calls it
   const songFinishRef = useRef(() => {});
 
-  /* ════ ONLINE PvP (plan #10) — realtime duel rooms ════
-     Supabase Realtime broadcast channels (pvp-online.ts): host creates a
-     6-char room, guest joins by code, both play the same song, host fires a
-     synchronized start (startAt = wall clock + ~4s), live scores stream both
-     ways, final results decide the winner. Trust model deliberately matches
-     the existing ?challenge= links (self-reported) — friendly duel, not a
-     ranked ladder. */
-  const [pvpOnline, setPvpOnline] = useState(null); // null | {phase:"idle"|"hosting"|"joining"|"waiting"|"racing"|"waiting-result"|"done", code, role, guestName, hostName, songId, startAt, opp, oppResult, myResult, err, accepted, peerSeen}
-  const [codeInput, setCodeInput] = useState("");
-  const pvpScoreTickRef = useRef(null);
-  const pvpRacingRef = useRef(false);   // a live duel is running: no pause (the other player keeps going)
-  const clearPvpScoreTick = () => { clearInterval(pvpScoreTickRef.current); pvpScoreTickRef.current = null; };
-  useEffect(() => () => { clearPvpScoreTick(); leaveOnlineRoom(); }, []);
-  function openPvpOnline() {
-    if (pvpOnline && (pvpOnline.phase === "hosting" || pvpOnline.phase === "waiting")) return;
-    setPvpOnline({ phase: "idle", code: null, role: null, guestName: null, hostName: null, songId: null, startAt: null, opp: null, oppResult: null, myResult: null, err: null, accepted: false, peerSeen: false });
-  }
-  function closePvpOnline() { clearPvpScoreTick(); leaveOnlineRoom(); pvpRacingRef.current = false; setPvpOnline(null); }
-  async function hostPvpOnline() {
-    if (requireLogin && requireLogin("account")) return;   // an online duel needs an account: a guest whose free preview ran out mid-race would be left stranded on the ready screen while the opponent's clock runs
-    const name = (profile && (profile.full_name || profile.email)) || "Host";
-    setPvpOnline({ phase: "hosting", code: null, role: "host", guestName: null, hostName: name, songId: songMeta ? songMeta.id : null, startAt: null, opp: null, oppResult: null, myResult: null, err: null, accepted: false, peerSeen: false });
-    try {
-      await hostOnlineDuel(name, {
-        onReady: ({ code }) => setPvpOnline(p => p && { ...p, phase: "waiting", code }),
-        onPresence: ({ count }) => setPvpOnline(p => p && p.phase === "waiting" ? { ...p, peerSeen: count > 1 } : p),
-        onJoinRequest: ({ name: gn }) => setPvpOnline(p => p && { ...p, guestName: gn || "Challenger" }),
-        onLeave: () => setPvpOnline(p => p && ["idle", "hosting", "joining", "waiting"].includes(p.phase) ? { ...p, guestName: null, peerSeen: false } : p),
-      });
-    } catch (e) { setPvpOnline(p => p && { ...p, err: String(e && e.message || e) }); }
-  }
-  async function joinPvpOnline(code) {
-    if (requireLogin && requireLogin("account")) return;   // same rule as hosting (see hostPvpOnline)
-    const name = (profile && (profile.full_name || profile.email)) || "Challenger";
-    setPvpOnline({ phase: "joining", code, role: "guest", guestName: name, hostName: null, songId: null, startAt: null, opp: null, oppResult: null, myResult: null, err: null, accepted: false, peerSeen: false });
-    try {
-      await joinOnlineDuel(code, name, {
-        onReady: () => setPvpOnline(p => p && { ...p, phase: "waiting" }),
-        onAccept: ({ ok, name: hn }) => setPvpOnline(p => p && (ok ? { ...p, hostName: hn || "Host", accepted: true } : { ...p, err: "declined" })),
-        onStart: ({ songId, startAt }) => beginPvpRace({ songId, startAt }),
-        onScore: (o) => setPvpOnline(p => p && { ...p, opp: o }),
-        onResult: (r) => setPvpOnline(p => p && { ...p, oppResult: r }),
-        onRematch: () => setPvpOnline(p => p && { ...p, phase: "waiting", opp: null, oppResult: null, myResult: null, startAt: null }),
-        onLeave: () => setPvpOnline(p => p && (p.phase === "racing" || p.phase === "waiting-result") ? { ...p, err: "opponent-left" } : p),
-      });
-    } catch (e) { setPvpOnline(p => p && { ...p, err: String(e && e.message || e) }); }
-  }
-  function acceptPvpOnline(ok) {
-    if (ok) { setPvpOnline(p => p && ({ ...p, phase: "waiting", accepted: true })); sendAccept(true, (profile && (profile.full_name || profile.email)) || "Host"); }
-    else { sendAccept(false); closePvpOnline(); }
-  }
-  function startPvpTogether() {
-    const p = pvpOnline;
-    if (!p || !songMeta) return;
-    const startAt = Date.now() + 4000;
-    sendStart(songMeta.id, startAt);
-    beginPvpRace({ songId: songMeta.id, startAt });
-  }
-  function beginPvpRace({ songId, startAt }) {
-    clearPvpScoreTick();
-    // the host's chosen song becomes THIS client's song too (both clients
-    // already have every built-in song locally — nothing to download)
-    const target = (SONGS.find(x => x.id === songId)) || songMeta;
-    if (!target) { setPvpOnline(p => p && { ...p, err: "song-not-found" }); return; }
-    setPvpOnline(p => p && ({ ...p, phase: "racing", songId, startAt, opp: null, oppResult: null, myResult: null }));
-    chooseSong(target, { noIntro: true });
-    pvpRacingRef.current = true;
-    const wait = Math.max(0, startAt - Date.now());
-    setTimeout(() => startSongPlay(), wait);
-    pvpScoreTickRef.current = setInterval(() => {
-      const done = songHitsRef.current + songMissRef.current;
-      sendScore(songScoreRef.current, songComboRef.current, done > 0 ? Math.round(songHitsRef.current / done * 100) : 100);
-    }, 1000);
-  }
-  function reportPvpResult(res) {
-    pvpRacingRef.current = false;
-    if (!pvpOnline || pvpOnline.phase === "done") return;
-    setPvpOnline(p => p && ({ ...p, phase: "waiting-result", myResult: { score: res.score, acc: res.acc, stars: res.stars } }));
-    sendResult(res.score, res.acc, res.stars);
-    clearPvpScoreTick();
-  }
-  function rematchPvpOnline() { sendRematch(); setPvpOnline(p => p && ({ ...p, phase: "waiting", opp: null, oppResult: null, myResult: null, startAt: null })); }
-
   // ════ PLAY-ALONG (falling-notes) controls ════
   const songTempoStateRef = useRef(1);   // the tempo buttons' value, for timers and chained runs
   songTempoStateRef.current = songTempo;
@@ -951,7 +858,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     return { beatsPerBar, pickup: pickupBeatsOf(meta.seq || [], beatsPerBar), bpm: meta.bpm };
   }
   function canSave(meta) {
-    return !!(meta?.id && !meta.intro && !quietRun(meta) && !songSetlistRef.current && !pvpRacingRef.current &&
+    return !!(meta?.id && !meta.intro && !quietRun(meta) && !songSetlistRef.current &&
       performer.current && performer.current === ownerNow.current);
   }
   // Save only after an actual hit. HUD writes once per two-bar phrase,
@@ -1066,7 +973,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   function logPa(item, ms = null) { try { logUsage("pa", item, ms); } catch (e) {} }
   function runCtx(meta) {
     if (practiceRef.current) return "practice";
-    if (pvpRacingRef.current) return "duel";
     if (songSetlistRef.current) return "concert";
     const d = readDailyState();
     return d.id && meta && d.id === meta.id ? "daily" : "free";
@@ -1545,14 +1451,14 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
   /* ── Pause ──
      The song clock is the audio clock, so pausing is: remember where the
      song was, stop drawing and grading, and on resume re-anchor the clock
-     there after a 3-2-1. Switching away from the app pauses too. A live
-     online duel never pauses — the other player keeps going. */
+     there after a 3-2-1. Switching away from the app pauses too.
+     */
   /* 2026-12-10 review · "nothing is fetched while a song is running": the sampler asks this before it starts on an instrument
      (band-samples.ts). A run that is paused, finished or left is not "running", so the pause menu and the result screen are when a set
      that was asked for mid-song (the backing track chosen while playing) comes in. Refs only: read when asked. */
   setSampleBusyProbe(() => !!songRunRef.current && !pausedRef.current && !songFinishedRef.current);
   function songNow() { return (getAC().currentTime - songStartClockRef.current) * (songTempoRef.current || 1); }
-  function canPause() { return songRunRef.current && !songFinishedRef.current && !pausedRef.current && !pvpRacingRef.current; }
+  function canPause() { return songRunRef.current && !songFinishedRef.current && !pausedRef.current; }
   function pauseSong() {
     if (!canPause()) return;
     pausedRef.current = { at: songNow() };
@@ -2911,7 +2817,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     const meta = songMetaRef.current;
     if (meta && meta.intro) { finishIntro(); return; }
     if (performer.current !== ownerNow.current) { exitSong(); return; }
-    if (familyRef.current || soloExercise(meta) || (!practiceRef.current && !songSetlistRef.current && !pvpRacingRef.current && micUnclear())) {
+    if (familyRef.current || soloExercise(meta) || (!practiceRef.current && !songSetlistRef.current && micUnclear())) {
       const res = bareResult();
       const retryMic = micUnclear();
       if (familyRef.current && !retryMic) {
@@ -3069,7 +2975,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
         if (played) { try { localStorage.setItem(lastKey, JSON.stringify(compactReport(report, Date.now()))); } catch (e) {} }
       }
     } catch (e) { report = null; prevReport = null; try { logPa(`report-error:${String((e && (e as any).message) || e).slice(0, 60)}`); } catch (e2) {} }
-    const spot = played && report && !songSetlistRef.current && !pvpRacingRef.current ? selectSpot(report, songNotesRef.current) : null;
+    const spot = played && report && !songSetlistRef.current ? selectSpot(report, songNotesRef.current) : null;
     const comparison = played && retest.current && report && noGuide.current
       ? compareSpot(retest.current.spot, songNotesRef.current, report, report.tempo, retest.current.tempo) : null;
     if (played && report && canSave(meta)) {
@@ -3093,7 +2999,6 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // combined numbers, for a dedicated recap treatment on the result screen
       setlist: setlistDone ? songSetlistLogRef.current.slice() : null,
     });
-    reportPvpResult({ score, acc, stars }); // online PvP: my final result → the room (decides the winner on both sides)
     // TIGA hub: real-data coach line for this run (what engine answered shows
     // in the badge). Real MIDI velocity/timing evidence rides along; — never invents.
     try {
@@ -3296,7 +3201,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       songDataRef.current = expandSong(songMeta, h);
     }
   }
-  return { gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput,
+  return { gameStore,
     songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis,
     stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef,
     detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef,
