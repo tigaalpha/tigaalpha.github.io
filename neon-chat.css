@@ -1,0 +1,76 @@
+/* Scoped to the full-screen tutor. */
+#root .tg .mov.neon-chat {
+  --text:#f7fbff; --text2:#e5eeff; --muted:#a6bddb; --card:#0c1731; --card2:#12203b; --card3:#101d38;
+  --ice:#55f3ff; --pink:#ff409e; --edge:max(12px, calc(50vw - 490px));
+  color:var(--text);
+  background:linear-gradient(175deg,#020a1bec,#08132cc9 45%,#08091df7 82%),url('./assets/neon-stage.webp') center/cover #050919;
+  padding-inline:env(safe-area-inset-left) env(safe-area-inset-right);
+}
+#root .tg .neon-chat .mhdr {
+  padding:calc(8px + env(safe-area-inset-top)) var(--edge) 8px;
+  background:#050c1df5; border-bottom:1px solid #25ccec77; gap:4px; flex:none;
+}
+#root .neon-chat .mhdr-l { flex:1; gap:6px }
+#root .neon-chat .mlbl {
+  display:flex; align-items:center; gap:5px; color:white; white-space:nowrap;
+  font:italic 950 clamp(15px,4vw,24px)/1 system-ui; letter-spacing:-.5px;
+}
+#root .neon-chat .mlbl b { color:var(--ice); font-weight:inherit }
+#root .neon-chat .mlbl img { width:clamp(32px,9vw,46px); margin-right:3px }
+#root .neon-chat :is(.vmback,.chhbtn) {
+  background:#101c33; border:1px solid #355074; color:#dcfaff; border-radius:12px;
+  width:40px; height:40px; font-size:22px; display:grid; place-items:center; padding:0;
+}
+#root .neon-chat .chhbtn.on { color:var(--ice); border-color:currentColor }
+#root .neon-chat .chhbtn-n {background:#cf0768;color:white}
+#root .tg .neon-chat .mmsgs {
+  min-height:0; padding:16px var(--edge); gap:14px; background:transparent; scrollbar-color:#19527c transparent;
+}
+#root .neon-chat .mmsgs > * { flex-shrink:0 }
+#root .neon-chat .neon-lesson {
+  display:flex; align-items:center; justify-content:space-between;
+  border:1px solid transparent; border-radius:18px 4px; padding:12px 5%; text-align:left;
+  background:linear-gradient(120deg,#091b34fa,#160e2ff5) padding-box,linear-gradient(115deg,#ff288e,#663ad9,var(--ice)) border-box;
+  color:var(--ice); cursor:pointer; box-shadow:0 4px 22px #00ccff19;
+}
+.neon-lesson small {font:700 11px system-ui;letter-spacing:2px;color:#ff69b9}
+.neon-lesson strong {display:block;font:italic 900 clamp(18px,5vw,32px) system-ui;margin:5px 0}
+.neon-lesson em {font:700 14px system-ui;color:white}
+#root .neon-chat .neon-lesson svg {width:44%;height:clamp(80px,13dvh,135px);background:transparent;filter:drop-shadow(0 0 5px #00eaff66)}
+#root .neon-chat .msg.a {position:relative;padding-left:42px;max-width:96%}
+.neon-chat .msg.a::before {content:"";position:absolute;left:0;top:0;width:34px;height:38px;background:url('./titanium-red.webp') center/contain no-repeat}
+#root .tg .neon-chat .msg .bbl {
+  min-width:0; background:#081932f7; border:1px solid #278cbb; color:#f2faff;
+  border-radius:3px 16px 16px; font-size:16px; line-height:1.55; overflow-wrap:anywhere;
+}
+#root .tg .neon-chat .msg.u .bbl {background:#42143bf7;border-color:#f6379c;border-radius:16px 3px 16px 16px}
+#root .tg .neon-chat :is(.atag,.mstarters-hint,.mrec-go,.actbtn,.playbtn,.retrybtn) {color:var(--ice)}
+#root .tg .neon-chat :is(.starterchip,.mrec,.chquest,.chatprog,.actbtn,.playbtn,.retrybtn) {
+  background:#101e39; color:#d7eaff; border:1px solid #304e78; border-radius:12px;
+}
+#root .tg .neon-chat :is(.starterchip,.mrec):hover {border-color:var(--ice)}
+#root .tg .neon-chat :is(.chquest,.chatprog) {margin:0;padding:6px 10px;font-size:12px}
+#root .neon-chat .neon-keys {margin:0 var(--edge); padding:4px; border:1px solid #03dcff; border-radius:12px;box-shadow:0 0 16px #00deff40;background:#040a19}
+#root .tg .neon-chat .gpwrap {background:none;padding:0;border:none}
+#root .neon-chat .gprow {height:clamp(66px,14dvh,155px)}
+#root .tg .neon-chat .gpw {background:linear-gradient(#c0d5ee,#fff 75%,#c6daf6);border:1px solid #16223b}
+#root .tg .neon-chat .gpw span {color:#102240}
+#root .tg .neon-chat :is(.gpw,.gpb).lit {background:linear-gradient(#037ecb,#39f5ff);box-shadow:0 0 12px #05eeff}
+#root .tg .neon-chat :is(.gpw,.gpb).pressed {background:#ff58b5}
+#root .tg .neon-chat .miw {background:none;padding:10px var(--edge) calc(10px + env(safe-area-inset-bottom));border:none}
+#root .tg .neon-chat .ir {border:1px solid transparent;border-radius:16px;padding:5px;background:linear-gradient(#091328,#091328) padding-box,linear-gradient(110deg,var(--ice),var(--pink)) border-box}
+#root .tg .neon-chat .tin {background:transparent;border:none;color:white;box-shadow:none;font-size:16px;min-width:0;min-height:44px;padding:10px}
+#root .tg .neon-chat .tin::placeholder,#root .neon-chat .qnote {color:var(--muted)}
+#root .tg .neon-chat .snd {background:linear-gradient(130deg,#ff369f,#cf0060);color:white;border-radius:12px;opacity:1}
+#root .neon-chat .snd:disabled {filter:saturate(.65)}
+@media(max-height:500px){
+  #root .tg .neon-chat :is(.mhdr,.miw,.mmsgs){padding-block:4px}
+  #root .neon-chat .neon-lesson {padding-block:4px}
+}
+@media(max-width:360px){
+  #root .neon-chat .msg.a {padding-left:0}
+  #root .neon-chat .mlbl img,.neon-chat .msg.a::before {display:none}
+}
+#root .neon-chat .neon-lesson :is(ellipse,circle) {fill:var(--ice)}
+#root .neon-chat .mact {display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+#root .neon-chat .mact :is(.nlbl,.morebtn) {color:#b9d9ff}

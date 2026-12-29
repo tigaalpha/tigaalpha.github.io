@@ -1,3 +1,4 @@
+import { History } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { L } from "./i18n";
@@ -336,7 +337,7 @@ export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, on
   return (
     <div className={`msg ${m.role === "user" ? "u" : "a"}`}>
       <div className="bbl">
-        {m.role === "ai" && <div className="atag">◈ TIGA Voice Coach</div>}
+        {m.role === "ai" && <div className="atag">◈ TIGA Chat</div>}
         {m.img && <img src={m.img} alt="" className="adminimg" />}
         {waiting
           ? <div className="typing" role="status" aria-live="polite"
@@ -409,7 +410,7 @@ export const Typing = memo(function Typing({ slow, lang }) {
   return (
     <div className="msg a">
       <div className="bbl">
-        <div className="atag">◈ TIGA Voice Coach</div>
+        <div className="atag">◈ TIGA Chat</div>
         <div className="typing"><div className="tdd"/><div className="tdd"/><div className="tdd"/></div>
         {slow && <div className="slowhint">{slowText}</div>}
       </div>
@@ -459,7 +460,7 @@ export function ChatHistoryButtons({ lang, onHistory, onNew, count = 0 }) {
   return (
     <span className="chhbtns">
       <button type="button" className="chhbtn" onClick={onHistory} aria-label={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")} title={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")}>
-        <span aria-hidden="true">🗂</span>{count > 0 && <i className="chhbtn-n">{count > 99 ? "99+" : count}</i>}
+        <History size={21} />{count > 0 && <i className="chhbtn-n">{count > 99 ? "99+" : count}</i>}
       </button>
       <button type="button" className="chhbtn" onClick={onNew} aria-label={HT(lang, "แชตใหม่", "New chat", "新对话")} title={HT(lang, "แชตใหม่", "New chat", "新对话")}><span aria-hidden="true">＋</span></button>
     </span>

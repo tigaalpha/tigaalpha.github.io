@@ -124,8 +124,7 @@ async function newLearner({ lang = "th", plan = "premium", guest = false, usage 
   return { ctx, page, state, errors };
 }
 async function openChat(page) {
-  await page.locator(".draweritem").filter({hasText:"TIGA Voice Coach"}).first().evaluate(b=>b.click());
-  await page.locator('.vc-actions button').first().click({timeout:6000});
+  await page.locator(".draweritem").filter({hasText:"TIGA Chat"}).first().evaluate(b=>b.click());
   await page.waitForSelector(".mov.open", { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(500);
 }
@@ -262,7 +261,7 @@ if (want("starters")) {
   check("starters-personal-first", m.length === 4 && m[0].includes("🧠") && /C major scale/.test(m[0]) && m[1].includes("🧠") && /Twinkle Twinkle/.test(m[1]), JSON.stringify(m));
   await M.page.screenshot({ path: "/tmp/claude-0/shots/chat-starters-personal.png" });
   // the same personal chips on the Sensei page's own chat bar: they used to render blank
-  await M.page.click(".mov .mhdr .cbtn"); await M.page.waitForTimeout(500);
+  await M.page.click(".mov .mhdr .vmback"); await M.page.waitForTimeout(500);
   const inline = await M.page.evaluate(() => [...document.querySelectorAll(".chatstarters .starterchip")].map(c => c.innerText.trim()));
   check("starters-inline-not-blank", inline.length >= 2 && inline.slice(0, 2).every(t => t.replace("🧠", "").trim().length > 3) && /C major scale/.test(inline[0]) && /Twinkle Twinkle/.test(inline[1]), JSON.stringify(inline));
   const before = M.state.chat.length;
@@ -393,7 +392,7 @@ if (want("regress")) {
   // 2. a curated chapter chip on the Sensei page: local content, no request
   const K = await newLearner({ lang: "en", plan: "premium", jev: "off" });
   await openChat(K.page);
-  await K.page.click(".mov .mhdr .cbtn"); await K.page.waitForTimeout(500);
+  await K.page.click(".mov .mhdr .vmback"); await K.page.waitForTimeout(500);
   const chips = await K.page.$$eval(".chatstarters .starterchip", cs => cs.map(c => c.innerText.trim()));
   await K.page.click(".chatstarters .starterchip"); await K.page.waitForTimeout(700);
   const users = await K.page.$$eval(".msgs .msg.u .bbl", els => els.map(e => e.innerText.trim()));
