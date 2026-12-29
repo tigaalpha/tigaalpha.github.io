@@ -581,7 +581,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     rec.onerror = (ev) => {
       if (stale()) return;
       const err = ev && ev.error;
-      if (err === "not-allowed" || err === "service-not-allowed") { setVmErr(L[langRef.current].vmMicDenied); vmSetState("error"); return; }
+      if (err === "not-allowed" || err === "service-not-allowed") { vmStop(); setVmErr(L[langRef.current].vmMicDenied); vmSetState("error"); return; }
       if (err === "network" && vmStateRef.current === "listening") setVmCaption(L[langRef.current].vmNetRetry); // weak signal — onend re-arms
       // the note-detection mic can hold the device mic — free it so STT can capture
       if (err === "audio-capture") { try { stopPracticeListeners(); } catch (e) {} }
@@ -624,7 +624,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
   // speaking almost immediately instead of waiting for the whole reply.
   async function vmFetchAI(message, history, onSentence) {
     const TERM = ".!?…\n。！？।؟";   // । is the Hindi full stop and ؟ the Arabic question mark: without them a Hindi reply (statements end in ।) was spoken only after the whole stream had arrived, as one chunk
-    const body = { message, conversationHistory: history, system: L[langRef.current].vmSys + FINGERING_REF + THEORY_REF + (tigaNow() ? tigaNow().getKBContext(message) : "") + (tigaNow() ? (tigaNow().getStudentContextBlock() || "") : "") + vmStudentContext() + memoryContext(langRef.current) + homeworkContext(langRef.current) + curriculumContext(langRef.current) + songRecommendationHint(langRef.current), feature: "voice" };   // plan 2.4: the voice teacher knows this learner's practice history too (honest-empty until the lazy model lands)
+    const body = { message, conversationHistory: history, system: L[langRef.current].vmSys + "\nWhen explaining a piano key or chord, put [highlight: C4 E4 G4] with the actual pitches immediately BEFORE the short spoken explanation. Never reveal answers in ear tests.\n" + FINGERING_REF + THEORY_REF + (tigaNow() ? tigaNow().getKBContext(message) : "") + (tigaNow() ? (tigaNow().getStudentContextBlock() || "") : "") + vmStudentContext() + memoryContext(langRef.current) + homeworkContext(langRef.current) + curriculumContext(langRef.current) + songRecommendationHint(langRef.current), feature: "voice" };   // plan 2.4: the voice teacher knows this learner's practice history too (honest-empty until the lazy model lands)
     let lastErr;
     // Try up to twice. On a weak signal a stall watchdog aborts a frozen stream;
     // if nothing was spoken yet we retry, and if a partial reply was already
@@ -935,17 +935,19 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
   // natural); fall back to the device voice if the cloud clip failed/empty.
   async function vmSpeakSeg(s) {
     if (!vmActiveRef.current || !s.text) return;
+    const speakingTurn = vmTurnRef.current;
+    setVmCaption(s.text);
     if (s.clips !== undefined) {
       let clips = null;
       try { clips = await s.clips; } catch (e) { clips = null; }
-      if (!vmActiveRef.current) return;
+      if (!vmActiveRef.current || vmTurnRef.current !== speakingTurn || vmInterruptRef.current) return;
       if (clips && clips.length) {
         const rateMul = 1 + ((vmSpeedRef.current || 1) - 1) * 0.5;
         vmMarkSpoken(s.text); // the echo filter must know every line we say aloud
         let done = false;
         const guard = setTimeout(() => { if (!done) { done = true; try { stopCloudTTS(); } catch (e) {} } },
           Math.min(28000, 4000 + s.text.length * 140));
-        await playCloudClips(clips, rateMul, () => !vmActiveRef.current);
+        await playCloudClips(clips, rateMul, () => !vmActiveRef.current || vmTurnRef.current !== speakingTurn || vmInterruptRef.current);
         done = true; clearTimeout(guard);
         vmSpokeAtRef.current = Date.now(); // the echo freshness window starts when the audio ENDS
         await vmBreath(s.text);            // …then a human beat before the next sentence
@@ -1044,6 +1046,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     if (sec >= 20) logActivity("voice", "session", vmTallyOkRef.current, vmTallyMissRef.current, sec);
   }
   function vmStop() { // pause the session but keep the overlay open
+    vmTurnRef.current++; stopPracticeListeners(); clearTimeout(vmLitT.current); setVmLit([]); stopAllPianoNotes();
     vmLogSegment();
     vmActiveRef.current = false;
     vmListenSeqRef.current++;   // invalidate any in-flight recognizer callbacks
@@ -1055,6 +1058,18 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     touchSessionMemory();   // remember when this session ended (for return-gap greetings)
     vmSetState("idle");
   }
+  async function replayCoach() {
+    if (!vmActiveRef.current || vmStateRef.current !== "listening") return;
+    const last = [...vmMsgsRef.current].reverse().find(m => m.role !== "user");
+    if (!last) return;
+    vmEarResetRef.current();
+    vmSetState("speaking");
+    vmInterruptRef.current = false;
+    const turn = ++vmTurnRef.current;
+    setVmCaption(last.text);
+    await vmSpeakP(last.text);
+    if (vmActiveRef.current && turn === vmTurnRef.current && !vmInterruptRef.current) vmStartListen();
+  }
   function vmToggle() { if (vmActiveRef.current) vmStop(); else startVoiceSession(); }
   // tap the orb: interrupt while it talks/thinks, or re-open the ear while listening
   function vmOrbTap() {
@@ -1063,6 +1078,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     else if (!vmActiveRef.current) startVoiceSession();
   }
   function exitVoice() {
+    vmTurnRef.current++; stopPracticeListeners(); clearTimeout(vmLitT.current); setVmLit([]); stopAllPianoNotes();
     vmLogSegment();
     vmActiveRef.current = false;
     vmListenSeqRef.current++;
@@ -1079,5 +1095,5 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     vmSetState("idle"); setVmOpen(false); setVmCaption("");
   }
   useEffect(() => { if (vmEndRef.current) vmEndRef.current.scrollIntoView({ behavior: "smooth" }); }, [vmMsgs]);
-  return { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle };
+  return { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, replayCoach, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle };
 }
