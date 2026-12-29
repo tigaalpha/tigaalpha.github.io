@@ -1,3 +1,4 @@
+import { SABER_SPEED } from "./saber-timing";
 // Joint targets in radians. The combat engine still decides hits and recovery.
 function ease(t:number){
   const x=Math.max(0,Math.min(1,t));
@@ -21,7 +22,7 @@ export function combatMotion(robot,core,head,sides){
   const follow=(v:number,target:number)=>v+(target-v)*blend;
   return (now:number,dt:number,pose:string,yaw:number,guard:boolean,dx=0,air=0)=>{
     if(previous!==pose){start=now;previous=pose}
-    const age=now-start,t=now*.001,dir=yaw<0?-1:1;
+    const age=(now-start)*(pose.startsWith("saber")?SABER_SPEED:1),t=now*.001,dir=yaw<0?-1:1;
     const {kick,punch,chamber,hook,upper,sweep,round}=actionCurve(pose,age);
     const block=guard||pose==="guard",walk=/run|walk/.test(pose);
     // Step phase is distance-driven, so backing up reverses the gait.
