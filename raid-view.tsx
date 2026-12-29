@@ -1,9 +1,9 @@
 import React,{useEffect,useRef,useState} from "react";
 import {mixedModels} from "./mixed-squad";
 import {squadArt} from "./squad-art";
-export function RaidView({model,yaw,pose="ready",guard=false,items=null,finish=null,low=false,children}){
+export function RaidView({model,yaw,pose="ready",guard=false,items=null,finish=null,low=false,travel=null,side="",children}){
   const canvas=useRef(null),current=useRef(null);
-  current.current={yaw,pose,guard};
+  current.current={yaw,pose,guard,travel,side};
   const [active,setActive]=useState("");
   const index=mixedModels.indexOf(model);
   const key=JSON.stringify([model,items?.map(i=>i?.id),finish,low]);
