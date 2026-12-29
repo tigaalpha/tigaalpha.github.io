@@ -7048,7 +7048,7 @@ const PetDetailModal = memo(function PetDetailModal({ lang, item, have, here, co
         </div>
         <div className="mdv-body">
           <ShopStage shot="shop-pet" figRef={fig} turn={turn} foot="0.0705" deg={turn.yaw}
-            hint={T("ลากเพื่อเอียงภาพ", "Drag to tilt", "拖动倾斜")}>
+            hint={T("ลากเพื่อหมุนดูรอบตัว", "Drag to rotate", "拖动旋转")}>
             <PetArt species={sp.id} level={1} yaw={turn.yaw} />
           </ShopStage>
           <div className="mdv-sub">{tr(item.desc, lang)}</div>
