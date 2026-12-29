@@ -1,3 +1,4 @@
+import {squadOf} from "./mixed-squad";
 import duelArt from "./assets/neon-duel.webp";
 import { QUESTION_SECONDS } from "./game-clock";
 import { RaidView } from "./raid-view";
@@ -2665,7 +2666,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   /* the values below were `useRef(expr).current`: an initial-value expression is evaluated on EVERY render, and this fight renders about 30 times a second, so each one (and the stage pick, which also wrote to localStorage each time) ran for nothing. A lazy initialiser runs once; same hook, same order. */
   const oppModel = useState(() => oppKind === "player" ? chassisFor(oppName)
     : CHAR_MODELS.find(m => tr3(m,lang) === oppName)?.id || raidRival(me))[0];
-  const enemyFinish = raidFrames.includes(oppModel) ? {} :
+  const enemyFinish = squadOf(oppModel) ? {} :
     {glow:"#8f6dff", accent:"#c3b0ff", armorA:"#16161f", armorB:"#46425e"};
   const oppCls = classKeyOf(oppModel);
   // a small, honest nudge from the class ring (+10%/-10%), not a hard counter
