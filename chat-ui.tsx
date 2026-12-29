@@ -1,4 +1,4 @@
-import { History } from "lucide-react";
+import { History, Search, Star, Trash2, Ellipsis, Plus, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { L } from "./i18n";
@@ -493,14 +493,15 @@ export function ChatHistorySheet({ open, lang, threads, activeId, onClose, onOpe
   };
   const undoDel = () => { clearTimeout(undoTimer.current); if (undo) setHidden(h => h.filter(x => x !== undo.id)); setUndo(null); };
   return (
-    <div className="chhov" role="dialog" aria-modal="true" aria-label={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")} onClick={onClose}>
+    <div className="chhov neon-history" role="dialog" aria-modal="true" aria-label={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")} onClick={onClose}>
       <div className="chhsheet" onClick={e => e.stopPropagation()}>
         <div className="chhhead">
-          <b>{HT(lang, "ประวัติแชต", "Chat history", "聊天记录")}</b>
-          <button type="button" className="chhnew" onClick={onNew}>＋ {HT(lang, "แชตใหม่", "New chat", "新对话")}</button>
-          <button type="button" className="chhx" onClick={onClose} aria-label={HT(lang, "ปิด", "Close", "关闭")}>×</button>
+          <b><History size={20} />{HT(lang, "ประวัติแชต", "Chat history", "聊天记录")}</b>
+          <button type="button" className="chhnew" onClick={onNew}><Plus size={17} /> {HT(lang, "แชตใหม่", "New chat", "新对话")}</button>
+          <button type="button" className="chhx" onClick={onClose} aria-label={HT(lang, "ปิด", "Close", "关闭")}><X size={19} /></button>
         </div>
-        <input className="chhsearch" value={q} onChange={e => setQ(e.target.value)} placeholder={HT(lang, "ค้นหาแชต…", "Search chats…", "搜索对话…")} aria-label={HT(lang, "ค้นหา", "Search", "搜索")} />
+        <label className="history-search"><Search size={18} /><input className="chhsearch" value={q} onChange={e => setQ(e.target.value)} placeholder={HT(lang, "ค้นหาแชต…", "Search chats…", "搜索对话…")} aria-label={HT(lang, "ค้นหา", "Search", "搜索")} />
+        </label>
         <div className="chhcats" role="tablist">
           <button type="button" role="tab" aria-selected={cat === "all"} className={"chhcat" + (cat === "all" ? " on" : "")} onClick={() => setCat("all")}>
             {HT(lang, "ทั้งหมด", "All", "全部")} <i>{counts.all}</i>
@@ -538,9 +539,9 @@ export function ChatHistorySheet({ open, lang, threads, activeId, onClose, onOpe
                   <em>{catName(t.cat, lang)} · {whenOf(t.updated, lang)}</em>
                 </span>
               </button>
-              <button type="button" className="chhcard-b" onClick={() => onPin(t.id, !t.pinned)} aria-label={t.pinned ? HT(lang, "เลิกปักหมุด", "Unpin", "取消置顶") : HT(lang, "ปักหมุด", "Pin", "置顶")}>{t.pinned ? "★" : "☆"}</button>
-              <button type="button" className="chhcard-b" onClick={() => setMenu(menu === t.id ? null : t.id)} aria-label={HT(lang, "ย้ายหมวด", "Move to category", "移动分类")}>⋯</button>
-              <button type="button" className="chhcard-b" onClick={() => del(t)} aria-label={HT(lang, "ลบ", "Delete", "删除")}>🗑</button>
+              <button type="button" className="chhcard-b" onClick={() => onPin(t.id, !t.pinned)} aria-label={t.pinned ? HT(lang, "เลิกปักหมุด", "Unpin", "取消置顶") : HT(lang, "ปักหมุด", "Pin", "置顶")}><Star size={18} fill={t.pinned ? "#ff4fa9" : "none"}/></button>
+              <button type="button" className="chhcard-b" onClick={() => setMenu(menu === t.id ? null : t.id)} aria-label={HT(lang, "ย้ายหมวด", "Move to category", "移动分类")}><Ellipsis size={20}/></button>
+              <button type="button" className="chhcard-b" onClick={() => del(t)} aria-label={HT(lang, "ลบ", "Delete", "删除")}><Trash2 size={17}/></button>
               {menu === t.id && (
                 <div className="chhmove">
                   {CATS.map(k => <button type="button" key={k} className={k === t.cat ? "on" : ""} onClick={() => { onMove(t.id, k); setMenu(null); }}>{CAT_ICON[k]} {catName(k, lang)}</button>)}
