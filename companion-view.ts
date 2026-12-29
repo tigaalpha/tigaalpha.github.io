@@ -24,6 +24,7 @@ export function mountPet(canvas:HTMLCanvasElement,id:number,read,ready){
   }
   const cam=new T.OrthographicCamera(-2,2,3,-.4,.1,30);
   cam.position.set(0,1.55,10);cam.lookAt(0,0,0);
+  const arena=canvas.closest<HTMLElement>(".pvppage");
   const reduced=matchMedia("(prefers-reduced-motion:reduce)");
   let visible=true,last=0,previousX,angle,raf=0,scale=1;
   const observer=new IntersectionObserver(([e])=>{visible=e.isIntersecting});
@@ -47,7 +48,10 @@ export function mountPet(canvas:HTMLCanvasElement,id:number,read,ready){
     if(last && yaw===angle && (reduced.matches&&!D || now-last<(D?25:canvas.width<200?94:48)))return;
     const dt=Math.max(.001,Math.min(.1,(now-last)/1000));
     const x=D?.[leader?"me":"pet"]??0;
-    const dx=previousX==null?0:(x-previousX)*(canvas.closest(".pvppage")?.clientWidth||0)/scale;
+    // Account for projected stride and the arena companion’s CSS scale.
+    const projection=Math.max(.55,Math.abs(Math.cos((yaw-29)*Math.PI/180)));
+    const dx=previousX==null||!last||now-last>250?0:
+      (x-previousX)*(arena?.clientWidth||0)/(scale*projection*(leader?1:1.18));
     previousX=x;angle=yaw;
     rig.root.rotation.y=(yaw-(D?29:14))*Math.PI/180;
     rig.pose(reduced.matches?0:now*.001,dt,dx,D?.meAir||0,action);

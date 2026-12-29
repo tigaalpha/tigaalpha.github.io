@@ -487,7 +487,25 @@ export function createArenaAudio(stage) {
           g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
           o.connect(g); g.connect(bus); o.start(t0); o.stop(t0 + dur + 0.05);
         };
-        if (kind === "hit")       { hiss(900, 0.3, 0.16, "bandpass"); tone("sine", 180, 55, 0.34, 0.18); }
+        if (kind === "ignite") {
+          tone("triangle",120,1550,.17,.145);at2(.04,"sawtooth",96,190,.053,.32);
+          hiss(450,.35,.22,"bandpass",5700,.045,2);
+          at2(.125,"sine",1540,115,.18,.24);
+        } else if (kind === "slice") {
+          hiss(6800,.36,.19,"bandpass",480,0,2);
+          tone("triangle",2410,860,.12,.28);at2(.035,"sine",110,45,.23,.19);
+        } else if (kind === "jumpJet") {
+          tone("sine",65,330,.24,.26);hiss(240,.38,.4,"bandpass",3100,0,1.5);
+          at2(.045,"triangle",320,1200,.07,.28);
+        } else if (kind === "landMetal") {
+          tone("sine",138,34,.3,.19);hiss(650,.22,.14,"lowpass",130);
+          at2(.045,"triangle",710,380,.052,.12);
+        } else if (kind === "fist") {
+          tone("sine",260,49,.38,.17);hiss(1800,.29,.09,"bandpass",480);
+          at2(.012,"triangle",1230,750,.094,.115);at2(.033,"sine",89,42,.2,.16);
+        } else if (kind === "swing") {
+          hiss(420,.23,.135,"bandpass",2250);
+        } else if (kind === "hit")       { hiss(900, 0.3, 0.16, "bandpass"); tone("sine", 180, 55, 0.34, 0.18); }
         else if (kind === "crit") { hiss(2200, 0.3, 0.26, "bandpass"); tone("square", 900, 180, 0.2, 0.3); tone("sine", 150, 45, 0.4, 0.34); }
         else if (kind === "block"){ tone("square", 1500, 900, 0.16, 0.14); hiss(3000, 0.16, 0.1, "bandpass"); }
         else if (kind === "miss") { hiss(1600, 0.14, 0.2, "bandpass"); }
@@ -502,7 +520,7 @@ export function createArenaAudio(stage) {
           o.connect(g); g.connect(bus); o.start(t); o.stop(t + 0.7);
           setTimeout(() => { hiss(400, 0.45, 0.6, "lowpass"); tone("sine", 120, 35, 0.5, 0.7); }, 540);
         }
-        else if (kind === "shot")   { tone("square", 1500, 320, 0.18, 0.14); hiss(2600, 0.12, 0.09, "bandpass"); }
+        else if (kind === "shot")   { tone("square", 1760, 225, .105, .15); hiss(4500,.2,.095,"bandpass",1400); at2(.025,"triangle",930,130,.13,.19); }
         else if (kind === "laser")  {
           /* Three sounds, in the order the weapon makes them. A capacitor
              winding up, the discharge itself, and the room afterwards.

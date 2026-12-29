@@ -195,9 +195,28 @@
 #root .redline .raid-picker button.raid-unlock{position:absolute;bottom:0;background:#83174c;width:auto;height:32px;padding:0 8px;font:700 13px sans-serif}
 #root .redline .rl-go:disabled{opacity:.52}
 
-/* Free the space above the difficulty control for the fighter. */
-#root .redline .rl-tools{justify-content:center}
-#root .redline .rl-tools .rl-difficulty{width:85%;height:68%;max-height:76.5px;min-height:44px}
+/* Both controls share the last two tracks. Keep the 6px gap independent
+   of viewport height and retain touch targets on short phones. */
 #root .redline .raid-picker .raid-body{scale:1.15;transform-origin:50% 40%}
-/* Match the Fight control to the 85% difficulty panel. */
-#root .tg .redline .rl-go.pvpgo-hero{justify-self:center;width:85%!important;height:73.1%!important;min-height:44px!important}
+#root .redline .rl-tools{
+  grid-area:5/1/7/-1;flex-direction:column;justify-content:flex-start;
+  gap:6px;align-items:center;align-self:stretch;
+  --slider:26.68%;--fight:33.46%;
+}
+#root .redline .rl-tools .rl-difficulty{
+  flex:none;width:72.25%;height:var(--slider);max-height:65px;min-height:44px;
+  margin:0;margin-top:clamp(4px,1.8vh,16px);font-size:clamp(12px,2.8vw,16px);
+}
+#root .tg .redline .rl-tools .rl-go.pvpgo-hero{
+  flex:none;width:72.25%!important;height:var(--fight)!important;
+  min-height:44px!important;margin:0!important;gap:2px;
+}
+#root .redline .rl-tools .rl-go b{font-size:clamp(19px,4.65vh,42px)}
+@media(orientation:landscape){
+  #root .redline .rl-tools{grid-area:4/2/6/3;--slider:29.68%;--fight:30.23%}
+  #root .redline .rl-tools .rl-difficulty{margin-top:clamp(4px,3vh,22px);font-size:clamp(12px,1.78vw,18px)}
+}
+@media(max-height:440px){
+  #root .redline .rl-tools .rl-difficulty{margin-top:4px}
+  #root .redline .rl-tools .rl-difficulty input{margin-top:0}
+}

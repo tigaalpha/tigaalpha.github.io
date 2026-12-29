@@ -1686,7 +1686,6 @@ export const PvpPage = memo(function PvpPage({
             aria-label={T("ระดับความยาก", "Difficulty", "难度")} />
 
             </label>
-          </div>
           <button type="button" className="rl-go pvpgo pvpgo-hero" onClick={() => {
             const rival = raidRival(me);
             startFight("bot", BOT_TIERS[tierIdx], tr3(CHAR_MODELS.find(m => m.id === rival), lang));
@@ -1694,6 +1693,7 @@ export const PvpPage = memo(function PvpPage({
             <b><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><path d="M3 2l6 2 16 18 3-3 2 2-9 9-2-2 3-3L4 8zM29 2l-6 2-6 7 4 4 7-7zM12 17l-5 5-3-3-2 2 9 9 2-2-3-3 6-5z"/></svg> {T("สู้เลย", "Fight", "开战")}</b>
             <span>{tr3(BOT_TIERS[tierIdx], lang)}</span>
           </button>
+          </div>
 
         </section>
         <div className="rl-meta">
@@ -2951,6 +2951,15 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
   const [reveal, setReveal] = useState(null);   // the answered question, held until the learner moves on
   // Protect the first taps after the controls change without a second prompt.
   const [arming,setArming]=useState(false);
+  const swordMoves=useRef({pool:[],last:""});
+  function drawSwordMove(){
+    const bag=swordMoves.current;
+    if(!bag.pool.length)bag.pool=["saber","saberSide","saberRise","saberTwin"];
+    const available=bag.pool.filter(m=>m!==bag.last);
+    bag.last=available[Math.floor(Math.random()*available.length)];
+    bag.pool=bag.pool.filter(m=>m!==bag.last);
+    return bag.last;
+  }
   const [saberCooling,setSaberCooling]=useState(false);
   const [missileCooling,setMissileCooling]=useState(false);
   const [ultArmed, setUltArmed] = useState(false);
@@ -3164,7 +3173,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
          instead of the fist's hook or the boot's sweep */
       const bladed = mv.part === "weapon";
       G.swipe(side, isKick && !bladed ? "#ffd23f" : colour, bladed ? (isKick ? "cleave" : "slash") : isKick ? "kick" : "punch");
-      a.sfx(isKick ? "kick" : crit ? "crit" : "hit", vo);
+      a.sfx(bladed ? "slice" : isKick ? "kick" : isPet ? "hit" : "fist", vo);
       later(() => {
         G.impact(side, power * (isKick ? 1.25 : 1), colour, isKick ? "kick" : "punch");
         // each chassis lands in its own class colour on top of the move's, so two robots never hit the same way
@@ -3311,7 +3320,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     botRef.current = { state: "approach", until: 0, startup: 0, recover: 0, act: null, blockUntil: 0 };
     throwCdRef.current = 0; botThrowCdRef.current = 0;
     myAtkRef.current = { startup: 0, recover: 0, act: null };
-    comboRef.current = 0; setCombo(0);
+    breakRun(); comboRef.current = 0; setCombo(0);
     roundClockRef.current = 0; setRoundLeft(ROUND_TIME);
     setMyPose("ready"); setOpPose("ready");
     setBotTell(false); setBotGuard(false);
@@ -3522,6 +3531,24 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
      never repeats the move it just threw, and is remembered per side so the
      frame where the blow lands shows the same swing that was started. */
   const varRef = useRef({ me: null, op: null });
+  const meleeRun=useRef({n:0,at:0});
+  const [badge,setBadge]=useState(0);
+  function breakRun(){
+    meleeRun.current={n:0,at:0};
+    setBadge(0);
+  }
+  function landed(now){
+    const prior=meleeRun.current;
+    const n=now-prior.at<=1400?prior.n+1:1;
+    const hit={n,at:now};
+    meleeRun.current=hit;
+    setBadge(n);
+    if(n===4||n===6){
+      G.burst("op",n===6?1.8:1.25,n===6?"#ffdb54":"#ff25b9");
+      G.swipe("me",n===6?"#ffdb54":"#ff25b9",n===6?"cleave":"slash");
+    }
+    later(()=>{if(meleeRun.current===hit)setBadge(0)},1150);
+  }
   const chains=useRef({me:{at:0,n:0},op:{at:0,n:0}});
   function poseFor(side, mv, fresh) {
     const base = MOVES[mv] ? MOVES[mv].pose : "attack";
@@ -3535,7 +3562,9 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       chain.n=now-chain.at<1250 && chain.at>0 ? (chain.n+1)%6 : 0;
       chain.at=now;
       const poses=mv==="kick"?["front","round","sweep","kick","sweep","round"]:["jab","hook","upper","attack","jab","upper"];
-      const pose=poses[chain.n];
+      const step=side==="me" && Date.now()-meleeRun.current.at<=1400 ? meleeRun.current.n : 0;
+      const pose=step>=5 && step%3===2?(mv==="kick"?"axe":"riser"):
+        step===3?(mv==="kick"?"wheel":"cross"):poses[chain.n];
       varRef.current[side]={mv,pose};
       return pose;
     }
@@ -3566,6 +3595,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
        would otherwise live in. One hit, then it is spent. */
     if (hasTrait(tier, "wakeup") && botArmorUntilRef.current > now && hitstunRef.current.op <= now) {
       botArmorUntilRef.current = 0;
+      if(o.meleeInput)breakRun();
       audioRef.current.sfx("block");
       G.burst("op", 1, "#ff8a4c"); G.shield("op", "#ff8a4c");
       say("op", T("ทนได้!", "ARMOR", "霸体"), "block");
@@ -3574,11 +3604,13 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     // the weekly boss's ARMOR: the first hit of each round does not move it
     if (bossArmorRef.current) {
       bossArmorRef.current = false;
+      if(o.meleeInput)breakRun();
       audioRef.current.sfx("block");
       G.burst("op", 1.1, "#ffd23f"); G.shield("op", "#ffd23f");
       say("op", T("เกราะ!", "ARMOR!", "霸体!"), "block");
       return;
     }
+    if(o.meleeInput)landed(now);
     const d = Math.max(1, Math.round(dmg * (counter ? COUNTER_MUL : 1) * (oppCornered ? CORNER_DMG : 1)));
     const oHp = Math.max(0, hpRef.current.op - d);
     hpRef.current.op = oHp; setOpHp(oHp);
@@ -3591,7 +3623,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     bot.startup = 0; bot.recover = now + HITSTUN_MS; bot.state = "hurt"; bot.act = null;
     setBotTell(false); setBotGuard(false);
     const mv = moveKey || pickMove(myCls);
-    setMyPose(mv==="slash" && myAtkRef.current.act==="saber" ? "saber" : poseFor("me", mv, false)); setOpPose("hit");
+    setMyPose(mv==="slash" && myAtkRef.current.act==="saber" ? swordMoves.current.last : poseFor("me", mv, false)); setOpPose("hit");
     strike("me", counter ? "crit" : kind, myBolt, mv);
     if (counter) { FLAGS.counters += 1; say("op", T("สวนกลับ!", "COUNTER!", "反击!"), "crit"); }
     else say("op", "-" + d, kind === "crit" ? "crit" : "dmg");
@@ -3705,6 +3737,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     // the combo never gets past three and the mechanic may as well not exist
     // — except the ashfall stage, which trades a faster-growing combo for
     // exactly that harsher reset
+    breakRun();
     comboRef.current = SFX.comboFullReset ? 0 : Math.floor(comboRef.current / 2); setCombo(comboRef.current);
     const mv = moveKey || pickMove(oppCls);
     setOpPose(poseFor("op", mv, true)); setMyPose("hit");
@@ -3897,17 +3930,20 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     const F = FRAMES[A2.frame || act] || FRAMES.punch;
     const cd = A2.cd * RPG.cdMul * ((act === "rocket" || act === "missile") ? itemFx.rocketCdMul : 1);
     cdRef.current[act] = now + cd;
+    if(act==="punch"||act==="kick") audioRef.current.sfx("swing");
     if(act==="saber"){
+      audioRef.current.sfx("ignite");
       setSaberCooling(true);
       later(()=>setSaberCooling(false),cd);
-      later(()=>setMyPose(p=>p==="saber"?"ready":p),475);
+      later(()=>setMyPose(p=>p.startsWith("saber")?"ready":p),475);
     }
     if(act==="missile"){setMissileCooling(true);later(()=>setMissileCooling(false),cd);}
     setCool(c => ({ ...c, [act]: now + cd }));
     myAtkRef.current = { startup: now + F.startup, recover: now + F.startup + F.recover, act };
     {
       // a kick coils first (the chamber), then extends; a punch is too quick to show a coil
-      const sp1 = act==="saber" ? "saber" : poseFor("me", A2.move, true);
+      const sp1 = act==="saber" ? drawSwordMove() : poseFor("me", A2.move, true);
+      if(sp1==="saberTwin")later(()=>audioRef.current.sfx("swing"),110);
       if (A2.move === "kick" && F.startup >= 100) { setMyPose("wind"); later(() => setMyPose(sp1), Math.round(F.startup * 0.5)); }
       else setMyPose(sp1);
     }
@@ -3922,14 +3958,14 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     // a punch thrown from across the arena is a whiff, not a hit — and the
     // range is judged here, at the end of the wind-up, not when it was pressed
     if (Math.abs(posRef.current.me - posRef.current.op) > A2.range) {
-      audioRef.current.sfx("miss");
+      breakRun(); audioRef.current.sfx("miss");
       say("me", T("พลาด!", "WHIFF", "落空"), "miss");
       if(act!=="saber") later(() => setMyPose("ready"), 380);
       return;
     }
     // the bot is holding guard: chip it, and let them know a throw beats this
     if (botRef.current.blockUntil > now) {
-      audioRef.current.sfx("block");
+      breakRun(); audioRef.current.sfx("block");
       G.burst("op", .6, "#5ce1ff"); G.shield("op", "#ff9a5c");
       say("op", T("มันกันไว้", "GUARDED", "被格挡"), "block");
       const chip = Math.max(1, Math.round(A.dmg * TAP_DMG * A2.dmg * 0.14));
@@ -3962,7 +3998,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       const h = Math.min(MY_MAX, hpRef.current.me + 2); hpRef.current.me = h; setMyHp(h);
     }
     setGauge(g => Math.min(100, g + (A.charge * (fx.passive === "resonate" ? 1.3 : 1) * petSp * (comeback ? COMEBACK_GAUGE : 1) * (SFX.gauge || 1) * (synergy ? SYNERGY_GAUGE : 1) * itemFx.gaugeMul) / 4));
-    hitOp(dmg, kind, A2.move);
+    hitOp(dmg, kind, A2.move, {meleeInput:act==="punch"||act==="kick"||act==="saber"});
   }
 
   function jump() {
@@ -3980,8 +4016,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     jumpGateRef.current = now + JUMP_CD * itemFx.jumpCdMul;
     setCool(c => ({ ...c, jump: jumpGateRef.current }));
     airRef.current.me = 1;
-    audioRef.current.sfx("charge");
-    later(() => { airRef.current.me = 0; setMyAir(0); }, JUMP_MS);
+    audioRef.current.sfx("jumpJet");
+    later(() => { airRef.current.me = 0; setMyAir(0); if(liveRef.current)audioRef.current.sfx("landMetal"); }, JUMP_MS);
   }
 
   function guard() {
@@ -4520,7 +4556,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
     const d = Math.max(1, Math.round(MY_MAX * WRONG_CHIP * (1 - itemFx.punishReduce)));
     const mHp = Math.max(0, hpRef.current.me - d);
     hpRef.current.me = mHp; setMyHp(mHp);
-    comboRef.current = 0; setCombo(0);
+    breakRun(); comboRef.current = 0; setCombo(0);
     if (mHp > 0) beginStagger(T("เซ! กันไม่ได้ 3 วิ", "STAGGERED! No guard, 3s", "踉跄！3 秒无法格挡"));
     // the weekly FEEDER boss is the one opponent your mistakes actually feed
     if (BOSS === "feed") {
@@ -4799,6 +4835,8 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
                  lunges; the pose becomes a squash-and-stretch on the animal */
               <span className={`pvpfpet p-${myPose || "ready"}${petAct ? " " + petAct : ""}`}
                 style={{ "--pc": (PET_TYPES[petSpec.type] || PET_TYPES.steel).c }}>
+                {myPose.startsWith("saber") && <span className="pet-saber" style={{animationName:myPose==="saberRise"?"petRise":myPose==="saberSide"?"petSide":"petBlade"}} aria-hidden="true"/>}
+                {myPose==="saberTwin" && <span className="pet-saber" style={{animationName:"petRise",top:"52%",filter:"hue-rotate(115deg)"}} aria-hidden="true"/>}
                 {(() => {
                   const live = <PetArt travel={shown} action={petAct} leader={petOnly} species={petPic.species} level={petLv} mood={petPic.mood} />;
                 return live;
@@ -4865,7 +4903,9 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           {dizzy.op && <span className="pvpdizzy">✦✦✦</span>}
           </div>
         </div>
-        {combo > 2 && <div className="pvpcombo" key={combo}><b>{combo}</b><i>{T("ฮิต", "HITS", "连击")}</i></div>}
+        {badge>=2 ? <div key={"rank"+badge} className="strike-rank" style={{color:badge>=6?"#ffe55b":badge>=4?"#ff67cc":"#6efaff"}}>
+          <strong>{badge>=6?"PERFECT!":badge>=4?"SUPER COMBO":"COMBO"}</strong><span> ×{badge}</span>
+        </div> : combo > 2 && <div className="pvpcombo" key={combo}><b>{combo}</b><i>{T("ฮิต", "HITS", "连击")}</i></div>}
         {banner && <div className="pvpbanner">{banner}</div>}
         {/* the announcer: ROUND n, FIGHT!, K.O., PERFECT, and the final call */}
         {announce && (
@@ -5026,10 +5066,13 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
             </div>
             </div>
             <div className="pvppad-r" style={{position:"relative"}}>
-              {!petOnly && <button className="pvpact saber" disabled={saberCooling} aria-label={T("ฟัน","Slash","斩击")}
+              <button className="pvpact saber" disabled={saberCooling} aria-label={T("ฟันดาบเลเซอร์","Laser sword","激光剑")}
                 onPointerDown={()=>attack("saber")} onClick={e=>{if(e.detail===0)attack("saber")}}>
-                <b>🗡️</b><i>{T("ฟัน","SLASH","斩击")}</i>
-              </button>}
+                <svg width="48%" height="48%" viewBox="0 0 32 32" aria-hidden="true" fill="none" strokeLinecap="round">
+                  <path d="M10 22L28 4" stroke="#00faff" strokeWidth="7"/><path d="M10 22L28 4" stroke="white" strokeWidth="3"/>
+                  <path d="M4 28L10 22M5 17L15 27" stroke="#ffd353" strokeWidth="4"/>
+                </svg><i>{T("ฟันดาบ","SWORD","激光剑")}</i>
+              </button>
               {!petOnly && <button className="pvpact missile" disabled={missileCooling} aria-label={T("จรวด","Rocket","火箭")}
                 onPointerDown={()=>attack("missile")} onClick={e=>{if(e.detail===0)attack("missile")}}>
                 <b>🚀</b><i>{T("จรวด","ROCKET","火箭")}</i>
@@ -5116,6 +5159,18 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
 
       <style>{`
         .pvppage .pvppad-r .missile{background:linear-gradient(145deg,#ff8054,#c41954)!important;border:1px solid #ffb586;color:white;justify-self:end}
+        @keyframes raidRise{
+          0%{transform:rotate(69deg) scaleX(0)}20%{transform:rotate(53deg)}
+          40%{transform:rotate(6deg) scaleX(1.12)}68%{transform:rotate(-65deg)}
+          100%{transform:rotate(-82deg) scaleX(0)}
+        }
+        @keyframes raidSide{
+          0%{transform:rotate(-20deg) scaleX(0)}18%{transform:rotate(-17deg) scaleX(-.55)}
+          40%{transform:rotate(-4deg) scaleX(1.28)}65%{transform:rotate(12deg)}
+          100%{transform:rotate(21deg) scaleX(0)}
+        }
+        @keyframes petRise{from{transform:rotate(-60deg) scaleX(0)}40%{transform:rotate(-8deg)}to{transform:rotate(83deg) scaleX(0)}}
+        @keyframes petSide{from{transform:rotate(20deg) scaleX(0)}40%{transform:scaleX(1.3)}to{transform:rotate(-20deg) scaleX(0)}}
         @keyframes raidCut{
           0%{transform:rotate(-105deg) scaleX(0)}
           21%{transform:rotate(-84deg) scaleX(1)}
@@ -5123,7 +5178,15 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
           65%{transform:rotate(42deg)}
           100%{transform:rotate(54deg) scaleX(0)}
         }
-        .pvppage .pvppad-r .saber{background:linear-gradient(145deg,#21defd,#4330bf)!important;border:1px solid #87faff;color:white}
+        .pvppage .pvppad-r .saber{background:linear-gradient(145deg,#0065ab,#241064)!important;border:2px solid #70ffff;box-shadow:0 0 12px #00dfffaa,inset 0 0 10px #23caff;color:white;z-index:2}
+        .pvppage .saber svg{display:block;filter:drop-shadow(0 0 3px cyan);pointer-events:none}
+        .pvppage .saber i{color:white;font-weight:900}
+        .pvpfpet{position:relative}
+        .pet-saber{position:absolute;right:25%;top:60%;width:95%;height:4px;background:white;box-shadow:0 0 8px 4px cyan;transform-origin:right;animation:petBlade .47s both;z-index:4}
+        @keyframes petBlade{from{transform:rotate(90deg) scaleX(0)}40%{transform:rotate(8deg)}to{transform:rotate(-45deg) scaleX(0)}}
+        .strike-rank{position:absolute;left:50%;top:23%;transform:translateX(-50%) skew(-10deg);pointer-events:none;z-index:6;white-space:nowrap;font:italic 1000 clamp(17px,4vh,36px)/1.2 system-ui;text-shadow:0 2px 3px #000,0 0 12px currentColor;animation:rankPop 1.15s both}
+        .strike-rank span{color:white}
+        @keyframes rankPop{0%{scale:.78;opacity:.4}14%{scale:1.12;opacity:1}28%,80%{scale:1;opacity:1}100%{opacity:0;translate:0 -12px}}
         .pvppage.land .pvppad-r .saber{position:absolute;right:calc((100% + 7px)/3);bottom:calc(100% + 7px);pointer-events:auto}
         .pvppage .saber:disabled,.pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
         .pvppage.land .pvppad-r .missile{position:absolute;right:0;bottom:calc(100% + 7px);pointer-events:auto}

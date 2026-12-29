@@ -1,5 +1,7 @@
 import * as T from "three";
 
+export const strideLengths=[1.54,1.69,.94,1.28,1.32];
+
 // Local +X is forward. Bake the armour into one coloured mesh per moving joint.
 export function companionRig(id:number){
   const tiger=id===0,wolf=id===1,bird=id===2,rhino=id===3,fox=id===4;
@@ -118,6 +120,14 @@ export function companionRig(id:number){
       plate(foot,alloy,.184*r,-.04,i*.107*r,.13,.094,.074*r);
       plate(foot,bird?trim:ink,.29*r,-.086,i*.107*r,.044,.174,.043,-1.83,cone);
     }
+    // Recessed knee bearing, piston and luminous shin trace.
+    const hub=joint(lower,0,0,s*.18*r);
+    hub.rotation.x=Math.PI/2;
+    for(const [c,rad,depth] of [[ink,.132,.045],[trim,.112,.058],[steel,.085,.066],[light,.046,.073]])
+      plate(hub,c,0,0,0,rad*r,depth,rad*r,0,axle);
+    plate(lower,steel,-.101*r,-.274,0,.052*r,.44,.052*r,0,axle);
+    plate(lower,trim,-.101*r,-.362,0,.066*r,.208,.066*r,0,axle);
+    plate(lower,light,.114*r,-.327,s*.139*r,.017,.12,.025,-.12,facet);
     return {front,s,upper,lower,foot};
   }));
   const geometries:T.BufferGeometry[]=[];
@@ -131,48 +141,56 @@ export function companionRig(id:number){
   }
   for(const geo of [shell,facet,cone,axle])geo.dispose();
   const {sin,cos,PI}=Math;
-  let phase=0,speed=0,air=0,landing=0,run=0;
+  const stride=strideLengths[id],weight=[1,.86,.56,1.46,.72][id];
+  let phase=0,speed=0,air=0,landing=0,run=0,wingPhase=0,attack=0,recoil=0;
+  let initialized=false;
   function pose(t:number,dt:number,dx:number,jump:number,action:string){
     const blend=1-Math.exp(-dt*14);
     speed+=(Math.min(1,Math.abs(dx)/dt/2.1)-speed)*blend;
     run+=(Math.min(1,Math.max(0,(speed-.4)*2))-run)*blend;
-    phase+=dx/(rhino?1.28:1.52);
+    phase=(phase+dx*(1-jump)/stride)%1;
+    attack+=((action==="cast"?1:0)-attack)*blend;
+    recoil+=((action==="flinch"?1:0)-recoil)*blend;
     landing=landing*Math.exp(-dt*11)+Math.max(0,air-jump);
     air=jump;
-    const cast=action==="cast",hurt=action==="flinch";
-    const fly=bird?Math.min(1,air+speed*.65+(cast?.32:0)):0;
-    const bob=sin(phase*4*PI)*speed*.055;
-    const h=(bird?.88:rhino?1.06:1.165)+.024*sin(t*3)+bob-.24*landing-(hurt?.185:0);
+    const fly=bird?Math.min(1,air+attack*.32):0;
+    // Integrate angular velocity. Multiplying elapsed time by a changing
+    // frequency makes a late jump snap to a random part of the wing stroke.
+    if(initialized) wingPhase=(wingPhase+dt*(4+4*speed+5*fly))%(2*PI);
+    else {wingPhase=t*4;initialized=true}
+    const bob=sin(phase*4*PI)*speed*(.047/weight)*(1-air);
+    const h=(bird?.88:rhino?1.06:1.165)+.024*sin(t*3)+bob-.23*landing-.15*recoil;
     body.position.y=h;
-    body.rotation.z=.023*sin(t*2)+.06*speed*sin(phase*2*PI)+(hurt?-.12:cast?.1:0);
-    neck.rotation.z=.055*sin(t*3.1)-body.rotation.z+(cast?.13:0);
+    body.rotation.z=.023*sin(t*2)+.06*speed*sin(phase*2*PI)-.12*recoil+.1*attack;
+    body.rotation.x=.047*speed*sin(phase*2*PI)*(1-air);
+    neck.rotation.z=.055*sin(t*3.1)-body.rotation.z+.13*attack;
     head.rotation.y=.18*sin(t*1.36)*(1-speed);
     for(const [k,parts] of tails.entries())parts.forEach((p,i)=>{
       p.rotation.y=.105*sin(t*3-i*.53+k);
       p.rotation.z=(fox?(i===0?-.91+k*.45:-.19):bird?(i===0?.65:0):i===0?.8:-.176)+.052*sin(t*4-i*.51);
     });
     for(const {s,shoulder,tip} of wings){
-      const beat=sin(t*(5+6*fly));
+      const beat=sin(wingPhase);
       shoulder.rotation.x=-s*(.91+.18*beat+fly*(.85*beat-.34));
-      tip.rotation.x=-s*(.36+.52*sin(t*(5+6*fly)-.7));
+      tip.rotation.x=-s*(.36+.52*sin(wingPhase-.7));
     }
     for(const {upper,lower,foot,front,s} of legs){
-      const offset=(s>0?.5:0)+(front>0?.25+.25*run:0);
-      const f=((phase+offset)%1+1)%1,stance=.66-.17*run;
+      const offset=(s>0?.5:0)+(front>0?.25+(rhino?.15:.25)*run:0);
+      const f=((phase+offset)%1+1)%1,stance=(rhino?.71:.66)-(rhino?.12:.17)*run;
       const u=Math.max(0,(f-stance)/(1-stance));
-      const lift=sin(PI*u)**2*speed;
-      const reach=(f<=stance?stance/2-f:stance*(u*u*(3-2*u)-.5))*(rhino?1.28:1.52);
-      const tuck=Math.max(jump,fly);
+      const lift=sin(PI*u)**2*Math.min(1,speed*2.6)*(1-air);
+      const reach=(f<=stance?stance/2-f:stance*(u*u*(3-2*u)-.5))*stride;
+      const tuck=jump;
       const x=front*(rhino?.69:.641);
       upper.position.set(x,h+x*sin(body.rotation.z),s*(bird?.182:.321*bulk));
       const tx=front*.083+Math.min(1,speed*3)*reach+tuck*(front*.24-.15);
-      const ty=upper.position.y-.14-lift*(.2+run*.15)-tuck*.37;
+      const ty=upper.position.y-.14-lift*(.19+run*.12)/Math.sqrt(weight)-tuck*.37;
       const len=bird?.492:.663;
       const bend=Math.acos(Math.min(1,Math.hypot(tx,ty)/(2*len)))*(front===1?-1:1);
       upper.rotation.z=Math.atan2(tx,ty)+bend;
       lower.position.y=foot.position.y=-len;
       lower.rotation.z=-2*bend;
-      foot.rotation.z=-upper.rotation.z-lower.rotation.z-.35*lift-.53*tuck;
+      foot.rotation.z=-upper.rotation.z-lower.rotation.z-.38*lift*cos(PI*u)-.53*tuck;
     }
   }
   return {root,pose,dispose(){for(const g of geometries)g.dispose();metal.dispose();plasma.dispose()}};
