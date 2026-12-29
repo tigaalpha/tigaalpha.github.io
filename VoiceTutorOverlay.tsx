@@ -1,3 +1,8 @@
+import {useState,useEffect} from "react";
+import {Mic, Keyboard, MessageSquareText, ArrowLeft, Pause, RotateCcw, AudioLines} from "lucide-react";
+import {playPianoNote} from "./music-engine";
+import "./voice-coach.css";
+const tiger = new URL("./titanium-red.webp",import.meta.url).href;
 import { L, FLAGS, FLAG_NAMES } from "./i18n";
 import { tigaTherapyDisclaimer } from "./tiga-gateway"; // plan v3.4 11.4 — lazy-safe forward, null until tigamodel lands
 import { GamePiano, StaffNotes, playUi, getAC } from "./music-engine";
@@ -12,21 +17,34 @@ import { xl, by, ALL_LANGS } from "./lang-extra";
    but the overlay itself is plain JSX verified by build + prop audit.
    lc is derived from lang internally, same convention as the other
    overlay components. ── */
-export function VoiceTutorOverlay({ lang, setLang, vmLangOpen, setVmLangOpen, exitVoice, onBack, vmState, vmErr, vmOrbTap, vmInstant, vmCaption, vmStaff, vmNotes, vmMsgs, vmEndRef, vmLit, vmOnNote, vmMenuOpen, setVmMenuOpen, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmFast, setVmFast, vmFastRef, vmCloudDeadRef, vmPoly, vmTogglePoly, vmInput, setVmInput, vmEarResetRef, vmActiveRef, vmProcess, vmToggle }) {
+export function VoiceTutorOverlay({ lang, setLang, vmLangOpen, setVmLangOpen, exitVoice, onBack, vmState, vmErr, vmOrbTap, vmInstant, vmCaption, vmStaff, vmNotes, vmMsgs, vmEndRef, vmLit, vmOnNote, vmMenuOpen, setVmMenuOpen, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmFast, setVmFast, vmFastRef, vmCloudDeadRef, vmPoly, vmTogglePoly, vmInput, setVmInput, vmEarResetRef, vmActiveRef, vmProcess, vmToggle, navigation, startCoach, replayCoach, onText }) {
   const lc = L[lang];
   /* plan v3.4 11.4 — the wellbeing wall: the voice tutor is the surface most
      likely to hear something heavier than a lesson, so it carries the
      KB-grounded trilingual disclaimer (honest-null until the model loads). */
   const vtDisclaimer = tigaTherapyDisclaimer(lang);
   const backLbl = lang === "th" ? "กลับหน้า Studio" : lang === "zh" ? "返回工作室" : xl(lang, "Back to Studio");
-  return (
-        <div className="songov vmov">
-          <div className="songhdr">
-            <div className="vmhdleft">
-              <button className="vmback" onClick={onBack} aria-label={backLbl} title={backLbl}>←</button>
-              <div className="songhtitle">🎙️ {lc.vmTitle} <small style={{ color: "#d97757" }}>AI</small></div>
-            </div>
-            <div className="vmhdrbtns">
+
+  const [log,setLog] = useState(false);
+  const [wide,setWide] = useState(()=>matchMedia("(min-width: 740px) and (min-height: 600px)").matches);
+  useEffect(()=>{
+    const mq=matchMedia("(min-width: 740px) and (min-height: 600px)");
+    const update=()=>setWide(mq.matches);
+    update(); mq.addEventListener("change",update);
+    return ()=>mq.removeEventListener("change",update);
+  },[]);
+  const th=lang==="th";
+  const active=["speaking","thinking","listening"].includes(vmState);
+  const demo=!active && !vmMsgs.length && !vmErr;
+  const chord=["C4","E4","G4"];
+  const lit=demo?chord:vmLit;
+  const oct=Number(lit[0]?.slice(-1)) || 4;
+  const status=vmState==="listening"?lc.vmListening:vmState==="speaking"?(th?"ครูกำลังพูด":"TIGA is speaking"):vmState==="thinking"?"•••":th?"แตะไมค์เพื่อเริ่มพูด":"Tap the mic to talk";
+  return <div className="songov vmov vc" role="dialog" aria-label="TIGA Voice Coach">
+    <div className="vc-top">
+      <button onClick={onBack} aria-label={lc.close}><ArrowLeft/></button>
+      <img src={tiger} alt=""/>TIGA <strong>Voice Coach</strong>
+      <div style={{flex:1}}/>
               <div className="flagwrap" onClick={e => e.stopPropagation()}>
                 <button className="flagbtn" onClick={() => setVmLangOpen(o => !o)}
                   aria-label="Language" aria-expanded={vmLangOpen} title={lc.vmLangHint}>
@@ -45,40 +63,12 @@ export function VoiceTutorOverlay({ lang, setLang, vmLangOpen, setVmLangOpen, ex
                   </div>
                 )}
               </div>
-              <button className="cbtn" onClick={exitVoice}>{lc.close}</button>
-            </div>
-          </div>
-          {vmState === "error" ? (
-            <div className="camoverlay err" style={{ position: "static", flex: 1 }}>{vmErr || lc.vmNoSTT}</div>
-          ) : (
-            <>
-              <div className="vmstage">
-                <button className={`vmorb ${vmState}`} onClick={vmOrbTap}
-                  title={(vmState === "speaking" || vmState === "thinking") ? lc.vmTapStop : vmState === "listening" ? lc.vmReListen : ""}>
-                  {vmState === "speaking" ? "🔊" : vmState === "thinking" ? "💭" : vmState === "listening" ? "🎤" : "🎙️"}
-                  {vmInstant && <span className={`vminstant ${vmInstant.ok ? "ok" : "bad"}`} key={vmInstant.id}>{vmInstant.ok ? "✓" : "✗"}</span>}
-                </button>
-                <div className="vmstate">
-                  {(vmState === "speaking" || vmState === "thinking") ? lc.vmTapStop
-                    : vmState === "listening" ? lc.vmListening : lc.vmReady}
-                </div>
-                <div className="vmcaption">{vmCaption}</div>
-                {vmStaff && vmStaff.length > 0 && <div className="vmstaff"><StaffNotes notes={vmStaff} /></div>}
-                {vmNotes.length > 0 && <div className="vmnotes">{vmNotes.map((n, i) => <span key={i} className="vmnote">{n}</span>)}</div>}
-              </div>
-              <div className="vmlog">
-                {vmMsgs.map((m, i) => <div key={i} className={`vmbub ${m.role === "user" ? "user" : "ai"}`}>{m.text}</div>)}
-                <div ref={vmEndRef} />
-              </div>
-              <GamePiano litSet={vmLit} scroll onNote={(n) => vmOnNote({ note: n, freq: null, source: "tap" })} />
-              <div className="vmfoot">
-                {/* ⋯ all secondary controls live here now — one tidy button, bottom-right */}
                 <div className="vmmorewrap" onClick={e => e.stopPropagation()}>
                   {vmMenuOpen && (
                     <div className="vmmenu">
                       <div className="vmspeed">
                         <span className="vmspeed-lbl">{lc.vmSpeedLbl}</span>
-                        {[1, 1.25, 1.5, 1.75, 2].map(s => (
+                        {[0.75, 1, 1.25, 1.5, 1.75, 2].map(s => (
                           <button key={s} className={`vmspeed-b${vmSpeed === s ? " on" : ""}`}
                             onClick={() => { setVmSpeed(s); vmSpeedRef.current = s; playUi("click"); }}>{s}x</button>
                         ))}
@@ -101,27 +91,42 @@ export function VoiceTutorOverlay({ lang, setLang, vmLangOpen, setVmLangOpen, ex
                   <button className="vmmore" aria-label={lc.vmSettings} title={lc.vmSettings} aria-expanded={vmMenuOpen}
                     onClick={() => { playUi("click"); setVmMenuOpen(o => !o); }}>⋯</button>
                 </div>
-                <form className="vmtextrow" onSubmit={(e) => {
-                  e.preventDefault();
-                  const t = vmInput.trim(); if (!t) return;
-                  setVmInput("");
-                  vmEarResetRef.current(); // typed message supersedes whatever the ear half-heard (ear stays hot)
-                  if (!vmActiveRef.current) { vmActiveRef.current = true; getAC(); }
-                  vmProcess(t);
-                }}>
-                  <input className="vmtextin" value={vmInput} onChange={(e) => setVmInput(e.target.value)} placeholder={lc.vmTypePh} aria-label={lc.vmTypePh} />
-                  <button className="vmtextsend" type="submit" aria-label="send">➤</button>
-                </form>
-                {vtDisclaimer && (
-                  <div className="songsrcbar" style={{ color: "var(--text2)" }}>{by(vtDisclaimer, lang) || vtDisclaimer.en}</div>
-                )}
-                <div className="songsrcbar">{lc.vmHint}</div>
-                <button className={`vmbig${vmState !== "idle" && vmState !== "error" ? " stop" : ""}`} onClick={vmToggle}>
-                  {vmState !== "idle" && vmState !== "error" ? `■ ${lc.vmStop}` : `● ${lc.vmStart}`}
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-  );
+
+    </div>
+    <div className="vc-stage">
+      <div className={"vc-hero "+vmState}>
+        <svg viewBox="0 0 1000 160" preserveAspectRatio="none" aria-hidden="true">
+          <defs><linearGradient id="vcgrad"><stop stopColor="#2786ff"/><stop offset=".42" stopColor="#36faff"/><stop offset="1" stopColor="#e346ff"/></linearGradient></defs>
+          {Array.from({length:20},(_,i)=><path key={i} d={`M0 80 Q70 ${30+i*3} 148 82 T300 70 Q380 ${-50+i*6} 500 85 T720 75 T880 85 Q940 ${50+i*3} 1000 80`} fill="none" stroke="url(#vcgrad)" opacity={i===4?1:.18}/>)}
+        </svg>
+        <img src={tiger} alt="TIGA"/><small>{status}</small>
+      </div>
+      <GamePiano fullWidth baseOct={wide?Math.min(3,Math.max(2,oct-3)):Math.max(1,Math.min(5,oct===5?4:oct))} octs={wide?4:2} litSet={lit}
+        onNote={note=>vmOnNote({note,freq:null,source:"tap"})}/>
+      <div className="vc-caption" key={vmCaption}>
+        {vmInstant && (vmInstant.ok?"✓ ":"✗ ")}
+        {vmErr || vmCaption || (demo?(th?"ลองกด C E และ G พร้อมกันเพื่อเล่นคอร์ด C เมเจอร์":"Play C, E and G together for a C major chord."):vmMsgs.at(-1)?.text)}
+        {vmStaff?.length>0 && <StaffNotes notes={vmStaff}/>}
+      </div>
+      <div className="vc-row">
+        <button disabled={!demo && vmState!=="listening"} onClick={()=>{if(demo){getAC();chord.forEach(n=>playPianoNote(n,1.2/vmSpeed));}else replayCoach();}}>
+          <RotateCcw/>{demo?(th?"ฟังตัวอย่าง":"Demo"):(th?"ฟังอีกครั้ง":"Replay")}</button>
+        <button disabled={!active} onClick={vmToggle}><Pause/>{th?"พัก":"Pause"}</button>
+        <button onClick={()=>{const v=vmSpeed>=2?.75:vmSpeed+.25;setVmSpeed(v);vmSpeedRef.current=v;}}>{vmSpeed}×</button>
+      </div>
+      <div className="vc-row vc-actions">
+        <button onClick={onText}><Keyboard/>{th?"พิมพ์":"Type"}</button>
+        <button className="vc-mic" aria-label={active?lc.vmTapStop:lc.vmStart} onClick={active?(vmState==="listening"?vmToggle:vmOrbTap):startCoach}>
+          {vmState==="speaking"?<AudioLines/>:<Mic/>}
+        </button>
+        <button onClick={()=>setLog(true)}><MessageSquareText/>{th?"บทสนทนา":"Transcript"}</button>
+      </div>
+    </div>
+    {navigation}
+    {log && <div className="vc-log"><button onClick={()=>setLog(false)}>× {lc.close}</button>
+      {!vmMsgs.length && <p>{th?"ยังไม่มีบทสนทนา":"No messages yet"}</p>}
+      {vmMsgs.map((m,i)=><p key={i}><b>{m.role==="user"?(th?"คุณ":"You"):"TIGA"}</b> {m.text}</p>)}
+      {vtDisclaimer && <small>{by(vtDisclaimer,lang)||vtDisclaimer.en}</small>}<div ref={vmEndRef}/>
+    </div>}
+  </div>
 }

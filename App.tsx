@@ -9644,7 +9644,7 @@ function AdminAnalytics({ lang }) {
      exclusion flag); get_usage_stats stays as the automatic fallback while
      the migration is not yet applied. */
   const [noAdmins, setNoAdmins] = useState(true);
-  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA CHAT", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
+  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA VOICE COACH", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
 
   const load = useCallback(() => {
     setStats(null);
@@ -11019,10 +11019,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             return;
           }
           logUsage("nav", "tab-" + t.k); stopPracticeListeners(); setNavOpen(false);
+          if (t.page === "sensei") { setVmErr(null); setVmOpen(true); return; }
           setPage(t.page);
           if (t.page === "studio") setStudioView("menu");
-          // like the drawer's TIGA CHAT: the teacher opens straight into the conversation
-          if (t.page === "sensei") setModal(true);
         };
   // Tapping a push notification while the app is already open just focuses the
   // existing tab (sw.js can't navigate a client it doesn't own) — so the SW posts
@@ -12109,7 +12108,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [planTick, onSenseiPage]);
 
 
-  const { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle } = useVoiceTutor({ lang, session, profile, homework, setHomework, setPage, setStudioView, setMetroOn, setMetroBpm, metroTimingReport, openCamera, chooseSong, startPractice, lastSeq });
+  const { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, replayCoach, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle } = useVoiceTutor({ lang, session, profile, homework, setHomework, setPage, setStudioView, setMetroOn, setMetroBpm, metroTimingReport, openCamera, chooseSong, startPractice, lastSeq });
 
 
   /* The other half of the fix. The gate must not land in the middle of a
@@ -13912,11 +13911,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
         {[
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
-          // TIGA CHAT opens the full-screen chat (.mov modal) directly — owner request
-          // 2026-09-22: landing on SenseiView first made the nav item feel broken
-          // ("chat" that doesn't chat). The modal sits above any page, so sensei
-          // stays the page underneath; its back/close returns to SenseiView.
-          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: lc.navSensei },
+          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA Voice Coach" },
           // free preview inside; the Max-only AI report/plan is upsold there, not walled off at the nav
           { p: "coach", ic: "🎯", c: "#d97757", t: pickT(lang, "AI Daily Mentor", "AI Daily Mentor", "AI 每日导师") },
           // the profile row is where your character lives, so it wears a
@@ -13942,7 +13937,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             onClick={() => {
               playUi("click"); haptic(6);
               if (it.locked) { setNavOpen(false); setPricingOpen(true); return; }
-              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); setPage(it.p); if (it.p === "studio") setStudioView(it.sv); if (it.chat) setModal(true); setNavOpen(false);
+              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); if (it.chat) { setVmErr(null); setVmOpen(true); } else setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
             }}>
             <span className="drawericon" aria-hidden="true">{typeof it.ic === "string" ? <Ico e={it.ic} size={21} /> : it.ic}</span>
             <span className="drawerlabel">{it.t}{it.locked && " 🔒"}</span>
@@ -14037,7 +14032,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {camOpen && <SafeZone onFailure={cameraCoach.cancelCamera} label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} premium={premium} {...cameraCoach} /></Suspense></SafeZone>}
 
       {/* AI VOICE TUTOR overlay */}
-      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={() => { exitVoice(); setPage("studio"); }} vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
+      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={exitVoice}
+        startCoach={() => {
+          if (!isMaxPlan(plan) && !profile?.is_admin) { exitVoice(); setPricingOpen(true); return; }
+          if (requireLogin("ai")) { exitVoice(); return; }
+          if (vmMsgs.length && vmState === "idle") vmToggle(); else openVoice();
+        }}
+        onText={() => { exitVoice(); setModal(true); }}
+        replayCoach={replayCoach}
+        navigation={<TabBar page="sensei" lang={lang} onGo={(t, already) => { if(t.page !== "sensei"){exitVoice(); tabGo(t, false);} }} />}
+        vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
 
       {/* PRICING / UPGRADE */}
       {pricingOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><PricingOverlay plan={plan} profile={profile} billCycle={billCycle} setBillCycle={setBillCycle} lang={lang} startCheckout={startCheckout} choosePlan={choosePlan} setPricingOpen={setPricingOpen} setSchoolCheckout={setSchoolCheckout} /></Suspense>}
