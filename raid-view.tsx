@@ -2,8 +2,8 @@ import React,{useEffect,useRef,useState} from "react";
 import {mixedModels} from "./mixed-squad";
 import {squadArt} from "./squad-art";
 export function RaidView({model,yaw,pose="ready",guard=false,items=null,finish=null,low=false,travel=null,side="",children}){
-  const canvas=useRef(null),current=useRef(null);
-  current.current={yaw,pose,guard,travel,side};
+  const blade=useRef(null),canvas=useRef(null),current=useRef(null);
+  current.current={blade,yaw,pose,guard,travel,side};
   const [active,setActive]=useState("");
   const index=mixedModels.indexOf(model);
   const key=JSON.stringify([model,items?.map(i=>i?.id),finish,low]);
@@ -24,5 +24,9 @@ export function RaidView({model,yaw,pose="ready",guard=false,items=null,finish=n
     {!real&&<img alt="" src={squadArt(model)} style={{...layer,transform:yaw>0?"scaleX(-1)":"none"}}/>}
     <canvas ref={canvas} aria-hidden="true" data-frame={real?model:undefined}
       style={{...layer,visibility:real?"visible":"hidden"}}/>
+    {pose==="saber" && <span aria-hidden="true" ref={blade} className="raid-saber" style={{position:"absolute",left:"85%",top:"49%",width:"185%",height:"3%",pointerEvents:"none",animation:"raidCut .46s both",transformOrigin:"0 50%"}}>
+      <span style={{display:"block",width:"100%",height:"100%",background:"white",borderRadius:"3px 100% 100% 3px",boxShadow:"0 0 3px 2px #2afaff,0 0 12px 4px #008aff,0 -7px 18px #00eaff"}}/>
+      <span style={{position:"absolute",top:"-65%",left:"-12%",height:"230%",width:"17%",background:"linear-gradient(#c6ecff,#142342,#496480)",borderRight:"3px solid cyan"}}/>
+    </span>}
   </span>
 }
