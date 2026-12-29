@@ -93,7 +93,7 @@ import {
   INTERVAL_FEEL, TRIAD_FEEL, SEVENTH_FEEL,
   normalizeSeq, noteKeyFrac, transposeNotes, semisFromC,
   getAC, playPianoNote, stopAllPianoNotes, playUi, playClickAt, playMiss, playWhoosh, playBoom, haptic,
-  playComboTone, startAmbient, stopAmbient, vmThinkCue, setSfxVol, setSfxMuted, getSfxVol, getSfxMuted,
+  playComboTone, startAmbient, stopAmbient, setSfxVol, setSfxMuted, getSfxVol, getSfxMuted,
   pcOf, centsFromPC, PITCH_TOL_CENTS, TUNE_OFFSET_CAP, _practiceStop,
   progressionNotes, progressionChordLabels, progressionSpelled, keyTonicName, spelledWithOctave, lessonSpelling, setDisplaySpelling, PROG_FINGER_LH, PROG_FINGER_RH,
   startMidiListener, startMicListener, stopPracticeListeners, laneHue, roundRect, rhythmReport,
@@ -183,7 +183,6 @@ const TigamodelLab = lazy(() => import("./TigamodelLab").then(m => ({ default: m
 const TigamodelBackoffice = lazy(() => import("./TigamodelBackoffice").then(m => ({ default: m.TigamodelBackoffice })));
 import { ProfileDashboardPanel } from "./ProfileDashboardPanel";
 import { SenseiView } from "./SenseiView";
-const VoiceTutorOverlay = lazy(() => import("./VoiceTutorOverlay").then(m => ({default:m.VoiceTutorOverlay})));
 import { usePayment } from "./use-payment";
 import { useGamification } from "./use-gamification";
 import { useKeyboard } from "./use-keyboard";
@@ -199,7 +198,6 @@ import { dailySong, songStars, songMedal, songLengthSec, songLockInfo, songPlaya
 import { loadOriginalManifest, loadOriginalPage, loadOriginalSong, ORIGINAL_SHELF } from "./originals-store";
 import OriginalContentPage from "./OriginalContentPage";
 import { useChat } from "./use-chat";
-import { useVoiceTutor } from "./use-voice-tutor";
 const LeadLandingPage = lazy(() => import("./LeadLandingPage").then(m => ({ default: m.LeadLandingPage })));
 import { PianoLevelQuiz } from "./PianoLevelQuiz";
 const ReferralDashboard = lazy(() => import("./ReferralDashboard").then(m => ({ default: m.ReferralDashboard })));
@@ -2705,7 +2703,7 @@ const ReportPage = memo(function ReportPage({ lang, profile, onBack, premium = f
 /* ── Profile / Gamification page — avatar, level, EXP bar, stats & rank ladder ── */
 /* ── Studio hub: choose Play-Along / Sight-Reading / Hand Coach ── */
 
-const StudioPage = memo(function StudioPage({ owner, level, guestStart, onComposeStart, onLesson, onPremiumSongs, exitSong, songOpen, lang, onVoice, onSongs, onSight, onCamera, onExam, onEarGym, onReading, onToday, voiceLocked = false, plan = "", premium = false, freezeCount = 0, onAiReport, onAiPlan, onAnalytics, onUpsell, onRequireLogin, onPlay = null, onParent = null, onChallenging = null, songAnalysis = null, onAskStruggle, onReport = null,
+const StudioPage = memo(function StudioPage({ owner, level, guestStart, onComposeStart, onLesson, onPremiumSongs, exitSong, songOpen, lang, onSongs, onSight, onCamera, onExam, onEarGym, onReading, onToday, plan = "", premium = false, freezeCount = 0, onAiReport, onAiPlan, onAnalytics, onUpsell, onRequireLogin, onPlay = null, onParent = null, onChallenging = null, songAnalysis = null, onAskStruggle, onReport = null,
   detectOpen = false, setDetectOpen, detectNotes = [], setDetectNotes, detectMatch = null, setDetectMatch, detectListening = false, setDetectListening,
   battlePickOpen = false, setBattlePickOpen, battleData = null, setBattleData, songPhase = "ready", startSongPlay,
   mysteryChest = null, setMysteryChest, luckyToast = null, onSchoolJoined = null, onReviewStage = null }) {
@@ -2922,8 +2920,6 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
 
   const cards = [
     { k: "songs",   ic: "🎵", c: "#d97757", t: lc.studioPlayAlong, s: lc.studioPlayAlongSub, fn: onSongs },
-    // AI Voice Tutor tile removed from the Studio grid (hidden on web, Android
-    // and iOS per owner request; the onVoice flow itself is untouched).
     { k: "sight",   ic: "📄", c: "#d97757", t: lc.studioSight,     s: lc.studioSightSub,     fn: onSight },
     { k: "reading", ic: "🎼", c: "#ff94e0", t: lc.navRead,         s: lc.studioReadSub,      fn: onReading },
     { k: "eargym",  ic: "👂", c: "#ff76d8", t: lc.navEar,          s: lc.studioEarSub,       fn: onEarGym },
@@ -3290,9 +3286,6 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
               </div>
               <div style={{ display: "flex", gap: 8 }}>
                 <button className="lvup-share" onClick={() => closePair(true)}>↻ {T("เล่นใหม่", "Play Again", "再玩")}</button>
-                {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-                {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }}
-                  onClick={() => { const s = battleData.scores; shareLine(T(`⚔️ Family Battle บน TIGA ALPHA! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1 ชนะ!" : s[1].acc > s[0].acc ? "P2 ชนะ!" : "เสมอ!"} ${shareUrl("line")}`, `⚔️ Family Battle on TIGA ALPHA! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1 wins!" : s[1].acc > s[0].acc ? "P2 wins!" : "Draw!"} ${shareUrl("line")}`, `⚔️ TIGA ALPHA家庭对战! P1: ${s[0].acc}% vs P2: ${s[1].acc}% — ${s[0].acc > s[1].acc ? "P1胜!" : s[1].acc > s[0].acc ? "P2胜!" : "平局!"} ${shareUrl("line")}`)); }}>🟢 LINE</button>}
                 <button className="lvup-share" onClick={() => closePair()}>✕</button>
               </div>
             </>
@@ -3936,21 +3929,6 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
       if (ks.includes("tg_mysongs")) setMySongs(JSON.parse(localStorage.getItem("tg_mysongs") || "[]"));
     } catch (e) {}
   }), []);
-  // The AI Create Song card is disabled on this page.
-  // The state, the generator and the modal are kept intact, so flipping this back
-  // to true brings the card and the whole create flow back with zero other edits
-  // (same pattern as LANG_PICKER_ENABLED). Songs a learner already made with it
-  // stay in `mySongs` and keep working; the hum/play-to-create mic path just
-  // becomes unreachable until it is on again.
-  const AI_CREATE_SONG_ENABLED = false;
-  const [createOpen, setCreateOpen] = useState(false);
-  const [genText, setGenText] = useState("");
-  const [generating, setGenerating] = useState(false);
-  const [genErr, setGenErr] = useState(false);
-  // A3: Hum / Play-to-Create
-  const [humming, setHumming] = useState(false);
-  const [humNotes, setHumNotes] = useState<string[]>([]);
-  const humTimerRef = useRef<any>(null);
   // Play-Along categories: songs · scales · chords · intervals (all on this one page)
   // Read once, on mount: this page is only reached by navigating to it, so it
   // remounts each time and picks up whatever category sent the visitor here.
@@ -4021,65 +3999,9 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
   const ALL = [...mySongs, ...SONGS];
   const lastSong = lastId ? ALL.find(s => s.id === lastId) : null;
 
-  async function generateSong() {
-    if (!genText.trim() || generating) return;
-    if (onRequireLogin && onRequireLogin()) return;
-    /* Conversion gift (1A): a free member gets song creation exactly once,
-       ever. The regular cap stays 0 — the gift is checked before canUse and
-       burns its own lifetime flag, not the daily bucket. */
-    if (!premium && !canUse("song", premium) && canUseSongGift()) {
-      consumeSongGift();
-    } else if (!canUse("song", premium)) { setCreateOpen(false); if (onUpsell) onUpsell(); return; }
-    setGenerating(true); setGenErr(false);
-    try {
-      const sys = "You turn a song request into a simple one-hand beginner piano melody for a falling-notes game. Output ONLY valid minified JSON, no prose, no markdown: {\"name\":string,\"bpm\":number,\"seq\":[[note,beats],...]}. Notes use scientific names from C4 to B5 only; use \"R\" for a rest; beats are 0.5, 1, 1.5 or 2. Keep it 16-48 notes and recognizable.";
-      const acc = await streamChatCompletion({ message: "Create this song: " + genText, conversationHistory: [], system: sys + THEORY_REF, feature: "song-gen" });
-      const jm = acc.match(/\{[\s\S]*\}/); if (!jm) throw new Error("no json");
-      const obj = JSON.parse(jm[0]);
-      const seq = normalizeSeq(obj.seq || []);
-      if (seq.length < 6 || !seq.some(x => x[0] !== "R")) throw new Error("short");
-      const name = String(obj.name || genText).slice(0, 40);
-      const bpm = Math.min(180, Math.max(60, Math.round(obj.bpm || 100)));
-      const diff = estimateSongDifficulty(songTechniqueProfile({ seq }));
-      const song = { id: "my_" + Date.now(), diff, bpm, custom: true, th: name, en: name, zh: name, seq };
-      const saved = [song, ...mySongs].slice(0, 20);
-      setMySongs(saved); try { localStorage.setItem("tg_mysongs", JSON.stringify(saved)); } catch (e) {}
-      if (!premium) bumpUsage("song");
-      setCreateOpen(false); setGenText(""); setGenerating(false);
-      play(song);
-    } catch (e) { setGenErr(true); setGenerating(false); }
-  }
   function delSong(id) {
     const saved = mySongs.filter(s => s.id !== id);
     setMySongs(saved); try { localStorage.setItem("tg_mysongs", JSON.stringify(saved)); } catch (e) {}
-  }
-
-  // A3: Hum/Play-to-Create — mic records notes, fills AI prompt
-  async function startHum() {
-    if (humming) return;
-    const notes: string[] = [];
-    const ok = await startMicListener(
-      (e: any) => {
-        const pc = (e.note as string).replace(/\d/, "");
-        if (notes.length < 10 && (notes.length === 0 || notes[notes.length - 1] !== pc)) {
-          notes.push(pc); setHumNotes([...notes]);
-        }
-      },
-      () => setHumming(true),
-      () => setHumming(false),
-      {}
-    );
-    if (!ok) return;
-    humTimerRef.current = setTimeout(() => {
-      stopPracticeListeners();
-      setHumming(false);
-      if (notes.length >= 2) setGenText("melody using these notes: " + notes.join("-"));
-    }, 8000);
-  }
-  function stopHum() {
-    clearTimeout(humTimerRef.current);
-    stopPracticeListeners();
-    setHumming(false);
   }
 
   // difficulty reads as "Level N" — stars on a card now mean stars earned
@@ -4315,39 +4237,6 @@ const SongListPage = memo(function SongListPage({ lang, onPlay, onBack, level = 
           {eraInfo && (
             <div className="erainfo" role="note">
               <b>{tr(eraInfo, lang)}</b> · {eraInfo.span} · {by(eraInfo.who, lang) || eraInfo.who.en} · {list.length} {T("เพลง", "pieces", "首")}
-            </div>
-          )}
-          {/* AI_CREATE_SONG_ENABLED is false above, so neither of these mounts. Kept
-              verbatim so re-enabling is a one-line flip. */}
-          {AI_CREATE_SONG_ENABLED && (
-          <button className="aicreate" onClick={() => { setGenErr(false); setCreateOpen(true); }}>✨ {lc.aiCreate}</button>
-          )}
-          {AI_CREATE_SONG_ENABLED && createOpen && (
-            <div className="setov" onClick={() => !generating && setCreateOpen(false)}>
-              <div className="setcard" onClick={e => e.stopPropagation()} style={{ maxWidth: 400 }}>
-                <div className="sethdr"><span>✨ {lc.aiCreate}</span><button className="cbtn" onClick={() => !generating && setCreateOpen(false)}>{lc.close}</button></div>
-                <div className="setbody">
-                  <p className="aicreate-hint">{lc.aiCreateHint}</p>
-                  {/* A3: Hum / Play-to-Create button */}
-                  <div style={{ display: "flex", gap: 8, marginBottom: 8 }}>
-                    <button className="songbtn ghost" style={{ flex: 1, fontSize: 13 }}
-                      onClick={humming ? stopHum : startHum} disabled={generating}>
-                      {humming ? `⏹ ${lc.aiHumStop} (${humNotes.length})` : lc.aiHumBtn}
-                    </button>
-                  </div>
-                  {humNotes.length > 0 && (
-                    <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 6, textAlign: "center", letterSpacing: 1 }}>
-                      {humNotes.join(" · ")}
-                    </div>
-                  )}
-                  <input className="aicreate-in" value={genText} onChange={e => setGenText(e.target.value)}
-                    placeholder={lc.aiCreatePh} onKeyDown={e => { if (e.key === "Enter") generateSong(); }} disabled={generating} />
-                  {genErr && <div className="aicreate-err">{lc.aiCreateErr}</div>}
-                  <button className="songbtn go" style={{ width: "100%", marginTop: 12 }} onClick={generateSong} disabled={generating || !genText.trim()}>
-                    {generating ? "⏳ " + lc.aiCreating : "✨ " + lc.aiCreateGo}
-                  </button>
-                </div>
-              </div>
             </div>
           )}
           {lockMsg && <div className="songlockmsg" role="status">🔒 {lockMsg}</div>}
@@ -7313,15 +7202,7 @@ const PvpArenaMount = memo(function PvpArenaMount({ initialMode, learner, lang, 
         const { error } = await sb.rpc("duel_respond", { p_id: duel.id, p_score: Math.round(score) });
         if (!error) { playUi("reward"); load(); }
       }}
-      onShare={(res) => shareCard({
-        title: res.win ? pickT(lang, "ชัยชนะ!", "Victory!", "胜利！") : pickT(lang, "พ่ายแพ้", "Defeat", "失败"),
-        big: Math.round(res.score).toLocaleString(),
-        sub: res.tier ? (lang === "th" ? res.tier.th : lang === "zh" ? res.tier.zh : xl(lang, res.tier.en)) : "",
-        lines: [
-          (lang === "th" ? "คอมโบสูงสุด " : lang === "zh" ? "最高连击 " : xl(lang, "Best combo ")) + res.bestCombo,
-          `${res.correct}/${res.asked} ` + (lang === "th" ? "ตอบถูก" : lang === "zh" ? "答对" : xl(lang, "correct")),
-        ],
-      })} />
+      />
     </Suspense>
   );
 });
@@ -7895,8 +7776,6 @@ const ProfilePage = memo(function ProfilePage({ lang, session, profile, onSignOu
    and everything else the page has always had — folded under "ดูเพิ่มเติม"
    rather than deleted. The card's decision comes from learner-signal.ts, the
    SAME object the Auto Teaching popup fires, so the two can never disagree. ── */
-// Owner switch (2026-10-17: "hide the download-the-mobile-app button for now"): false hides the floating 📲 pill and the install banner for everyone; true brings both back unchanged.
-const APK_PROMO_ENABLED = false;
 const COACH_SKIP_KEY = "tg_coach_skip_day";
 /* The one sentence that says WHY the mentor suggests this, with the real numbers. Shared by Daily Mentor and My Class so the two can never word
    the same decision differently. */
@@ -10723,7 +10602,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     try { localStorage.setItem("tg_push_primed", "1"); } catch (e) {}
   }
 
-  // With the first-run language picker SUSPENDED (LANG_PICKER_ENABLED below),
   // PianoApp can now mount with profile.lang still null — it falls back to
   // "en" until the user switches language from Settings, and setLang
   // persists that change the same way as before: profiles.lang for a real
@@ -10745,14 +10623,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     /* dir follows the language on every change (Arabic is right-to-left). Pianos, staffs and game canvases stay left-to-right by the html[dir="rtl"] block in app-css.ts. */
     try { const el = document.documentElement; el.lang = (LANG_META[lang] || LANG_META.en).html; el.dir = dirOf(lang); applyDigitRule(lang); } catch (e) {}
   }, [lang]);
-  // First-time language picker: SUSPENDED (owner request 2026-09) - the popup
-  // felt like a wall between a new user and the piano. The state/JSX are kept
-  // intact for a future re-enable: flip LANG_PICKER_ENABLED back to true and
-  // the overlay at the bottom of the file lights up again with zero other
-  // edits. Language remains fully switchable any time from Settings via
-  // setLang(), which persists the choice.
-  const LANG_PICKER_ENABLED = false;
-  const [langPickerOpen, setLangPickerOpen] = useState(LANG_PICKER_ENABLED && !profile.lang);
   useEffect(() => { try { localStorage.setItem("tg_lang_hint", lang); } catch (e) {} }, [lang]);
   function setLang(lg) {
     // a ja / ko / ru / hi / es / fr / ar / de catalog is a lazy chunk: the language switches once it is here, so nothing is drawn from English first
@@ -11036,7 +10906,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     return () => navigator.serviceWorker.removeEventListener("message", onNav);
   }, []);
   // C1: Friend Challenge — parse ?challenge=songId:score:name from URL
-  const { gameStore, pvpOnline, openPvpOnline, closePvpOnline, hostPvpOnline, joinPvpOnline, acceptPvpOnline, startPvpTogether, rematchPvpOnline, codeInput, setCodeInput, songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef, detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef, battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest, songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef, chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx, songIntro, startIntro, skipIntro, drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf } = usePlayAlong({ studioOwner: session?.user?.id || "guest", lang, isGuest, requireLogin, guestStart, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell: () => setPricingOpen(true), profile, level: levelInfo((profile && profile.exp) || 0).level, plan });
+  const { gameStore, songOpen, setSongOpen, songMeta, setSongMeta, songPhase, setSongPhase, songTempo, setSongTempo, songResult, setSongResult, songAnalysis, setSongAnalysis, songAnalysisBusy, setSongAnalysisBusy, requestSongAnalysis, stylePickOpen, setStylePickOpen, styleLoading, setStyleLoading, challengeData, setChallengeData, backingOn, setBackingOn, backingTimerRef, detectOpen, setDetectOpen, detectNotes, setDetectNotes, detectMatch, setDetectMatch, detectListening, setDetectListening, detectStopRef, battleData, setBattleData, battlePickOpen, setBattlePickOpen, songBest, setSongBest, songAutoLoop, setSongAutoLoop, songAutoLoopRef, songCanvasRef, songDataRef, songInputRef, songTigaTip, songRafRef, songHudTimerRef, songPreviewRef, chooseSong, previewSong, startSongPlay, startSetlist, exitSong, styleTransform, playAlongHand, changePlayAlongHand, pauseSong, resumeSong, restartSong, playAgain, playNext, nextSongFor, songKind, setSongKind, songAccomp, setSongAccomp, songView, setSongView, songLook, setSongLook, songBand, setSongBand, songFx, setSongFx, songPractice, songGfx, setSongGfx, songIntro, startIntro, skipIntro, drillPlan, drillActive, drillCleared, startDrill, endDrill, bossOn, bossMax, kShelfOpen, setKShelfOpen, kShelf, openKnowledgeShelf } = usePlayAlong({ studioOwner: session?.user?.id || "guest", lang, isGuest, requireLogin, guestStart, earnCoins, gainExp, bumpWeekly, setMysteryChest, setLuckyToast, luckyToastTimer, premium, onUpsell: () => setPricingOpen(true), profile, level: levelInfo((profile && profile.exp) || 0).level, plan });
   /* The hand and the speed the Auto Teaching card's step names ("with your left hand, slowly"), set on the song's ready screen once
      chooseSong has opened it (goToCoachStep writes this ref). Set from here and not inside the same tap: use-play-along.ts is not touched,
      and its changePlayAlongHand only re-expands the song it can see, which inside that tap is still the previous one. */
@@ -11208,13 +11078,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       sb.from("profiles").select("*").eq("id", session.user.id).maybeSingle().then(({ data }) => { if (data) setProfile(data); });
     });
   }
-  // First-run welcome/onboarding card: SUSPENDED (owner request 2026-09) -
-  // same reason as the language picker; two popups before the first piano key
-  // was a churn risk. Kept verbatim behind WELCOME_ENABLED so re-enabling is
-  // a one-line flip; the tg_welcomed flag semantics are untouched (marking
-  // it is harmless and stays correct whenever this comes back).
-  const WELCOME_ENABLED = false;
-  const [welcomeOpen, setWelcomeOpen] = useState(() => { try { return WELCOME_ENABLED && !localStorage.getItem("tg_welcomed"); } catch (e) { return false; } });
   const [owned, setOwned] = useState(getOwned());
   const [skin, setSkin] = useState(getEquip("skin", "aqua"));
   const [theme, setTheme] = useState(getEquip("theme", "midnight"));
@@ -11376,24 +11239,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // learner lands on the exact section they just studied instead of the top
   // of a page listing all 4.
   const [challengeFocusGroup, setChallengeFocusGroup] = useState(null);
-  // Auto Teaching → Challenging Mode nudge: a dismissible banner offering a
-  // one-tap jump to test what was just taught, the moment learnTopic() shows
-  // that everything else in this stage's group is already done too (see
-  // maybeNudgeChallenge below / groupChallengeReady in App.tsx module scope).
-  // { groupId, icon, label, kind: "boss" | "full" } | null
-  const [challengeNudge, setChallengeNudge] = useState(null);
-  const challengeNudgeTimer = useRef(null);
-  function maybeNudgeChallenge(stage) {
-    if (!stage || !stage.group) return;
-    const group = (by(PATH_GROUPS, lang) || []).find(g => g.id === stage.group);
-    if (!group) return;
-    clearTimeout(challengeNudgeTimer.current);
-    if (groupChallengeReady(group)) {
-      setChallengeNudge({ groupId: group.id, icon: group.icon, label: group.label, kind: "boss" });
-    } else if (pathDoneSet().size >= PATHWAY.length && !certClaimedSet().has("full")) {
-      setChallengeNudge({ groupId: null, icon: "🏆", label: "", kind: "full" });
-    }
-  }
 
   // null | "wall" | "trial" | "ai" | "account" — which sign-in card (if any) currently covers the screen: "wall" is the standard card (only for ?wall= and the test door),
   // every other reason is the TrialInviteModal (guestStart raises "trial", requireLogin raises "ai" / "account"). See the render below.
@@ -12038,14 +11883,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }
   useEffect(() => { if (frStep === "song" && songPhase === "done" && songResult) { setFrStep("tip"); logUsage("onboard", "song:done"); logUsage("onboard", "tip:shown"); } }, [frStep, songPhase, songResult]);
   const startOctavePractice = (seq: any) => { lastSeq.current = seq; startPractice(); };   // Practice Mode for 2-4 octaves: the same judging as a one-octave drill, fed the long sequence
-  // One overlay queue (plan 28 · A2): the challenge nudge waits while a practice is open and
-  // then shows for ~4 s, so it never sits on top of a primary button during an activity.
-  useEffect(() => {
-    if (!challengeNudge || practiceOpen || expToast) return;
-    clearTimeout(challengeNudgeTimer.current);
-    challengeNudgeTimer.current = setTimeout(() => setChallengeNudge(null), 4500);
-    return () => clearTimeout(challengeNudgeTimer.current);
-  }, [challengeNudge, practiceOpen, expToast]);
 
   /* Plan 26 · P1/P3/P4 — today's plan, on the page the learner actually stands
      on. buildTodaySteps() is the SAME function TodayPage renders, so the count
@@ -12119,7 +11956,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [planTick, onSenseiPage]);
 
 
-  const { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, replayCoach, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle } = useVoiceTutor({ lang, session, profile, homework, setHomework, setPage, setStudioView, setMetroOn, setMetroBpm, metroTimingReport, openCamera, chooseSong, startPractice, lastSeq });
 
 
   /* The other half of the fix. The gate must not land in the middle of a
@@ -12129,8 +11965,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      than inferred: everything else on top of a page is a panel the visitor
      opened themselves and can be interrupted. */
   useEffect(() => {
-    busyRef.current = !!(practiceOpen || songOpen || sightOpen || camOpen || vmOpen);
-  }, [practiceOpen, songOpen, sightOpen, camOpen, vmOpen, isGuest]);
+    busyRef.current = !!(practiceOpen || songOpen || sightOpen || camOpen);
+  }, [practiceOpen, songOpen, sightOpen, camOpen, isGuest]);
 
   // close flag menu on outside click
   useEffect(() => {
@@ -12153,7 +11989,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       songPreviewRef.current.forEach(id => clearTimeout(id));
       clearTimeout(sightFbTimer.current);
       stopPracticeListeners();
-      if (vmRecRef.current) { try { vmRecRef.current.abort(); } catch (e) {} }
       stopCloudTTS(); stopSpeaking();
       stopPracticeListeners();
       stopCloudTTS();
@@ -12581,17 +12416,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     try { await installEvt.userChoice; } catch (e) {}
     setInstallEvt(null);
   }
-  // A one-time "add to home screen" nudge shown right after the learner's first
-  // real win, instead of only sitting buried in Settings where nobody finds it.
-  // A home-screen icon is one of the biggest levers for people actually opening
-  // the app again — so the ask needs to land the moment they're happiest, not later.
-  const [installBannerSeen, setInstallBannerSeen] = useState(() => { try { return localStorage.getItem("tg_install_banner_seen") === "1"; } catch (e) { return false; } });
-  const showInstallBanner = APK_PROMO_ENABLED && !!installEvt && !installBannerSeen && getCoins() > 0;   // the "install the app" pop-up is off with the rest of the app promo (owner, 2026-10-31)
-  function dismissInstallBanner() {
-    setInstallBannerSeen(true);
-    try { localStorage.setItem("tg_install_banner_seen", "1"); } catch (e) {}
-  }
-  async function installFromBanner() { dismissInstallBanner(); await doInstall(); }
   // Direct-download Android app (no Play Store listing for now — see version.json)
   // side by side with iOS's "Add to Home Screen" PWA install (Apple doesn't allow
   // a real native app to be installed from a website without a paid Developer
@@ -12626,25 +12450,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   // (today's CI debug build, hosted same-origin — see version.json) is the
   // fallback so there's always something real to hand out before the signed
   // release exists.
-  const apkAvailable = !!(apkInfo && (apkInfo.apkReady || apkInfo.betaApkReady));
-  const apkIsBeta = !!(apkInfo && !apkInfo.apkReady && apkInfo.betaApkReady);
   const apkDownloadUrl = apkInfo && (apkInfo.apkReady ? apkInfo.apkUrl : apkInfo.betaApkUrl);
-  // Shown to Android visitors (real APK) and iOS visitors (Add to Home Screen is
-  // always "available" — no build required) — never to a visitor already running
-  // as an installed iOS PWA, who has nothing left to install.
-  const showInstallPromo = APK_PROMO_ENABLED && !isNative && !isIOSStandalone && (apkAvailable || isIOSDevice);
-  const [apkBannerSeen, setApkBannerSeen] = useState(() => { try { return localStorage.getItem("tg_apk_banner_seen") === "1"; } catch (e) { return false; } });
-  const showApkBanner = showInstallPromo && !apkBannerSeen;
-  function dismissApkBanner() {
-    setApkBannerSeen(true);
-    try { localStorage.setItem("tg_apk_banner_seen", "1"); } catch (e) {}
-  }
-  // Persistent corner entry point (bottom-left — top-left is the nav hamburger,
-  // bottom-right is the mascot) so the install path stays reachable even after
-  // the one-time banner above has been dismissed.
-  const [apkPillOpen, setApkPillOpen] = useState(false);
-  const showApkPill = showInstallPromo;
-  const [iosInstallOpen, setIosInstallOpen] = useState(false);
   // one banner per published APK version; dismissed = stored so it never nags again
   // Play Store builds (VITE_OTA_ENABLED=false) never prompt for a sideloaded APK.
   const nativeApkUpdate = OTA_ENABLED && isAndroidNative && apkInfo && apkInfo.apkVersion && nativeApkVer &&
@@ -12694,7 +12500,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       if (has("tg_charAccessory")) setCharAccessory(getEquip("charAccessory", "acc-shield"));
       if (has("tg_charModelSet")) setModelChosen(localStorage.getItem("tg_charModelSet") === "1");
       if (has("tg_exam")) setExamProgress(JSON.parse(localStorage.getItem("tg_exam") || "{}"));
-      if (has("tg_welcomed")) setWelcomeOpen(false);
       if (has("tg_kid")) setKidPrefState(readKidPref());
       if (has("tg_detail")) setDetailPref(readDetailPref());
     } catch (e) {}
@@ -13419,7 +13224,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       callClaude(prompt); // tier 2: no prepared answer — ask the live AI
       gainExp(EXP.lesson, { lesson: true, quest: true });
     }
-    maybeNudgeChallenge(stage); // Auto Teaching → "test yourself in Challenging Mode" nudge, see definition above
   }
 
   // open a "benefits of music" knowledge chapter — show curated content in the chat
@@ -13774,8 +13578,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           : <StudioPage key={uid||"guest"} owner={uid||"guest"} level={levelInfo(profile?.exp||0).level} guestStart={guestStart} onComposeStart={()=>guestStart("compose")}
               onLesson={id=>handleCoachNavigate("lab_lesson",id)} exitSong={exitSong} songOpen={songOpen}
               onPremiumSongs={()=>{setSongsCat("premium");setSongsFromPath(false);setStudioView("songs")}} lang={lang} plan={plan} premium={premium} freezeCount={readStreak().freezes || 0} onRequireLogin={() => requireLogin("ai")} songAnalysis={songAnalysis} onAskStruggle={askAboutStruggle}
-              voiceLocked={!isMaxPlan(plan) && !(profile && profile.is_admin)}
-              onVoice={() => { if (!isMaxPlan(plan) && !(profile && profile.is_admin)) { playUi("click"); setPricingOpen(true); } else if (!requireLogin("ai")) openVoice(); }}
               onSongs={(cat="songs") => { setSongsCat(typeof cat==="string"?cat:"songs");setSongsFromPath(false); setStudioView("songs"); }}
               onSight={openSight} onCamera={openCamera}
               onExam={() => { playUi("click"); premium ? setExamOpen(true) : setPricingOpen(true); }}
@@ -14035,7 +13837,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {practiceOpen && <SafeZone label="หน้าผลการฝึก" fallbackText="ผลการฝึกส่วนนี้แสดงไม่สำเร็จ แตะปิดเพื่อออกจากการฝึกได้เลย"><PracticeOverlay nextStep={practiceNextStep()} guide={practiceGuide} scaleNext={scaleNextStep()} resumeScale={resumeScale} scaleCell={scaleCell} scaleWarm={scaleWarm} metroBpm={metroOn ? metroBpm : 0} onSetTempo={metroOn ? (b) => setMetroBpm(Math.max(40, Math.min(240, Math.round(b)))) : null} guestSave={isGuest ? () => { logUsage("guestsave", "practice-result"); trackEvent("save_progress_click", { place: "lesson_result" }); saveGuestProfile(profile); setLoginModalOpen(true); } : null} practiceHelp={practiceHelp} kid={kidOn} detail={detailOn} practiceModeRef={practiceModeRef} chordGroupSize={(lastSeq.current && lastSeq.current.chordGroupSize) || 0} chordStyle={chordStyle} practiceTarget={practiceTarget} practiceHitIdxs={practiceHitIdxs} practiceFingers={practiceFingers} lang={lang} practiceLabel={practiceLabel} exitPractice={exitPractice} practiceSrc={practiceSrc} practiceTune={practiceTune} hand={hand} setHand={setHand} practiceIdx={practiceIdx} practiceHeard={practiceHeard} practiceMiss={practiceMiss} practiceStreak={practiceStreak} practiceResult={practiceResult} restartPractice={restartPractice} practiceHandlerRef={practiceHandlerRef} switchPracticeChordStyle={switchPracticeChordStyle} startSpotPractice={startSpotPractice} practiceWrongByIdxRef={practiceWrongByIdxRef} /></SafeZone>}
 
       {/* PLAY-ALONG overlay — falling-notes song mode */}
-      {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} shareCard={shareCard} shareLine={shareLine} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} openPvpOnline={openPvpOnline} closePvpOnline={closePvpOnline} hostPvpOnline={hostPvpOnline} joinPvpOnline={joinPvpOnline} acceptPvpOnline={acceptPvpOnline} startPvpTogether={startPvpTogether} rematchPvpOnline={rematchPvpOnline} pvpOnline={pvpOnline} codeInput={codeInput} setCodeInput={setCodeInput} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songLook={songLook} setSongLook={setSongLook} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}
+      {songOpen && songMeta && <SafeZone label="หน้าเล่นเพลง" fallbackText="หน้าเล่นเพลงส่วนนี้แสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดเพลงใหม่"><SongPlayOverlay gameStore={gameStore} songMeta={songMeta} lang={lang} songPhase={songPhase} songResult={songResult} songCanvasRef={songCanvasRef} songDataRef={songDataRef} songTempo={songTempo} setSongTempo={setSongTempo} songAutoLoop={songAutoLoop} setSongAutoLoop={setSongAutoLoop} songInputRef={songInputRef} songAnalysisBusy={songAnalysisBusy} songAnalysis={songAnalysis} requestSongAnalysis={requestSongAnalysis} stylePickOpen={stylePickOpen} setStylePickOpen={setStylePickOpen} styleLoading={styleLoading} profile={profile} exitSong={exitSong} startSongPlay={startSongPlay} previewSong={previewSong} styleTransform={styleTransform} playAlongHand={playAlongHand} changePlayAlongHand={changePlayAlongHand} songTigaTip={songTigaTip} drillPlan={drillPlan} drillActive={drillActive} drillCleared={drillCleared} startDrill={startDrill} endDrill={endDrill} bossOn={bossOn} bossMax={bossMax} kShelfOpen={kShelfOpen} setKShelfOpen={setKShelfOpen} kShelf={kShelf} openKnowledgeShelf={openKnowledgeShelf} pauseSong={pauseSong} resumeSong={resumeSong} restartSong={restartSong} playAgain={playAgain} playNext={playNext} nextSongFor={nextSongFor} songKind={songKind} setSongKind={setSongKind} songAccomp={songAccomp} setSongAccomp={setSongAccomp} songView={songView} setSongView={setSongView} songLook={songLook} setSongLook={setSongLook} songBand={songBand} setSongBand={setSongBand} songFx={songFx} setSongFx={setSongFx} songPractice={songPractice} songGfx={songGfx} setSongGfx={setSongGfx} songIntro={songIntro} startIntro={startIntro} skipIntro={skipIntro} sfxMuted={sfxMuted} onToggleSfx={() => { const m = !sfxMuted; setSfxMuted(m); setSfxMutedState(m); }} onRemind={(session && pushSupported() && !pushOn && !notifDone) ? () => { logUsage("event", "pa-remind-tap"); joinNotifEvent(); } : null} /></SafeZone>}
 
       {/* SIGHT-READING overlay */}
       {sightOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><SightReadingOverlay lang={lang} exitSight={exitSight} sightDone={sightDone} sightIdx={sightIdx} SIGHT_ROUND={SIGHT_ROUND} sightScore={sightScore} sightClef={sightClef} pickSightClef={pickSightClef} sightFeedback={sightFeedback} sightTarget={sightTarget} sightHint={sightHint} sightNoteClef={sightNoteClef} sightHandlerRef={sightHandlerRef} sightSrc={sightSrc} openSight={openSight} sightStreak={sightStreak} sightPhrasePos={sightPhrasePos} sightPhraseLen={sightPhraseLen} sightMode={sightMode} pickSightMode={pickSightMode} sightSprintLeft={sightSprintLeft} sightSprintSecs={sightSprintSecs} sightTip={sightTip} sightBelts={sightBelts} sightBestStreakMap={sightBestStreakMap} sightBestSprintMap={sightBestSprintMap} sightTotalRead={sightTotalRead} /></Suspense>}
@@ -14044,17 +13846,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {!(levelUp || badgeUp || eduTip) && <PowerToast lang={lang} />}
       {camOpen && <SafeZone onFailure={cameraCoach.cancelCamera} label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} premium={premium} {...cameraCoach} /></Suspense></SafeZone>}
 
-      {/* AI VOICE TUTOR overlay */}
-      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={exitVoice}
-        startCoach={() => {
-          if (!isMaxPlan(plan) && !profile?.is_admin) { exitVoice(); setPricingOpen(true); return; }
-          if (requireLogin("ai")) { exitVoice(); return; }
-          if (vmMsgs.length && vmState === "idle") vmToggle(); else openVoice();
-        }}
-        onText={() => { exitVoice(); setModal(true); }}
-        replayCoach={replayCoach}
-        navigation={<TabBar page="sensei" lang={lang} onGo={(t, already) => { if(t.page !== "sensei"){exitVoice(); tabGo(t, false);} }} />}
-        vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
 
       {/* PRICING / UPGRADE */}
       {pricingOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><PricingOverlay plan={plan} profile={profile} billCycle={billCycle} setBillCycle={setBillCycle} lang={lang} startCheckout={startCheckout} choosePlan={choosePlan} setPricingOpen={setPricingOpen} setSchoolCheckout={setSchoolCheckout} /></Suspense>}
@@ -14273,8 +14064,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
                 {mem.mastered && mem.mastered.length > 0 && <><div className="pd-sec">{lc.pdMastered}</div><div className="pd-tags">{mem.mastered.slice(0, 6).map((s, i) => <span key={i} className="pd-tag good">{s}</span>)}</div></>}
                 <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
                   <button className="songbtn ghost" style={{ flex: 1 }} onClick={() => shareCard({ title: nm, big: (st.count || 0) + "🔥", sub: lc.profLevelWord + " " + li.level, lines: [`${sess} ${lc.pdSessions} · ${wkAcc == null ? "—" : wkAcc+"%"} ${lc.pdAcc}`] })}>📤 {lc.shareBtn}</button>
-                  {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-                  {false && <button className="songbtn ghost" style={{ flex: 1, borderColor: "#06c755", color: "#06c755" }} onClick={() => shareLine(`🎹 ${nm} ${lc.profLevelWord} ${li.level} · ${(st.count || 0)}🔥 streak — TIGA ALPHA ${shareUrl("line")}`)}>🟢 LINE</button>}
                 </div>
               </div>
             </div>
@@ -14363,23 +14152,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
       )}
 
-      {/* WELCOME / first-run onboarding — SUSPENDED (owner request 2026-09):
-          WELCOME_ENABLED above is false so this never mounts. Kept verbatim so
-          re-enabling is a one-line flip. */}
-      {false && welcomeOpen && (
-        <div className="chestov" onClick={() => {}}>
-          <div className="setcard wlc" onClick={e => e.stopPropagation()}>
-            <div className="wlc-mascot">🎹</div>
-            <div className="wlc-title">{lc.wlcTitle}</div>
-            <div className="wlc-tips">
-              <div className="wlc-tip"><span>🎹</span><b>{lc.wlcTip1}</b></div>
-              <div className="wlc-tip"><span>🎮</span><b>{lc.wlcTip2}</b></div>
-              <div className="wlc-tip"><span>🏆</span><b>{lc.wlcTip3}</b></div>
-            </div>
-            <button className="vmbig" onClick={() => { try { localStorage.setItem("tg_welcomed", "1"); } catch (e) {} setWelcomeOpen(false); getAC(); playUi("levelup"); mascot("celebrate", 2600); }}>{lc.wlcStart}</button>
-          </div>
-        </div>
-      )}
 
       {/* COSMETICS SHOP */}
       {friendsOpen && <FriendsModal lang={lang} onClose={() => setFriendsOpen(false)} />}
@@ -14731,8 +14503,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           <div className="lvup-rank">{levelUp.prestige ? `${lc.prestigeWord} ${levelUp.prestige}` : `${lc.profLevelWord} ${levelUp.level} · ${tr(levelUp.tier, lang)}`}</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
             <button className="lvup-share" onClick={(e) => { e.stopPropagation(); shareCard({ title: levelUp.prestige ? lc.prestigeUpWord : lc.levelUpWord, big: levelUp.prestige ? `⭐ ${levelUp.prestige}` : lc.profLevelWord + " " + levelUp.level, sub: levelUp.prestige ? lc.prestigeWord : tr(levelUp.tier, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
-            {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); shareLine(levelUp.prestige ? `🎹 ${lc.prestigeUpWord} ${lc.prestigeWord} ${levelUp.prestige} — TIGA ALPHA ${shareUrl("line")}` : `🎹 ${lc.levelUpWord}! ${lc.profLevelWord} ${levelUp.level} — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
           </div>
         </div>
       )}
@@ -14752,8 +14522,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           <div className="lvup-rank">{tr(badgeUp, lang)}</div>
           <div style={{ display: "flex", gap: 8, justifyContent: "center" }}>
             <button className="lvup-share" onClick={(e) => { e.stopPropagation(); shareCard({ title: lc.badgeUnlocked, big: badgeUp.icon, sub: tr(badgeUp, lang), lines: ["TIGA ALPHA"] }); }}>📤 {lc.shareBtn}</button>
-            {/* LINE share HIDDEN (not deleted) per feature audit — shareLine() untouched. */}
-            {false && <button className="lvup-share" style={{ background: "#06c755", color: "#fff" }} onClick={(e) => { e.stopPropagation(); shareLine(`🎹 ${lc.badgeUnlocked} ${badgeUp.icon} "${tr(badgeUp, lang)}" — TIGA ALPHA ${shareUrl("line")}`); }}>🟢 LINE</button>}
           </div>
         </div>
       )}
@@ -14776,158 +14544,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </div>
         </div>
       )}
-      {showApkBanner && (() => {
-        const APK_BANNER_COPY = {
-          th: { title: "ติดตั้งแอพ TIGA ALPHA", sub: "ใช้งานง่ายขึ้น เต็มจอ แจ้งเตือนซ้อมได้", btn: "ดูวิธีติดตั้ง" },
-          en: { title: "Get the TIGA ALPHA app", sub: "Full-screen, faster, with practice reminders", btn: "See how" },
-          zh: { title: "获取 TIGA ALPHA 应用", sub: "全屏体验，更流畅，支持练习提醒", btn: "查看方法" },
-        };
-        const c = by(APK_BANNER_COPY, lang) || APK_BANNER_COPY.en;
-        return (
-          <div className="installbanner">
-            <span className="installbanner-ic" aria-hidden="true">📲</span>
-            <div className="installbanner-tx">
-              <b>{c.title}</b>
-              <span>{c.sub}</span>
-            </div>
-            <button className="installbanner-go" onClick={() => { dismissApkBanner(); setApkPillOpen(true); }}>{c.btn}</button>
-            <button className="installbanner-x" onClick={dismissApkBanner} aria-label={xl(lang, "close")}>×</button>
-          </div>
-        );
-      })()}
-      {showApkPill && !apkPillOpen && (
-        <button className="apkpill" onClick={() => { playUi("click"); setApkPillOpen(true); }} aria-label={xl(lang, "Get the app")}>
-          <span className="apkpill-ic">📲</span>
-        </button>
-      )}
-      {showApkPill && apkPillOpen && (() => {
-        const T2 = {
-          th: {
-            title: "ติดตั้ง TIGA ALPHA บนมือถือ", sub: "เลือกแพลตฟอร์มของคุณ",
-            andT: "Android", andS: apkAvailable ? (apkIsBeta ? "รุ่นทดสอบ (เบต้า)" : "แอพเต็มรูปแบบ") : "เร็วๆ นี้",
-            andF1: "🤖 ครู AI ตอบสด", andF2: "🔔 แจ้งเตือนซ้อม", andBtn: "ดาวน์โหลด APK", andNote: "แตะ \"อนุญาตติดตั้งจากแหล่งนี้\" เมื่อ Android ถาม",
-            iosT: "iPhone / iPad", iosS: "เพิ่มไปหน้าจอโฮมจาก Safari",
-            iosF1: "🏠 เปิดแบบเต็มจอ", iosF2: "🔔 แจ้งเตือนได้ (iOS 16.4+)", iosBtn: "ดูวิธีติดตั้ง →",
-          },
-          en: {
-            title: "Install TIGA ALPHA on your phone", sub: "Pick your platform",
-            andT: "Android", andS: apkAvailable ? (apkIsBeta ? "Beta build" : "Full app") : "Coming soon",
-            andF1: "🤖 Live AI teacher", andF2: "🔔 Practice reminders", andBtn: "Download APK", andNote: "Tap \"allow install from this source\" when Android asks",
-            iosT: "iPhone / iPad", iosS: "Add to Home Screen from Safari",
-            iosF1: "🏠 Full-screen app", iosF2: "🔔 Notifications too (iOS 16.4+)", iosBtn: "See install steps →",
-          },
-          zh: {
-            title: "在手机上安装 TIGA ALPHA", sub: "选择你的平台",
-            andT: "Android", andS: apkAvailable ? (apkIsBeta ? "测试版" : "完整版应用") : "即将推出",
-            andF1: "🤖 AI 实时老师", andF2: "🔔 练习提醒", andBtn: "下载 APK", andNote: "系统询问时点击\"允许安装未知来源应用\"",
-            iosT: "iPhone / iPad", iosS: "从 Safari 添加到主屏幕",
-            iosF1: "🏠 全屏应用体验", iosF2: "🔔 也支持通知（iOS 16.4+）", iosBtn: "查看安装步骤 →",
-          },
-        };
-        const c = by(T2, lang) || T2.en;
-        return (
-          <div className="apkpopov" onClick={() => setApkPillOpen(false)}>
-            <div className="apkpop apkpop2" onClick={e => e.stopPropagation()}>
-              <button className="apkpop-x" onClick={() => setApkPillOpen(false)} aria-label={xl(lang, "close")}>×</button>
-              <img className="apkpop-icon" src="./icon.svg" alt="" />
-              <b className="apkpop-title">{c.title}</b>
-              <span className="apkpop-sub">{c.sub}</span>
-              <div className="apkpop-plats">
-                <div className="apkpop-plat">
-                  <div className="apkpop-plat-ic">🤖</div>
-                  <b className="apkpop-plat-t">{c.andT}</b>
-                  <span className="apkpop-plat-s">{c.andS}</span>
-                  <div className="apkpop-feats">
-                    <span>{c.andF1}</span><span>{c.andF2}</span>
-                  </div>
-                  {apkAvailable ? (
-                    <a className="apkpop-go" href={apkDownloadUrl} onClick={() => { dismissApkBanner(); setApkPillOpen(false); }}>{c.andBtn}</a>
-                  ) : (
-                    <button className="apkpop-go" disabled>{c.andBtn}</button>
-                  )}
-                  {apkAvailable && <span className="apkpop-note">{c.andNote}</span>}
-                </div>
-                <div className="apkpop-plat">
-                  <div className="apkpop-plat-ic">🍎</div>
-                  <b className="apkpop-plat-t">{c.iosT}</b>
-                  <span className="apkpop-plat-s">{c.iosS}</span>
-                  <div className="apkpop-feats">
-                    <span>{c.iosF1}</span><span>{c.iosF2}</span>
-                  </div>
-                  <button className="apkpop-go" onClick={() => { setApkPillOpen(false); setIosInstallOpen(true); }}>{c.iosBtn}</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
-      {iosInstallOpen && (() => {
-        const T3 = {
-          th: {
-            title: "ติดตั้งบน iPhone / iPad", sub: "ใช้ Safari เท่านั้น — เบราว์เซอร์อื่นบน iOS ทำแบบนี้ไม่ได้",
-            warn: "ดูเหมือนหน้านี้ไม่ได้เปิดใน Safari — เปิดลิงก์นี้ใน Safari ก่อน แล้วทำตามขั้นตอนด้านล่าง",
-            warnChrome: "คุณกำลังใช้ Chrome อยู่ — บน iPhone/iPad มีแค่ Safari เท่านั้นที่ติดตั้งไอคอนแอปแบบเต็มจอได้ (เป็นข้อจำกัดจาก Apple ไม่ใช่จาก Chrome) แตะ ⋯ เพิ่มเติม ที่ด้านล่างจอ แล้วเลือก \"เปิดใน Safari\" จากนั้นทำตามขั้นตอนด้านล่างนี้",
-            s1t: "1. แตะปุ่มแชร์", s1b: "ไอคอนสี่เหลี่ยมมีลูกศรชี้ขึ้น อยู่แถบด้านล่าง (หรือด้านบนใน iPad)",
-            s2t: "2. เลื่อนหาแล้วแตะ \"เพิ่มไปที่หน้าจอโฮม\"", s2b: "Add to Home Screen",
-            s3t: "3. แตะ \"เพิ่ม\" มุมขวาบน", s3b: "เสร็จแล้ว! ไอคอน TIGA ALPHA จะอยู่บนหน้าจอโฮมของคุณ",
-            benefits: "หลังติดตั้งแล้วคุณจะได้:", b1: "🏠 เปิดแบบเต็มจอเหมือนแอพจริง ไม่มีแถบ URL", b2: "🔔 รับการแจ้งเตือนซ้อมได้ (iOS 16.4 ขึ้นไป)", b3: "📴 เข้าถึงได้แม้ออฟไลน์บางส่วน",
-            close: "ปิด",
-          },
-          en: {
-            title: "Install on iPhone / iPad", sub: "Safari only — other iOS browsers can't do this",
-            warn: "This page doesn't look like it's open in Safari — open this link in Safari first, then follow the steps below.",
-            warnChrome: "You're in Chrome — on iPhone/iPad, only Safari can add a real full-screen app icon (that's an Apple rule, not a Chrome limitation). Tap ⋯ More at the bottom of the screen, choose \"Open in Safari,\" then follow the steps below.",
-            s1t: "1. Tap the Share button", s1b: "The square with an arrow pointing up, in the bottom bar (top bar on iPad)",
-            s2t: "2. Scroll down and tap \"Add to Home Screen\"", s2b: "",
-            s3t: "3. Tap \"Add\" in the top-right corner", s3b: "Done! The TIGA ALPHA icon is now on your Home Screen.",
-            benefits: "Once installed you get:", b1: "🏠 Opens full-screen, like a real app — no URL bar", b2: "🔔 Practice reminder notifications (iOS 16.4+)", b3: "📴 Partial offline access",
-            close: "Close",
-          },
-          zh: {
-            title: "在 iPhone / iPad 上安装", sub: "仅限 Safari — iOS 上的其他浏览器无法这样做",
-            warn: "此页面似乎不是在 Safari 中打开的 — 请先在 Safari 中打开此链接，然后按照以下步骤操作。",
-            warnChrome: "你正在使用 Chrome — 在 iPhone/iPad 上，只有 Safari 才能把应用图标完整安装到主屏幕（这是苹果的限制，与 Chrome 无关）。点击屏幕底部的 ⋯ 更多，选择「在 Safari 中打开」，然后按照以下步骤操作。",
-            s1t: "1. 点击分享按钮", s1b: "带向上箭头的方框图标，位于底部工具栏（iPad 在顶部）",
-            s2t: "2. 向下滚动并点击\"添加到主屏幕\"", s2b: "",
-            s3t: "3. 点击右上角的\"添加\"", s3b: "完成！TIGA ALPHA 图标现在在你的主屏幕上了。",
-            benefits: "安装后你将获得：", b1: "🏠 全屏打开，就像真正的应用 — 没有网址栏", b2: "🔔 练习提醒通知（iOS 16.4+）", b3: "📴 部分离线可用",
-            close: "关闭",
-          },
-        };
-        const c = by(T3, lang) || T3.en;
-        return (
-          <div className="apkpopov" onClick={() => setIosInstallOpen(false)}>
-            <div className="iosinstall" onClick={e => e.stopPropagation()}>
-              <button className="apkpop-x" onClick={() => setIosInstallOpen(false)} aria-label={xl(lang, "close")}>×</button>
-              <b className="apkpop-title">{c.title}</b>
-              <span className="apkpop-sub">{c.sub}</span>
-              {isIOSChrome ? <div className="iosinstall-warn">⚠️ {c.warnChrome}</div>
-                : !isIOSSafari && <div className="iosinstall-warn">⚠️ {c.warn}</div>}
-              <div className="iosinstall-steps">
-                <div className="iosinstall-step">
-                  <span className="iosinstall-stepic">📤</span>
-                  <div><b>{c.s1t}</b><span>{c.s1b}</span></div>
-                </div>
-                <div className="iosinstall-step">
-                  <span className="iosinstall-stepic">➕</span>
-                  <div><b>{c.s2t}</b>{c.s2b && <span>{c.s2b}</span>}</div>
-                </div>
-                <div className="iosinstall-step">
-                  <span className="iosinstall-stepic">✅</span>
-                  <div><b>{c.s3t}</b><span>{c.s3b}</span></div>
-                </div>
-              </div>
-              <div className="iosinstall-benefits">
-                <b>{c.benefits}</b>
-                <span>{c.b1}</span>
-                <span>{c.b2}</span>
-                <span>{c.b3}</span>
-              </div>
-              <button className="permprimer-btn" onClick={() => setIosInstallOpen(false)}>{c.close}</button>
-            </div>
-          </div>
-        );
-      })()}
       {nativeApkUpdate && (
         <div className="installbanner" style={{ background: "linear-gradient(90deg,#d97757,#c25e3f)" }}>
           <span className="installbanner-ic" aria-hidden="true">📲</span>
@@ -14939,18 +14555,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           <button className="installbanner-x" onClick={dismissNativeApkUpdate} aria-label={xl(lang, "close")}>×</button>
         </div>
       )}
-      {!showApkBanner && showInstallBanner && (
-        <div className="installbanner">
-          <span className="installbanner-ic" aria-hidden="true">📲</span>
-          <div className="installbanner-tx">
-            <b>{lc.installBannerTitle}</b>
-            <span>{lc.installBannerSub}</span>
-          </div>
-          <button className="installbanner-go" onClick={installFromBanner}>{lc.setInstall}</button>
-          <button className="installbanner-x" onClick={dismissInstallBanner} aria-label={xl(lang, "close")}>×</button>
-        </div>
-      )}
-      {!showApkBanner && !showInstallBanner && showPushBanner && (
+      {showPushBanner && (
         <div className="installbanner">
           <span className="installbanner-ic" aria-hidden="true">🔥</span>
           <div className="installbanner-tx">
@@ -14989,22 +14594,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         );
       })()}
 
-      {/* Auto Teaching → Challenging Mode nudge — see maybeNudgeChallenge() */}
       <BadgeToast badge={badgeToast} lang={lang} onDone={() => setBadgeToast(null)} />
       <ChatHistorySheet open={historyOpen} lang={lang} threads={threads} activeId={chatThreadId.current} onClose={() => setHistoryOpen(false)}
         onOpen={(id) => { playUi("click"); openThread(id); }} onNew={() => { playUi("click"); newChat(); }}
         onDelete={removeThread} onPin={pinThread} onMove={moveThread} />
-      {false && challengeNudge && !practiceOpen && !expToast && (
-        <div className="installbanner" style={{ background: "linear-gradient(90deg,#8b5cf6,#a78bfa)" }}>
-          <span className="installbanner-ic" aria-hidden="true">{challengeNudge.icon}</span>
-          <div className="installbanner-tx">
-            <b>{lc.challengeNudgeTitle}</b>
-            <span>{challengeNudge.kind === "full" ? lc.challengeNudgeFull : lc.challengeNudgeBoss.replace("{g}", challengeNudge.label)}</span>
-          </div>
-          <button className="installbanner-go" style={{ background: "#fff", color: "#7c3aed" }} onClick={() => { playUi("click"); clearTimeout(challengeNudgeTimer.current); setChallengeFocusGroup(challengeNudge.groupId); setPage("challenging"); setChallengeNudge(null); }}>{lc.challengeNudgeBtn}</button>
-          <button className="installbanner-x" onClick={() => { clearTimeout(challengeNudgeTimer.current); setChallengeNudge(null); }} aria-label={xl(lang, "close")}>×</button>
-        </div>
-      )}
 
       {/* Admin broadcast — an announcement pushed on demand, shown once per device; takes
           priority over the Auto Teaching tip if both would otherwise be eligible at once. */}
@@ -15047,33 +14640,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
       )}
 
-      {/* One-time language picker popup — SUSPENDED (owner request 2026-09):
-          LANG_PICKER_ENABLED above is false so this never mounts. Kept verbatim
-          so re-enabling is a one-line flip. */}
-      {false && langPickerOpen && (
-        <div className="apkpopov" style={{ zIndex: 9999 }}>
-          <div className="apkpop apkpop2" onClick={e => e.stopPropagation()} style={{ maxWidth: 340 }}>
-            <img className="apkpop-icon" src="./icon.svg" alt="" />
-            <b className="apkpop-title" style={{ fontSize: 18 }}>{lang === "th" ? "เลือกภาษา" : lang === "zh" ? "选择语言" : xl(lang, "Choose your language")}</b>
-            <span className="apkpop-sub" style={{ marginBottom: 14, display: "block" }}>{lang === "th" ? "จะใช้ภาษานี้ทุกครั้งที่เข้ามา เปลี่ยนได้ทีหลังในตั้งค่า" : lang === "zh" ? "将使用此语言，可在设置中更改" : xl(lang, "This will be used every time you come back — change later in Settings")}</span>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, width: "100%", maxHeight: "min(52vh, 420px)", overflowY: "auto" }}>
-              {ALL_LANGS.map(c => ({ code: c, flag: LANG_META[c].flag, label: LANG_META[c].name })).map(o => (
-                <button key={o.code} className="lockbtn" style={{ width: "100%" }} onClick={() => {
-                  setLang(o.code);
-                  setLangPickerOpen(false);
-                  const next = { ...profile, lang: o.code };
-                  if (session && session.user && session.user.id) {
-                    sb.from("profiles").update({ lang: o.code }).eq("id", session.user.id).then(() => {}, () => {});
-                  } else {
-                    saveGuestProfile(next);
-                  }
-                  setProfile(next);
-                }}>{o.flag}  {o.label}</button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* Game-feature education tip (owner-approved 2026-09-19): teaches the
           pets/PvP/chest/shop loop at the exact moment it matters. Every CTA
