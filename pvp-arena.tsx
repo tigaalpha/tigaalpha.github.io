@@ -2916,8 +2916,6 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
      browser rebuild its layer data for all ~3,000 SVG nodes each time) */
   const shown = useRef({ me: 0.24, op: 0.76, pet: 0.12, meAir: 0, opAir: 0 });
   useEffect(() => {
-    let stride=0,run=0;
-    const reduce=matchMedia("(prefers-reduced-motion: reduce)");
     let raf = 0, last = performance.now();
     const k = (a, b, f) => (Math.abs(b - a) < 0.0004 ? b : a + (b - a) * f);
     const frame = (now) => {
@@ -2930,15 +2928,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
       if ((D.me !== pm || D.meAir !== pa) && meEl.current) meEl.current.style.transform = tfOf(D.me, D.meAir);
       if ((D.op !== po || D.opAir !== pb) && opEl.current) opEl.current.style.transform = tfOf(D.op, D.opAir);
       const pet=petEl.current;
-      if(pet && D.pet!==pp) pet.style.transform=tfOf(D.pet,0);
-      if(pet && !reduce.matches && (D.pet!==pp || run>.005)){
-        const distance=Math.abs(D.pet-pp);
-        run+=(Math.min(1,distance/Math.max(dt,.001)*4)-run)*(1-Math.exp(-dt*16));
-        stride+=distance*54;
-        const bound=Math.abs(Math.sin(stride))*run;
-        pet.style.setProperty("--lift",(-bound*13)+"px");
-        pet.style.setProperty("--lean",(run*5*Math.cos(stride))+"deg");
-      }
+      if(pet && (D.meAir!==pa || D.pet!==pp))pet.style.transform=tfOf(D.pet,D.meAir*.78);
       raf = requestAnimationFrame(frame);
     };
     raf = requestAnimationFrame(frame);
@@ -4810,7 +4800,7 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
               <span className={`pvpfpet p-${myPose || "ready"}${petAct ? " " + petAct : ""}`}
                 style={{ "--pc": (PET_TYPES[petSpec.type] || PET_TYPES.steel).c }}>
                 {(() => {
-                  const live = <PetArt species={petPic.species} level={petLv} mood={petPic.mood} />;
+                  const live = <PetArt travel={shown} action={petAct} leader={petOnly} species={petPic.species} level={petLv} mood={petPic.mood} />;
                 return live;
                 })()}
               </span>
@@ -4846,13 +4836,13 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         {petPic && !petOnly && (
           <div ref={petEl} className={`pvppet3 ${petAct}${beast ? " beast" : ""}${awake ? " awake" : ""}`} title={petById(petPic.species).en}
             style={{
-              transform: tfOf(shown.current.pet, 0),
+              transform: tfOf(shown.current.pet, shown.current.meAir*.78),
               "--petk": (0.72 + petStage(petPic.bond) * 0.075).toFixed(3),
             }}>
             <span className="pvppet3-sh" aria-hidden="true" />
             <span className="pvppet3-in">
               {(() => {
-                const live = <PetArt species={petPic.species} level={petLv} mood={petPic.mood} />;
+                const live = <PetArt travel={shown} action={petAct} leader={petOnly} species={petPic.species} level={petLv} mood={petPic.mood} />;
                 return live;
               })()}
             </span>
@@ -5138,17 +5128,11 @@ const ArenaFight = memo(function ArenaFight({ resting, lang, me, gear: gearIn, m
         .pvppage .saber:disabled,.pvppage .missile:disabled{opacity:.48;filter:grayscale(.65)}
         .pvppage.land .pvppad-r .missile{position:absolute;right:0;bottom:calc(100% + 7px);pointer-events:auto}
         .pvppage .pvppet3-in{width:clamp(88px,14vw,136px);height:100px}
-        .pvppet3-in .cy-pet{scale:-1 1;translate:0 var(--lift,0px);rotate:var(--lean,0deg);transform-origin:50% 98%;animation:petWatch 5.1s ease-in-out infinite}
-        .pvppet3-in .cy-pet[data-companion=lumen]{scale:1 1;animation:petSpring 3.8s infinite}
-        .pvppet3-in .cy-pet[data-companion=cindra]{animation:petSpring 4.6s infinite}
-        .pvppet3-in .cy-pet[data-companion=bolton]{animation:petWatch 6.2s infinite}
-        .pvppet3-in .cy-pet[data-companion=nimbo]{animation:petSoar 3s ease-in-out infinite}
-        .pvppet3.cast .cy-pet{animation:petRush .52s ease-out}
-        @keyframes petWatch{0%,45%,100%{transform:none}21%,79%{transform:scaleY(1.04) rotate(-2deg)}60%{transform:translateX(4%) scaleY(.91) rotate(3deg)}}
-        @keyframes petSpring{0%,36%,65%,100%{transform:none}22%,87%{transform:scaleY(1.05)}42%,58%{transform:scaleY(.88)}50%{transform:translateY(-18%) rotate(-5deg)}}
-        @keyframes petSoar{0%,100%{transform:translateY(-6%) rotate(5deg)}45%{transform:translate(-8%,-39%) rotate(-7deg)}72%{transform:translate(6%,-23%)}}
-        @keyframes petRush{20%{transform:scaleY(.8)}52%{transform:translate(26%,-22%) rotate(-9deg)}85%{transform:scaleY(.93)}}
-        @media(prefers-reduced-motion:reduce){.pvppet3-in .cy-pet[data-companion]{animation:none!important}}
+        .pvppet3-in .pa,.pvpfpet .pa{transform:scaleX(-1)}
+        .pvppet3-in .companion3d{transform:scaleX(-1) scale(1.18);transform-origin:bottom center}
+        .pvppage .pvppet3{transition:none}
+        .pvppage .pvppet3-in{height:clamp(92px,14vw,136px)}
+
       `}</style>
       {land && skillsEl}
     </div>

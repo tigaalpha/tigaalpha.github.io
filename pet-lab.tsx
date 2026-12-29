@@ -271,19 +271,33 @@ export const nextGrowth = lv => lv>=PET_ARTLV ? null : {
 
 // Source bounds in the shared transparent atlas, excluding neighbouring tails.
 const frames=[[4,237,422,338],[422,185,435,390],[860,170,459,405],[1302,194,442,375],[1760,170,412,406]];
-export const PetArt = memo(function PetArt({species,level=1,stage=1,mood=80,size=undefined,className="",yaw=0}){
+export const PetArt = memo(function PetArt({species,level=1,stage=1,mood=80,size=undefined,className="",yaw=0,travel=null,leader=false,action=""}){
   const sp=petById(species);
   const [x,y,w,h]=frames[sp.index];
+  const canvas=useRef(null),current=useRef(null);
+  current.current={yaw,travel,leader,action};
+  const [loaded,setLoaded]=useState("");
+  useEffect(()=>{
+    let dead=false,stop;
+    import("./companion-view").then(({mountPet})=>{
+      if(!dead)stop=mountPet(canvas.current,sp.index,()=>current.current,()=>setLoaded(sp.id));
+    }).catch(()=>{if(!dead)setLoaded("fallback:"+sp.id)});
+    return ()=>{dead=true;stop?.()};
+  },[sp.id]);
   const tilt=Math.sin(yaw*Math.PI/180);
   const glow=Math.min(7,Math.max(level,stage)*.34);
-  return <svg className={`pa cy-pet ${className}`} data-companion={sp.id} viewBox={`${x} ${y} ${w} ${h}`}
+  const fallback=typeof window==="undefined" || loaded==="fallback:"+sp.id;
+  return <>
+    {!fallback && <canvas key={sp.id} ref={canvas} role="img" aria-label={sp.en} data-model={loaded===sp.id?sp.id:undefined}
+      className={`pa companion3d ${className}`} style={{display:"block",width:size||"100%",height:size||"100%",filter:mood<35?"saturate(.6)":undefined}}/>}
+    {fallback && <svg className={`pa cy-pet ${className}`} data-companion={sp.id} viewBox={`${x} ${y} ${w} ${h}`}
     width={size||"100%"} height={size||"100%"} preserveAspectRatio="xMidYMax meet" overflow="hidden"
     style={{display:"block",filter:`saturate(${mood<35?.55:1}) drop-shadow(0 0 ${glow}px ${sp.sw[0]}88)`,transform:yaw?`perspective(600px) rotateY(${tilt*22}deg)`:undefined}}
     role="img" aria-label={sp.en}>
     <svg x={x} y={y} width={w} height={h} style={{width:w,height:h}} viewBox={`${x} ${y} ${w} ${h}`} overflow="hidden">
       <image href="./img/cyber-five.png" width="2172" height="724"/>
     </svg>
-  </svg>;
+  </svg>} </>;
 });
 export function PetThumb({species,level=1,mood=80,px}){
   return <PetArt species={species} level={level} mood={mood}/>;
@@ -973,7 +987,7 @@ export const PetPage = memo(function PetPage({ lang, coins = 0, onSpend, onRewar
         {/* drag sideways to turn it all the way round, with a little weight
             to the spin; a tap is still a stroke. Arrow keys turn it too. */}
         <div className={`pr-pet${happy < 40 ? " sad" : ""}${turn.dragging ? " turning" : ""}`} ref={petFig} data-foot="0.0705"
-          role="img" tabIndex={0} aria-label={T("ลากเพื่อเอียงภาพ", "Drag to tilt", "拖动倾斜")}
+          role="img" tabIndex={0} aria-label={T("ลากเพื่อหมุนดูรอบตัว", "Drag to rotate", "拖动旋转")}
           {...turn.handlers}>
           <PetArt species={sp.id} level={lv.lv} mood={pet.mood} yaw={turn.yaw} />
         </div>
