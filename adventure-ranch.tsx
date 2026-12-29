@@ -1,3 +1,8 @@
+import {sceneSettled} from "./orbit-scenes";
+import {scenery} from "./orbit-scenes";
+import {tileStyle} from "./orbit-art";
+import {QuickWheel} from "./planet-controls";
+import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Space Ranch (owner, 2026-10-13: "make the farming and animal level look like a farm game such as FarmVille, cartoon CG with cows and chickens, as its own separate level").
    A cheerful cartoon farm under a glass dome on a colony world: eight plots to plant, water and harvest, four pens of animals (cow, chicken, pig, sheep) that have to be fed
@@ -60,11 +65,12 @@ const FACTS: L3[] = [
 const ANI_SZ: Record<string, number> = { cow: 1.2, pig: 0.82, sheep: 0.95, chicken: 0.6 };
 const GEO3: any = { OX, OY, TW, TH, VW: ISO_VW, FX, FY, COLS: ISO_COLS, MILL, PAD, ANIMALS: null as any,
   wander: (i: number, T: number) => { const a = GEO3.ANIMALS[i], sz = ANI_SZ[a.id] || 1, wx = a.x + 6 + Math.sin(T * 0.35 + i * 2) * 30, wy = a.y + 30 + Math.cos(T * 0.25 + i) * 12 + 20 * sz, u = (wx - OX) / TW, v = (wy - OY) / TH; return { gx: (u + v) / 2, gy: (v - u) / 2, face: Math.cos(T * 0.35 + i * 2) >= 0 ? 1 : -1, hop: 0 }; } };
-function drawRanch(x: CanvasRenderingContext2D, S: any, T: number, kind: string) {
+function drawRanch(x: CanvasRenderingContext2D, S: any, T: number, kind: string,theme:keyof typeof climate) {
+  const art=scenery("ranch",theme);
   const O = "rgba(45,28,12,.5)";
-  if (USE3D_R) x.clearRect(0, 0, WW, WH); else x.drawImage(isoBg(kind), 0, 0, WW, WH);   // in High the farm itself is the three.js layer underneath, this canvas is its overlay (tags, bubbles, helpers)
+  if (USE3D_R) x.clearRect(0, 0, WW, WH); else x.drawImage(art || isoBg(kind), 0, 0, WW, WH);   // in High the farm itself is the three.js layer underneath, this canvas is its overlay (tags, bubbles, helpers)
   drawIsoWindmill(x, T); drawIsoPad(x, S.launch, T);
-  for (let i = 0; i < PLOTS.length; i++) { const c = S.plots[i], cr = c.crop ? CROPS.find(q => q.id === c.crop) : null; drawIsoPlot(x, i, c, T, cr ? cr.col : "#fff", digCostOf(S.dug), S.stock >= digCostOf(S.dug)); }
+  for (let i = 0; i < PLOTS.length; i++) { const c = S.plots[i], cr = c.crop ? CROPS.find(q => q.id === c.crop) : null; drawIsoPlot(x, i, c, T, cr ? cr.col : "#fff", digCostOf(S.dug), S.stock >= digCostOf(S.dug),i===S.plots.findIndex(p=>p.locked)); }
   // the pens (fence and floor are in the cached scenery)
   for (let i = 0; i < ANIMALS.length; i++) drawIsoHouse(x, ANIMALS[i], S.houses[i], i, S.stock, T, HOUSE_COST, BUY_COST);
   for (let i = 0; i < ANIMALS.length; i++) { if (!S.houses[i].own) continue; const a = ANIMALS[i], A = S.animals[i], wx = a.x + 6 + Math.sin(T * 0.35 + i * 2) * 30, wy = a.y + 30 + Math.cos(T * 0.25 + i) * 12 + (A.prog >= 100 ? -Math.abs(Math.sin(T * 6)) * 4 : 0);
@@ -75,7 +81,7 @@ function drawRanch(x: CanvasRenderingContext2D, S: any, T: number, kind: string)
     if (hungry) { x.fillStyle = "rgba(255,255,255,.95)"; x.strokeStyle = O; x.lineWidth = 1.1; x.beginPath(); x.roundRect(wx + 18, wy - 46, 36, 24, 8); x.fill(); x.stroke(); x.fillStyle = "#222"; x.font = "16px system-ui"; x.textAlign = "center"; x.fillText("🍎", wx + 36, wy - 28); }
     else if (A.prog >= 100) { x.fillStyle = "rgba(255,255,255,.95)"; x.strokeStyle = "#ffb020"; x.lineWidth = 1.5; x.beginPath(); x.roundRect(wx + 18, wy - 48 - Math.abs(Math.sin(T * 5)) * 4, 36, 26, 8); x.fill(); x.stroke(); x.font = "18px system-ui"; x.textAlign = "center"; x.fillText(a.prod, wx + 36, wy - 28 - Math.abs(Math.sin(T * 5)) * 4); }
     else { x.fillStyle = "rgba(0,0,0,.3)"; x.fillRect(wx - 20, wy - 34, 40, 5); x.fillStyle = "#ffd23f"; x.fillRect(wx - 20, wy - 34, 40 * A.prog / 100, 5); } }
-  if (!USE3D_R) x.drawImage(isoFg(kind), 0, 0, WW, WH);
+  if (!USE3D_R && !art) x.drawImage(isoFg(kind), 0, 0, WW, WH);
   for (const h of [...S.helpers].sort((a: any, b: any) => a.y - b.y)) drawHelper(x, h, T, h.job >= 0 || h.kind === "car" && h.carry > 0);
   if (!USE3D_R) drawIsoAmbient(x, T);
   // butterflies
@@ -92,14 +98,16 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
   const t = (a: string, b: string, c: string) => T3(lang, a, b, c);
   const farmerBonus = (() => { try { return localStorage.getItem("tg_adv_career") === "farm" ? 1.25 : 1; } catch (e) { return 1; } })();
   const G = useRef<any>(null);
-  if (!G.current) G.current = { quota: QUOTA[P.kind] || 260, tm: TIMEMUL[P.kind] || 1, t: 0, stock: 16, delivered: 0, houses: ANIMALS.map(() => ({ b: 0, own: false })), seed: "carrot", dug: 0, plots: PLOTS.map((_, i) => ({ crop: null as any, p: 0, w: 0, locked: !PLOT_FREE(i) })), animals: ANIMALS.map(() => ({ fed: 0, prog: 0 })), launch: 0, ended: false, won: false, fact: 0, xp: 0, lvl: 1, lvlUp: 0, orders: [] as Order[], inv: {} as Record<string, number>, floats: [] as any[], helpers: readOwnedHelpers().map((k: HKind, i: number) => mkHelper(k, k === "car" ? PAD.x - 90 : 330 + i * 60, k === "car" ? PAD.y + 20 : 330)), target: "human" as string, happy: { human: 0, alien: 0 } as any, sent: { human: 0, alien: 0 } as any };
+  if (!G.current) G.current = { quota: QUOTA[P.kind] || 260, tm: TIMEMUL[P.kind] || 1, t: 0, stock: 16, delivered: 0, houses: ANIMALS.map(() => ({ b: 0, own: false })), seed: "carrot", dug: 0, plots: PLOTS.map((_, i) => ({ crop: i<4 ? ["corn","tomato","carrot","pumpkin"][i] : null, p: i<4 ? 65 : 0, w: 0, locked: !PLOT_FREE(i) })), animals: ANIMALS.map(() => ({ fed: 0, prog: 0 })), launch: 0, ended: false, won: false, fact: 0, xp: 0, lvl: 1, lvlUp: 0, orders: [] as Order[], inv: {} as Record<string, number>, floats: [] as any[], helpers: readOwnedHelpers().map((k: HKind, i: number) => mkHelper(k, k === "car" ? PAD.x - 90 : 330 + i * 60, k === "car" ? PAD.y + 20 : 330)), target: "human" as string, happy: { human: 0, alien: 0 } as any, sent: { human: 0, alien: 0 } as any };
   if (!G.current.orders.length) for (let i = 0; i < 3; i++) G.current.orders.push(mkOrder(G.current));
   const S = G.current;
   const [, setTick] = useState(0), [gear, setGear] = useState(false), pausedRef = useRef(false);
   const [high, setHigh] = useState(() => gfxHigh());
   const [musicOn, setMusicOn] = useState(() => { try { return localStorage.getItem("tg_adv_music") !== "0"; } catch (e) { return true; } });
-  const camRef = useRef({ x: 120, y: 110, z: 0.75 }), tapBlock = useRef(0), ptrs = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef(0), dragged = useRef(false);
+  const camRef = useRef({ x: 0, y: 0, z: 0.64 }), tapBlock = useRef(0), ptrs = useRef(new Map<number, { x: number; y: number }>()), pinch = useRef(0), dragged = useRef(false);
   const clampCam = () => { const c = camRef.current, zmin = Math.max(VW / WW, VH / WH); c.z = Math.max(zmin, Math.min(1.9, c.z)); c.x = Math.max(0, Math.min(WW - VW / c.z, c.x)); c.y = Math.max(0, Math.min(WH - VH / c.z, c.y)); };
+  const [loading,setLoading]=useState(true);
+  const waiting=useRef(true);
   const sfxRef = useRef<any>(null), musRef = useRef<any>(null), cvRef = useRef<HTMLCanvasElement>(null), boxRef = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 800, h: 450 });
   const [portrait, setPortrait] = useState(() => window.innerHeight > window.innerWidth * 1.05);
@@ -113,11 +121,21 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
     // Graphics: High = the three.js layer, Lite = the cached 2D drawing; the gear pop-up flips it live (checked twice a second)
     let r3Mod: any = null, r3Busy = false;
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_ranch3d") !== "0";
-      if (want && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); }).catch(() => { r3Busy = false; }); }
+      if (want && !failed && !r3 && !r3Busy && cv && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-ranch-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || failed || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createRanch3D(cv.parentElement, biome(P.id)); if (r3) { cv.parentElement.insertBefore(r3.el, cv); (cv.style as any).background = "transparent"; } setUse3DR(!!r3); if(!r3)failed=true;}).catch(() => { failed=true;r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; setUse3DR(false); } } catch (e) {} };
+    sceneSettled("ranch",biome(P.id));
+    const started=performance.now();
+    let failed=false;
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
-    const draw = (now: number) => { if (!alive) return; raf = requestAnimationFrame(draw); if (now - lastDraw < 40 || !cv) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const k = cv.width / VW, cm = camRef.current; x.setTransform(k * cm.z, 0, 0, k * cm.z, -cm.x * k * cm.z, -cm.y * k * cm.z); try { drawRanch(x, S, now / 1000, P.kind || "moon"); x.setTransform(k, 0, 0, k, 0, 0); if (!USE3D_R) finishLook(x, VW, VH, now / 1000, "255,226,170", 0.3); } catch (e) {}
-      if (r3) { try { r3.render(S, cm, cv.clientWidth, cv.clientHeight, Math.min(2, window.devicePixelRatio || 1), now / 1000, P.kind || "moon", GEO3); } catch (e) { try { r3.dispose(); } catch (e2) {} r3 = null; setUse3DR(false); } } };
+    const draw = (now: number) => { if (!alive) return; raf = requestAnimationFrame(draw); if (now - lastDraw < 40 || !cv) return; lastDraw = now;
+      if(waiting.current){
+        if(r3Busy && now-started>12000){failed=true;r3Busy=false}
+        if(r3Busy || !sceneSettled("ranch",biome(P.id)) || (r3 && !r3.ready()))return;
+      }
+      const x = cv.getContext("2d"); if (!x) return; const k = cv.width / VW, cm = camRef.current; x.setTransform(k * cm.z, 0, 0, k * cm.z, -cm.x * k * cm.z, -cm.y * k * cm.z); try { drawRanch(x, S, now / 1000, P.kind || "moon",biome(P.id)); x.setTransform(k, 0, 0, k, 0, 0); if (!USE3D_R) finishLook(x, VW, VH, now / 1000, "255,226,170", 0.3); } catch (e) {}
+      if (r3) { try { r3.render(S, cm, cv.clientWidth, cv.clientHeight, Math.min(2, window.devicePixelRatio || 1), now / 1000, P.kind || "moon", GEO3); } catch (e) { try { r3.dispose(); } catch (e2) {} r3 = null; failed=true; setUse3DR(false); return; } }
+      if(waiting.current){waiting.current=false;setLoading(false)}
+    };
     raf = requestAnimationFrame(draw);
     const step = (dt: number) => {
       S.t += dt; helpRef.current(dt);
@@ -128,7 +146,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
       S.fact = Math.floor(S.t / 25) % FACTS.length;
       if (S.delivered >= S.quota && !S.won) { S.won = true; S.ended = true; sfx.play("win"); const stars = S.t <= 200 ? 3 : S.t <= 300 ? 2 : 1; setTimeout(() => onWin({ ranch: { delivered: Math.round(S.delivered), target: S.quota, secs: Math.round(S.t), stars }, kills: 0, cry: 8 + 4 * stars, loot: {}, mode: "ranch" }), 2000); }
     };
-    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (energyHold.current || pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
+    const id = setInterval(() => { const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000); last = now; if (waiting.current || energyHold.current || pausedRef.current || S.ended) return; step(dt); setTick(v => (v + 1) % 1e6); }, 100);
     (window as any).__advRanch = { state: () => ({ t: S.t, stock: S.stock, delivered: S.delivered, plots: S.plots.map((c: any) => ({ crop: c.crop, p: c.p, locked: !!c.locked })), dug: S.dug, cam: { ...camRef.current }, animals: S.animals.map((a: any) => ({ fed: a.fed, prog: a.prog })), houses: S.houses.map((h: any) => ({ b: h.b, own: h.own })), helpers: S.helpers.map((h: any) => ({ kind: h.kind, job: h.job })), won: S.won, target: S.quota }), tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) step(0.1); }, give: (n: number) => { S.stock += n; }, buyHelper: (k: HKind) => buyHelper(k), setCam: (x: number, y: number, z: number) => { camRef.current = { x, y, z }; clampCam(); } };
     return () => { alive = false; clearInterval(gfxT); setUse3DR(false); try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); clearInterval(id); if (mus) mus.stop(); sfx.close(); try { delete (window as any).__advRanch; } catch (e) {} };
   }, []);
@@ -182,7 +200,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
   const openGear = () => { pausedRef.current = true; setGear(true); }, closeGear = () => { pausedRef.current = false; setGear(false); };
   const k = box.w / VW, pct = Math.min(100, S.delivered / S.quota * 100), fact = FACTS[S.fact];
   return (
-    <div className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
+    <div aria-busy={loading} data-orbit={biome(P.id)} className={"adv-farm adv-ranch arf" + (portrait ? " rot" : "")} data-ranch="1">
       <div className="arf-in">
       <div className="ar-stage" ref={boxRef} style={{ touchAction: "none" }}
         onWheel={(e) => { camRef.current.z *= e.deltaY < 0 ? 1.1 : 1 / 1.1; clampCam(); setTick(v => v + 1); }}
@@ -191,7 +209,7 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
           if (ptrs.current.size === 2) { m.x = e.clientX; m.y = e.clientY; const [a, b] = [...ptrs.current.values()], d = Math.hypot(a.x - b.x, a.y - b.y); if (pinch.current > 0) { cm.z *= d / pinch.current; clampCam(); } pinch.current = d; dragged.current = true; tapBlock.current = performance.now() + 250; setTick(v => v + 1); return; }
           if (!dragged.current && Math.hypot(rx, ry) < 7) return; dragged.current = true; tapBlock.current = performance.now() + 250; m.x = e.clientX; m.y = e.clientY; cm.x -= dx / (kk * cm.z); cm.y -= dy / (kk * cm.z); clampCam(); setTick(v => v + 1); }}
         onPointerUp={(e) => { ptrs.current.delete(e.pointerId); pinch.current = 0; }} onPointerCancel={(e) => { ptrs.current.delete(e.pointerId); pinch.current = 0; }}>
-        <canvas ref={cvRef} className="ar-cv" aria-hidden="true" />
+        <canvas data-biome={biome(P.id)}  ref={cvRef} className="ar-cv" aria-hidden="true" />
         <div className="ar-world" style={{ position: "absolute", left: 0, top: 0, width: WW, height: WH, transformOrigin: "0 0", transform: `translate(${-camRef.current.x * k * camRef.current.z}px,${-camRef.current.y * k * camRef.current.z}px) scale(${k * camRef.current.z})` }}>
           {PLOTS.map((p, i) => (<button key={i} className="ar-hit" data-plot={i} aria-label={"plot " + i} onClick={() => tapPlot(i)} style={{ left: p.x - 32, top: p.y - 30, width: 64, height: 52 }} />))}
           {ANIMALS.map((a, i) => (<button key={a.id} className="ar-hit ar-an" data-animal={a.id} aria-label={a.id} onClick={() => tapAnimal(i)} style={{ left: a.x - 50, top: a.y - 56, width: 100, height: 108 }} />))}
@@ -207,14 +225,18 @@ export default function AdventureRanch({ P, lang, onWin, onExit, onRetry, coinAp
           <GearButton onClick={openGear} />
         </div>
         <div className="ar-cnt"><span><i>⏱</i>{Math.floor(S.t)}s</span><span><i>🌾</i>{Math.floor(S.stock)}</span><span><i>🚀</i>{Math.round(S.delivered)}/{S.quota}</span></div>
-        <div className="ar-fv" data-fv="1"><span className="ar-star">★{S.lvl}</span><span className="ar-xp"><i style={{ width: Math.min(100, S.xp / xpNeed(S.lvl) * 100) + "%" }} /></span><button className="ar-ord" data-orders="1" onClick={() => setOrdersOpen(o => !o)}>📋 {t("ออเดอร์", "Orders", "订单")}{ready > 0 && <b>{ready}</b>}</button></div>
+        <div className="orb-mission"><strong>◎ {t("เป้าหมาย","Objective","目标")}</strong>{t("ส่งอาหาร","Ship food","运送食物")} {Math.floor(S.delivered)}/{S.quota}<progress max={100} value={pct}/></div>
+        <div className="orbit-title">{T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</div><div className="ar-fv" data-fv="1"><span className="ar-star">★{S.lvl}</span><span className="ar-xp"><i style={{ width: Math.min(100, S.xp / xpNeed(S.lvl) * 100) + "%" }} /></span><button className="ar-ord" data-orders="1" onClick={() => setOrdersOpen(o => !o)}>📋 {t("ออเดอร์", "Orders", "订单")}{ready > 0 && <b>{ready}</b>}</button></div>
         {S.lvlUp > 0 && <div className="ar-lvup" role="status">★ {t("เลเวลอัป! ", "Level up! ", "升级！")}{S.lvl} · +5</div>}
         {ordersOpen && <div className="ar-orders" data-orderwin="1">{S.orders.map((o: Order) => (<div key={o.id} className="ar-o"><span>{COLONY_TXT[o.from].icon} {o.kind === "send" ? t("ส่งอาหาร", "Send food", "运送粮食") : (ITEM_ICON[o.item] || "") + " " + o.item}</span><span>{o.got}/{o.need}</span><button data-claim={o.id} disabled={o.got < o.need} onClick={() => claim(o.id)}>+{o.reward} · ★{o.xp}</button></div>))}</div>}
         <div className="ar-cols">{(["human", "alien"] as const).map(c => (<button key={c} data-colony={c} className={"ar-col" + (S.target === c ? " on" : "")} onClick={() => { S.target = c; setTick(v => v + 1); }}>{COLONY_TXT[c].icon} {T3(lang, COLONY_TXT[c].name[0], COLONY_TXT[c].name[1], COLONY_TXT[c].name[2])} <small>{Math.round(S.sent[c])}</small></button>))}</div>
-        <div className="ar-helpers" style={{ position: "fixed", left: 10, top: 118, display: "flex", flexDirection: "column", gap: 6, zIndex: 6 }}>{(["tractor", "robot", "truck", "car"] as HKind[]).map(k => { const own = S.helpers.some((h: any) => h.kind === k); return (<button key={k} data-helper={k} disabled={own} onClick={() => buyHelper(k)} title={T3(lang, HELPER_NAME[k][0], HELPER_NAME[k][1], HELPER_NAME[k][2])} style={{ minWidth: 64, padding: "5px 8px", borderRadius: 999, border: "2px solid #f6efe0", background: own ? "#7fbf6a" : (coinApi ? coinApi.get() >= HELPER_COINS[k] : S.stock >= HELPER_COST[k]) ? "#fff8e6" : "rgba(255,255,255,.6)", color: "#3a2410", font: "bold 13px system-ui", opacity: own ? 0.9 : 1 }}>{HELPER_ICON[k]} {own ? "✓" : coinApi ? "🪙" + HELPER_COINS[k] : HELPER_COST[k]}</button>); })}</div>
+        <div className="ar-helpers" style={{ position: "fixed", left: 10, top: 118, display: "flex", flexDirection: "column", gap: 6, zIndex: 6 }}>{(["tractor", "robot", "truck", "car"] as HKind[]).map(k => { const own = S.helpers.some((h: any) => h.kind === k); return (<button key={k} data-helper={k} disabled={own} onClick={() => buyHelper(k)} title={T3(lang, HELPER_NAME[k][0], HELPER_NAME[k][1], HELPER_NAME[k][2])} style={{ minWidth: 64, padding: "5px 8px", borderRadius: 999, border: "2px solid #f6efe0", background: own ? "#7fbf6a" : (coinApi ? coinApi.get() >= HELPER_COINS[k] : S.stock >= HELPER_COST[k]) ? "#fff8e6" : "rgba(255,255,255,.6)", color: "#3a2410", font: "bold 13px system-ui", opacity: own ? 0.9 : 1 }}><span>{HELPER_ICON[k]}</span><b>{T3(lang,...HELPER_NAME[k])}</b> {own ? "✓" : coinApi ? "🪙" + HELPER_COINS[k] : HELPER_COST[k]}</button>); })}</div>
+        {biome(P.id)==="neon" && <QuickWheel label={t("เมล็ดพันธุ์","Seeds","种子")} items={CROPS.map(c=>({
+          id:c.id,icon:c.icon,name:T3(lang,...c.name),selected:S.seed===c.id,choose:()=>{S.seed=c.id;setTick(v=>v+1)}
+        }))}/>}
         <div className="ar-bar">
-          <div className="ar-seeds">{CROPS.map(c => (<button key={c.id} data-seed={c.id} className={"ar-seed" + (S.seed === c.id ? " on" : "")} onClick={() => { S.seed = c.id; setTick(v => v + 1); }}>{c.icon}<small>{T3(lang, c.name[0], c.name[1], c.name[2])} · {Math.round(c.time * S.tm)}s · +{Math.round(c.yield * farmerBonus)}</small></button>))}</div>
-          <button className="adv-btn go ar-send" data-send="1" disabled={S.stock < 1 || S.launch > 0} onClick={deliver}>🚀 {t("ส่งอาหารให้อาณานิคม", "Send the food to the colony", "把粮食运给殖民地")} ({Math.floor(S.stock)})</button>
+          <div className="ar-seeds"><strong>{t("พืช","Crops","作物")}</strong>{CROPS.map(c => (<button key={c.id} data-seed={c.id} className={"ar-seed" + (S.seed === c.id ? " on" : "")} onClick={() => { S.seed = c.id; setTick(v => v + 1); }}><i className="orbit-icon" style={tileStyle(c.id)}/><b>{T3(lang,...c.name)}</b><small>{T3(lang, c.name[0], c.name[1], c.name[2])} · {Math.round(c.time * S.tm)}s · +{Math.round(c.yield * farmerBonus)}</small></button>))}</div>
+          <button className="adv-btn go ar-send" data-send="1" disabled={S.stock < 1 || S.launch > 0} onClick={deliver}>🚀 {t("ส่งอาหารให้อาณานิคม", "Ship food", "把粮食运给殖民地")} ({Math.floor(S.stock)})</button>
         </div>
         <div className="af-fact">💡 {T3(lang, fact[0], fact[1], fact[2])}</div>
       </div>

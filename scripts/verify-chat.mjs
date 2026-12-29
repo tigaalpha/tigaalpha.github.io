@@ -124,7 +124,8 @@ async function newLearner({ lang = "th", plan = "premium", guest = false, usage 
   return { ctx, page, state, errors };
 }
 async function openChat(page) {
-  await page.evaluate(() => { const b = [...document.querySelectorAll("button, a, [role=tab]")].find(e => /TIGA CHAT/.test(e.textContent || "")); if (b) b.click(); });
+  await page.locator(".draweritem").filter({hasText:"TIGA Voice Coach"}).first().evaluate(b=>b.click());
+  await page.locator('.vc-actions button').first().click({timeout:6000});
   await page.waitForSelector(".mov.open", { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(500);
 }

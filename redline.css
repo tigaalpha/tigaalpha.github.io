@@ -168,3 +168,36 @@
 .pvpstage.x3s.g3 > .raid-city{opacity:.62;mask-image:linear-gradient(#000 58%,#0003 89%)}
 .pvpstage.x3s .pvpfighter.me .ca{filter:drop-shadow(0 0 5px #17eaff88)}
 .pvpstage.x3s .pvpfighter.op .ca{filter:drop-shadow(0 0 5px #ff128788)}
+/* Keep the translucent wave controls readable above the life bars. */
+#root .pvppage.fight.land .pvphdr{background:linear-gradient(#04091bf5,transparent)!important;box-shadow:none!important;backdrop-filter:none!important}
+#root .pvppage.fight .pvphps{background:linear-gradient(#050820ee,#05082088 75%,transparent)!important}
+#root .pvppage.fight :is(.pvphp-n,.pvpvs b:not(.low),.pvpvs i,.pvphdr-t,.pvpscore,.pvparena){color:#ecfbff!important;text-shadow:0 1px 3px #000!important}
+.redline .rl-league{width:100%;height:100%;justify-content:center;min-height:0;pointer-events:none}
+.redline .raid-duel{display:block;width:100%;height:82%;object-fit:contain;mask-image:linear-gradient(#000 83%,transparent);margin-bottom:-4%;flex-shrink:1;min-height:0}
+.redline .rl-league strong,.redline .rl-league>span{position:relative;z-index:1}
+.redline .rl-league strong:after{content:"";display:block;height:2px;background:linear-gradient(90deg,transparent,#00eaff,#ff10a3,transparent);margin-inline:-60%}
+@media (orientation:landscape){
+ .redline .rl-league .raid-duel{width:113%;max-width:none;height:88%;margin-bottom:-8%}
+}
+.pvppage.fight .pvpopts.degree-pair{grid-template-columns:repeat(2,minmax(0,1fr));max-width:480px;margin-inline:auto}
+#root .pvppage.fight .degree-pair button.pvpopt:not(.right){
+  color:#fff!important;background:linear-gradient(135deg,#0d3854,#091127)!important;
+  border:1px solid #40eaff!important;box-shadow:inset 0 0 14px #11ccff33!important;
+  font-size:clamp(18px,4vh,27px);font-weight:800
+}
+#root .pvppage.fight .degree-pair button.pvpopt:nth-child(2):not(.right){border-color:#ff4dae!important;background:linear-gradient(135deg,#401837,#140b25)!important}
+#root .redline .rl-id.raid-picker{display:flex;align-items:center;justify-content:center;gap:clamp(27px,6vw,84px);height:96%;width:94%;transform:none;z-index:3;pointer-events:none}
+.raid-picker .raid-body{position:relative;height:100%;aspect-ratio:160/416;display:flex;justify-content:center;filter:drop-shadow(0 0 6px #26ceff99)}
+.raid-body:before{content:"";position:absolute;bottom:0;width:215%;height:10%;border-radius:50%;border:2px solid #63faff;box-shadow:0 0 12px cyan,inset 0 0 14px #ff30ce;background:#002341c9}
+.raid-body>svg{height:100%;width:auto}
+#root .redline .raid-picker button{pointer-events:auto;width:clamp(44px,9vh,62px);height:clamp(44px,9vh,62px);color:white;font:700 34px/1 Arial;background:#031025e8;border-radius:12px;border:1px solid #40faff;box-shadow:0 0 12px #00eaff77;cursor:pointer;display:grid;place-items:center;padding:0}
+#root .redline .raid-picker button:nth-child(3){border-color:#ff239f;box-shadow:0 0 12px #ff148577}
+#root .redline .raid-picker button.raid-unlock{position:absolute;bottom:0;background:#83174c;width:auto;height:32px;padding:0 8px;font:700 13px sans-serif}
+#root .redline .rl-go:disabled{opacity:.52}
+
+/* Free the space above the difficulty control for the fighter. */
+#root .redline .rl-tools{justify-content:center}
+#root .redline .rl-tools .rl-difficulty{width:85%;height:68%;max-height:76.5px;min-height:44px}
+#root .redline .raid-picker .raid-body{scale:1.15;transform-origin:50% 40%}
+/* Match the Fight control to the 85% difficulty panel. */
+#root .tg .redline .rl-go.pvpgo-hero{justify-self:center;width:85%!important;height:73.1%!important;min-height:44px!important}

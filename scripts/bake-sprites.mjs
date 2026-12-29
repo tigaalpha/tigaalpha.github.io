@@ -175,7 +175,7 @@ async function loadArt() {
   await build({
     entryPoints: [join(CACHE, "entry.jsx")], outfile: join(CACHE, "art.mjs"),
     bundle: true, format: "esm", platform: "node", packages: "external",
-    loader: { ".ts": "tsx", ".tsx": "tsx" }, jsx: "automatic", logLevel: "error",
+    loader: { ".ts": "tsx", ".tsx": "tsx", ".webp": "dataurl" }, jsx: "automatic", logLevel: "error",
     absWorkingDir: ROOT, define: { __APP_BUILD__: '"sprites"' },
     external: ["@capacitor-community/text-to-speech"],
     // the 3D room's worker and ?url imports mean nothing to a still drawing

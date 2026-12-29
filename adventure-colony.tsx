@@ -1,3 +1,8 @@
+import {sceneSettled} from "./orbit-scenes";
+import {scenery} from "./orbit-scenes";
+import {paintTile,tileStyle,tileOf} from "./orbit-art";
+import {QuickWheel} from "./planet-controls";
+import {biome,climate} from "./planet-theme";
 import { energyHold } from "./arena-training";
 /* Adventure: the Colony Builder (owner, 2026-10-13: "a SimCity-style level where you build a colony on the Moon, on Saturn's moon, on Mars or on a planet
    of another star such as Proxima Centauri, with farming to feed it, and, online, many careers").
@@ -134,9 +139,10 @@ let USE3D = false;   // true while the three.js layer (adventure-colony-3d.ts) d
 let NIGHTK = 0;   // High only (plan 40 F5): how dark the 3D layer's day cycle is (0 day .. 1 night); the sun sets behind the skyline with it. Always 0 in Lite.
 const ptW = (c: number, r: number) => { const dc = c - COLS / 2, dr = r - ROWS / 2, co = Math.cos(ROT), si = Math.sin(ROT), a = dc * co - dr * si, b = dc * si + dr * co; return [WORLD.x0 + (a - b) * TW0 / 2, WORLD.y0 + (COLS + ROWS) * TW0 / 8 + (a + b) * TW0 / 4]; };
 const unW = (wx: number, wy: number) => { const u = (wx - WORLD.x0) / (TW0 / 2), v = (wy - WORLD.y0 - (COLS + ROWS) * TW0 / 8) / (TW0 / 4), a = (u + v) / 2, b = (v - u) / 2, co = Math.cos(ROT), si = Math.sin(ROT); return [a * co + b * si + COLS / 2, -a * si + b * co + ROWS / 2]; };
-function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kind: string, cam: { x: number; y: number; z: number }, T: number, era: number) {
+function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kind: string, cam: { x: number; y: number; z: number }, T: number, era: number, theme:keyof typeof climate) {
+  const panorama=scenery("city",theme);
   const sk = SKY[kind] || SKY.moon, pal = PALS[kind] || PALS.moon;
-  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, sk[0]); g.addColorStop(0.55, sk[1]); g.addColorStop(1, sk[2]); x.fillStyle = g; x.fillRect(0, 0, W, H);
+  const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, climate[theme].sky); g.addColorStop(0.34, climate[theme].soil); g.addColorStop(1, sk[2]); x.fillStyle = g; x.fillRect(0, 0, W, H);
   for (let i = 0; i < 70; i++) { const a = (i * 97) % 100 / 100, b = (i * 53) % 40 / 100; x.fillStyle = "rgba(255,255,255," + (0.25 + 0.35 * Math.abs(Math.sin(T * 0.7 + i))) + ")"; x.fillRect(a * W, b * H, 1.4, 1.4); }
   const sunx = W * (kind === "proxima" ? 0.82 : 0.14), suny = H * 0.2 + (USE3D ? H * 0.3 * NIGHTK : 0), sr = kind === "proxima" ? H * 0.2 : kind === "titan" ? H * 0.13 : H * 0.07;   // the local star, or the planet in the sky
   const sg = x.createRadialGradient(sunx, suny, 2, sunx, suny, sr * 2.4); sg.addColorStop(0, kind === "proxima" ? "rgba(255,90,90,.95)" : kind === "titan" ? "rgba(255,200,120,.55)" : "rgba(255,240,200,.9)"); sg.addColorStop(1, "rgba(255,120,60,0)"); x.fillStyle = sg; x.beginPath(); x.arc(sunx, suny, sr * 2.4, 0, 7); x.fill();
@@ -145,17 +151,31 @@ function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kin
   drawStarbase(x, W, H, cam.x, T, kind);
   // the ground below the horizon, then the world through the camera
   const gg = x.createLinearGradient(0, H * 0.3, 0, H); gg.addColorStop(0, pal.reg2); gg.addColorStop(1, "#14110f"); x.fillStyle = gg; x.fillRect(0, H * 0.34, W, H);
+  if(panorama){
+    const inset=Math.min(52, H*.135);
+    x.fillStyle=theme==="neon"?"#070d26":"#080c14";x.fillRect(0,0,W,inset+1);
+    x.drawImage(panorama,0,inset,W,H-inset);
+  }
   x.save(); x.translate(cam.x, cam.y); x.scale(cam.z, cam.z);
   const vis = (px: number, py: number, pad: number) => { const sx = px * cam.z + cam.x, sy = py * cam.z + cam.y; return sx > -pad * cam.z && sx < W + pad * cam.z && sy > -pad * 2 * cam.z && sy < H + pad * cam.z; };
-  x.drawImage(groundTerrain(kind, WORLD.w, WORLD.h), 0, 0);
+  if(!panorama)x.drawImage(groundTerrain(kind, WORLD.w, WORLD.h), 0, 0);
   const diamond = (c: number, r: number, fill: string, stroke: string) => { const a = ptW(c, r), b = ptW(c + 1, r), d = ptW(c + 1, r + 1), e = ptW(c, r + 1); x.beginPath(); x.moveTo(a[0], a[1]); x.lineTo(b[0], b[1]); x.lineTo(d[0], d[1]); x.lineTo(e[0], e[1]); x.closePath(); x.fillStyle = fill; x.fill(); x.strokeStyle = stroke; x.lineWidth = 1; x.stroke(); };
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c, cell = S.grid[i], m = ptW(c + 0.5, r + 0.5); if (!vis(m[0], m[1], TW0)) continue;
-    if (cell.f === "ice") { const g2 = x.createRadialGradient(m[0], m[1], 2, m[0], m[1], TW0 * 0.42); g2.addColorStop(0, "rgba(225,244,255,.85)"); g2.addColorStop(1, "rgba(160,210,240,0)"); x.fillStyle = g2; x.beginPath(); x.ellipse(m[0], m[1], TW0 * 0.42, TW0 * 0.21, 0, 0, 7); x.fill(); }
+    if (panorama && !cell.b && m[1] * cam.z + cam.y < H * 0.30) continue;
+    if (cell.f === "ice") { const g2 = x.createRadialGradient(m[0], m[1], 2, m[0], m[1], TW0 * 0.42); g2.addColorStop(0, "rgba(183,225,255,.44)"); g2.addColorStop(1, "rgba(160,210,240,0)"); x.fillStyle = g2; x.beginPath(); x.ellipse(m[0], m[1], TW0 * 0.42, TW0 * 0.21, 0, 0, 7); x.fill(); }
     else if (cell.f === "ore") { const g2 = x.createRadialGradient(m[0], m[1], 2, m[0], m[1], TW0 * 0.4); g2.addColorStop(0, "rgba(120,60,30,.75)"); g2.addColorStop(1, "rgba(120,60,30,0)"); x.fillStyle = g2; x.beginPath(); x.ellipse(m[0], m[1], TW0 * 0.4, TW0 * 0.2, 0, 0, 7); x.fill(); }
     if (cell.b) { const a1 = ptW(c + 0.06, r + 0.06), b1 = ptW(c + 0.94, r + 0.06), d1 = ptW(c + 0.94, r + 0.94), e1 = ptW(c + 0.06, r + 0.94); x.beginPath(); x.moveTo(a1[0], a1[1]); x.lineTo(b1[0], b1[1]); x.lineTo(d1[0], d1[1]); x.lineTo(e1[0], e1[1]); x.closePath(); x.fillStyle = "rgba(214,196,176,.9)"; x.fill(); x.strokeStyle = "rgba(90,60,40,.45)"; x.lineWidth = 1; x.stroke(); }
     if (cell.f === "ice") { x.fillStyle = "rgba(255,255,255," + (0.35 + 0.3 * Math.sin(T * 2 + i)) + ")"; x.fillRect(m[0] - 8, m[1] - 2, 3, 1.6); x.fillRect(m[0] + 6, m[1] + 3, 2.4, 1.4); }
     else if (cell.f === "ore") { x.fillStyle = "rgba(255,190,90,.9)"; for (let k = 0; k < 4; k++) x.fillRect(m[0] - 10 + k * 6, m[1] - 3 + (k % 2) * 5, 3, 2.2); }
     else if (!cell.b && i % 9 === 0) { x.fillStyle = "rgba(0,0,0,.18)"; x.beginPath(); x.ellipse(m[0] + 6, m[1] + 2, 9, 4, 0, 0, 7); x.fill(); x.strokeStyle = "rgba(255,255,255,.12)"; x.stroke(); } }
+  if(S.preview>=0 && S.tool==="build" && !S.grid[S.preview].b){
+    const c=S.preview%COLS,r=Math.floor(S.preview/COLS),m=ptW(c+.5,r+.5);
+    const hue=theme==="solar"?"#a1ff63":"#ffc046";
+    x.save();x.lineWidth=2;x.shadowColor=hue;x.shadowBlur=10;x.setLineDash([5,3]);
+    diamond(c,r,hue+"55",hue);x.setLineDash([]);
+    x.globalAlpha=.8;paintTile(x,S.sel,m[0],m[1]+10,54,45);
+    x.restore();
+  }
   // pressurised tubes joining neighbouring modules
   for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const i = r * COLS + c; if (!S.grid[i].b) continue; const m = ptW(c + 0.5, r + 0.5); if (!vis(m[0], m[1], TW0)) continue;
     if (c + 1 < COLS && S.grid[i + 1].b) { const n = ptW(c + 1.5, r + 0.5); drawTube(x, m[0], m[1], n[0], n[1], TW0 / 64, era); }
@@ -164,8 +184,8 @@ function drawCity(x: CanvasRenderingContext2D, W: number, H: number, S: any, kin
   { const lm = ptW(COLS * 0.5, -1.2); if (vis(lm[0], lm[1], 220)) { x.save(); x.fillStyle = "rgba(255,190,110,.16)"; x.beginPath(); x.ellipse(lm[0], lm[1] + 6, 120, 30, 0, 0, 7); x.fill(); x.fillStyle = "#222a36"; x.beginPath(); x.ellipse(lm[0], lm[1] + 4, 62, 16, 0, 0, 7); x.fill(); tower(x, lm[0] - 70, lm[1] + 4, 1.5, T); starship(x, lm[0], lm[1] + 4, 1.5, T, true); x.restore(); } }
   // buildings, back to front
   { const list: any[] = []; for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) { const cell = S.grid[r * COLS + c]; if (!cell.b) continue; const m = ptW(c + 0.5, r + 0.5); if (!vis(m[0], m[1], TW0 * 2)) continue; list.push([m, cell.b, r * COLS + c]); }
-    list.sort((p, q) => p[0][1] - q[0][1]); if (!USE3D) for (const [m, b, i] of list) drawBuilding(x, b, m[0], m[1], TW0, era, T, pal, i); }
-  { const h0 = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2) - 1, m0 = ptW(h0 % COLS + 1, Math.floor(h0 / COLS) + 0.5); if (!USE3D && vis(m0[0], m0[1], 400)) bigDome(x, m0[0], m0[1] + 8, TW0 * 4.2, TW0 * 2.9, T); }
+    list.sort((p, q) => p[0][1] - q[0][1]); if (!USE3D) for (const [m, b, i] of list) if(!paintTile(x,b,m[0],m[1]+TW0*.23,TW0*.92,TW0*.76)) drawBuilding(x, b, m[0], m[1], TW0, era, T, pal, i); }
+  { const h0 = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2) - 1, m0 = ptW(h0 % COLS + 1, Math.floor(h0 / COLS) + 0.5); if (!panorama && !USE3D && vis(m0[0], m0[1], 400)) bigDome(x, m0[0], m0[1] + 8, TW0 * 4.2, TW0 * 2.9, T); }
   // rovers and drones moving between the modules
   const lanes = era === 0 ? 4 : era === 1 ? 8 : 14;
   for (let i = 0; i < lanes; i++) { const r = (i * 5) % ROWS, u = ((T * (0.12 + 0.03 * (i % 3)) + i * 0.37) % 1) * COLS, p = ptW(u, r + 0.5); if (!vis(p[0], p[1], 20)) continue; x.fillStyle = "rgba(0,0,0,.25)"; x.fillRect(p[0] - 3, p[1] + 1, 7, 2); x.fillStyle = i % 2 ? "#ffffff" : "#e0703a"; x.fillRect(p[0] - 3, p[1] - 3, 6, 3.6); x.fillStyle = "#33414f"; x.fillRect(p[0] - 1, p[1] - 3, 3, 1.6); }
@@ -194,12 +214,14 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     for (let i = 0; i < 34; i++) { const c = Math.floor(r() * CELLS); if (!grid[c].f) grid[c].f = "ice"; }
     for (let i = 0; i < 34; i++) { const c = Math.floor(r() * CELLS); if (!grid[c].f) grid[c].f = "ore"; }
     const h0 = Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2) - 1; grid[h0].b = "hab"; grid[h0 + 1].b = "solar"; grid[h0].f = ""; grid[h0 + 1].f = "";
-    G.current = { t: 0, grid, stock: { en: 120, wa: 200, ox: 200, fo: 200, ma: 400, sc: 10 }, rate: { en: 0, wa: 0, ox: 0, fo: 0, ma: 0, sc: 0 }, pop: 8, grow: 0, tech: [false, false, false], hz: 0, hzT: 40, portT: 12, sel: "hab" as string, tool: "build" as string, info: -1, hist: [] as any[], news: [] as any[], flags: {} as any, ended: false, won: false, short: 0, msg: "", peak: 8, days: 0 };
+    G.current = { t: 0, grid, stock: { en: 120, wa: 200, ox: 200, fo: 200, ma: 400, sc: 10 }, rate: { en: 0, wa: 0, ox: 0, fo: 0, ma: 0, sc: 0 }, pop: 8, grow: 0, tech: [false, false, false], hz: 0, hzT: 40, portT: 12, preview: -1, sel: "hab" as string, tool: "build" as string, info: -1, hist: [] as any[], news: [] as any[], flags: {} as any, ended: false, won: false, short: 0, msg: "", peak: 8, days: 0 };
   }
   const speedRef = useRef(1), [speed, setSpeedS] = useState(1), [career, setCareer] = useState<string>(() => careerNow()), [, setTick] = useState(0), [gear, setGear] = useState(false), pausedRef = useRef(false), [budget, setBudget] = useState(false), [advisor, setAdvisor] = useState(false);
   const [high, setHigh] = useState(() => gfxHigh());
   const [musicOn, setMusicOn] = useState(() => { try { return localStorage.getItem("tg_adv_music") !== "0"; } catch (e) { return true; } });
   const sfxRef = useRef<any>(null), musRef = useRef<any>(null), careerRef = useRef(career); careerRef.current = career;
+  const [loading,setLoading]=useState(true);
+  const waiting=useRef(true);
   const cvRef = useRef<HTMLCanvasElement>(null), cityRef = useRef<HTMLDivElement>(null), worldRef = useRef<HTMLDivElement>(null), camRef = useRef({ x: 0, y: 0, z: 1, W: 600, H: 300 }), tapBlock = useRef(0), tapRef = useRef<any>(null), focusRef = useRef<any>(null), zoomRef = useRef<any>(null), rotRef = useRef<any>(null), [rotV, setRotV] = useState(0);
   /* the camera (owner, 2026-10-15: the city is about five times bigger, SimCity BuildIt style): drag to pan, pinch or wheel to zoom, the world is drawn through it and the plots' buttons ride in a div that follows the same transform */
   useEffect(() => {
@@ -212,7 +234,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     let lastRotRender = 0; rotRef.current = turn; ROT = 0;
     focusRef.current = focus; zoomRef.current = (k: number) => zoomAt(cam.W / 2, cam.H / 2, k);
     const fit = () => { const W = Math.max(280, el.clientWidth), H = Math.max(200, el.clientHeight), dpr = Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); cv.style.width = W + "px"; cv.style.height = H + "px"; cam.W = W; cam.H = H;
-      if (!init) { init = true; cam.z = Math.max(minZ(), W / (TW0 * 8.5)); focus(Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2)); } else apply(); };
+      if (!init) { init = true; cam.z = Math.max(minZ(), Math.min(2.15,W / (TW0 * 7.25))); focus(Math.floor(ROWS / 2) * COLS + Math.floor(COLS / 2)); } else apply(); };
     fit(); const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(fit) : null; if (ro) ro.observe(el);
     const ptrs = new Map<number, { x: number; y: number }>(); let lastD = 0, moved = 0; const dist = () => { const v = [...ptrs.values()]; return Math.hypot(v[0].x - v[1].x, v[0].y - v[1].y); };
     const rel = (e: PointerEvent) => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
@@ -227,10 +249,20 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     let r3: any = null;   // the three.js buildings layer, loaded on its own; any failure leaves the 2D buildings in place
     let r3Mod: any = null, r3Busy = false;   // High = the three.js buildings, Lite = the 2D buildings; the gear pop-up flips it live
     const syncGfx = () => { try { const want = gfxHigh() && localStorage.getItem("tg_col3d") !== "0";
-      if (want && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement); USE3D = !!r3; }).catch(() => { r3Busy = false; }); }
+      if (want && !failed && !r3 && !r3Busy && cv.parentElement) { r3Busy = true; (r3Mod ? Promise.resolve(r3Mod) : import("./adventure-colony-3d")).then(m => { r3Mod = m; r3Busy = false; if (!alive || failed || r3 || !gfxHigh() || !cv.parentElement) return; r3 = m.createColony3D(cv.parentElement, biome(P.id)); USE3D = !!r3; if(!r3)failed=true;}).catch(() => { failed=true;r3Busy = false; }); }
       else if (!want && r3) { try { r3.dispose(); } catch (e) {} r3 = null; USE3D = false; NIGHTK = 0; } } catch (e) {} };
+    sceneSettled("city",biome(P.id));
+    const started=performance.now();
+    let failed=false;
     syncGfx(); const gfxT = setInterval(syncGfx, 500);
-    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now; const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; USE3D = false; NIGHTK = 0; } } };
+    const loop = (now: number) => { if (!alive) return; raf = requestAnimationFrame(loop); if (now - lastDraw < (r3 ? 33 : 50)) return; lastDraw = now;
+      if(waiting.current){
+        if(r3Busy && now-started>12000){failed=true;r3Busy=false}
+        if(r3Busy || !sceneSettled("city",biome(P.id)) || (r3 && !r3.ready()))return;
+      }
+      const x = cv.getContext("2d"); if (!x) return; const dpr = cv.width / cam.W; x.setTransform(dpr, 0, 0, dpr, 0, 0); if (r3) { try { NIGHTK = r3.night ? r3.night(now / 1000) : 0; } catch (e) { NIGHTK = 0; } } try { drawCity(x, cam.W, cam.H, G.current, P.kind || "moon", cam, now / 1000, eraOf(G.current), biome(P.id)); } catch (e) {} if (r3 && r3.grade) { try { r3.grade(x, cam.W, cam.H, now / 1000, P.kind || "moon", cam); } catch (e) {} } if (r3) { try { r3.render(G.current, cam, cam.W, cam.H, Math.min(2, dpr), ROT, eraOf(G.current), now / 1000, P.kind || "moon"); } catch (e) { console.error("COL3D", e && e.message); try { r3.dispose(); } catch (e2) {} r3 = null; failed=true; USE3D = false; NIGHTK = 0; return; } }
+      if(waiting.current){waiting.current=false;setLoading(false)}
+    };
     raf = requestAnimationFrame(loop); return () => { alive = false; clearInterval(gfxT); USE3D = false; NIGHTK = 0; try { if (r3) r3.dispose(); } catch (e) {} cancelAnimationFrame(raf); if (ro) ro.disconnect(); el.removeEventListener("pointerdown", down); el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up); el.removeEventListener("pointercancel", up); el.removeEventListener("wheel", wheel); };
   }, []);
   const cost = (b: B) => Math.round(b.cost * (careerRef.current === "eng" ? 0.8 : 1));
@@ -288,7 +320,7 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
       if (S.grid.some((c: any) => c.b === "port")) { S.portT -= dt; if (S.portT <= 0) { S.portT = careerRef.current === "ship" ? 14 : 20; const room = Math.max(0, Math.floor(homes - S.pop)); const add = Math.min(careerRef.current === "ship" ? 4 : 3, room); S.pop += add; S.stock.ma += 20; sfx.play("pickup"); } }
     };
     const id = setInterval(() => {
-      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000) * SPEEDS[speedRef.current]; last = now; if (energyHold.current || pausedRef.current || S.ended) return;
+      const now = performance.now(), dt = Math.min(0.25, (now - last) / 1000) * SPEEDS[speedRef.current]; last = now; if (waiting.current || energyHold.current || pausedRef.current || S.ended) return;
       S.t += dt; S.days = Math.floor(S.t / DAY); step(dt);
       if (net && net.host) { S.syncT = (S.syncT || 0) - dt; if (S.syncT <= 0) { S.syncT = 3; net.sendEv("colp", Math.round(S.pop * 100) / 100); net.sendEv("cols:" + ["en", "wa", "ox", "fo"].map(r => Math.round(S.stock[r] * 10) / 10).join(","), 0); } }
       if (S.pop >= site.target && !S.won && ["en", "wa", "ox", "fo"].every(k => S.stock[k] > 5)) { S.won = true; S.ended = true; sfx.play("win"); const stars = S.days <= 150 ? 3 : S.days <= 220 ? 2 : 1; setTimeout(() => onWin({ colony: { pop: Math.round(S.pop), target: site.target, days: S.days, stars, kind: P.kind, career: careerRef.current }, kills: 0, cry: 10 + 4 * stars, loot: {}, mode: "colony" }), 2200); }
@@ -309,19 +341,27 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     (window as any).__advColony = { focus: (i: number, z?: number) => { if (focusRef.current) focusRef.current(i, z); }, rot: (a: number) => { if (rotRef.current) rotRef.current(a - ROT); }, rotNow: () => ROT, cam: () => ({ ...camRef.current }), state: () => ({ t: S.t, pop: S.pop, stock: { ...S.stock }, rate: { ...S.rate }, grid: S.grid.map((c: any) => c.b), tech: S.tech.slice(), hz: S.hz, won: S.won, ended: S.ended, target: site.target, career: careerRef.current }), setCareer: (c: string) => { careerRef.current = c; setCareer(c); }, give: (k: string, n: number) => { S.stock[k] += n; }, setPop: (n: number) => { S.pop = n; }, put: (i: number, b: string | null) => { if (S.grid[i]) S.grid[i].b = b; }, tick: (sec: number) => { for (let i = 0; i < Math.round(sec / 0.1); i++) { S.t += 0.1; step(0.1); } }, hazard: () => { S.hz = HZ_DUR; if (net && net.host) net.sendEv("colh", 0); }, finish: () => { S.pop = site.target; for (const k of ["en", "wa", "ox", "fo"]) S.stock[k] = 200; } };
     return () => { clearInterval(id); if (mus) mus.stop(); sfx.close(); try { delete (window as any).__advColony; } catch (e) {} };
   }, []);
+  const [category,setCategory]=useState("quick");
   const S = G.current;
   const play = (n: string) => sfxRef.current && sfxRef.current.play(n);
-  const tapCell = (i: number) => {
+  const tapCell = (i: number,confirm=false) => {
     if (S.ended || !career || performance.now() - tapBlock.current < 250) return; const c = S.grid[i];
-    if (S.tool === "query") { S.info = S.info === i ? -1 : i; play("pickup"); setTick(x => x + 1); return; }
+    if(confirm && (c.b || S.tool!=="build"))return;
+    if (S.tool === "query" || (c.b && S.tool==="build")) { S.preview=-1; S.info = S.info === i ? -1 : i; play("pickup"); setTick(x => x + 1); return; }
     if (S.tool === "bulldoze" && !c.b) return;
     if (c.b) { if (c.b === "hab" && S.grid.filter((q: any) => q.b === "hab").length * 6 - 6 < S.pop) { play("hurt"); return; } const bd = BUILD.find(b => b.id === c.b)!; S.stock.ma += Math.round(cost(bd) * 0.5); c.b = null; if (net) net.sendEv("colx", i); play("boom"); setTick(x => x + 1); return; }
     const bd = BUILD.find(b => b.id === S.sel)!; if (!bd) return;
     if ((bd.needSci || 0) > S.stock.sc) { play("hurt"); return; }
     const cs = cost(bd); if (S.stock.ma < cs) { play("hurt"); return; }
-    S.stock.ma -= cs; c.b = bd.id; if (net) net.sendEv("colb:" + bd.id, i); play("pop"); setTick(x => x + 1);
+    if(!confirm){S.preview=i;S.info=-1;setTick(x=>x+1);return}
+    S.preview=-1; S.stock.ma -= cs; c.b = bd.id; if (net) net.sendEv("colb:" + bd.id, i); play("pop"); setTick(x => x + 1);
   };
   tapRef.current = tapCell;
+
+  const quick=BUILD.slice(0,5).map(b=>b.id);
+  const trayGroups=category==="quick" ? [{...GROUPS[0],id:"quick",ids:quick}, ...GROUPS.map(g=>({...g,ids:g.ids.filter(id=>!quick.includes(id))})).filter(g=>g.ids.length)] : GROUPS;
+  const selected=BUILD.find(b=>b.id===S.sel)!;
+  const affordable=selected && cost(selected)<=S.stock.ma && (selected.needSci||0)<=S.stock.sc;
   const tcost = (i: number) => Math.round(TECH[i].cost * (career === "inno" ? 0.75 : 1));
   const buyTech = (i: number) => { const tc = TECH[i]; if (S.tech[i] || S.stock.sc < tcost(i) || S.ended) return; S.stock.sc -= tcost(i); S.tech[i] = true; play("win"); setTick(x => x + 1); };
   const taken = (id: string) => !!net && [...net.peers.values()].some((q: any) => q.say === id);   // online: one pilot per career, so the team covers every weak spot
@@ -333,18 +373,18 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
     <button key={i} className={"ac2-cell" + (bd ? " has" : "") + (c.f ? " " + c.f : "")} data-cell={i} data-b={c.b || ""} onClick={() => tapRef.current && tapRef.current(i)} aria-label={bd ? T3(lang, bd.name[0], bd.name[1], bd.name[2]) : "plot"}
       style={{ left: m[0] - TW0 / 2, top: m[1] - TW0 / 4, width: TW0, height: TW0 / 2 }} />); }), [gridSig, lang, rotV]);
   return (
-    <div className="adv-farm adv-colony cb" data-colony={P.kind}>
+    <div aria-busy={loading} data-orbit={biome(P.id)} className="adv-farm adv-colony cb" data-colony={P.kind}>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => onExit()} aria-label="map">←</button>
         <div className="adv-hud">
-          <div className="adv-lv">{site.icon} {T3(lang, site.name[0], site.name[1], site.name[2])} · {t("วันที่ ", "Day ", "第 ")}{S.days}{lang === "zh" ? " 天" : xl(lang, "")} · 👥 {Math.floor(S.pop)}/{homes} {t("ที่พัก", "homes", "住房")}</div>
+          <div className="adv-lv" title={T3(lang,...site.name)}>{T3(lang,P.th,P.en,P.zh).split(" · ")[0]} · {t("วันที่ ", "Day ", "第 ")}{S.days}{lang === "zh" ? " 天" : xl(lang, "")}</div>
           <div className="adv-bar adv-hp"><i style={{ width: pct + "%" }} /><b>{t("ประชากร ", "Population ", "人口 ")}{Math.floor(S.pop)}/{site.target}</b></div>
         </div>
         <GearButton onClick={openGear} />
       </div>
       {net && <div className="ac2-team" data-team="1">🤝 {t("ทีม: ", "Team: ", "团队：")}{[...net.peers.values()].map((q: any) => <span key={q.id}>{q.name} {(CAREERS.find(c => c.id === q.say) || { icon: "…" }).icon}</span>)}</div>}
       <div className="cb-map" ref={cityRef} data-city="1">
-        <canvas ref={cvRef} className="ac2-cv" aria-hidden="true" />
+        <canvas data-biome={biome(P.id)}  ref={cvRef} className="ac2-cv" aria-hidden="true" />
         <div className="cb-world" ref={worldRef} style={{ width: WORLD.w, height: WORLD.h }}>{cellsEl}</div>
         {(() => { const e = ERAS[eraOf(S)]; return <div className="ac2-era" data-era={e.y}><b>{t("ปี ", "YEAR ", "公元 ")}{e.y}</b><small>{T3(lang, e.n[0], e.n[1], e.n[2])}</small></div>; })()}
       </div>
@@ -355,10 +395,12 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
       {(S.hz > 0 || S.msg) && <div className="cb-alert" data-hazard={S.hz > 0 ? "1" : undefined}>{S.hz > 0 ? "⚠ " + T3(lang, site.hz[0], site.hz[1], site.hz[2]) : ""}{S.msg ? " ⚠ " + t("ขาดแคลน ", "Shortage ", "短缺 ") + S.msg : ""}</div>}
       {S.news[0] && <div className="cb-news" data-news="1" key={S.news.length}><b>📰</b><span className="sc-tick">{(lang === "th" ? "วันที่ " : lang === "zh" ? "第" : xl(lang, "Day ")) + S.news[0].d + (lang === "zh" ? "天" : xl(lang, "")) + ": " + T3(lang, NEWS[S.news[0].k][0], NEWS[S.news[0].k][1], NEWS[S.news[0].k][2])}</span></div>}
       <div className="cb-fab" data-fab="1">
-        <button className={"cb-round" + (S.tool === "query" ? " on" : "")} data-tool="query" aria-label="query" onClick={() => { S.tool = S.tool === "query" ? "build" : "query"; S.info = -1; setTick(x => x + 1); }}>🔍</button>
-        <button className={"cb-round" + (S.tool === "bulldoze" ? " on" : "")} data-tool="bulldoze" aria-label="bulldoze" onClick={() => { S.tool = S.tool === "bulldoze" ? "build" : "bulldoze"; setTick(x => x + 1); }}>🚧</button>
-        <button className="cb-round" data-budget-open="1" aria-label="budget" onClick={() => { pausedRef.current = true; setBudget(true); }}>📊</button>
-        <button className="cb-round" data-advisor-open="1" aria-label="advisor" onClick={() => { pausedRef.current = true; setAdvisor(true); }}>🧑‍🚀<em>{dm.ap}</em></button>
+        <button className={"cb-round" + (S.tool === "query" ? " on" : "")} data-tool="query" data-caption={t("ข้อมูล","Inspect","查看")} aria-label="query" onClick={() => { S.preview=-1; S.tool = S.tool === "query" ? "build" : "query"; S.info = -1; setTick(x => x + 1); }}>🔍</button>
+        <button className={"cb-round" + (S.tool === "bulldoze" ? " on" : "")} data-tool="bulldoze" data-caption={t("รื้อ","Remove","拆除")} aria-label="bulldoze" onClick={() => { S.preview=-1; S.tool = S.tool === "bulldoze" ? "build" : "bulldoze"; setTick(x => x + 1); }}>🚧</button>
+        <button className="cb-round" data-budget-open="1" data-caption={t("งบ","Budget","预算")} aria-label="budget" onClick={() => { pausedRef.current = true; setBudget(true); }}>📊</button>
+        <button className="cb-round" data-advisor-open="1" data-caption={t("ที่ปรึกษา","Advisor","顾问")} aria-label="advisor" onClick={() => { pausedRef.current = true; setAdvisor(true); }}>🧑‍🚀<em>{dm.ap}</em></button>
+      </div>
+      <div className="orbit-camera">
         <button className="cb-round sm" data-zoom="in" aria-label="zoom in" onClick={() => zoomRef.current && zoomRef.current(1.3)}>＋</button>
         <button className="cb-round sm" data-rot="1" aria-label="rotate" onClick={() => rotRef.current && rotRef.current(Math.PI / 4)}>↻</button>
         <button className="cb-round sm" data-zoom="out" aria-label="zoom out" onClick={() => zoomRef.current && zoomRef.current(0.77)}>－</button>
@@ -370,16 +412,34 @@ export default function AdventureColony({ P, lang, onWin, onExit, onRetry, net }
           {bd && !["solar", "reactor", "geo", "hab"].includes(bd.id) ? <span className={on ? "ok" : "bad"}>{on ? "● " + t("ทำงานอยู่", "Running", "运行中") : "○ " + t("ไฟไม่พอ หยุดทำงาน", "No power: idle", "断电：停工")}</span> : null}
           {c.f ? <span>{c.f === "ice" ? "❄ " + t("ช่องน้ำแข็ง: สกัดน้ำได้สองเท่า", "Ice plot: double water", "冰地：产水翻倍") : "◆ " + t("ช่องแร่: เหมืองได้สองเท่า", "Ore plot: double mining", "矿地：采矿翻倍")}</span> : null}
           <small>{t("แตะอีกครั้งเพื่อปิด", "Tap again to close", "再点一次关闭")}</small></div>); })()}
+      {biome(P.id)==="neon" && <QuickWheel label={t("สร้างด่วน","Quick build","快速建造")} items={BUILD.slice(0,5).map(b=>({
+        id:b.id,icon:b.icon,name:T3(lang,...b.name),selected:S.sel===b.id && S.tool==="build",
+        choose:()=>{S.sel=b.id;S.tool="build";S.info=-1;setTick(x=>x+1);
+          cityRef.current?.parentElement?.querySelector('[data-build="'+b.id+'"]')?.scrollIntoView({block:"nearest",inline:"nearest"});}
+      }))}/>}
+      {S.preview>=0 && S.tool==="build" && <button className="cancel-site" onClick={()=>{S.preview=-1;setTick(x=>x+1)}}>× {t("ยกเลิก","Cancel","取消")}</button>}
       <div className="cb-tray" data-toolbox="1">
         <div className="cb-cats">{[...GROUPS, { id: "tech", icon: "🔬", name: ["วิจัย", "Research", "研究"] }].map((g: any) => (<button key={g.id} className="cb-cat" data-cat={g.id} aria-label={T3(lang, g.name[0], g.name[1], g.name[2])} onClick={() => { const el = document.querySelector(`[data-grp='${g.id}']`) as HTMLElement | null; if (el && el.scrollIntoView) el.scrollIntoView({ inline: "nearest", block: "nearest", behavior: "smooth" }); }}>{g.icon}</button>))}</div>
+        <div className="orb-build"><span>{t("หมวด","Menu","分类")}</span>
+          <select aria-label={t("หมวดสิ่งก่อสร้าง","Building category","建筑类别")} value={category} onChange={e=>{
+            const target=e.target.value, tray=e.currentTarget.closest(".cb-tray");
+            setCategory(target);
+            requestAnimationFrame(()=>tray?.querySelector('[data-grp="'+target+'"]')?.scrollIntoView({inline:"start",block:"nearest"}));
+          }}><option value="quick">{t("สร้างด่วน","Quick build","快速建造")}</option>{GROUPS.map(g=><option key={g.id} value={g.id}>{g.icon} {T3(lang,...g.name)}</option>)}<option value="tech">{t("วิจัย","Research","研究")}</option></select></div>
         <div className="cb-cards">
-          {GROUPS.map(g => (<div key={g.id} className="cb-sec sc-g" data-grp={g.id}><div className="sc-gh">{T3(lang, g.name[0], g.name[1], g.name[2])}</div><div className="cb-row">
+          {trayGroups.map(g => (<div key={g.id} className="cb-sec sc-g" data-grp={g.id}><div className="sc-gh">{T3(lang, g.name[0], g.name[1], g.name[2])}</div><div className="cb-row">
             {g.ids.map(id => { const b = BUILD.find(q => q.id === id)!, locked = (b.needSci || 0) > S.stock.sc, cs = cost(b); return (
-              <button key={b.id} className={"cb-card ac2-b" + (S.sel === b.id && S.tool === "build" ? " on" : "") + (locked ? " lock" : S.stock.ma < cs ? " poor" : "")} data-build={b.id} onClick={() => { S.sel = b.id; S.tool = "build"; S.info = -1; setTick(x => x + 1); }}>
-                <i>{b.icon}</i><b>{T3(lang, b.name[0], b.name[1], b.name[2])}</b><small>{locked ? "🔒 " + b.needSci + "🔬" : "🧱 " + cs}</small></button>); })}</div></div>))}
+              <button key={b.id} className={"cb-card ac2-b" + (S.sel === b.id && S.tool === "build" ? " on" : "") + (locked ? " lock" : S.stock.ma < cs ? " poor" : "")} data-build={b.id} disabled={locked} onClick={() => { S.sel = b.id; S.tool = "build"; S.info = -1; setTick(x => x + 1); }}>
+                <i className={tileOf(b.id)>=0?"orbit-icon":""} style={tileStyle(b.id)}>{tileOf(b.id)<0?b.icon:null}</i><b>{T3(lang, b.name[0], b.name[1], b.name[2])}</b><small>{locked ? "🔒 " + b.needSci + "🔬" : "🧱 " + cs}</small></button>); })}</div></div>))}
           <div className="cb-sec sc-g" data-grp="tech"><div className="sc-gh">🔬 {t("วิจัย", "Research", "研究")}</div><div className="cb-row">
             {TECH.map((tc, i) => (<button key={tc.id} className={"cb-card af-t" + (S.tech[i] ? " on" : "")} data-tech={i} disabled={S.tech[i] || S.stock.sc < tcost(i)} onClick={() => buyTech(i)}><i>{["♻", "🌱", "☀"][i]}</i><b>{T3(lang, tc.name[0], tc.name[1], tc.name[2])}</b><small>{S.tech[i] ? "✓" : "🔬 " + tcost(i)}</small></button>))}</div></div>
         </div>
+        <button className="confirm-site" disabled={!affordable || S.tool!=="build"} onClick={()=>{
+          if(S.preview>=0){tapCell(S.preview,true);return}
+          const home=Math.floor(ROWS/2)*COLS+Math.floor(COLS/2)+1;
+          const next=S.grid.map((cell,i)=>i).filter(i=>!S.grid[i].b).sort((a,b)=>Math.hypot(a%COLS-home%COLS,Math.floor(a/COLS)-Math.floor(home/COLS))-Math.hypot(b%COLS-home%COLS,Math.floor(b/COLS)-Math.floor(home/COLS)))[0];
+          if(next!==undefined){S.preview=next;focusRef.current?.(next-1);setTick(x=>x+1)}
+        }}>{S.preview>=0?"✓ ":"⚒ "}{t("สร้าง","Build","建造")}<small>{S.preview>=0?cost(selected):t("เลือกพื้นที่","Pick a site","选址")}</small></button>
       </div>
       {advisor && (<div className="sc-win cb-win" role="dialog" data-advisorwin="1"><div className="sc-wt"><span>🧑‍🚀 {t("ที่ปรึกษา", "Advisor", "顾问")}</span><button data-advisor-close="1" onClick={() => { pausedRef.current = false; setAdvisor(false); }}>✕</button></div>
         <div className="sc-wb">

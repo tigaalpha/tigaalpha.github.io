@@ -81,6 +81,8 @@ function picket(x: CanvasRenderingContext2D, a: number[], b: number[], n: number
   for (let i = 0; i <= n; i++) { const p = px(i / n); x.fillStyle = "#fff"; x.strokeStyle = "rgba(90,70,60,.6)"; x.lineWidth = 1; x.beginPath(); x.moveTo(p[0] - 2.4, p[1]); x.lineTo(p[0] - 2.4, p[1] - 11); x.lineTo(p[0], p[1] - 13.5); x.lineTo(p[0] + 2.4, p[1] - 11); x.lineTo(p[0] + 2.6, p[1]); x.closePath(); x.fill(); x.stroke(); }
 }
 
+import {terrain,atlas,paintTile,surfaceLayer} from "./orbit-art";
+for(const asset of [terrain,atlas])asset.addEventListener("load",()=>{for(const key in BG)delete BG[key]});
 export function isoBg(kind: string): HTMLCanvasElement {
   if (BG[kind]) return BG[kind];
   const { c, x } = mk(); let sd = 11; const R = () => { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };
@@ -89,6 +91,7 @@ export function isoBg(kind: string): HTMLCanvasElement {
   for (let i = 0; i < 120; i++) { const px = R() * WW, py = R() * WH, rr = 40 + R() * 90, lg = x.createRadialGradient(px, py, 2, px, py, rr), lit = R() > 0.45; lg.addColorStop(0, lit ? "rgba(235,255,150,.28)" : "rgba(20,110,40,.2)"); lg.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = lg; x.beginPath(); x.ellipse(px, py, rr * 1.6, rr * 0.8, 0, 0, 7); x.fill(); }
   const G5 = ["#3f9a36", "#58b744", "#74cc52", "#92dc62", "#b4ee7a"];
   for (let i = 0; i < 6500; i++) { const gx = R() * WW, gy = R() * WH, s = 4 + R() * 5; x.strokeStyle = G5[Math.floor(R() * 5)]; x.lineWidth = 1; x.beginPath(); x.moveTo(gx, gy); x.quadraticCurveTo(gx + (R() - 0.5) * s, gy - s * 0.6, gx + (R() - 0.5) * s * 1.3, gy - s); x.stroke(); }
+  surfaceLayer(x,true,WW,WH,.68);
   // lake and sand on the right
   x.save(); x.translate(WW - 800, 90); x.scale(1, 1.55);
   const sand = x.createLinearGradient(680, 0, 800, 0); sand.addColorStop(0, "#f2e2a8"); sand.addColorStop(1, "#e0c880"); x.fillStyle = sand; x.beginPath(); x.moveTo(800, 96); x.quadraticCurveTo(704, 150, 716, 250); x.quadraticCurveTo(730, 350, 694, 450); x.lineTo(800, 450); x.closePath(); x.fill();
@@ -112,7 +115,7 @@ export function isoBg(kind: string): HTMLCanvasElement {
   { const t0 = P(6.2, 17.4); x.fillStyle = "rgba(0,0,0,.2)"; x.beginPath(); x.ellipse(t0[0] + 4, t0[1] + 8, 24, 7, 0, 0, 7); x.fill(); poly(x, [[t0[0] - 22, t0[1] + 2], [t0[0] + 20, t0[1] + 2], [t0[0] + 20, t0[1] - 6], [t0[0] - 22, t0[1] - 6]], "#a8754a"); poly(x, [[t0[0] - 20, t0[1] - 4], [t0[0] + 18, t0[1] - 4], [t0[0] + 18, t0[1] - 8], [t0[0] - 20, t0[1] - 8]], "#7ccdf0", ""); }
   picket(x, P(0, 13), P(13, 13), 36); picket(x, P(0, 13), P(0, 22), 24);
   // barn and silo
-  { house(x, 2, 0, 3, 2, 28, 14, ["#f28c3a", "#c85a1e", "#8a4a32", "#d4682a"], "#fff4dc", (f) => { doorOnLeft(x, f, 0.32, 0.68, 19, "#8a3414", "#fff4dc"); windowOnLeft(x, f, 0.12, 14, 0.05); windowOnLeft(x, f, 0.88, 14, 0.05); const w0 = P(5, 1.0); poly(x, [[w0[0] - 5, w0[1] - 31], [w0[0] + 5, w0[1] - 36], [w0[0] + 5, w0[1] - 25], [w0[0] - 5, w0[1] - 20]], "#ffe9a8", "#fff4dc", 1.6); }); }
+  if(!paintTile(x,"barn",P(3.5,1)[0],P(3.5,1)[1]+34,160,140)){ house(x, 2, 0, 3, 2, 28, 14, ["#f28c3a", "#c85a1e", "#8a4a32", "#d4682a"], "#fff4dc", (f) => { doorOnLeft(x, f, 0.32, 0.68, 19, "#8a3414", "#fff4dc"); windowOnLeft(x, f, 0.12, 14, 0.05); windowOnLeft(x, f, 0.88, 14, 0.05); const w0 = P(5, 1.0); poly(x, [[w0[0] - 5, w0[1] - 31], [w0[0] + 5, w0[1] - 36], [w0[0] + 5, w0[1] - 25], [w0[0] - 5, w0[1] - 20]], "#ffe9a8", "#fff4dc", 1.6); }); }
   { const [sx, sy] = P(0.9, 0.6); shadow(x, sx + 10, sy + 4, 26, 8, 0.3); const sg = x.createLinearGradient(sx - 17, 0, sx + 17, 0); sg.addColorStop(0, "#dfe9f2"); sg.addColorStop(0.5, "#ffffff"); sg.addColorStop(1, "#9db4c8"); x.fillStyle = sg; x.strokeStyle = "rgba(70,90,110,.7)"; x.lineWidth = 1.4; x.beginPath(); x.moveTo(sx - 17, sy); x.lineTo(sx - 17, sy - 50); x.ellipse(sx, sy - 50, 17, 7, 0, Math.PI, 0); x.lineTo(sx + 17, sy); x.ellipse(sx, sy, 17, 7, 0, 0, Math.PI); x.closePath(); x.fill(); x.stroke(); x.fillStyle = "#c8442e"; x.beginPath(); x.ellipse(sx, sy - 52, 17, 8, 0, Math.PI, 0); x.lineTo(sx, sy - 66); x.closePath(); x.fill(); x.stroke(); x.strokeStyle = "rgba(90,110,130,.4)"; for (let k = 1; k < 5; k++) { x.beginPath(); x.ellipse(sx, sy - k * 10, 17, 6, 0, 0, Math.PI); x.stroke(); } }
   // hay bales, crates, a cart by the barn
   for (const [hx, hy] of [[5.4, 1.2], [5.9, 1.9], [5.5, 2.4]] as number[][]) { const p = P(hx, hy), hg = x.createLinearGradient(0, p[1] - 16, 0, p[1]); hg.addColorStop(0, "#f8dc6a"); hg.addColorStop(1, "#d4a838"); poly(x, [[p[0] - 12, p[1]], [p[0] + 12, p[1]], [p[0] + 12, p[1] - 14], [p[0] - 12, p[1] - 14]], hg); x.strokeStyle = "rgba(130,90,20,.5)"; x.beginPath(); x.moveTo(p[0] - 4, p[1]); x.lineTo(p[0] - 4, p[1] - 14); x.moveTo(p[0] + 5, p[1]); x.lineTo(p[0] + 5, p[1] - 14); x.stroke(); }
@@ -121,7 +124,7 @@ export function isoBg(kind: string): HTMLCanvasElement {
     const bad = (gx: number, gy: number) => (gx > -1 && gx < 7 && gy > -1 && gy < 3.5) || (gx > 4.5 && gx < 19 && gy > 1.5 && gy < 13) || (gx > -1.5 && gx < 14 && gy > 11.5 && gy < 23) || (gx > 14 && gx < 20 && gy > 14 && gy < 20) || (gx > 18 && gx < 23 && gy > -1 && gy < 3.5);
     const ts: number[][] = []; let tries = 0;
     while (ts.length < 46 && tries++ < 900) { const px = 30 + R() * (WW - 60), py = 90 + R() * (WH - 100), gx = ((px - OX) / TW + (py - OY) / TH) / 2, gy = ((py - OY) / TH - (px - OX) / TW) / 2; if (bad(gx, gy) || px > WW - 170 && py > 220) continue; if (ts.some(t => Math.hypot(t[0] - px, (t[1] - py) * 1.6) < 80)) continue; ts.push([px, py, 0.7 + R() * 0.45, R() < 0.28 ? 1 : 0]); }
-    ts.sort((a, b) => a[1] - b[1]); for (const [tx, ty, sc, ap] of ts) { if (!ap && R() < 0.3) pine(x, tx, ty, sc * 0.9); else tree(x, R, tx, ty, sc, !!ap); }
+    ts.sort((a, b) => a[1] - b[1]); for (const [tx, ty, sc, ap] of ts) { if (paintTile(x,"tree",tx,ty,94*sc,94*sc))continue; if (!ap && R() < 0.3) pine(x, tx, ty, sc * 0.9); else tree(x, R, tx, ty, sc, !!ap); }
     // sunflower rows, barrels and crates by the barn, a scarecrow, a wheelbarrow, a mailbox and a pond with lilies: the farm gets lived-in
     const sf = (px: number, py: number, sc: number) => { x.strokeStyle = "#3a8a2a"; x.lineWidth = 2 * sc; x.beginPath(); x.moveTo(px, py); x.lineTo(px, py - 22 * sc); x.stroke(); x.fillStyle = "#4aa832"; x.beginPath(); x.ellipse(px - 5 * sc, py - 9 * sc, 5 * sc, 2.4 * sc, -0.5, 0, 7); x.ellipse(px + 5 * sc, py - 12 * sc, 5 * sc, 2.4 * sc, 0.5, 0, 7); x.fill();
       for (let k = 0; k < 12; k++) { const an = k / 12 * 6.283; x.fillStyle = k % 2 ? "#ffd23a" : "#ffb81e"; x.beginPath(); x.ellipse(px + Math.cos(an) * 6.5 * sc, py - 24 * sc + Math.sin(an) * 6.5 * sc, 3.4 * sc, 2 * sc, an, 0, 7); x.fill(); }
@@ -151,6 +154,7 @@ export function isoFg(kind: string): HTMLCanvasElement {
 /* ── per-frame pieces ── */
 function crop(x: CanvasRenderingContext2D, id: string, st: number, px: number, py: number, T: number, ph: number, col: string) {
   const sw = Math.sin(T * 1.6 + ph) * 1.2;
+  if(st===2 && paintTile(x,id,px,py,15,16))return;
   x.save(); x.translate(px, py); x.lineJoin = "round";
   const leaf = (lx: number, ly: number, rx: number, ry: number, rot: number, fill = "#3fcf4a") => { x.fillStyle = fill; x.strokeStyle = "#2a6a1a"; x.lineWidth = 1; x.beginPath(); x.ellipse(lx, ly, rx, ry, rot, 0, 7); x.fill(); x.stroke(); };
   if (st === 0) { leaf(-3, -2, 3, 1.6, -0.5); leaf(3, -2, 3, 1.6, 0.5); }
@@ -160,11 +164,11 @@ function crop(x: CanvasRenderingContext2D, id: string, st: number, px: number, p
   else { leaf(-6, -3, 6, 3, -0.3); leaf(6, -3, 6, 3, 0.3); if (st === 2) { const rg = x.createRadialGradient(-2, -9, 1, 0, -7, 9); rg.addColorStop(0, "#ffc45a"); rg.addColorStop(1, "#e0731a"); x.fillStyle = rg; x.strokeStyle = "#8a4210"; x.lineWidth = 1.2; x.beginPath(); x.ellipse(0, -6, 8, 6.4, 0, 0, 7); x.fill(); x.stroke(); x.beginPath(); x.ellipse(0, -6, 3.2, 6.4, 0, 0, 7); x.stroke(); x.fillStyle = "#3f8a34"; x.fillRect(-1.5, -14, 3, 4); } }
   x.restore();
 }
-export function drawIsoPlot(x: CanvasRenderingContext2D, i: number, c: any, T: number, cropCol: string, digCost = 0, canDig = false) {
+export function drawIsoPlot(x: CanvasRenderingContext2D, i: number, c: any, T: number, cropCol: string, digCost = 0, canDig = false, showCost = true) {
   const c0 = FX + (i % COLS) * 2, r0 = FY + Math.floor(i / COLS) * 2, wet = c.w > 0;
   if (c.locked) {
     const a = 0.55 + (canDig ? Math.sin(T * 4) * 0.2 : 0); x.save(); x.setLineDash([7, 5]); diamond(x, c0 + 0.06, r0 + 0.06, 1.88, 1.88, "rgba(120,80,40,.12)", "rgba(255,255,255," + a + ")", 2); x.setLineDash([]);
-    const q = P(c0 + 1, r0 + 1); x.fillStyle = canDig ? "#ffb020" : "rgba(60,40,20,.7)"; x.strokeStyle = OUT; x.lineWidth = 1.4; x.beginPath(); x.roundRect(q[0] - 24, q[1] - 11, 48, 22, 11); x.fill(); x.stroke(); x.fillStyle = "#fff"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("⛏ " + digCost, q[0], q[1] + 4.5); x.restore(); return;
+    if(!showCost){x.restore();return} const q = P(c0 + 1, r0 + 1); x.fillStyle = canDig ? "#ffb020" : "rgba(60,40,20,.7)"; x.strokeStyle = OUT; x.lineWidth = 1.4; x.beginPath(); x.roundRect(q[0] - 24, q[1] - 11, 48, 22, 11); x.fill(); x.stroke(); x.fillStyle = "#fff"; x.font = "bold 12px system-ui"; x.textAlign = "center"; x.fillText("⛏ " + digCost, q[0], q[1] + 4.5); x.restore(); return;
   }
   if (USE3D_R) { if (c.crop && c.p < 100) { const q = P(c0 + 1, r0 + 2); x.fillStyle = "rgba(0,0,0,.4)"; x.beginPath(); x.roundRect(q[0] - 22, q[1] + 2, 44, 7, 3); x.fill(); x.fillStyle = "#9bff6a"; x.beginPath(); x.roundRect(q[0] - 22, q[1] + 2, 44 * c.p / 100, 7, 3); x.fill(); } if (wet) { x.fillStyle = "rgba(120,190,255,.85)"; for (let k = 0; k < 4; k++) { const q = P(c0 + 0.5 + k * 0.4, r0 + 0.8); x.beginPath(); x.arc(q[0], q[1] - 10 + ((T * 30 + k * 9) % 16), 2, 0, 7); x.fill(); } } return; }
   const sg = x.createLinearGradient(0, P(c0, r0)[1], 0, P(c0 + 2, r0 + 2)[1]); sg.addColorStop(0, wet ? "#6a4224" : "#8a5a30"); sg.addColorStop(1, wet ? "#4a2c16" : "#6a4222");

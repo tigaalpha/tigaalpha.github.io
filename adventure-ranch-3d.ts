@@ -1,3 +1,8 @@
+import { garden } from "./orbit-garden";
+import { orbitModel } from "./orbit-model";
+import {scenery} from "./orbit-scenes";
+import {climate} from "./planet-theme";
+import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
 /* The Space Ranch's crops, animals, houses, windmill and delivery rocket as real 3D (owner, 2026-10-17: "use three.js for the farm too, and make it prettier").
    Same idea as the colony: an orthographic three.js canvas over the cached 2D scenery (grass, fences, trees, barn, paths, pond), set so a tile lands where the
@@ -7,13 +12,14 @@ import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment
 import { createRanchHi, type RanchHi, type Water } from "./adventure-ranch-hi";
 import { disposeTree } from "./adv3d-hi-util";
 
-export type Ranch3D = { el: HTMLCanvasElement; render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, T: number, kind: string, geo: Geo) => void; dispose: () => void };
+export type Ranch3D = { ready:()=>boolean; el: HTMLCanvasElement; render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, T: number, kind: string, geo: Geo) => void; dispose: () => void };
 export type Geo = { OX: number; OY: number; TW: number; TH: number; VW: number; FX: number; FY: number; COLS: number; ANIMALS: any[]; wander: (i: number, T: number) => { gx: number; gy: number; face: number; hop: number }; MILL: { x: number; y: number }; PAD: { x: number; y: number } };
 
 const SPL = 28 * Math.SQRT2;   // pixels per grid unit along a screen diagonal (TW * sqrt 2)
 const CROP_COL: Record<string, number> = { carrot: 0xff8a2a, corn: 0xffd23a, tomato: 0xe8392e, pumpkin: 0xff7a14 };
 
-export function createRanch3D(host: HTMLElement): Ranch3D | null {
+import {terrain,surfaceLayer,atlas,paintTile} from "./orbit-art";
+export function createRanch3D(host: HTMLElement, theme:keyof typeof climate="lunar"): Ranch3D | null {
   let ren: THREE.WebGLRenderer;
   try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" }); } catch (e) { return null; }
   if (!ren.getContext()) return null;
@@ -41,13 +47,19 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
 
   /* ── the whole farm as 3D (owner, 2026-10-23: "rebuild the farm level with three.js, same content, in 3D"): meadow, lake, pond, paths, field beds, fences, pen, barn, silo, trees, props ── */
   let cloudGrp: THREE.Group | null = null; const waters: Water[] = [], cloudShadows: THREE.Object3D[] = []; let hi: RanchHi | null = null, lastRawT = -1;
+  const staticScene:THREE.Object3D[]=[];
+  let painted=false;
   let built = false; const beds: THREE.Group[] = []; let groundMat: THREE.MeshStandardMaterial | null = null; const lilies: THREE.Mesh[] = []; let waterMat: THREE.MeshStandardMaterial | null = null;
   const rnd = (() => { let s = 7; return () => { s = (s * 16807) % 2147483647; return s / 2147483647; }; })();
-  const grassTex = () => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d")!; g.fillStyle = "#6fc84a"; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 60; i++) { const x = rnd() * 512, y = rnd() * 512, r = 30 + rnd() * 70, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, rnd() > 0.5 ? "rgba(190,240,120,.35)" : "rgba(40,120,40,.3)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } const G = ["#3f9a36", "#58b744", "#8ad65a", "#b4ee7a"]; for (let i = 0; i < 2600; i++) { const x = rnd() * 512, y = rnd() * 512; g.strokeStyle = G[Math.floor(rnd() * 4)]; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 3 - rnd() * 5); g.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+  const grassTex = () => { const c = document.createElement("canvas"); c.width = c.height = 512; const g = c.getContext("2d")!; g.fillStyle = "#6fc84a"; g.fillRect(0, 0, 512, 512); for (let i = 0; i < 60; i++) { const x = rnd() * 512, y = rnd() * 512, r = 30 + rnd() * 70, gr = g.createRadialGradient(x, y, 2, x, y, r); gr.addColorStop(0, rnd() > 0.5 ? "rgba(190,240,120,.35)" : "rgba(40,120,40,.3)"); gr.addColorStop(1, "rgba(0,0,0,0)"); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); } const G = ["#3f9a36", "#58b744", "#8ad65a", "#b4ee7a"]; for (let i = 0; i < 2600; i++) { const x = rnd() * 512, y = rnd() * 512; g.strokeStyle = G[Math.floor(rnd() * 4)]; g.lineWidth = 1.2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rnd() - 0.5) * 4, y - 3 - rnd() * 5); g.stroke(); } surfaceLayer(g,true,512,512,.77); const t = new THREE.CanvasTexture(c); if(!terrain.naturalWidth)terrain.addEventListener("load",()=>{surfaceLayer(g,true,512,512,.77);t.needsUpdate=true},{once:true}); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
   const fenceLine = (a: number[], b: number[], h = 0.5) => { const n = Math.max(2, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 0.55)), g = new THREE.Group(), wood = 0xf6f1e6; for (let i = 0; i <= n; i++) { const x = a[0] + (b[0] - a[0]) * i / n, z = a[1] + (b[1] - a[1]) * i / n; g.add(box(0.09, h, 0.09, wood, x, 0, z)); }
     const len = Math.hypot(b[0] - a[0], b[1] - a[1]), ang = Math.atan2(b[1] - a[1], b[0] - a[0]); for (const yy of [h * 0.35, h * 0.75]) { const r = box(len, 0.06, 0.05, wood, (a[0] + b[0]) / 2, yy, (a[1] + b[1]) / 2); r.rotation.y = -ang; g.add(r); } return sh(g); };
   const tree = (x: number, z: number, s: number, kind: number) => { const g = new THREE.Group(); if (kind === 0) { g.add(cyl(0.1 * s, 0.14 * s, 0.9 * s, 0x7a5230, 0, 0, 0, 8)); for (const [dx, dy, dz, r, c] of [[0, 1.2, 0, 0.7, 0x4caf3c], [0.35, 1.0, 0.1, 0.5, 0x5ec84a], [-0.3, 1.05, -0.15, 0.5, 0x3f9a36]] as number[][]) { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(r * s, 1), lam(c)); m.position.set(dx * s, dy * s, dz * s); g.add(m); } if (rnd() < 0.45) for (let k = 0; k < 5; k++) g.add(sph(0.06 * s, 0xe0302e, (rnd() - 0.5) * 1.0 * s, (0.9 + rnd() * 0.6) * s, (rnd() - 0.5) * 1.0 * s)); } else { g.add(cyl(0.08 * s, 0.1 * s, 0.5 * s, 0x6a4a2a, 0, 0, 0, 8)); for (let k = 0; k < 4; k++) g.add(cone((0.62 - k * 0.13) * s, 0.7 * s, k % 2 ? 0x2f7d3a : 0x3a9244, 0, (0.4 + k * 0.38) * s, 0, 9)); } g.position.set(x, 0, z); g.rotation.y = rnd() * 6; return sh(g); };
+  function makeBeds(geo:Geo){
+    for (let i = 0; i < geo.COLS * 4; i++) { const c0 = geo.FX + (i % geo.COLS) * 2, r0 = geo.FY + Math.floor(i / geo.COLS) * 2, g = new THREE.Group(); g.add(box(1.96, 0.1, 1.96, 0xb8864a, c0 + 1, 0, r0 + 1), box(1.78, 0.14, 1.78, 0x7a4a26, c0 + 1, 0, r0 + 1)); for (let k = 0; k < 4; k++) g.add(box(1.7, 0.03, 0.04, 0x4a2a14, c0 + 1, 0.14, r0 + 0.3 + k * 0.45)); g.traverse((m: any) => { if (m.isMesh) m.receiveShadow = true; }); world.add(g); beds.push(g); }
+  }
   function buildScenery(geo: Geo) {
+    const station=habitat(theme,2.6); station.position.set(3,0,3); world.add(station);
     built = true; try { const cg2 = new THREE.Group(); const sm = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, fog: false, depthWrite: false }); const dm2 = new THREE.MeshBasicMaterial({ color: 0x1a2a10, transparent: true, opacity: 0.16, depthWrite: false });
       for (let i = 0; i < 5; i++) { const g = new THREE.Group(); for (let k = 0; k < 4; k++) { const b = new THREE.Mesh(new THREE.SphereGeometry(1.1 + k % 2 * 0.5, 10, 8), sm); b.position.set(k * 1.2, k % 2 * 0.3, 0); b.scale.y = 0.55; g.add(b); } g.position.set(0, 14 + i % 2 * 2, 4 + i * 6); g.userData.x0 = i * 14; const sh = new THREE.Mesh(new THREE.CircleGeometry(2.6, 16), dm2); sh.rotation.x = -Math.PI / 2; sh.scale.set(1.8, 1, 0.9); sh.position.set(0, 0.05, 4 + i * 6); g.userData.sh = sh; world.add(sh); cloudShadows.push(sh); cg2.add(g); }
       world.add(cg2); cloudGrp = cg2; } catch (e) { cloudGrp = null; }
@@ -64,7 +76,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     const tiles: number[][] = []; for (let gx = 1; gx <= 22; gx++) tiles.push([gx, 2]); for (let gy = 3; gy <= 12; gy++) tiles.push([4, gy]); for (let gx = 5; gx <= 17; gx++) tiles.push([gx, 12]); for (let gy = 13; gy <= 16; gy++) tiles.push([17, gy]);
     const st = new THREE.InstancedMesh(machined("panel",.92,.06,.92), std(0xc9c1b0, 0.85), tiles.length); const dm = new THREE.Object3D(), col = new THREE.Color(); tiles.forEach(([gx, gy], i) => { dm.position.set(gx + 0.5, 0.03, gy + 0.5); dm.rotation.y = (rnd() - 0.5) * 0.06; dm.updateMatrix(); st.setMatrixAt(i, dm.matrix); st.setColorAt(i, col.setHex([0xcfc7b4, 0xbdb5a4, 0xd8d0be][i % 3])); }); st.receiveShadow = true; world.add(st);
     // field beds: dug plots are soil with a plank border, the rest stay meadow until dug
-    for (let i = 0; i < geo.COLS * 4; i++) { const c0 = geo.FX + (i % geo.COLS) * 2, r0 = geo.FY + Math.floor(i / geo.COLS) * 2, g = new THREE.Group(); g.add(box(1.96, 0.1, 1.96, 0xb8864a, c0 + 1, 0, r0 + 1), box(1.78, 0.14, 1.78, 0x7a4a26, c0 + 1, 0, r0 + 1)); for (let k = 0; k < 4; k++) g.add(box(1.7, 0.03, 0.04, 0x4a2a14, c0 + 1, 0.14, r0 + 0.3 + k * 0.45)); g.traverse((m: any) => { if (m.isMesh) m.receiveShadow = true; }); world.add(g); beds.push(g); }
+    makeBeds(geo);
     // fences: field, pen
     const F = geo.FX, Y = geo.FY, CW = geo.COLS * 2, RW = 4 * 2; for (const [a, b] of [[[F - 0.6, Y - 0.6], [F + CW + 0.6, Y - 0.6]], [[F - 0.6, Y - 0.6], [F - 0.6, Y + RW + 0.6]], [[F + CW + 0.6, Y - 0.6], [F + CW + 0.6, Y + RW + 0.6]], [[F - 0.6, Y + RW + 0.6], [F + CW + 0.6, Y + RW + 0.6]], [[0, 13], [13, 13]], [[0, 13], [0, 22]], [[0, 22], [13, 22]], [[13, 13], [13, 22]]] as number[][][]) world.add(fenceLine(a, b));
     // pen floor and straw, trough
@@ -83,20 +95,20 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     { const pad = new THREE.Mesh(new THREE.CylinderGeometry(1.5, 1.6, 0.1, 28), lam(0xb8bcc4)); pad.position.set(geo.PAD ? toG(geo.PAD.x, geo.PAD.y)[0] : 17, 0.05, geo.PAD ? toG(geo.PAD.x, geo.PAD.y)[1] : 17); pad.receiveShadow = true; world.add(pad); }
     // trees: seeded, kept off the barn, field, pen, path, pad and water
     const bad = (gx: number, gy: number) => (gx > -1 && gx < 8 && gy > -1 && gy < 4) || (gx > 3.5 && gx < 19.5 && gy > 1 && gy < 13.5) || (gx > -1.5 && gx < 14 && gy > 11.5 && gy < 23) || (Math.hypot(gx - 17, gy - 17) < 4) || (Math.hypot(gx - 21, gy - 15.6) < 4) || (Math.hypot((gx - 21) / 8, (gy + 1.5) / 5) < 1) || (Math.hypot(gx - 21, gy - 1) < 3);
-    let n = 0, tr = 0; while (n < 46 && tr++ < 1500) { const gx = -8 + rnd() * 48, gy = -8 + rnd() * 48, px = geo.OX + (gx - gy) * geo.TW, py = geo.OY + (gx + gy) * geo.TH; if (px < 40 || px > 1460 || py < 80 || py > 800 || bad(gx, gy)) continue; world.add(tree(gx, gy, 0.9 + rnd() * 0.7, rnd() < 0.3 ? 1 : 0)); n++; }
+    const leaves=document.createElement("canvas"); leaves.width=leaves.height=256;
+    const tex=new THREE.CanvasTexture(leaves);tex.colorSpace=THREE.SRGBColorSpace;
+    const canopy=()=>{paintTile(leaves.getContext("2d")!,"tree",128,256,256,256);tex.needsUpdate=true};
+    if(atlas.naturalWidth)canopy();else atlas.addEventListener("load",canopy,{once:true});
+    const foliage=new THREE.SpriteMaterial({map:tex,alphaTest:.26,transparent:true});
+    let n = 0, tr = 0; while (n < 46 && tr++ < 1500) { const gx = -8 + rnd() * 48, gy = -8 + rnd() * 48, px = geo.OX + (gx - gy) * geo.TW, py = geo.OY + (gx + gy) * geo.TH; if (px < 40 || px > 1460 || py < 80 || py > 800 || bad(gx, gy)) continue; const h=1.8+rnd()*1.2;
+      if(rnd()<.18)world.add(tree(gx,gy,.87,1));
+      else {const crown=new THREE.Sprite(foliage);crown.scale.set(h,h,1);crown.position.set(gx,h*.49,gy);world.add(crown)}
+      n++; }
     void SP;
   }
 
   /* ── crops: one plant, three stages (the group is scaled by progress each frame) ── */
-  function plant(id: string): THREE.Group {
-    const g = new THREE.Group(), leaf = 0x4fae4a;
-    if (id === "carrot") { g.add(cone(0.05, 0.16, 0xff8a2a, 0, 0, 0), cone(0.03, 0.12, leaf, 0.02, 0.16, 0), cone(0.03, 0.12, leaf, -0.03, 0.16, 0.02)); (g.children[0] as THREE.Mesh).rotation.x = Math.PI; g.children[0].position.y = 0.1; }
-    else if (id === "corn") { g.add(cyl(0.018, 0.024, 0.46, leaf, 0, 0, 0), cone(0.09, 0.2, leaf, 0.07, 0.18, 0), cone(0.09, 0.2, leaf, -0.07, 0.24, 0), sph(0.045, 0xffd23a, 0.03, 0.3, 0.03, 0.8, 1.7, 0.8)); }
-    else if (id === "tomato") { g.add(sph(0.12, leaf, 0, 0.12, 0, 1, 0.8, 1), sph(0.045, 0xe8392e, 0.08, 0.1, 0.06), sph(0.04, 0xe8392e, -0.07, 0.15, 0.04), sph(0.04, 0xe8392e, 0.01, 0.06, -0.09)); }
-    else { g.add(sph(0.14, 0xff7a14, 0, 0.1, 0, 1, 0.75, 1), cyl(0.014, 0.018, 0.07, 0x4a7a2a, 0, 0.2, 0), cone(0.07, 0.06, leaf, 0.1, 0.1, 0.05)); }
-    return sh(g);
-  }
-
+  const plant=garden();
   /* ── animals ── */
   function animal(id: string): THREE.Group {
     const g = new THREE.Group(), legs: THREE.Mesh[] = [], L = id === "cow" ? 1.1 : id === "pig" ? 0.78 : id === "sheep" ? 0.8 : 0.42, u = L;   // u = body length in grid units
@@ -130,13 +142,30 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     const shape = new THREE.Shape(); shape.moveTo(-w / 2 - 0.08, 0); shape.lineTo(w / 2 + 0.08, 0); shape.lineTo(0, 0.5); shape.closePath();
     const rg = new THREE.ExtrudeGeometry(shape, { depth: w + 0.16, bevelEnabled: false }); const r = new THREE.Mesh(rg, lam(roof)); r.position.set(0, h, -(w + 0.16) / 2); g.add(r);
     g.add(box(0.34, 0.5, 0.04, 0x3a2216, 0, 0, w / 2 + 0.01), box(0.26, 0.26, 0.04, 0xcfeaff, 0.4, 0.3, w / 2 + 0.01), box(0.26, 0.26, 0.04, 0xcfeaff, -0.4, 0.3, w / 2 + 0.01));
+    const trim=0xffefd4;
+    for(const sign of [-1,1]){
+      g.add(box(.07,h,.07,trim,sign*.63,0,.65),box(.07,h,.07,trim,sign*.63,0,-.65));
+      const cross=box(.037,.51,.035,trim,0,.02,.7);
+      cross.rotation.z=sign*.56;
+      g.add(cross,box(.32,.045,.06,trim,sign*.4,.57,.68));
+      for(const z of [-.32,.32])g.add(box(.04,.29,.34,0x42647c,sign*.65,.27,z),box(.05,.04,.36,trim,sign*.65,.39,z));
+    }
+    g.add(box(1.46,.07,1.46,trim,0,h-.05,0),box(.085,.075,1.52,trim,0,h+.46,0),
+      box(.2,.53,.2,0x873b2b,.31,.94,-.26),box(.25,.07,.25,trim,.31,1.43,-.26));
     return sh(g);
   }
 
   /* ── windmill and rocket ── */
-  const mill = new THREE.Group(); { const t = new THREE.Mesh(machined("tower",.49,2,.49), lam(0xf0e2c4)); t.position.y = 1.0; mill.add(t, cone(0.46, 0.5, 0xb0482e, 0, 2.0)); const hub = new THREE.Group(); hub.position.set(0, 1.9, 0.5); for (let k = 0; k < 4; k++) { const b = box(0.16, 1.2, 0.04, k % 2 ? 0xffffff : 0xffc45a, 0, 0, 0); b.position.y = 0.65; const pv = new THREE.Group(); pv.rotation.z = k * Math.PI / 2; pv.add(b); hub.add(pv); } hub.add(sph(0.1, 0x6a4a2a)); hub.userData.hub = 1; mill.add(hub); sh(mill); }
+  const mill = new THREE.Group(); { const t = new THREE.Mesh(machined("tower",.49,2,.49), lam(0xf0e2c4)); t.position.y = 1.0; for(const y of [.1,.5,1.65,1.94])mill.add(cyl(.31,.31,.065,0x713927,0,y,0));
+  for(const x of [-.16,.16])mill.add(box(.105,.22,.09,0x344559,x,.93,.195));
+  mill.add(box(.19,.41,.12,0x713927,0,0,.22));
+  mill.add(t, cone(0.46, 0.5, 0xb0482e, 0, 2.0)); const hub = new THREE.Group(); hub.position.set(0, 1.9, 0.5); for (let k = 0; k < 4; k++) { const b = box(0.16, 1.2, 0.04, k % 2 ? 0xffffff : 0xffc45a, 0, 0, 0); b.position.y = 0.65; const pv = new THREE.Group(); pv.rotation.z = k * Math.PI / 2; pv.add(b); hub.add(pv); } hub.add(sph(0.1, 0x6a4a2a)); hub.userData.hub = 1; mill.add(hub); sh(mill); }
   const rocket = new THREE.Group(); { const steel = mk("steel", () => std(0xdde3ec, 0.3, 0.8)); const b = new THREE.Mesh(machined("booster",.18,1.5,.18), steel); b.position.y = 0.75; const s = new THREE.Mesh(machined("booster",.175,1.6,.175), steel); s.position.y = 2.3; const nose = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.5, 20), steel); nose.position.y = 3.35; const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.07, 20), lam(0x1c2026)); ring.position.y = 1.52; rocket.add(b, s, nose, ring); for (const sd of [-1, 1]) { rocket.add(box(0.04, 0.34, 0.22, 0x2a2f37, 1.0, 0.24 * sd, 0), box(0.04, 0.4, 0.26, 0x2a2f37, 2.0, 0.26 * sd, 0)); } sh(rocket); const fl = new THREE.Mesh(new THREE.ConeGeometry(0.2, 1.4, 14), new THREE.MeshBasicMaterial({ color: 0xffb04a, transparent: true, opacity: 0.9 })); fl.rotation.x = Math.PI; fl.position.y = -0.7; fl.visible = false; fl.userData.flame = 1; rocket.add(fl); }
   world.add(mill, rocket);
+  const closeShip = orbitModel("ship",theme,model=>{
+    for(const part of rocket.children) if(!part.userData.flame) part.visible=false;
+    rocket.add(model);
+  });
 
   // fireflies / pollen drifting over the farm (High only; built once)
   const PN = 90, pg = new THREE.BufferGeometry(), ppos = new Float32Array(PN * 3), pseed = new Float32Array(PN); for (let i = 0; i < PN; i++) { ppos[i * 3] = 2 + Math.random() * 20; ppos[i * 3 + 1] = 0.3 + Math.random() * 1.6; ppos[i * 3 + 2] = 2 + Math.random() * 20; pseed[i] = Math.random() * 6.28; }
@@ -154,7 +183,29 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     { const az = 0.9 + T * 0.02, el = 0.9 + 0.25 * Math.sin(T * 0.03); sun.position.set(11 + Math.cos(az) * Math.cos(el) * 24, Math.sin(el) * 24, 11 + Math.sin(az) * Math.cos(el) * 24); sun.target.position.set(11, 0, 11); sun.intensity = 2.4 * (0.75 + 0.25 * Math.sin(el)); }
     fx.forEach(f => { if (f.life <= 0) return; f.life -= dt; const k = 1 - f.life / f.max; f.sp.position.x += f.vx * dt; f.sp.position.y += f.vy * dt; f.sp.position.z += f.vz * dt; const sz = f.s0 * (1 + k * 2.2); f.sp.scale.set(sz, sz, 1); (f.sp.material as THREE.SpriteMaterial).opacity = f.o * (1 - k); if (f.life <= 0) f.sp.visible = false; });
     const HQ = true;   // this layer only runs in High; Lite is the 2D drawing
-    if (!built) { buildScenery(geo); if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff); }
+    const art=scenery("ranch",theme);
+    if(art && !painted){
+      painted=true;
+      for(const [x,z,size] of [[2,13,1.15],[3,14,.86],[18,17,1.22],[20,16,.87],[22,10,1.2],[23,9,.89]]){
+        const tree=plant("tree");tree.position.set(x,0,z);tree.scale.setScalar(size);world.add(tree);
+      }
+      if(built){
+        staticScene.forEach(obj=>obj.visible=false);
+        if(hi){hi.dispose();hi=null}
+      }else{makeBeds(geo);built=true}
+      el.style.backgroundImage='url("'+art.src+'")';
+      el.style.backgroundRepeat="no-repeat";
+      const shadows=new THREE.Mesh(new THREE.PlaneGeometry(90,90),new THREE.ShadowMaterial({opacity:.28}));
+      shadows.rotation.x=-Math.PI/2; shadows.receiveShadow=true;world.add(shadows);
+    }
+    if(painted){
+      const k=W/geo.VW*c.z;
+      el.style.backgroundSize=1500*k+"px "+830*k+"px";
+      el.style.backgroundPosition=-c.x*k+"px "+(-c.y*k)+"px";
+    }
+    if (!built) { const start=world.children.length;buildScenery(geo);
+      staticScene.push(...world.children.slice(start).filter(o=>!beds.includes(o as THREE.Group)));
+       if (groundMat) { const tint: any = { moon: 0xffffff, mars: 0xffc8a0, titan: 0xf0d890, proxima: 0xffa8a0 }; groundMat.color.setHex(tint[kind] || 0xffffff).lerp(new THREE.Color(theme==="neon"?0x5441ac:theme==="lunar"?0xed9451:0xbfffc5),.62); }
       try { const gm = groundMat as THREE.MeshStandardMaterial | null; const gr = world.children.find((q: any) => q.material === gm) as THREE.Mesh | undefined; if (gm && gr) hi = createRanchHi({ scene, world, ground: gr, groundMat: gm, waters, oldClouds: cloudGrp, oldShadows: cloudShadows, kind, geo }); } catch (e) { hi = null; } }
     S.plots.forEach((cell: any, i: number) => { if (beds[i]) beds[i].visible = !cell.locked; });
     // plan 40 F: drifting clouds with their shadows on the meadow, and a lake that shimmers (High only, this whole layer is High)
@@ -164,7 +215,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     if (W !== cw || H !== ch || dpr !== cd) { cw = W; ch = H; cd = dpr; ren.setPixelRatio(dpr); ren.setSize(W, H, false); }
     const kk = W / geo.VW, sc2 = SPL * kk * c.z, px0 = (geo.OX - c.x) * kk * c.z, py0 = (geo.OY - c.y) * kk * c.z;
     cam.left = -px0 / sc2; cam.right = (W - px0) / sc2; cam.top = py0 / sc2; cam.bottom = -(H - py0) / sc2; cam.updateProjectionMatrix();
-    sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8);
+    rim.color.set(climate[theme].rim); rim.intensity=theme==="neon"?1.85:.85; sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8).lerp(new THREE.Color(climate[theme].light),.74);
     const gp = (px: number, py: number) => { const u = (px - geo.OX) / geo.TW, v = (py - geo.OY) / geo.TH; return [(u + v) / 2, (v - u) / 2]; };
     // crops: 4 x 4 plants per plot
     S.plots.forEach((cell: any, i: number) => {
@@ -177,7 +228,7 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
         world.add(root); plants.set(i, { key, g: list, root }); for (let k = 0; k < 8; k++) puff(c0 + 0.2 + Math.random() * 1.6, 0.1, r0 + 0.2 + Math.random() * 1.6, 0x8a5a30, 0.55, 0.16, 0.6, 0.5);
       }
       const pl = plants.get(i)!, grow = 0.28 + 0.72 * Math.min(1, cell.p / 100), ripe = cell.p >= 100;
-      pl.g.forEach((p, k) => { p.rotation.z = Math.sin(T * 1.6 + k * 0.5 + i) * 0.05 * grow; const bob = ripe ? Math.abs(Math.sin(T * 5 + i + k * 0.4)) * 0.03 : 0; p.scale.setScalar(grow * (id === "corn" ? 1.1 : 1)); p.position.y = bob; });
+      pl.g.forEach((p, k) => { p.rotation.z = Math.sin(T * 1.6 + k * 0.5 + i) * 0.05 * grow; const bob = ripe ? Math.abs(Math.sin(T * 5 + i + k * 0.4)) * 0.03 : 0; p.scale.setScalar(grow * (id === "corn" ? 1.65 : id==="carrot" ? 1.9 : 1.5)); p.position.y = .155+bob; });
     });
     // houses (a foundation is drawn in 2D until the build starts) and animals
     geo.ANIMALS.forEach((a: any, i: number) => {
@@ -202,7 +253,8 @@ export function createRanch3D(host: HTMLElement): Ranch3D | null {
     ren.render(scene, cam);
     if (hi) { try { hi.finish(ren); } catch (e) { try { hi.dispose(); } catch (e2) {} hi = null; } }
   };
-  return { el, render, dispose() {
+  return { ready:closeShip.ready, el, render, dispose() {
+    closeShip();
     try { if (hi) hi.dispose(); } catch (e) {} hi = null;
     try { disposeTree(scene); if ((scene as any).environment) (scene as any).environment.dispose(); puffTex.dispose(); } catch (e) {}
     try { ren.dispose(); (ren as any).forceContextLoss && ren.forceContextLoss(); if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} } };

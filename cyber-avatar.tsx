@@ -1,4 +1,6 @@
-import { RaidHelm, RaidBack, RaidKeys, raidFrames } from "./raid-shell";
+import {squadArt} from "./squad-art";
+import {squads} from "./mixed-squad";
+import { RaidHelm, RaidBack, RaidChest, raidFrames, raidRig } from "./raid-shell";
 /* ── cyber-avatar.tsx ──
    The character, drawn from specific references rather than invented, and
    drawn as a TURNTABLE rather than a portrait: every model is built on one
@@ -63,6 +65,9 @@ import { Sprite } from "./sprite";
    picked. Order runs heavy → light so the row reads as a spectrum. */
 export const CHAR_MODELS = [
   /* combat frames */
+  { id: "rift", code: "NR-01", th: "ริฟต์", en: "RIFT", zh: "裂隙", cls: { th: "นักล่าเกราะโครเมียม", en: "Chrome interceptor", zh: "银甲猎手" } },
+  { id: "foundry", code: "NR-02", th: "ฟาวน์ดรี", en: "FOUNDRY", zh: "熔炉", cls: { th: "หมัดเตาหลอม", en: "Furnace gauntlets", zh: "熔炉重拳" } },
+  { id: "vesper", code: "NR-03", th: "เวสเปอร์", en: "VESPER", zh: "暮星", cls: { th: "ดาบคู่สนธยา", en: "Twilight blades", zh: "暮光双刃" } },
   { id: "vanguard", code: "V-01",  th: "แวนการ์ด", en: "VANGUARD", zh: "先锋",
     cls: { th: "โครงกระดูกรบ",     en: "Combat endoskeleton", zh: "战斗骨架" } },
   { id: "sentinel", code: "S-02",  th: "เซนทิเนล", en: "SENTINEL", zh: "哨兵",
@@ -179,6 +184,7 @@ export const CHAR_MODELS = [
 export const MODEL_COMBAT = {
   vanguard: { pwr: 13, arm: 10, spd: 9,  syn: 8,  sp: { th: "ยิงชุดต่อเนื่อง", en: "Suppressing Fire", zh: "压制射击" } },
   sentinel: { pwr: 10, arm: 15, spd: 7,  syn: 8,  sp: { th: "ตั้งโล่กำบัง",    en: "Bulwark Stance",   zh: "壁垒姿态" } },
+  rift:   { pwr: 17, arm: 8,  spd: 10, syn: 5,  sp: { th: "ตัดวงจร",        en: "Execute Protocol", zh: "处决协议" } },
   reaper:   { pwr: 17, arm: 8,  spd: 10, syn: 5,  sp: { th: "ตัดวงจร",        en: "Execute Protocol", zh: "处决协议" } },
   ronin:    { pwr: 15, arm: 8,  spd: 13, syn: 4,  sp: { th: "วิถีดาบเดียว",    en: "Single Stroke",    zh: "一刀流" } },
   phantom:  { pwr: 10, arm: 6,  spd: 16, syn: 8,  sp: { th: "เปลี่ยนรูปหลบ",   en: "Mimic Dodge",      zh: "拟态闪避" } },
@@ -193,6 +199,7 @@ export const MODEL_COMBAT = {
   atlas:    { pwr: 12, arm: 17, spd: 5,  syn: 6,  sp: { th: "ยืนรับแทน",       en: "Take The Hit",     zh: "代为承受" } },
   keeper:   { pwr: 8,  arm: 13, spd: 9,  syn: 10, sp: { th: "ปกป้องคนข้างหลัง", en: "Shelter",          zh: "庇护" } },
   halcyon:  { pwr: 9,  arm: 9,  spd: 10, syn: 12, sp: { th: "เสียงประสานสงบ",   en: "Calm Chorus",      zh: "宁静和声" } },
+  vesper:   { pwr: 9,  arm: 8,  spd: 11, syn: 12, sp: { th: "ท่อนฮุกตรึงใจ",    en: "Encore Hook",      zh: "安可副歌" } },
   aurora:   { pwr: 9,  arm: 8,  spd: 11, syn: 12, sp: { th: "ท่อนฮุกตรึงใจ",    en: "Encore Hook",      zh: "安可副歌" } },
   nova:     { pwr: 7,  arm: 11, spd: 10, syn: 12, sp: { th: "ส่งพลังหนุน",      en: "Assist Boost",     zh: "支援增幅" } },
   pixel:    { pwr: 8,  arm: 10, spd: 12, syn: 10, sp: { th: "เปลี่ยนหน้าจอลวง",  en: "Screen Feint",     zh: "屏幕虚招" } },
@@ -211,6 +218,7 @@ export const MODEL_COMBAT = {
   snowbun:  { pwr: 9,  arm: 7,  spd: 16, syn: 8,  sp: { th: "กระโดดหิมะ",      en: "Powder Hop",       zh: "踏雪跃" } },
   plushy:   { pwr: 7,  arm: 16, spd: 6,  syn: 11, sp: { th: "ตะเข็บซ่อมตัวเอง", en: "Reseam",           zh: "自缝合" } },
   wraith:   { pwr: 12, arm: 6,  spd: 17, syn: 5,  sp: { th: "ผ่านทะลุ",        en: "Pass Through",     zh: "穿身而过" } },
+  foundry:   { pwr: 12, arm: 17, spd: 5,  syn: 6,  sp: { th: "ทุบลงพื้น",       en: "Ground Slam",      zh: "碎地重击" } },
   magnus:   { pwr: 12, arm: 17, spd: 5,  syn: 6,  sp: { th: "ทุบลงพื้น",       en: "Ground Slam",      zh: "碎地重击" } },
   saber:    { pwr: 16, arm: 8,  spd: 13, syn: 3,  sp: { th: "ชักดาบครั้งเดียว",  en: "One Draw",         zh: "居合一闪" } },
   oracle:   { pwr: 8,  arm: 10, spd: 9,  syn: 13, sp: { th: "อ่านอนาคต",       en: "Read Ahead",       zh: "预读" } },
@@ -452,10 +460,12 @@ const HELD_ARM = {
 export const MODEL_RIG = {
   vanguard: { hs: 1.19, bw: 1.14, bh: 1.01 },
   sentinel: { hs: 1.15, bw: 1.11, bh: 1.02 },
+  rift:   { hs: 1.15, bw: 1.07, bh: 1.05 },
   reaper:   { hs: 1.15, bw: 1.07, bh: 1.05 },
   ronin:    { hs: 1.15, bw: 1.04, bh: 1.0 },
   phantom:  { hs: 1.15, bw: 0.88, bh: 1.04 },
   specter:  { hs: 1.15, bw: 0.93, bh: 1.0 },
+  vesper:   { hs: 1.15, bw: 0.88, bh: 0.99 },
   aurora:   { hs: 1.15, bw: 0.88, bh: 0.99 },
   scout:    { hs: 1.15, bw: 0.90, bh: 1.03 },
   meridian: { hs: 1.15, bw: 0.92, bh: 1.0 },
@@ -476,6 +486,7 @@ export const MODEL_RIG = {
   plushy: { hs: 1.98, chibi: true, bw: 1.1 },
   /* the hard intake: full frames, and the width goes into the shoulders */
   wraith:  { hs: 1.14, bw: 0.90, bh: 1.03 },
+  foundry:  { hs: 1.26, bw: 1.22, bh: 0.95 },
   magnus:  { hs: 1.26, bw: 1.22, bh: 0.95 },
   saber:   { hs: 1.15, bw: 1.00, bh: 1.02 },
   oracle:  { hs: 1.16, bw: 0.94, bh: 1.00 },
@@ -767,10 +778,12 @@ export const BOOT = {
 export const MODEL_BUILD = {
   vanguard: { pa: "slab",  core: "diamond", back: "thruster" },
   sentinel: { pa: "slab",  core: "cross",   back: "none" },
+  rift:   { pa: "spike", core: "star",    back: "fin" },
   reaper:   { pa: "spike", core: "star",    back: "fin" },
   ronin:    { pa: "spike", core: "slit",    back: "fin" },
   phantom:  { pa: "swept", core: "slit",    back: "wing" },
   specter:  { pa: "swept", core: "hex",     back: "none" },
+  vesper:   { pa: "bare",  core: "orb",     back: "array" },
   aurora:   { pa: "bare",  core: "orb",     back: "array" },
   scout:    { pa: "swept", core: "tri",     back: "fin" },
   meridian: { pa: "vent",  core: "hex",     back: "array" },
@@ -781,6 +794,7 @@ export const MODEL_BUILD = {
   talon:    { pa: "spike", core: "star",    back: "wing" },
   sentry:   { pa: "slab",  core: "tri",     back: "thruster" },
   wraith:   { pa: "swept", core: "slit",    back: "fin" },
+  foundry:   { pa: "slab",  core: "hex",     back: "thruster" },
   magnus:   { pa: "slab",  core: "hex",     back: "thruster" },
   saber:    { pa: "spike", core: "diamond", back: "fin" },
   oracle:   { pa: "vent",  core: "orb",     back: "array" },
@@ -804,6 +818,9 @@ export const MODEL_BUILD = {
    loadout still recolours what it always recoloured and PvP keeps its
    side-identifying blue and red on top of a machine you can still recognise. */
 export const MODEL_SKIN = {
+  rift: { s: ["#b5c8dc","#b5c8dc","#e8eafa","#33435b","#33435b","#0a0c16"], glow:"#ff1530", accent:"#33435b" },
+  foundry: { s: ["#343842","#343842","#e8eafa","#bd6922","#bd6922","#0a0c16"], glow:"#ff5300", accent:"#bd6922" },
+  vesper: { s: ["#9255bf","#9255bf","#e8eafa","#321547","#321547","#0a0c16"], glow:"#ff0045", accent:"#321547" },
   vanguard:  { s: ["#f0f4fb", "#889fc9", "#edf2fb", "#556789", "#2a3856", "#0e1420"], glow: "#00edff", accent: "#417bfa" },
   sentinel:  { s: ["#ccd3dc", "#58667d", "#c1cad5", "#3b4658", "#232c3a", "#0f131a"], glow: "#ff932f", accent: "#ffba49" },
   specter:   { s: ["#c2c3ce", "#4f5172", "#b4b6c4", "#33354c", "#1d1e2c", "#0c0d14"], glow: "#b98cff", accent: "#7fd7ff" },
@@ -848,6 +865,12 @@ export const MODEL_SKIN = {
   kestrel:   { s: ["#fbfbfa", "#e8eaec", "#f3f4f5", "#a2a8ae", "#4a4f55", "#16181b"], glow: "#ff8a2b", accent: "#ffb066" },
   volta:     { s: ["#e4e7ea", "#9aa1a8", "#d6dadd", "#6b7178", "#2c3036", "#0b0c0e"], glow: "#cfd8e0", accent: "#e8eef3" },
 };
+
+for(const group of squads)for(const id of group.ids){
+  const skin=MODEL_SKIN[id];
+  skin.glow=group.glow;
+  skin.accent=group.armorB;
+}
 
 const LEGACY = { boy: "vanguard", girl: "specter", cute: "nova" };
 export function normalizeModel(v) {
@@ -900,7 +923,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
      caller equips. A caller that equips nothing gets the frame's own
      factory colours rather than the same cyan-and-violet every other
      frame used to fall back to. */
-  const raid = raidFrames.indexOf(v);
+  const raid = raidRig(raidFrames.indexOf(v));
   const factory = MODEL_SKIN[v] || MODEL_SKIN.vanguard;
   // Repaint the actual facets, including their reflections, without changing the rig.
   const SK = armorAIn && armorBIn ? { ...factory, glow: glowIn || factory.glow, s: [
@@ -3038,7 +3061,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
       neck: null,
     },
 
-  }[v];
+  }[raid >= 0 ? raidFrames[raid] : v];
 
   /* Limb pivots live where the joint is: shoulders on the pauldron line, hips
      on the pelvis, and the upper body about the waist. A chibi's are its own —
@@ -4571,7 +4594,7 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
                 {vein("M60 113 L60 96 M60 149 L60 172", 1.3)}
                 {vein("M46 122 L33 112 M74 122 L87 112", 1.1)}
                 {vein("M38 170 L38 186 M82 170 L82 186", 1)}
-                {raid >= 0 ? <RaidKeys frame={raid} glow={glow}/> : <g className="ca-core">
+                {raid >= 0 ? <RaidChest frame={raid} glow={glow}/> : <g className="ca-core">
                   {/* the light this core throws onto the plates around it */}
                   <circle cx="60" cy="131" r="46" fill={`url(#${id}-bloom)`} />
                   <circle cx="60" cy="131" r="18" fill="none" stroke={CC} strokeWidth="1.6" opacity=".7" />
@@ -4686,13 +4709,9 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   );
 }
 
-/** A chassis as a thumbnail: its baked head (sprite.tsx), shown about `px`
-    CSS pixels wide, or the live head-only drawing when there is no image. */
+/** Helmet crop of the same full-body render used while WebGL starts. */
 export function HeadThumb({ model, px }) {
-  const id = "thumb" + useId().replace(/[^a-zA-Z0-9]/g, "");
-  const v = normalizeModel(model), frame = raidFrames.indexOf(v);
-  if (frame >= 0) return <svg viewBox="7 -7 106 95" width={px} height={px} aria-hidden="true">
-    <RaidHelm frame={frame} id={id} yaw={0} glow={MODEL_SKIN[v].glow} />
+  return <svg viewBox="141 0 166 150" width={px} height={px} aria-hidden="true">
+    <image href={squadArt(normalizeModel(model))} width="448" height="448" />
   </svg>;
-  return <Sprite id={"head/" + normalizeModel(model)} px={px}><CyberAvatar model={model} headOnly /></Sprite>;
 }

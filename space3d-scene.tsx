@@ -456,9 +456,18 @@ function Floaters({ mats, tier, feed, pulse, variant }) {
     <mesh material={crystalMat || mats.obsidian}><icosahedronGeometry args={[0.55, detail]} /></mesh>
   );
   const arena = variant === "arena";
+  // Faceted split halo framing the high-detail arena and the inspection bay.
+  const halo = arena || variant === "shop-bot";
   const ringR = arena ? 3.1 : variant === "shop" ? 2.6 : variant === "pets" ? 1.05 : 1.75;
   return (
     <group>
+      {halo && <group position={[0,arena?2.2:1.76,arena?-5.4:-4]} scale={arena?1:.69}>
+        {[-1,1].map(side=><group key={side} rotation-z={side*Math.PI/2-1.42}>
+          <mesh material={mats.titanium}><torusGeometry args={[3.06,.085,6,24,2.84]}/></mesh>
+          <mesh material={side===1?mats.lineA:mats.lineB}><torusGeometry args={[2.94,.022,5,24,2.84]}/></mesh>
+          <mesh material={side===1?mats.lineB:mats.lineA}><torusGeometry args={[3.23,.011,4,24,2.84]}/></mesh>
+        </group>)}
+      </group>}
       {variant === "shop" && (
         <group ref={ring} position={[0, 3.3, -6]}>
           <mesh material={mats.titanium}><torusGeometry args={[ringR, 0.02, 12, 200]} /></mesh>

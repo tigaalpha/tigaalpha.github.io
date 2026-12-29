@@ -1,3 +1,6 @@
+import { orbitModel } from "./orbit-model";
+import {climate} from "./planet-theme";
+import {habitat} from "./planet-building";
 import { machined } from "./redline-geometry";
 /* The colony's buildings as real 3D (owner, 2026-10-17: "use three.js so the graphics are prettier").
    An orthographic three.js layer lies over the 2D backdrop (sky, skyline, terrain) and draws ONLY the buildings, with lights, soft shadows,
@@ -8,7 +11,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { darkOf, glowTexture, disposeTree, gradeBackdrop } from "./adventure-colony-hi";
 
-export type Col3D = { render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, rot: number, era: number, T: number, kind: string) => void; dispose: () => void;
+export type Col3D = { ready:()=>boolean; render: (S: any, cam: { x: number; y: number; z: number }, W: number, H: number, dpr: number, rot: number, era: number, T: number, kind: string) => void; dispose: () => void;
   /** High night (plan 40 F5): how dark it is at time T (0 day .. 1 night) and the grade the page draws over its painted backdrop after drawCity */
   night: (T: number) => number; grade: (x: CanvasRenderingContext2D, W: number, H: number, T: number, kind: string, cam: { x: number; y: number; z: number }) => void };
 
@@ -24,7 +27,7 @@ const winTex = (w: number, h: number, lit: number, seed: number) => {
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t;
 };
 
-export function createColony3D(host: HTMLElement): Col3D | null {
+export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lunar"): Col3D | null {
   let ren: THREE.WebGLRenderer;
   try { ren = new THREE.WebGLRenderer({ alpha: true, antialias: true, powerPreference: "high-performance" }); } catch (e) { return null; }
   if (!ren.getContext()) return null;
@@ -67,10 +70,32 @@ export function createColony3D(host: HTMLElement): Col3D | null {
         else { const t = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.34, 2.1, 24), new THREE.MeshPhysicalMaterial({ color: 0x9fd0f0, roughness: 0.1, metalness: 0.4, transparent: true, opacity: 0.8, clearcoat: 1 }))); t.position.y = 1.05; g.add(t); for (let i = 1; i < 8; i++) { const r = cyl(0.34 - i * 0.017, 0.34 - i * 0.017, 0.02, white(), i * 0.26); g.add(r); } g.add(dome(0.2, glass(), 2.1)); }
         break;
       case "tower": g.add(tower(0.5, e === 0 ? 1.5 : e === 1 ? 2.1 : 2.8, 0.5, seed, e), box(0.56, 0.05, 0.56, rust(), 0.4), cyl(0.012, 0.012, 0.45, steel(), e === 0 ? 1.5 : e === 1 ? 2.1 : 2.8, 0.1, 0.1)); break;
-      case "solar": { const n = e === 0 ? 3 : 4; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const p = box(0.36, 0.03, 0.32, solar(), 0.12, -0.38 + i * 0.4, -0.22 + j * 0.46); p.rotation.x = -0.45; g.add(p, cyl(0.012, 0.012, 0.14, steel(), 0, -0.38 + i * 0.4, -0.22 + j * 0.46 + 0.04)); } if (e >= 1) { g.add(cyl(0.02, 0.03, 1.1, white(), 0, 0.42, 0.3)); for (let k = 0; k < 3; k++) { const bl = box(0.03, 0.5, 0.01, white(), 1.1, 0.42, 0.3); bl.userData.blade = k; bl.rotation.z = k * 2.09; g.add(bl); } } break; }
-      case "water": g.add(cyl(0.3, 0.3, 0.55, steel(), 0), dome(0.3, steel(), 0.55), cyl(0.05, 0.05, 0.4, dark(), 0, 0.42, 0.1), box(0.2, 0.2, 0.2, white(), 0, -0.3, 0.3)); break;
-      case "oxy": g.add(dome(0.4, glass(), 0), cyl(0.12, 0.12, 0.5, white(), 0, 0, 0), cyl(0.05, 0.05, 0.7, steel(), 0, 0.3, 0.25), box(0.3, 0.2, 0.25, white(), 0, -0.3, 0.3)); break;
-      case "farm": g.add(dome(0.46, glass(), 0), cyl(0.38, 0.38, 0.05, green(), 0)); for (let i = 0; i < 6; i++) g.add(cyl(0.025, 0.04, 0.2 + (i % 3) * 0.06, green(), 0.05, Math.cos(i) * 0.22, Math.sin(i) * 0.22)); break;
+      case "solar": { const n = e === 0 ? 3 : 4; for (let i = 0; i < n; i++) for (let j = 0; j < 2; j++) { const p = box(0.36, 0.03, 0.32, solar(), 0.12, -0.38 + i * 0.4, -0.22 + j * 0.46); p.rotation.x = -0.45;
+        p.add(box(.38,.022,.34,steel(),-.026),box(.009,.005,.32,white(),.016),box(.36,.005,.008,steel(),.016));
+        g.add(p, cyl(0.012, 0.012, 0.14, steel(), 0, -0.38 + i * 0.4, -0.22 + j * 0.46 + 0.04)); } if (e >= 1) { g.add(cyl(0.02, 0.03, 1.1, white(), 0, 0.42, 0.3)); for (let k = 0; k < 3; k++) { const bl = box(0.03, 0.5, 0.01, white(), 1.1, 0.42, 0.3); bl.userData.blade = k; bl.rotation.z = k * 2.09; g.add(bl); } } break; }
+      case "water":
+      case "oxy": {
+        const ice=id==="water", light=glow(ice?0x55eeff:0x78ffad);
+        const enamel=mk("ceramic",()=>std(climate[theme].paint[1],.28,.32));
+        g.add(cyl(.42,.46,.095,dark()),box(.63,.08,.16,steel(),.12));
+        for(const x of [-.193,.193]){
+          const h=ice?.47:x>0?.73:.54;
+          g.add(cyl(.166,.18,h,ice?solar():enamel,.1,x),dome(.159,steel(),h+.1,x,0),
+            cyl(.18,.18,.055,dark(),h+.08,x),cyl(.17,.17,.038,light,h+.045,x),
+            cyl(.182,.186,.075,enamel,.13,x),box(.045,h*.67,.025,light,.24,x,.17));
+          for(const side of [-1,1])g.add(cyl(.018,.018,h,steel(),.09,x+side*.125,.125));
+        }
+        g.add(box(.27,.25,.17,enamel,.08,0,.29),box(.2,.09,.02,dark(),.19,0,.38),
+          box(.14,.023,.025,light,.22,0,.385));
+        break;
+      }
+      case "farm":
+        for(let k=0;k<5;k++){
+          const rib=new THREE.Mesh(new THREE.TorusGeometry(.465,.012,5,24,Math.PI),steel());
+          rib.rotation.y=k*Math.PI/5;g.add(rib);
+        }
+        g.add(cyl(.46,.48,.07,white()),cyl(.44,.44,.025,glow(0x76ef9e),.07));
+        g.add(dome(0.46, glass(), 0), cyl(0.38, 0.38, 0.05, green(), 0)); for (let i = 0; i < 6; i++) g.add(cyl(0.025, 0.04, 0.2 + (i % 3) * 0.06, green(), 0.05, Math.cos(i) * 0.22, Math.sin(i) * 0.22)); break;
       case "mine": g.add(box(0.5, 0.3, 0.4, dark(), 0, -0.1, 0.1), box(0.06, 1.0, 0.06, rust(), 0, 0.15, -0.15), box(0.06, 1.0, 0.06, rust(), 0, 0.35, -0.15), box(0.34, 0.05, 0.05, rust(), 1.0, 0.25, -0.15), cyl(0.2, 0.2, 0.18, steel(), 0, -0.3, 0.3), box(0.08, 0.5, 0.08, white(), 0.3, 0.1, 0.35)); break;
       case "lab": g.add(tower(0.6, 0.5, 0.5, seed, e), dome(0.22, glass(), 0.5, -0.1, 0), cyl(0.012, 0.012, 0.5, steel(), 0.5, 0.2, 0), (() => { const d = dome(0.14, steel(), 0.95, 0.2, 0); d.rotation.x = -0.9; return d; })()); break;
       case "med": g.add(tower(0.6, 0.5, 0.5, seed, e), box(0.18, 0.04, 0.04, mk("red", () => std(0xe0433c)), 0.52, 0, 0.0), box(0.04, 0.18, 0.04, mk("red", () => std(0xe0433c)), 0.45, 0, 0)); break;
@@ -94,8 +119,24 @@ export function createColony3D(host: HTMLElement): Col3D | null {
   const glowTex = glowTexture(64, 2.2), poolGeo = new THREE.CircleGeometry(1.25, 28), poolMats: THREE.MeshBasicMaterial[] = [];
   const poolMat = (id: string) => mk("pool" + id, () => { const m = new THREE.MeshBasicMaterial({ map: glowTex, color: RING[id] || 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }); poolMats.push(m); return m; });
   const haloMat = new THREE.SpriteMaterial({ map: glowTex, color: 0xffc27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+  function lunarHab(era:number){
+    const unit=new THREE.Group(),h=.24+Math.min(era,2)*.075;
+    unit.add(cyl(.44,.46,.08,dark()),cyl(.429,.44,h,white(),.075),cyl(.438,.438,.055,dark(),h+.04),
+      cyl(.434,.434,.025,glow(0xffac4b),h+.065),cyl(.44,.44,.04,steel(),h+.095));
+    const roof=dome(.415,white(),h+.13);roof.scale.y=.63;unit.add(roof);
+    for(let j=0;j<10;j++){
+      const a=j*Math.PI/5,r=.434;
+      const rib=box(.042,h+.1,.044,steel(),.04,r*Math.sin(a),r*Math.cos(a));
+      rib.rotation.y=a;unit.add(rib);
+    }
+    unit.add(cyl(.166,.19,.04,dark(),h+.365),cyl(.14,.14,.028,steel(),h+.4),
+      box(.24,.24,.2,steel(),.01,0,.41),box(.16,.18,.021,dark(),.01,0,.515),box(.14,.025,.025,glow(0xffbf51),.18,0,.525));
+    return unit;
+  }
+  let hub:THREE.Group | undefined;
+  const closeHub = orbitModel("hub", theme, model=>{ hub=model });
   const withBase = (id: string, era: number, seed: number) => {
-    const g = build(id, era, seed), w = new THREE.Group();
+    const g = id==="hab" && era===0 && hub ? hub.clone() : id==="hab" && theme==="lunar" ? lunarHab(era) : (id==="hab" && era===0) ? habitat(theme,1) : build(id, era, seed), w = new THREE.Group();
     const pad = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 28), mk("pad", () => std(0xd8d2c8, 0.8, 0.05)))); pad.position.y = 0.0; w.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.018, 8, 40), glow(RING[id] || 0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; w.add(ring);
     const ao = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), mk("aoMat", () => new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 }))); ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012; w.add(ao);
@@ -131,16 +172,19 @@ export function createColony3D(host: HTMLElement): Col3D | null {
       hemi.color.copy(cHemiSky).lerp(cHemiSkyN, dk); hemi.groundColor.copy(cHemiGnd).lerp(cHemiGndN, dk); rim.color.copy(cRim).lerp(cRimN, dk);
       const ei = 0.12 + 0.85 * dk; for (const m of WINMATS) m.emissiveIntensity = ei;
       for (const m of poolMats) m.opacity = fxOn ? 0.5 * dk : 0; nightK = fxOn ? dk : 0; }
-    sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff0d6); if (nightK > 0) sun.color.lerp(cMoon, nightK);
+    rim.color.set(climate[theme].rim); rim.intensity=theme==="neon"?1.85:.85; sun.color.set(kind === "proxima" ? 0xff9a80 : kind === "mars" ? 0xffd3a8 : 0xfff1d8).lerp(new THREE.Color(climate[theme].light),.74); if (nightK > 0) sun.color.lerp(cMoon, nightK);
     for (let i = 0; i < S.grid.length; i++) {
-      const b = S.grid[i].b, cur = placed.get(i), key = b ? b + ":" + era : "";
+      const b = S.grid[i].b, cur = placed.get(i), key = b ? b + ":" + era + (hub && b==="hab" && era===0 ? ":glb" : "") : "";
       if (!b) { if (cur) { world.remove(cur.g); placed.delete(i); } continue; }
       if (cur && cur.key === key) continue;
       if (cur) world.remove(cur.g);
       const g = withBase(b, era, i); const cc = i % COLS, rr = Math.floor(i / COLS); g.position.set(cc + 0.5 - COLS / 2, 0, rr + 0.5 - ROWS / 2); world.add(g); placed.set(i, { key, g });
     }
-    { let sig = ""; for (let i = 0; i < S.grid.length; i++) sig += S.grid[i].b ? "b" : S.grid[i].f ? S.grid[i].f[0] : "."; if (sig !== landSig) { landSig = sig; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3(); let nr = 0, ni = 0, no = 0;
+    { let sig = [py0, sc2, rot, H].join(":"); for (let i = 0; i < S.grid.length; i++) sig += S.grid[i].b ? "b" : S.grid[i].f ? S.grid[i].f[0] : "."; if (sig !== landSig) { landSig = sig; const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), sc3 = new THREE.Vector3(); let nr = 0, ni = 0, no = 0;
       for (let i = 0; i < S.grid.length; i++) { const cell = S.grid[i]; if (cell.b) continue; const cc = i % COLS, rr = Math.floor(i / COLS), bx = cc + 0.5 - COLS / 2, bz = rr + 0.5 - ROWS / 2;
+        // Keep surface details below the illustrated horizon as the camera moves.
+        const depth = (bx + bz) * Math.cos(rot) + (bx - bz) * Math.sin(rot);
+        if (py0 + sc2 * depth / (2 * Math.SQRT2) < H * 0.32) continue;
         if (cell.f === "ice") { for (let k = 0; k < 3 && ni < 300; k++) { q.setFromEuler(new THREE.Euler((hash(i + k) - 0.5) * 0.5, hash(i * 3 + k) * 6, (hash(i * 5 + k) - 0.5) * 0.5)); sc3.setScalar(0.7 + hash(i * 7 + k) * 0.9); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.6, 0.12, bz + (hash(i * 13 + k) - 0.5) * 0.6), q, sc3); ices.setMatrixAt(ni++, m4); } }
         else if (cell.f === "ore") { for (let k = 0; k < 4 && no < 300; k++) { q.setFromEuler(new THREE.Euler(hash(i + k) * 3, hash(i * 3 + k) * 6, 0)); sc3.setScalar(0.6 + hash(i * 7 + k) * 0.8); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.6, 0.05, bz + (hash(i * 13 + k) - 0.5) * 0.6), q, sc3); ores.setMatrixAt(no++, m4); } }
         else if (hash(i) < 0.5 && nr < RN) { const n = 1 + Math.floor(hash(i * 9) * 2); for (let k = 0; k < n && nr < RN; k++) { q.setFromEuler(new THREE.Euler(hash(i + k) * 3, hash(i * 3 + k) * 6, hash(i * 2 + k) * 3)); sc3.set(0.6 + hash(i * 7 + k) * 1.1, 0.5 + hash(i * 5 + k) * 0.7, 0.6 + hash(i * 17 + k)); m4.compose(new THREE.Vector3(bx + (hash(i * 11 + k) - 0.5) * 0.8, 0.04, bz + (hash(i * 13 + k) - 0.5) * 0.8), q, sc3); rocks.setMatrixAt(nr++, m4); } } }
@@ -152,8 +196,9 @@ export function createColony3D(host: HTMLElement): Col3D | null {
     drones.forEach((d, k) => { if (built.length < 3 || era < 1) { d.visible = false; return; } const a = built[(k * 7) % built.length], b = built[(k * 7 + 3) % built.length], f = (Math.sin(T * 0.25 + k * 1.7) + 1) / 2, pa = placed.get(a)!.g.position, pb = placed.get(b)!.g.position; d.visible = true; d.position.set(pa.x + (pb.x - pa.x) * f, 1.6 + 0.2 * Math.sin(T * 2 + k), pa.z + (pb.z - pa.z) * f); d.rotation.y = T * 2; });
     ren.render(scene, cam);
   };
-  return { render, night: (T: number) => (fxOn ? darkOf(T) : 0), grade: (x: CanvasRenderingContext2D, W: number, H: number, T: number, kind: string, cam: { x: number; y: number; z: number }) => { if (fxOn) gradeBackdrop(x, W, H, T, kind, cam); }, dispose() {
+  return { ready:closeHub.ready, render, night: (T: number) => (fxOn ? darkOf(T) : 0), grade: (x: CanvasRenderingContext2D, W: number, H: number, T: number, kind: string, cam: { x: number; y: number; z: number }) => { if (fxOn) gradeBackdrop(x, W, H, T, kind, cam); }, dispose() {
     try { placed.forEach(p => { world.remove(p.g); disposeTree(p.g); }); placed.clear(); } catch (e) {}
+    closeHub();
     try { for (const m of WINMATS) { if (m.map) m.map.dispose(); if (m.emissiveMap) m.emissiveMap.dispose(); m.dispose(); } disposeTree(scene); for (const k in mats) { const m: any = mats[k]; if (m.map) m.map.dispose(); m.dispose(); } glowTex.dispose(); poolGeo.dispose(); haloMat.dispose(); WINMATS.length = 0; poolMats.length = 0; if ((scene as any).environment) (scene as any).environment.dispose(); } catch (e) {}
     try { ren.dispose(); (ren as any).forceContextLoss && ren.forceContextLoss(); if (el.parentNode) el.parentNode.removeChild(el); } catch (e) {} } };
 }

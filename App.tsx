@@ -1,5 +1,8 @@
+import { RaidView } from "./raid-view";
 import "./neon-shop.css";
-import { raidFrames, raidNames } from "./raid-shell";
+import { raidFrames } from "./raid-shell";
+import { squadOf } from "./mixed-squad";
+import { squadArt } from "./squad-art";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
 import { readRef, clearRef } from "./local-identity";
 import { MY_REF_KEY, buildShareUrl } from "./share-links";
@@ -464,7 +467,7 @@ function questToday(p) {
 
 // Shown in the ☰ drawer so you can instantly verify which build is live
 // after a manual upload. Keep in sync with package.json on every release.
-const APP_VER = "13.7.1542";
+const APP_VER = "13.7.1559";
 
 /* (2026-11-21: the members-only wall of the owner's domain is gone; every sign-in gate is now the TrialInviteModal of app-shell.tsx, raised by guestStart() / requireLogin(), and the standard card only for ?wall=signup | login) */
 /* test door: tg_test_pricing = "1" shows a guest the Pathway's "Upgrade Premium" pill and the drawer's plan item (a guest has neither: they speak of a plan the visitor does not have). Only the entry
@@ -6220,6 +6223,9 @@ const SHOP_WEAPONS = [
    climbing with how hard the build is to earn a reason for. `model` is the id
    the avatar renders; the item id is namespaced so it cannot collide with gear. */
 const SHOP_MODELS = [
+  { id: "mdl-rift", model: "rift", cost: 20000, rarity: "legendary", th: "ริฟต์", en: "RIFT", zh: "裂隙", desc: { th: "นักล่าเกราะโครเมียม", en: "Chrome interceptor", zh: "银甲猎手" }, sw: ["#b5c8dc", "#ff1530"] },
+  { id: "mdl-foundry", model: "foundry", cost: 20000, rarity: "legendary", th: "ฟาวน์ดรี", en: "FOUNDRY", zh: "熔炉", desc: { th: "หมัดเตาหลอม", en: "Furnace gauntlets", zh: "熔炉重拳" }, sw: ["#343842", "#ff5300"] },
+  { id: "mdl-vesper", model: "vesper", cost: 20000, rarity: "legendary", th: "เวสเปอร์", en: "VESPER", zh: "暮星", desc: { th: "ดาบคู่สนธยา", en: "Twilight blades", zh: "暮光双刃" }, sw: ["#9255bf", "#ff0045"] },
   { id: "mdl-vanguard", model: "vanguard", cost: 20000, rarity: "legendary", th: "แวนการ์ด", en: "VANGUARD", zh: "先锋",
     desc: { th: "โครงกระดูกรบ", en: "Combat endoskeleton", zh: "战斗骨架" }, sw: ["#e9f1ff", "#ff2d46"] },
   { id: "mdl-sentinel", model: "sentinel", cost: 21000, rarity: "legendary", th: "เซนทิเนล", en: "SENTINEL", zh: "哨兵",
@@ -6920,8 +6926,8 @@ const CharacterStage = memo(function CharacterStage({ lang, model, charHat, char
   const accG = useMemo(() => (acc ? { at: accMountOf(acc.art), node: <ItemArt art={acc.art} sw={acc.sw} size={64} /> } : null), [acc && acc.id]);
 
   const figure = (
-    <span className="cs-av"><CyberAvatar model={model} yaw={yaw} {...robotFinish(MSK, out)}
-      held={heldG} hat={hatG} acc={accG} hand="right" /></span>
+    <span className="cs-av"><RaidView model={model} yaw={yaw} items={[wpn,hat,acc]} finish={robotFinish(MSK,out)}><CyberAvatar model={model} yaw={yaw} {...robotFinish(MSK, out)}
+      held={heldG} hat={hatG} acc={accG} hand="right" /></RaidView></span>
   );
 
   const T = (th, en, zh) => pickT(lang, th, en, zh);
@@ -7042,7 +7048,7 @@ const PetDetailModal = memo(function PetDetailModal({ lang, item, have, here, co
         </div>
         <div className="mdv-body">
           <ShopStage shot="shop-pet" figRef={fig} turn={turn} foot="0.0705" deg={turn.yaw}
-            hint={T("ลากเพื่อหมุนดูรอบตัว", "Drag to turn it around", "拖动旋转查看")}>
+            hint={T("ลากเพื่อเอียงภาพ", "Drag to tilt", "拖动倾斜")}>
             <PetArt species={sp.id} level={1} yaw={turn.yaw} />
           </ShopStage>
           <div className="mdv-sub">{tr(item.desc, lang)}</div>
@@ -7105,7 +7111,7 @@ const GearDetailModal = memo(function GearDetailModal({ lang, item, kind, model,
               const finish = robotFinish(MSK, out);
               const avatar = <CyberAvatar model={model} yaw={turn.yaw} {...finish}
                 held={heldG} hat={hatG} acc={accG} hand="right" />;
-              return avatar;
+              return <RaidView model={model} yaw={turn.yaw} items={[wpn,hat,acc]} finish={finish}>{avatar}</RaidView>;
             })()}
           </ShopStage>
           <div className="mdv-sec">
@@ -7159,7 +7165,7 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
       const dt = t - last;
       if (dt < 32) return;
       last = t;
-      setYaw(y => wrapYaw(y + (dt / 1000) * 26));
+      setYaw(y => wrapYaw(y + (Math.min(80,dt) / 1000) * 26));
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
@@ -7195,7 +7201,7 @@ const ModelDetailModal = memo(function ModelDetailModal({ lang, item, owned, run
           <div className="mdv-stage shopstage shop-bot">
             <SpaceStage variant="shop-bot" anchor={mdvFig} />
             <div className="shopstage-fig" ref={mdvFig} data-foot="0.018">
-              <CyberAvatar model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} yaw={yaw}/>
+              <RaidView model={model} yaw={yaw}><CyberAvatar model={model} {...robotFinish(MODEL_SKIN[model] || MODEL_SKIN.vanguard)} yaw={yaw}/></RaidView>
             </div>
             <div className="mdv-drag" onPointerDown={grab} onPointerMove={drag} onPointerUp={drop} onPointerCancel={drop}
               role="slider" aria-label={T("หมุนโมเดล", "Rotate model", "旋转模型")} aria-valuenow={Math.round(wrapYaw(yaw))} aria-valuemin={-180} aria-valuemax={180} tabIndex={0}
@@ -9638,7 +9644,7 @@ function AdminAnalytics({ lang }) {
      exclusion flag); get_usage_stats stays as the automatic fallback while
      the migration is not yet applied. */
   const [noAdmins, setNoAdmins] = useState(true);
-  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA CHAT", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
+  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA VOICE COACH", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
 
   const load = useCallback(() => {
     setStats(null);
@@ -11013,10 +11019,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             return;
           }
           logUsage("nav", "tab-" + t.k); stopPracticeListeners(); setNavOpen(false);
+          if (t.page === "sensei") { setVmErr(null); setVmOpen(true); return; }
           setPage(t.page);
           if (t.page === "studio") setStudioView("menu");
-          // like the drawer's TIGA CHAT: the teacher opens straight into the conversation
-          if (t.page === "sensei") setModal(true);
         };
   // Tapping a push notification while the app is already open just focuses the
   // existing tab (sw.js can't navigate a client it doesn't own) — so the SW posts
@@ -12103,7 +12108,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [planTick, onSenseiPage]);
 
 
-  const { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle } = useVoiceTutor({ lang, session, profile, homework, setHomework, setPage, setStudioView, setMetroOn, setMetroBpm, metroTimingReport, openCamera, chooseSong, startPractice, lastSeq });
+  const { vmOpen, setVmOpen, vmState, vmCaption, setVmCaption, vmMsgs, setVmMsgs, vmNotes, setVmNotes, vmErr, setVmErr, vmActiveRef, vmStateRef, vmRecRef, vmMsgsRef, vmNotesRef, vmFrozenRef, vmPlayReactT, vmSilenceT, vmRestartT, vmWatchdogT, vmListenSeqRef, vmEndRef, vmLastActivityRef, vmIdleNudgedRef, vmIdleTimerRef, vmSelfSpeakingRef, vmEarResetRef, vmEarFlushRef, vmDeafCountRef, vmTallyOkRef, vmTallyMissRef, vmFast, setVmFast, vmFastRef, vmSpeed, setVmSpeed, vmSpeedRef, vmVoice, setVmVoice, vmPoly, setVmPoly, vmPolyRef, vmLangOpen, setVmLangOpen, vmMenuOpen, setVmMenuOpen, langRef, vmLastDemoRef, vmStreakRef, vmMissRef, vmFillersRef, vmFillerSrcRef, vmCloudDeadRef, vmLit, setVmLit, vmLitT, vmStaff, setVmStaff, vmInstant, setVmInstant, vmInstantT, vmExpectRef, vmSeqRef, vmEarRef, vmInterruptRef, vmTurnRef, vmSpokenRef, vmSpokeAtRef, vmSessionStartRef, vmActStartRef, vmFillerLastRef, vmInput, setVmInput, replayCoach, openVoice, exitVoice, vmOrbTap, vmOnNote, vmTogglePoly, vmProcess, vmToggle } = useVoiceTutor({ lang, session, profile, homework, setHomework, setPage, setStudioView, setMetroOn, setMetroBpm, metroTimingReport, openCamera, chooseSong, startPractice, lastSeq });
 
 
   /* The other half of the fix. The gate must not land in the middle of a
@@ -13013,9 +13018,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       const running = charModel === it.model;
       return (
         <button key={it.id} className={`shopitem ${it.rarity} mdlitem${running ? " equipped" : ""}`} onClick={() => { setModelDetail(it.id); playUi("click"); }}>
-          <span className="mdlitem-head" data-raid={raidNames[raidFrames.indexOf(it.model)]}><HeadThumb model={it.model} px={112} /></span>
+          <span className="mdlitem-head" data-raid={squadOf(it.model)?.name}><img src={squadArt(it.model)} alt="" loading="lazy" style={{width:"100%",height:"100%",objectFit:"contain"}}/></span>
           <span className="shopitem-nm">{tr(it, lang)}</span>
-          <span className="shopitem-desc">{raidNames[raidFrames.indexOf(it.model)] ? "NEON · " + raidNames[raidFrames.indexOf(it.model)] : tr(it.desc, lang)}</span>
+          <span className="shopitem-desc">{squadOf(it.model)?.name || tr(it.desc, lang)}</span>
           <span className="shopitem-cls" style={{ "--cc": classOf(it.model).c }}>{tr(classOf(it.model), lang)}</span>
           <StatBars lang={lang} stats={MODEL_COMBAT[it.model]} compact />
           <span className="shopitem-sp">{tr((MODEL_COMBAT[it.model] || {}).sp, lang)}</span>
@@ -13906,11 +13911,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
         {[
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
-          // TIGA CHAT opens the full-screen chat (.mov modal) directly — owner request
-          // 2026-09-22: landing on SenseiView first made the nav item feel broken
-          // ("chat" that doesn't chat). The modal sits above any page, so sensei
-          // stays the page underneath; its back/close returns to SenseiView.
-          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: lc.navSensei },
+          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA Voice Coach" },
           // free preview inside; the Max-only AI report/plan is upsold there, not walled off at the nav
           { p: "coach", ic: "🎯", c: "#d97757", t: pickT(lang, "AI Daily Mentor", "AI Daily Mentor", "AI 每日导师") },
           // the profile row is where your character lives, so it wears a
@@ -13936,7 +13937,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             onClick={() => {
               playUi("click"); haptic(6);
               if (it.locked) { setNavOpen(false); setPricingOpen(true); return; }
-              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); setPage(it.p); if (it.p === "studio") setStudioView(it.sv); if (it.chat) setModal(true); setNavOpen(false);
+              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); if (it.chat) { setVmErr(null); setVmOpen(true); } else setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
             }}>
             <span className="drawericon" aria-hidden="true">{typeof it.ic === "string" ? <Ico e={it.ic} size={21} /> : it.ic}</span>
             <span className="drawerlabel">{it.t}{it.locked && " 🔒"}</span>
@@ -14031,7 +14032,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {camOpen && <SafeZone onFailure={cameraCoach.cancelCamera} label="โค้ชท่ามือ" fallbackText="โค้ชท่ามือแสดงไม่สำเร็จ — แตะปิดเพื่อออก แล้วลองเปิดใหม่"><Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><CameraCoachOverlay lang={lang} premium={premium} {...cameraCoach} /></Suspense></SafeZone>}
 
       {/* AI VOICE TUTOR overlay */}
-      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={() => { exitVoice(); setPage("studio"); }} vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
+      {vmOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><VoiceTutorOverlay lang={lang} setLang={setLang} vmLangOpen={vmLangOpen} setVmLangOpen={setVmLangOpen} exitVoice={exitVoice} onBack={exitVoice}
+        startCoach={() => {
+          if (!isMaxPlan(plan) && !profile?.is_admin) { exitVoice(); setPricingOpen(true); return; }
+          if (requireLogin("ai")) { exitVoice(); return; }
+          if (vmMsgs.length && vmState === "idle") vmToggle(); else openVoice();
+        }}
+        onText={() => { exitVoice(); setModal(true); }}
+        replayCoach={replayCoach}
+        navigation={<TabBar page="sensei" lang={lang} onGo={(t, already) => { if(t.page !== "sensei"){exitVoice(); tabGo(t, false);} }} />}
+        vmState={vmState} vmErr={vmErr} vmOrbTap={vmOrbTap} vmInstant={vmInstant} vmCaption={vmCaption} vmStaff={vmStaff} vmNotes={vmNotes} vmMsgs={vmMsgs} vmEndRef={vmEndRef} vmLit={vmLit} vmOnNote={vmOnNote} vmMenuOpen={vmMenuOpen} setVmMenuOpen={setVmMenuOpen} vmSpeed={vmSpeed} setVmSpeed={setVmSpeed} vmSpeedRef={vmSpeedRef} vmVoice={vmVoice} setVmVoice={setVmVoice} vmFast={vmFast} setVmFast={setVmFast} vmFastRef={vmFastRef} vmCloudDeadRef={vmCloudDeadRef} vmPoly={vmPoly} vmTogglePoly={vmTogglePoly} vmInput={vmInput} setVmInput={setVmInput} vmEarResetRef={vmEarResetRef} vmActiveRef={vmActiveRef} vmProcess={vmProcess} vmToggle={vmToggle} /></Suspense>}
 
       {/* PRICING / UPGRADE */}
       {pricingOpen && <Suspense fallback={<div className="room-loading" role="status" aria-label={pickT(lang,"กำลังโหลด","Loading","加载中")}>•••</div>}><PricingOverlay plan={plan} profile={profile} billCycle={billCycle} setBillCycle={setBillCycle} lang={lang} startCheckout={startCheckout} choosePlan={choosePlan} setPricingOpen={setPricingOpen} setSchoolCheckout={setSchoolCheckout} /></Suspense>}
@@ -14517,7 +14527,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               </div>
               <div className="mdlpick-body">
                 <div className="mdlpick-stage">
-                  <CyberAvatar model={sel} yaw={-22} pose="ready" />
+                  <RaidView model={sel} yaw={-22}><CyberAvatar model={sel} yaw={-22} pose="ready" /></RaidView>
                 </div>
                 <div className="mdlpick-info">
                   <span className="mdlpick-code">{selM.code}</span>
