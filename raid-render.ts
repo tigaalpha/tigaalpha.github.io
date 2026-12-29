@@ -66,23 +66,27 @@ export async function prepare(){
     const undress=dress(robot,core,head,sides,index,items,finish);
     const fight=!!canvas.closest(".pvpfighter");
     const animate=combatMotion(robot,core,head,sides);
-    let changed=0;
+    let changed=0, lastX:number|undefined, lastAir=0;
     const still=shop&&matchMedia("(prefers-reduced-motion: reduce)").matches;
     let frame,last=-100,visible=false,lastYaw,lastPose,lastGuard;
     function draw(now){
       frame=requestAnimationFrame(draw);
       if(document.hidden)return;
       if(renderer.getContext().isContextLost()){if(visible)show(false);visible=false;return}
-      const {yaw,pose,guard}=read();
+      const {yaw,pose,guard,travel,side}=read();
+      const x=travel?.current[side]??0, air=travel?.current[side+"Air"]??0;
+      const dx=lastX===undefined?0:x-lastX;
+      if(dx || air!==lastAir) changed=now;
       if(pose!==lastPose||guard!==lastGuard||yaw!==lastYaw)changed=now;
-      const active=fight&&(now-changed<540||/walk|run/.test(pose));
-      if(now-last<(active?(low?31:15):shop?32:low?65:39))return;
+      const active=fight&&(now-changed<680||/walk|run/.test(pose));
+      if(now-last<(active?(low?30:13):shop?32:low?65:39))return;
       const t=still?0:now*.001,dir=yaw<0?-1:1;
       if(visible&&yaw===lastYaw&&(still||(low&&!active&&pose===lastPose&&guard===lastGuard)))return;
       lastPose=pose;lastGuard=guard;
       lastYaw=yaw;
       if(fight){
-        animate(now,visible?now-last:64,pose,yaw,guard);
+        animate(now,visible?now-last:64,pose,yaw,guard,dx,air);
+        lastX=x;lastAir=air;
         last=now;
       }else{
         const kick=/kick|front|round|sweep/.test(pose);
