@@ -11728,7 +11728,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     return m.seq?.notes?.length ? m.seq : extractNotes(m.text);
   }, [modal, msgs, chatDemo]);
   const chatLights = litSet?.length ? litSet : litNote ? [litNote] : chatLesson?.notes || [];
-  const [chatPiano, setChatPiano] = useState(() => { try { return localStorage.getItem("tg_chat_piano") !== "0"; } catch (e) { return true; } });   // the chat's piano is OPEN by default (owner, 2026-10-12); the 🎹 button folds it and the choice is remembered
+  const [chatPiano, setChatPiano] = useState(true);
+  // Folding is temporary. Reset while the chat is closed so it opens with keys on the first frame.
+  useEffect(() => { if (!modal) setChatPiano(true); }, [modal]);
   const markUnderstood = useCallback((acc, ask) => {
     try {
       const label = String((ask && (ask.q || (ask.opts && ask.opts[ask.answer]))) || "").trim().slice(0, 40);
@@ -13784,7 +13786,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             <button className="vmback" onClick={() => setModal(false)} aria-label={lc.back} title={lc.back}>←</button>
             <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA <b>CHAT</b></div>
           </div>
-          <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => { const n = !v; try { localStorage.setItem("tg_chat_piano", n ? "1" : "0"); } catch (e) {} return n; }); }}><PianoIcon size={21} /></button>
+          <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => !v); }}><PianoIcon size={21} /></button>
           <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }} />
         </div>
         <div className="mmsgs">
