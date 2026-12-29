@@ -11,7 +11,8 @@ import {
   stopCloudTTS, getVmVoiceKey, setTtsMood, speakCloud, fetchCloudClips, playCloudClips,
 } from "./speech";
 import { readMemory, touchSessionMemory, memoryContext, setHomeworkLS, homeworkContext } from "./ai-chat-context";
-import { tigaNow } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5)
+import { voiceKnowledge } from "./voice-knowledge";
+import { tigaNow, tigaPromise } from "./tiga-gateway";   // tigamodel loads lazy (plan v3 1.5)
 import { streamChatCompletion } from "./ai-backend";
 import { jevTask, jevChoice, jevNoul } from "./jev";
 import { dayKey, logActivity } from "./shared-infra";
@@ -227,6 +228,11 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     if (vmNotesRef.current.length < 2) return; // ignore a stray single note
     vmProcess(L[langRef.current].vmPlayedCue);            // implicit "I just played — what do you think?"
   }
+  useEffect(()=>{
+    if(!vmOpen)return;
+    void tigaPromise().then(hub=>hub?.refreshKbHotPathSwitch?.()).catch(()=>{});
+  },[vmOpen]);
+
   function openVoice() {
     setVmOpen(true);
     setVmErr(null);
@@ -368,7 +374,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
       pump();
     };
     let greet = "";
-    try { greet = (await vmFetchAI(cue, [], enqueue)).trim(); } catch (e) { greet = ""; }
+    try { greet = (await vmFetchAI(cue, [], enqueue, tigaNow()?.getKBContext(cue) || "")).trim(); } catch (e) { greet = ""; }
     while ((segQ.length || pumping) && live()) await vmWait(70);
     if (!vmActiveRef.current || vmTurnRef.current !== myTurn) return;
     if (!greet && !vmInterruptRef.current) { // offline / stream failed → static fallback greeting
@@ -622,9 +628,9 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
   // stream the reply; call onSentence(chunk) as soon as each complete sentence
   // arrives (bracket-aware so [play:…] tags never get split) — lets us start
   // speaking almost immediately instead of waiting for the whole reply.
-  async function vmFetchAI(message, history, onSentence) {
+  async function vmFetchAI(message, history, onSentence, kbContext="") {
     const TERM = ".!?…\n。！？।؟";   // । is the Hindi full stop and ؟ the Arabic question mark: without them a Hindi reply (statements end in ।) was spoken only after the whole stream had arrived, as one chunk
-    const body = { message, conversationHistory: history, system: L[langRef.current].vmSys + "\nWhen explaining a piano key or chord, put [highlight: C4 E4 G4] with the actual pitches immediately BEFORE the short spoken explanation. Never reveal answers in ear tests.\n" + FINGERING_REF + THEORY_REF + (tigaNow() ? tigaNow().getKBContext(message) : "") + (tigaNow() ? (tigaNow().getStudentContextBlock() || "") : "") + vmStudentContext() + memoryContext(langRef.current) + homeworkContext(langRef.current) + curriculumContext(langRef.current) + songRecommendationHint(langRef.current), feature: "voice" };   // plan 2.4: the voice teacher knows this learner's practice history too (honest-empty until the lazy model lands)
+    const body = { message, conversationHistory: history, system: L[langRef.current].vmSys + "\nWhen explaining a piano key or chord, put [highlight: C4 E4 G4] with the actual pitches immediately BEFORE the short spoken explanation. Never reveal answers in ear tests.\n" + FINGERING_REF + THEORY_REF + kbContext + (tigaNow() ? (tigaNow().getStudentContextBlock() || "") : "") + vmStudentContext() + memoryContext(langRef.current) + homeworkContext(langRef.current) + curriculumContext(langRef.current) + songRecommendationHint(langRef.current), feature: "voice" };   // plan 2.4: the voice teacher knows this learner's practice history too (honest-empty until the lazy model lands)
     let lastErr;
     // Try up to twice. On a weak signal a stall watchdog aborts a frozen stream;
     // if nothing was spoken yet we retry, and if a partial reply was already
@@ -715,6 +721,7 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
     clearTimeout(vmPlayReactT.current);
     // instant local commands (not the "I just played" cue) → no AI round-trip
     if (text !== L[langRef.current].vmPlayedCue && vmLocalCommand(text)) return;
+    const knowledge=voiceKnowledge(text,tigaNow,tigaPromise);
     const jevHintP = jevVoiceHint(text); // fire early — resolves while the filler cue plays
     const myTurn = ++vmTurnRef.current;        // newer turn supersedes any in-flight (barged-in) one
     vmInterruptRef.current = false;            // fresh turn — clear any prior barge-in
@@ -802,7 +809,11 @@ export function useVoiceTutor({ lang, session, profile, homework, setHomework, s
       pumping = false;
     };
     let reply = "";
-    try { const hint = await jevHintP; reply = await vmFetchAI(msg + (hint || ""), history, enqueue); } catch (e) { reply = ""; }
+    try {
+      const [hint, context]=await Promise.all([jevHintP,knowledge]);
+      if(!live())return;
+      reply=await vmFetchAI(msg + (hint || ""), history, enqueue, context);
+    } catch (e) { reply = ""; }
     while ((segQ.length || pumping) && live()) await vmWait(70);
     if (vmTurnRef.current !== myTurn) return;   // a newer turn (barge-in) took over — abandon this one
     if (!vmActiveRef.current) return;

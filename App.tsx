@@ -3115,7 +3115,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
                     <div className="pd-tags">{dueReviews.practice.map((s, i) => {
                       const match = SONGS.find(a=>[a.en,a.th,a.zh,tr(a,lang)].includes(s.label) && songPlayable(a,level,plan));
                       return <div key={i}>{match&&<button className="st-btn" onClick={()=>{setSrsOpen(false);onPlay(match,{studio:true,noIntro:true})}}>▶ {s.label}</button>}
-                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Chat":s.label}</button></div>;
+                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Voice Coach":s.label}</button></div>;
                     })}</div>
                   </>
                 )}
