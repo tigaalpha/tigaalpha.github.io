@@ -1,3 +1,5 @@
+import {squadArt} from "./squad-art";
+import {squads} from "./mixed-squad";
 import { RaidHelm, RaidBack, RaidChest, raidFrames, raidRig } from "./raid-shell";
 /* ── cyber-avatar.tsx ──
    The character, drawn from specific references rather than invented, and
@@ -863,6 +865,12 @@ export const MODEL_SKIN = {
   kestrel:   { s: ["#fbfbfa", "#e8eaec", "#f3f4f5", "#a2a8ae", "#4a4f55", "#16181b"], glow: "#ff8a2b", accent: "#ffb066" },
   volta:     { s: ["#e4e7ea", "#9aa1a8", "#d6dadd", "#6b7178", "#2c3036", "#0b0c0e"], glow: "#cfd8e0", accent: "#e8eef3" },
 };
+
+for(const group of squads)for(const id of group.ids){
+  const skin=MODEL_SKIN[id];
+  skin.glow=group.glow;
+  skin.accent=group.armorB;
+}
 
 const LEGACY = { boy: "vanguard", girl: "specter", cute: "nova" };
 export function normalizeModel(v) {
@@ -4701,13 +4709,9 @@ export function CyberAvatar({ model = "vanguard", yaw = 0, pose = "idle", headOn
   );
 }
 
-/** A chassis as a thumbnail: its baked head (sprite.tsx), shown about `px`
-    CSS pixels wide, or the live head-only drawing when there is no image. */
+/** Helmet crop of the same full-body render used while WebGL starts. */
 export function HeadThumb({ model, px }) {
-  const id = "thumb" + useId().replace(/[^a-zA-Z0-9]/g, "");
-  const v = normalizeModel(model), frame = raidRig(raidFrames.indexOf(v));
-  if (frame >= 0) return <svg viewBox="7 -7 106 95" width={px} height={px} aria-hidden="true">
-    <RaidHelm frame={frame} id={id} yaw={0} glow={MODEL_SKIN[v].glow} />
+  return <svg viewBox="141 0 166 150" width={px} height={px} aria-hidden="true">
+    <image href={squadArt(normalizeModel(model))} width="448" height="448" />
   </svg>;
-  return <Sprite id={"head/" + normalizeModel(model)} px={px}><CyberAvatar model={model} headOnly /></Sprite>;
 }

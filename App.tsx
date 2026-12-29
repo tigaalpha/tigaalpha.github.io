@@ -1,6 +1,8 @@
 import { RaidView } from "./raid-view";
 import "./neon-shop.css";
-import { raidFrames, raidNames } from "./raid-shell";
+import { raidFrames } from "./raid-shell";
+import { squadOf } from "./mixed-squad";
+import { squadArt } from "./squad-art";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
 import { readRef, clearRef } from "./local-identity";
 import { MY_REF_KEY, buildShareUrl } from "./share-links";
@@ -13017,9 +13019,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       const running = charModel === it.model;
       return (
         <button key={it.id} className={`shopitem ${it.rarity} mdlitem${running ? " equipped" : ""}`} onClick={() => { setModelDetail(it.id); playUi("click"); }}>
-          <span className="mdlitem-head" data-raid={raidNames[raidFrames.indexOf(it.model)]}><HeadThumb model={it.model} px={112} /></span>
+          <span className="mdlitem-head" data-raid={squadOf(it.model)?.name}><img src={squadArt(it.model)} alt="" loading="lazy" style={{width:"100%",height:"100%",objectFit:"contain"}}/></span>
           <span className="shopitem-nm">{tr(it, lang)}</span>
-          <span className="shopitem-desc">{raidNames[raidFrames.indexOf(it.model)] ? "NEON · " + raidNames[raidFrames.indexOf(it.model)] : tr(it.desc, lang)}</span>
+          <span className="shopitem-desc">{squadOf(it.model)?.name || tr(it.desc, lang)}</span>
           <span className="shopitem-cls" style={{ "--cc": classOf(it.model).c }}>{tr(classOf(it.model), lang)}</span>
           <StatBars lang={lang} stats={MODEL_COMBAT[it.model]} compact />
           <span className="shopitem-sp">{tr((MODEL_COMBAT[it.model] || {}).sp, lang)}</span>
