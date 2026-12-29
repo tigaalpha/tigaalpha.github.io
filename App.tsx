@@ -1,3 +1,5 @@
+import "./neon-chat.css";
+import { Piano as PianoIcon } from "lucide-react";
 import { RaidView } from "./raid-view";
 import "./neon-shop.css";
 import { raidFrames } from "./raid-shell";
@@ -3115,7 +3117,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
                     <div className="pd-tags">{dueReviews.practice.map((s, i) => {
                       const match = SONGS.find(a=>[a.en,a.th,a.zh,tr(a,lang)].includes(s.label) && songPlayable(a,level,plan));
                       return <div key={i}>{match&&<button className="st-btn" onClick={()=>{setSrsOpen(false);onPlay(match,{studio:true,noIntro:true})}}>▶ {s.label}</button>}
-                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Voice Coach":s.label}</button></div>;
+                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Chat":s.label}</button></div>;
                     })}</div>
                   </>
                 )}
@@ -9644,7 +9646,7 @@ function AdminAnalytics({ lang }) {
      exclusion flag); get_usage_stats stays as the automatic fallback while
      the migration is not yet applied. */
   const [noAdmins, setNoAdmins] = useState(true);
-  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA VOICE COACH", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
+  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA CHAT", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
 
   const load = useCallback(() => {
     setStats(null);
@@ -11019,7 +11021,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             return;
           }
           logUsage("nav", "tab-" + t.k); stopPracticeListeners(); setNavOpen(false);
-          if (t.page === "sensei") { setVmErr(null); setVmOpen(true); return; }
+          if (t.page === "sensei") { setModal(true); return; }
           setPage(t.page);
           if (t.page === "studio") setStudioView("menu");
         };
@@ -11872,6 +11874,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [badgeToast, setBadgeToast] = useState(null);
   const [chatQuestTick, setChatQuestTick] = useState(0);
   useEffect(() => { try { const fresh = evalBadges(); if (fresh.length) setBadgeToast(fresh[0]); } catch (e) {} }, [threads]);   // first chat, 5 chats, 4 categories, streak, a pin
+  const chatDemo = msgs.length <= 1;
+  const chatLesson = useMemo(() => {
+    if (!modal) return null;
+    if (chatDemo) return { notes: ["C4","E4","G4"], mode: "chord" };
+    const m = msgs[msgs.length - 1];
+    if (m.role !== "ai" || m.noSeq || !m.text) return null;
+    return m.seq?.notes?.length ? m.seq : extractNotes(m.text);
+  }, [modal, msgs, chatDemo]);
+  const chatLights = litSet?.length ? litSet : litNote ? [litNote] : chatLesson?.notes || [];
   const [chatPiano, setChatPiano] = useState(() => { try { return localStorage.getItem("tg_chat_piano") !== "0"; } catch (e) { return true; } });   // the chat's piano is OPEN by default (owner, 2026-10-12); the 🎹 button folds it and the choice is remembered
   const markUnderstood = useCallback((acc, ask) => {
     try {
@@ -13911,7 +13922,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
         {[
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
-          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA Voice Coach" },
+          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA Chat" },
           // free preview inside; the Max-only AI report/plan is upsold there, not walled off at the nav
           { p: "coach", ic: "🎯", c: "#d97757", t: pickT(lang, "AI Daily Mentor", "AI Daily Mentor", "AI 每日导师") },
           // the profile row is where your character lives, so it wears a
@@ -13937,7 +13948,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             onClick={() => {
               playUi("click"); haptic(6);
               if (it.locked) { setNavOpen(false); setPricingOpen(true); return; }
-              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); if (it.chat) { setVmErr(null); setVmOpen(true); } else setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
+              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); if (it.chat) { setModal(true); } else setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
             }}>
             <span className="drawericon" aria-hidden="true">{typeof it.ic === "string" ? <Ico e={it.ic} size={21} /> : it.ic}</span>
             <span className="drawerlabel">{it.t}{it.locked && " 🔒"}</span>
@@ -13965,23 +13976,24 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       </nav>
 
       {/* MODAL (sensei expanded) */}
-      <div className={`mov${modal ? " open" : ""}`}>
+      <div className={`mov neon-chat${modal ? " open" : ""}`}>
         <div className="mhdr">
           <div className="mhdr-l">
             <button className="vmback" onClick={() => setModal(false)} aria-label={lc.back} title={lc.back}>←</button>
-            <div className="mlbl"><div className="dot" />⤢ {lc.aiLabel}</div>
+            <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA <b>CHAT</b></div>
           </div>
-          <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => { const n = !v; try { localStorage.setItem("tg_chat_piano", n ? "1" : "0"); } catch (e) {} return n; }); }}><span aria-hidden="true">🎹</span></button>
+          <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => { const n = !v; try { localStorage.setItem("tg_chat_piano", n ? "1" : "0"); } catch (e) {} return n; }); }}><PianoIcon size={21} /></button>
           <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }} />
-          <button className="cbtn" aria-label={lc.close} title={lc.close} onClick={() => setModal(false)}>✕</button>
         </div>
-        <ChatQuest lang={lang} tick={chatQuestTick} />
-        {chatPiano && <div className="mpw"><Piano litNote={litNote} litSet={litSet} fingerMap={fingerMap} small /></div>}
         <div className="mmsgs">
+          {chatDemo && chatLesson && <button className="neon-lesson" onClick={() => playSequence(chatLesson)}>
+            <span><small>PIANO LESSON</small><strong>C Major Chord</strong><em>▶　C　E　G</em></span>
+            <StaffNotes notes={chatLesson.notes} />
+          </button>}
           {msgs.map((m, i) => (
             <Msg key={i} m={m} idx={i} lang={lang}
               activeSpk={activeSpk} setActiveSpk={setActiveSpk} onPlay={playSequence} onRetry={retryLast}
-              speakMode={speakMode} onSpeakLocked={onSpeakLocked}
+              speakMode="off" onSpeakLocked={onSpeakLocked}
               onMark={markUnderstood} onGoStep={handleCoachNavigate}
               onMore={i === msgs.length - 1 && !chatBusy ? askMore : null} />
           ))}
@@ -14008,13 +14020,14 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               </div>
             </div>
           )}
-          <div ref={mendRef} />
-        </div>
-        <div className="miw">
+          <ChatQuest lang={lang} tick={chatQuestTick} />
           <ChatProgress lang={lang} streak={chatProg.streak} askedToday={chatProg.askedToday} questCount={chatProg.questCount} questGoal={chatProg.questGoal} expToday={chatProg.expToday} />
-          <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={lc.ph} note={chatNote} noteOut={chatLeft === 0} />
+          <div ref={chatDemo ? null : mendRef} />
         </div>
-        {uxOn && modal && <TabBar page="sensei" lang={lang} onGo={(t, already) => { setModal(false); tabGo(t, already); }} />}
+        {modal && chatPiano && <ChatKeys lights={chatLights} fingers={fingerMap} />}
+        <div className="miw">
+          <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={pickT(lang,"ถาม TIGA…","Ask TIGA…","问 TIGA…")} note={chatNote} noteOut={chatLeft === 0} />
+        </div>
       </div>
 
       {hdrGp && <PowerSheet lang={lang} onClose={() => setHdrGp(false)} />}
@@ -15244,4 +15257,19 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     </div>
     </UxCtx.Provider>
   );
+}
+
+function ChatKeys({lights, fingers}) {
+  const [wide, setWide] = useState(() => window.innerWidth >= 768);
+  useEffect(() => {
+    const resize = () => setWide(window.innerWidth >= 768);
+    window.addEventListener("resize", resize);
+    return () => window.removeEventListener("resize", resize);
+  }, []);
+  const octs = wide ? 4 : 2;
+  const octaves = lights.map(n => Number(String(n).slice(-1))).filter(Number.isFinite);
+  const base = Math.min(Math.min(wide ? 3 : 4, ...octaves), 8 - octs);
+  return <div className="neon-keys"><GamePiano fullWidth octs={octs}
+    baseOct={Math.max(base, ...octaves.map(o => o - octs + 1))}
+    litSet={lights} fingerMap={fingers} /></div>;
 }
