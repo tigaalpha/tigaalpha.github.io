@@ -6,7 +6,7 @@ export function dress(robot,core,head,sides,index,items,finish) {
   const [weapon,hat,accessory]=items||[];
   const resources=new Set<any>();
   const own=o=>{resources.add(o);return o};
-  const metal=c=>own(new T.MeshStandardMaterial({color:c,roughness:.26,metalness:.75}));
+  const metal=c=>own(new T.MeshStandardMaterial({color:c,roughness:.34,metalness:.7}));
   const steel=metal(0x66758f),black=metal(0x12182b);
   const primary=finish?.glow||[0x17eaff,0xff8615,0xff1249,0xff48ed,0x0bffe1][index];
   const colors=item=>{
@@ -19,7 +19,7 @@ export function dress(robot,core,head,sides,index,items,finish) {
     const c=m.name.endsWith(" alloy")?finish?.armorA:m.name.endsWith(" trim")?finish?.armorB:null;
     if(c)o.material=metal(c);
     if(finish?.glow&&m.name.endsWith(" plasma")){
-      o.material=own(m.clone());o.material.emissive.set(primary);o.material.color.set(primary);
+      o.material=own(m.clone());o.material.emissive.set(primary);o.material.emissiveIntensity=1.12;o.material.toneMapped=false;o.material.color.set(primary);
     }
   });
   function add(parent,geometry,m,x,y,z){

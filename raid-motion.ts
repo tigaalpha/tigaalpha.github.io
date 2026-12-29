@@ -43,12 +43,12 @@ export function combatMotion(robot,core,head,sides){
         -.57-.99*drive+.31*wind+.39*upper+.19*hook+.41*lift:
         -.16-.32*drive-.55*lift-.19*wind;
       arm.rotation.x=follow(arm.rotation.x,armX+.42*step);
-      arm.rotation.z=follow(arm.rotation.z,sign*(.215+.028*Math.sin(t*2)-.15*drive+.21*lift+(lead?.66*hook:0)));
+      arm.rotation.z=follow(arm.rotation.z,sign*(.28+.028*Math.sin(t*2)-.15*drive+.21*lift+(lead?.66*hook:0)));
       fore.rotation.x=follow(fore.rotation.x,block?-1.68:lead?
         -.84+.76*drive-.85*hook-.71*upper-.47*wind:-.85-.47*drive-.42*lift);
       leg.rotation.x=follow(leg.rotation.x,.58*step+(lead?
         -.23-1.08*chamber-1.46*kick+.58*sweep-.12*punch:.09-.16*lift+.12*punch));
-      leg.rotation.z=follow(leg.rotation.z,sign*(.155+(lead?.36*round+.28*sweep:-.085*lift)));
+      leg.rotation.z=follow(leg.rotation.z,sign*(.245+(lead?.36*round+.28*sweep:-.085*lift)));
       shin.rotation.x=follow(shin.rotation.x,Math.max(0,step)*.52+(lead?
         .25+1.22*chamber-.18*kick+.16*punch:.1+.29*chamber+.24*sweep+.14*wind));
     });
