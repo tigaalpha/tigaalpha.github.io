@@ -284,6 +284,9 @@ export interface RespondOptions {
   inboundMeta?: Record<string, unknown>;
   // Extra system instruction for this turn only.
   extraInstruction?: string;
+  // When retrying a failed turn, skip inserting the inbound message again if
+  // the latest stored message is already the exact same user message.
+  skipSaveInbound?: boolean;
 }
 
 export async function respond(
@@ -336,12 +339,27 @@ export async function respond(
     }
   }
 
-  await db.from("messages").insert({
-    conversation_id: conversationId,
-    sender: "customer",
-    content: customerMessage,
-    ...(options.inboundMeta ? { metadata: options.inboundMeta } : {}),
-  });
+  let shouldInsertInbound = true;
+  if (options.skipSaveInbound) {
+    const { data: latestMsg } = await db
+      .from("messages")
+      .select("sender, content")
+      .eq("conversation_id", conversationId)
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (latestMsg && latestMsg.sender === "customer" && latestMsg.content === customerMessage) {
+      shouldInsertInbound = false;
+    }
+  }
+  if (shouldInsertInbound) {
+    await db.from("messages").insert({
+      conversation_id: conversationId,
+      sender: "customer",
+      content: customerMessage,
+      ...(options.inboundMeta ? { metadata: options.inboundMeta } : {}),
+    });
+  }
 
   const { data: conversation } = await db.from("conversations").select("summary, customer_id, channel").eq("id", conversationId).single();
 
@@ -545,28 +563,29 @@ export async function respond(
   // competitor analysis context -- same boundCustomerId===null signal that
   // gates OWNER_TOOLS -- customers on LINE/web must never see the studio's
   // own competitive strategy data.
-  if (boundCustomerId === null) {
+  if (conversation?.channel === "internal") {
     const competitorContext = await getLatestCompetitorContext(db);
     if (competitorContext) systemParts.push(competitorContext);
   }
 
+  const filteredHistory = (history ?? [])
+    .filter((m: { sender: string; content: string; metadata?: { fallback?: boolean } | null }) => m.sender !== "ai" || (!isDegenerateReply(m.content) && !m.metadata?.fallback))
+    .map((m: { sender: string; content: string }) => ({
+      role: (m.sender === "customer" ? "user" : "assistant") as ChatMessage["role"],
+      content: m.content,
+    }));
+  // Collapse consecutive identical user turns (e.g. from tapping Send again
+  // after a transient 500/502 error) so smaller free models don't loop or get confused.
+  const dedupedHistory: ChatMessage[] = [];
+  for (const m of filteredHistory) {
+    const prev = dedupedHistory[dedupedHistory.length - 1];
+    if (prev && prev.role === "user" && m.role === "user" && prev.content === m.content) continue;
+    dedupedHistory.push(m);
+  }
+
   const messages: ChatMessage[] = [
     { role: "system", content: systemParts.join("\n\n") },
-    // A degenerate AI turn (or the DEGENERATE_FALLBACK apology saved in its
-    // place — flagged via metadata.fallback, since the fallback text itself
-    // has real letters and would otherwise pass the letterless check below)
-    // must not stay in the context fed back to the model — seeing its own
-    // prior "😊"-only turn, or its own prior "please retype" apology, is
-    // exactly what drags a fresh generation back into repeating the same
-    // failure, on the retry as much as the original attempt (same messages
-    // array, same attractor) — confirmed in production: both real LINE
-    // conversations this bot has ever had got stuck in exactly this loop.
-    ...(history ?? [])
-      .filter((m: { sender: string; content: string; metadata?: { fallback?: boolean } | null }) => m.sender !== "ai" || (!isDegenerateReply(m.content) && !m.metadata?.fallback))
-      .map((m: { sender: string; content: string }) => ({
-        role: (m.sender === "customer" ? "user" : "assistant") as ChatMessage["role"],
-        content: m.content,
-      })),
+    ...dedupedHistory,
   ];
 
   let iterations = 0;
@@ -594,14 +613,19 @@ export async function respond(
         // อีกครั้ง" apology repeatedly).
         let recovered = false;
         for (let attempt = 0; attempt < 2 && !recovered; attempt += 1) {
-          const retry = await generate(
-            attempt === 0 ? messages : [...messages, { role: "user" as const, content: DEGENERATE_RETRY_NUDGE }],
-            tools
-          );
-          await logAiUsage(db, retry.usage, "chat-core:respond:degenerate-retry");
-          if (retry.finishReason !== "tool_calls" && !isDegenerateReply(retry.message.content)) {
-            result.message.content = retry.message.content;
-            recovered = true;
+          try {
+            const retry = await generate(
+              attempt === 0 ? messages : [...messages, { role: "user" as const, content: DEGENERATE_RETRY_NUDGE }],
+              tools
+            );
+            await logAiUsage(db, retry.usage, "chat-core:respond:degenerate-retry");
+            if (retry.finishReason !== "tool_calls" && !isDegenerateReply(retry.message.content)) {
+              result.message.content = retry.message.content;
+              recovered = true;
+            }
+          } catch (retryErr) {
+            console.error("degenerate-retry failed", retryErr instanceof Error ? retryErr.message : String(retryErr));
+            break;
           }
         }
         if (!recovered) {
@@ -667,7 +691,11 @@ export async function respond(
         );
       }
 
-      await maybeSummarize(db, conversationId, conversation?.summary ?? null);
+      try {
+        await maybeSummarize(db, conversationId, conversation?.summary ?? null);
+      } catch (summaryErr) {
+        console.error("maybeSummarize failed", summaryErr instanceof Error ? summaryErr.message : String(summaryErr));
+      }
 
       const { data: fresh } = await db.from("conversations").select("needs_review").eq("id", conversationId).single();
       return {
@@ -681,23 +709,25 @@ export async function respond(
     messages.push(result.message);
 
     for (const call of result.message.toolCalls) {
-      const toolResult = await executeTool(call, db, activeCustomerId, callerId, {
-        delegate: (targetSlug, directive) => delegateDirective(db, targetSlug, directive, depth),
-        createAgent: depth === 0 && options.department?.slug === CHIEF_OF_STAFF_SLUG ? (args) => createAgent(db, args) : undefined,
-        messageChief:
-          options.department && options.department.slug !== CHIEF_OF_STAFF_SLUG && depth <= 1
-            ? (message) => messageChiefOfStaff(db, options.department as DepartmentDef, message, depth)
-            : undefined,
-      }).catch((error: unknown) => ({
-        // A raw Postgres error (has a .code) is translated to a plain Thai
-        // message before it ever reaches the model -- confirmed in
-        // production that the model will otherwise paraphrase a raw
-        // technical error straight to a real customer ("มีข้อผิดพลาดทาง
-        // เทคนิคเล็กน้อยในการบันทึกข้อมูลลูกค้าค่ะ"). An error already
-        // thrown deliberately elsewhere (new Error("ภาษาไทยที่ชัดเจน")) has
-        // no .code and passes through unchanged.
-        error: error && typeof error === "object" && "code" in error ? translateDbError(error) : error instanceof Error ? error.message : String(error),
-      }));
+      const toolResult = call.parseError
+        ? { error: `ไม่สามารถเรียก ${call.name} ได้เพราะพารามิเตอร์ JSON ไม่ถูกต้อง (${call.parseError}) — ลองเรียกใหม่อีกครั้งด้วย JSON object ที่ครบถ้วน` }
+        : await executeTool(call, db, activeCustomerId, callerId, {
+            delegate: (targetSlug, directive) => delegateDirective(db, targetSlug, directive, depth),
+            createAgent: depth === 0 && options.department?.slug === CHIEF_OF_STAFF_SLUG ? (args) => createAgent(db, args) : undefined,
+            messageChief:
+              options.department && options.department.slug !== CHIEF_OF_STAFF_SLUG && depth <= 1
+                ? (message) => messageChiefOfStaff(db, options.department as DepartmentDef, message, depth)
+                : undefined,
+          }).catch((error: unknown) => ({
+            // A raw Postgres error (has a .code) is translated to a plain Thai
+            // message before it ever reaches the model -- confirmed in
+            // production that the model will otherwise paraphrase a raw
+            // technical error straight to a real customer ("มีข้อผิดพลาดทาง
+            // เทคนิคเล็กน้อยในการบันทึกข้อมูลลูกค้าค่ะ"). An error already
+            // thrown deliberately elsewhere (new Error("ภาษาไทยที่ชัดเจน")) has
+            // no .code and passes through unchanged.
+            error: error && typeof error === "object" && "code" in error ? translateDbError(error) : error instanceof Error ? error.message : String(error),
+          }));
       messages.push({ role: "tool", toolCallId: call.id, content: JSON.stringify(toolResult) });
 
       // Bind the conversation to a customer the AI just created, so the rest

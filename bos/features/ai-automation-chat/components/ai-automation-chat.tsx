@@ -271,7 +271,9 @@ async function describeInvokeError(error: unknown): Promise<string> {
     } catch {
       // fall through to the status line
     }
-    if (res.status === 503 || res.status === 502) return `เซิร์ฟเวอร์ AI ยังไม่พร้อม (รหัส ${res.status}) — ลองใหม่อีกครั้งในอีกสักครู่`;
+    if (res.status === 429) return `โมเดล AI ถูกจำกัดคำขอชั่วคราว (รหัส 429) — รอสักครู่แล้วกดลองใหม่ หรือเปลี่ยนโมเดลที่มุมขวาบน`;
+    if (res.status === 504) return `โมเดล AI ตอบช้าเกินเวลา (รหัส 504) — กดลองส่งใหม่หรือเปลี่ยนโมเดลที่มุมขวาบน`;
+    if (res.status === 503 || res.status === 502) return `เซิร์ฟเวอร์ AI ยังไม่พร้อม (รหัส ${res.status}) — ลองใหม่อีกครั้งหรือเปลี่ยนโมเดลที่มุมขวาบน`;
     return `เซิร์ฟเวอร์ตอบกลับผิดพลาด (รหัส ${res.status})`;
   }
   return error instanceof Error ? error.message : "ส่งข้อความไม่สำเร็จ";
@@ -280,10 +282,11 @@ async function describeInvokeError(error: unknown): Promise<string> {
 async function sendAiMessage(
   conversationId: string,
   message: string,
-  _dept: Department
+  _dept: Department,
+  retry = false
 ): Promise<string> {
   const { data, error } = await supabase().functions.invoke("ai-chat", {
-    body: { conversationId, message, mode: "owner" },
+    body: { conversationId, message, mode: "owner", ...(retry ? { retry: true } : {}) },
   });
   if (error) throw new Error(await describeInvokeError(error));
   return data?.reply ?? "ขออภัย เกิดข้อผิดพลาดในการตอบกลับ";
@@ -362,6 +365,7 @@ function ThreadView({
   canDelegate,
   error,
   onDismissError,
+  onRetry,
   deptLabels,
   onEdit,
 }: {
@@ -376,6 +380,7 @@ function ThreadView({
   canDelegate: boolean;
   error: string | null;
   onDismissError: () => void;
+  onRetry?: () => void;
   deptLabels: Record<string, string>;
   onEdit: () => void;
 }) {
@@ -510,10 +515,22 @@ function ThreadView({
 
       {error && (
         <div className="shrink-0 border-t border-red-200 bg-red-50 px-4 py-2 flex items-start justify-between gap-3">
-          <p className="text-xs text-red-700">⚠️ ส่งข้อความไม่สำเร็จ: {error}</p>
-          <button onClick={onDismissError} className="shrink-0 text-xs text-red-500 hover:text-red-700">
-            ปิด
-          </button>
+          <p className="min-w-0 flex-1 text-xs text-red-700">⚠️ ส่งข้อความไม่สำเร็จ: {error}</p>
+          <div className="flex shrink-0 items-center gap-2">
+            {onRetry && (
+              <button
+                type="button"
+                onClick={onRetry}
+                disabled={sending}
+                className="rounded-md border border-red-300 bg-white px-2.5 py-1 text-xs font-medium text-red-700 hover:bg-red-100 disabled:opacity-50"
+              >
+                ลองส่งใหม่
+              </button>
+            )}
+            <button type="button" onClick={onDismissError} className="text-xs text-red-500 hover:text-red-700">
+              ปิด
+            </button>
+          </div>
         </div>
       )}
 
@@ -581,6 +598,7 @@ export function AiAutomationChat() {
   const [chatModel, setChatModel] = useState(DEFAULT_CHAT_MODEL_ID);
   const [savingModel, setSavingModel] = useState(false);
   const [sendError, setSendError] = useState<string | null>(null);
+  const [failedMessage, setFailedMessage] = useState<string | null>(null);
   const [customRecords, setCustomRecords] = useState<CustomAgentRecord[]>([]);
   const [profiles, setProfiles] = useState<AgentProfiles>({});
   const [editor, setEditor] = useState<EditorState>(null);
@@ -780,6 +798,7 @@ export function AiAutomationChat() {
   async function selectDept(slug: string) {
     setSelectedSlug(slug);
     setSendError(null);
+    setFailedMessage(null);
     setMobileShowThread(true);
     const conv = await getDeptConversation(slug);
     setConvId(conv.id);
@@ -787,29 +806,33 @@ export function AiAutomationChat() {
     setMessages(msgs);
   }
 
-  async function handleSend(text: string) {
-    if (!convId || !selectedDept) return;
+  async function handleSend(text: string, retry = false) {
+    if (!convId || !selectedDept || sending) return;
     setSending(true);
     setSendError(null);
-    // Show the owner's own message straight away (the edge function only saves
-    // it once it starts answering, so a failed call used to leave nothing on
-    // screen at all).
-    const pendingId = `pending-${Date.now()}`;
-    setMessages((prev) => [
-      ...prev,
-      {
-        id: pendingId,
-        conversation_id: convId,
-        sender: "customer",
-        content: text,
-        created_at: new Date().toISOString(),
-        metadata: null,
-      } as Tables<"messages">,
-    ]);
+    if (!retry) {
+      // Show the owner's own message straight away (the edge function only saves
+      // it once it starts answering, so a failed call used to leave nothing on
+      // screen at all).
+      const pendingId = `pending-${Date.now()}`;
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: pendingId,
+          conversation_id: convId,
+          sender: "customer",
+          content: text,
+          created_at: new Date().toISOString(),
+          metadata: null,
+        } as Tables<"messages">,
+      ]);
+    }
     try {
-      await sendAiMessage(convId, text, selectedDept);
+      await sendAiMessage(convId, text, selectedDept, retry);
+      setFailedMessage(null);
     } catch (error) {
       setSendError(error instanceof Error ? error.message : "ส่งข้อความไม่สำเร็จ");
+      setFailedMessage(text);
     }
     try {
       setMessages(await loadMessages(convId));
@@ -825,6 +848,11 @@ export function AiAutomationChat() {
     } catch {
       // previews are best-effort
     }
+  }
+
+  function handleRetry() {
+    if (!failedMessage || sending) return;
+    void handleSend(failedMessage, true);
   }
 
   return (
@@ -921,14 +949,18 @@ export function AiAutomationChat() {
             dept={selectedDept}
             messages={messages}
             onBack={() => setMobileShowThread(false)}
-            onSend={handleSend}
+            onSend={(text) => void handleSend(text)}
             sending={sending}
             chatModel={chatModel}
             onModelChange={(v) => void changeChatModel(v)}
             savingModel={savingModel}
             canDelegate={isChiefOfStaff}
             error={sendError}
-            onDismissError={() => setSendError(null)}
+            onDismissError={() => {
+              setSendError(null);
+              setFailedMessage(null);
+            }}
+            onRetry={failedMessage ? handleRetry : undefined}
             deptLabels={deptLabels}
             onEdit={() => setEditor({ mode: "edit", slug: selectedDept.slug })}
           />
