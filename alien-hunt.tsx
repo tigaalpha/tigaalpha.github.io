@@ -113,8 +113,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
   }
   const [camp, setCamp] = useState<Camp>(() => readCamp()), [curLv, setCurLv] = useState(0);
   const unlockAll = adminTier >= 3 || (() => { try { return localStorage.getItem("tg_test_hook") === "1" && localStorage.getItem("tg_ah_unlockall") === "1"; } catch (e) { return false; } })();   // the top admin inspects levels out of order; nobody else (the second door is for the bots)
-  const [choice, choose] = useState(0);
-  const selected = choice || Math.min(LEVELS.length, camp.cleared + 1);
+  const nextStage = Math.min(LEVELS.length, camp.cleared + 1);
   const [portrait, setPortrait] = useState(() => typeof window !== "undefined" && window.innerHeight > window.innerWidth);
   const [hitM, setHitM] = useState(0), [hurt, setHurt] = useState(0), [banner, setBanner] = useState<string>(""), [tuneSecs, setTuneSecs] = useState<number>(readTune());
   const perf = useRef({ n: 0, t: 0 }); const phaseRef = useRef(phase); phaseRef.current = phase; const pausedRef = useRef(paused); pausedRef.current = paused || powerNeed===1; const quizRef = useRef(quiz); quizRef.current = quiz;
@@ -274,7 +273,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
     lookId.current = -1;
     setBanner("");
     setCamp(readCamp());
-    choose(0); setPhase("ready");
+    setPhase("ready");
   };
 
   const pad = phase === "play";
@@ -297,7 +296,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
               const open = unlockAll || L.id <= camp.cleared + 1;
               const stars = camp.stars[L.id-1] | 0;
               const short = ["Docking Bay","Reactor Core","Hydroponics","Cryo Labs","Cargo Maze","Command Deck","Hive Tunnels","Harvester Wreck","Lava Moon","Mothership"];
-              return <button key={L.id} data-lv={L.id} disabled={!open} aria-pressed={selected===L.id} className="ah-pl" onClick={()=>choose(L.id)} title={T3(lang,...L.name)}>
+              return <button key={L.id} data-lv={L.id} disabled={!open} aria-current={nextStage===L.id ? "step" : undefined} className="ah-pl" onClick={()=>begin(L.id)} title={T3(lang,...L.name)}>
                 <i style={{backgroundImage:"url("+strikeArt+")",backgroundPosition:[3.3,26.5,50,73.6,97.2][(L.id-1)%5]+"% "+(L.id<=5?"26.9%":"62.7%")}}/>
                 <b>{String(L.id).padStart(2,"0")}</b>
                 <small>{!open && "🔒"}{L.id===LEVELS.length && <u>BOSS</u>}</small>
@@ -308,7 +307,6 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
           </div>
           <div className="ah-mfoot">
             <div className="ah-opt"><b>{t("กราฟิก", "Graphics", "画质")}</b>{[true, false].map(h => <button key={String(h)} className={high === h ? "on" : ""} onClick={() => { try { localStorage.setItem("tg_adv_gfx", h ? "high" : "standard"); } catch (e) {} setHigh(h); }} data-gfx={h ? "high" : "lite"}>{h ? "High" : "Lite"}</button>)}</div>
-            <button className="ah-launch" data-launch={selected} onClick={()=>begin(selected)}>{t("เล่น","PLAY","开始")} {String(selected).padStart(2,"0")}</button>
             <button className="ah-ghost" data-start="1" onClick={() => begin(0)}>{checkpoint(0) ? "↻ " : ""}{t("โหมดคลาสสิก 5 คลื่น", "Classic · 5 waves", "经典 · 5波")}</button>
           </div>
         </div>
@@ -414,7 +412,7 @@ export function AlienHuntPage({ learner="guest", lang, me, skin, adminTier = 0, 
           {res.ra && res.won && ra && <p data-radio="1">📡 {T3(lang, ...ra.data.win)}</p>}
           {!res.ra && res.won && res.lv > 0 && res.lv < LEVELS.length && <button className="ah-go" data-next="1" onClick={() => begin(res.lv + 1)}>{t("ด่านต่อไป", "NEXT LEVEL", "下一关")}</button>}
           {res.ra && res.won && ra && ra.onNext && ra.hasNext && ra.hasNext() && <button className="ah-next" data-next-map="1" onClick={() => ra.onNext && ra.onNext()}>{t("แผนที่ถัดไป", "NEXT MAP", "下一张地图")} ▶</button>}
-          <button className={!res.ra && res.won && res.lv > 0 && res.lv < LEVELS.length ? "ah-ghost" : "ah-go"} onClick={() => begin(res.lv || 0)}>{t("เล่นอีกครั้ง", "PLAY AGAIN", "再玩一次")}</button>{res.ra ? <button className="ah-ghost" data-ra-map="1" onClick={close}>{t("กลับแผนที่", "Back to the map", "回到地图")}</button> : <button className="ah-ghost" onClick={() => { choose(0); setPhase("ready"); }}>{t("เลือกด่าน", "Levels", "选关")}</button>}<button className="ah-ghost" onClick={close}>{t("กลับ", "Back", "返回")}</button>
+          <button className={!res.ra && res.won && res.lv > 0 && res.lv < LEVELS.length ? "ah-ghost" : "ah-go"} onClick={() => begin(res.lv || 0)}>{t("เล่นอีกครั้ง", "PLAY AGAIN", "再玩一次")}</button>{res.ra ? <button className="ah-ghost" data-ra-map="1" onClick={close}>{t("กลับแผนที่", "Back to the map", "回到地图")}</button> : <button className="ah-ghost" onClick={() => { setPhase("ready"); }}>{t("เลือกด่าน", "Levels", "选关")}</button>}<button className="ah-ghost" onClick={close}>{t("กลับ", "Back", "返回")}</button>
         </div>
       )}
     </div>
@@ -450,7 +448,7 @@ const CSS = `
 .ah-boss{position:absolute;top:58px;left:50%;transform:translateX(-50%);width:min(360px,60vw);pointer-events:none;text-align:center}.ah-boss b{font-size:12px;letter-spacing:.14em;text-shadow:0 0 6px #000}.ah-boss div{height:10px;border-radius:99px;background:#0009;border:1px solid #ff6a8a88;overflow:hidden}.ah-boss i{display:block;height:100%;background:linear-gradient(90deg,#ff3a6a,#ff8a3a)}
 @media (max-width:640px){.ah-lvgrid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
-.ah-mapscr{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;justify-content:stretch;grid-template-rows:13% 1fr 19%;gap:3%;padding:1.5vmin max(2vmax,env(safe-area-inset-left),env(safe-area-inset-right));overflow:hidden;background:linear-gradient(#030719aa,#03061afa 48%,#050720ad),url(${strikeCity}) center/cover #040a1c;direction:ltr}
+.ah-mapscr{display:grid;grid-template-columns:minmax(0,1fr);align-items:stretch;justify-content:stretch;grid-template-rows:13% 1fr 13%;gap:3%;padding:1.5vmin max(2vmax,env(safe-area-inset-left),env(safe-area-inset-right));overflow:hidden;background:linear-gradient(#030719aa,#03061afa 48%,#050720ad),url(${strikeCity}) center/cover #040a1c;direction:ltr}
 .ah-mapscr.rot{inset:auto;top:0;left:100%;width:100vh;height:100vw;transform-origin:0 0;transform:rotate(90deg)}
 .ah-mhead,.ah-mfoot{display:flex;align-items:center;justify-content:space-between;gap:1.6vmax}
 .ah-mhead h1{font:italic 1000 6vmin system-ui;letter-spacing:-.03em;color:white;text-shadow:0 2px #fc32ad,0 0 16px #fe0085;margin-right:auto}
@@ -458,14 +456,13 @@ const CSS = `
 .ah-mhead button,.ah-mhead b{color:cyan;border-color:cyan}
 .ah-sky{align-self:stretch;height:100%;min-height:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));gap:2.8vmin 1.2vmax}
 .ah-sky .ah-pl{height:100%;position:relative;border:1.5px solid #ff3ba8;padding:0;border-radius:1.3vmin;transform:skew(-5deg);overflow:hidden;background:#050921;box-shadow:0 0 10px #fa00a844;opacity:1;color:white;font:bold italic 3vmin system-ui}
-.ah-sky .ah-pl[aria-pressed=true]{border:3px solid cyan;box-shadow:0 0 15px cyan;transform:skew(-5deg) scale(1.035)}
+.ah-sky .ah-pl[aria-current=step]{border:3px solid cyan;box-shadow:0 0 15px cyan;transform:skew(-5deg) scale(1.035)}
 .ah-pl i,.ah-pl:after{position:absolute;inset:0;background-size:586% 755%}
 .ah-pl:after{content:"";background:linear-gradient(#030821ce,transparent 39%,transparent 60%,#03061b 84%);pointer-events:none}
 .ah-pl>*:not(i){position:absolute;z-index:1;text-shadow:1px 2px 3px black}
 .ah-pl b{top:1%;left:5%;font-size:4.6vmin}.ah-pl small{right:4%;top:4%}.ah-pl u{background:#e40076;text-decoration:none;padding:0 4px}.ah-pl span{bottom:3%;left:2%;width:96%;font-size:min(1.55vmax,3vmin);text-transform:uppercase;line-height:1.1}.ah-pl strong{right:4%;bottom:24%;color:gold}
-.ah-mfoot>*{width:28%;box-sizing:border-box}.ah-mfoot .ah-opt,.ah-mfoot .ah-ghost{border-radius:50px;font:600 2.6vmin system-ui;padding:1vmin;gap:0;min-height:0;flex-wrap:nowrap}
+.ah-mfoot{justify-content:center;gap:4vmax}.ah-mfoot>*{width:32%;box-sizing:border-box}.ah-mfoot .ah-opt,.ah-mfoot .ah-ghost{border-radius:50px;font:600 2.6vmin system-ui;padding:1vmin;gap:0;min-height:0;flex-wrap:nowrap}
 .ah-mfoot .ah-opt button{min-width:0;min-height:0;padding:1vmin 1.6vmin;border:none;background:none}.ah-mfoot .ah-opt .on{background:linear-gradient(#ff9752,#ff1762)}
-.ah-mfoot .ah-launch{width:36%;height:77%;background:linear-gradient(#92ffff,#04eaf9 65%,#02aecd);color:#051029;font:italic 1000 5.6vmin system-ui;clip-path:polygon(8% 0,92% 0,100% 50%,92% 100%,8% 100%,0 50%);border:3px solid white}
 .ah-play{position:absolute;inset:0}.ah-host{position:absolute;inset:0}.ah-cv{display:block;width:100%;height:100%}
 .ah-vig{position:absolute;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,transparent 45%,#ff1a1acc 100%)}.ah-vig.on{opacity:1}
 .ah-cross{position:absolute;left:50%;top:50%;width:0;height:0;pointer-events:none}.ah-cross i{position:absolute;background:#fff;box-shadow:0 0 3px #000}
