@@ -175,3 +175,15 @@
   #root .tg .hdr .path-chat {padding:0 6px;font-size:13px}
   #root .tg .hdr .path-chat svg {width:18px}
 }
+
+/* Ultra Violet, Pathway header only */
+#root .tg[data-screen="pathway"] .hdr .gpbar-hdrp .gpbar:not(.low){
+  background:linear-gradient(120deg,#9801da,#480090 48%,#22004d) padding-box,linear-gradient(120deg,#fff,#efbfff,#aa71ff) border-box!important;
+  border-color:transparent!important;color:white!important;
+  box-shadow:0 0 4px #fff,0 0 11px #b300ffcf,inset 0 0 7px #ba26ff!important;
+}
+#root [data-screen="pathway"] .gpbar-hdrp .gpbar-ic{
+  background:radial-gradient(circle at 38% 34%,#edbaff,#a24bd4 55%,#7026a6)!important;
+  box-shadow:0 0 7px #e058ff!important;color:#ffda22!important;
+}
+#root [data-screen="pathway"] .gpbar-hdrp .gpbar-v b{color:#fff!important}
