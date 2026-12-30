@@ -611,7 +611,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
     return (
       <div className="practiceov" style={rotStyle}>
         <div className="practicehdr">
-          <div className="practicehtitle">{lc.practiceTitle}<small>{practiceLabel}</small></div>
+          <div className="practicehtitle"><span className="ai-practice-tab"><b>AI</b> Practice Mode</span><small>{practiceLabel}</small></div>
           <button className="cbtn" onClick={exitPractice}>{lc.close}</button>
         </div>
         <PracticeResultView nextStep={nextStep} guestSave={guestSave} kid={kid} practiceResult={practiceResult} lang={lang} lc={lc} restartPractice={restartPractice} exitPractice={exitPractice} onKeepGoing={onKeepGoing} showKeepGoing={showKeepGoing} practiceTarget={practiceTarget} metroBpm={metroBpm} onSetTempo={onSetTempo} onTipUpdate={onTipUpdate} startSpotPractice={startSpotPractice} hand={hand} setHand={setHand} scaleNext={scaleNext} resumeScale={resumeFn} />
@@ -626,7 +626,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
         <div className="practiceov" style={rotStyle}>
           <div className="practicehdr">
             <div className="practicehtitle">
-              {lc.practiceTitle}
+              <span className="ai-practice-tab"><b>AI</b> Practice Mode</span>
               <small>{practiceLabel}</small>
             </div>
             <button className="cbtn" onClick={exitPractice}>{lc.close}</button>
@@ -638,11 +638,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
             </div>
           )}
           <div className="practicebody">
-            {/* Every route that is actually live, not just the first one that
-                answered. MIDI, the microphone and the on-screen keys all feed
-                the same handler at the same time, so the badge lists them —
-                a learner who can see "keyboard + mic + screen" knows the tap
-                they just made was heard, rather than guessing. */}
+            {/* Keep live input details available without crowding the listening banner. */}
             <div className={`practicesrc${practiceSrc && practiceSrc.type === "error" ? " err" : ""}`}>
               {!practiceSrc ? "…" : practiceSrc.type === "error" ? lc.practiceMicErr : (() => {
                 const all = practiceSrc.all || [practiceSrc.type];
@@ -650,7 +646,11 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
                 if (all.includes("midi")) parts.push(lc.practiceMidi);
                 if (all.includes("mic")) parts.push(practiceTune != null ? `${lc.practiceMic} · 🎚 ${practiceTune > 0 ? "+" : ""}${practiceTune}¢` : lc.practiceMic);
                 parts.push("👆");
-                return parts.join(" + ");
+                if (!all.includes("mic")) return parts.join(" + ");
+                return <span title={parts.join(" + ")} style={{fontFamily:"var(--f-app)",fontWeight:600,letterSpacing:0}}>
+                  Real-time Listening analysis by TIGA AI
+                  {practiceTune != null && <small> · {practiceTune > 0 ? "+" : ""}{practiceTune}¢</small>}
+                </span>;
               })()}
             </div>
 
@@ -669,12 +669,12 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
 
             {/* source "screen": the key sounds itself as it goes down, so the engine does not play it a second time (R1: one sound per tap) */}
             {keysOf(isBlockMode ? (
-              <Piano {...pianoRange} hand={hand}
+              <Piano {...pianoRange} hand={hand} guideNotes={lightsOff ? null : practiceTarget}
                 litSet={remainingNotes}
                 fingerMap={remainingFingerMap}
                 onNote={(n) => practiceHandlerRef.current({ note: n, freq: null, source: "screen" })} />
             ) : (
-              <Piano {...pianoRange} hand={hand}
+              <Piano {...pianoRange} hand={hand} guideNotes={lightsOff ? null : practiceTarget}
                 litNote={showCur ? (practiceTarget[practiceIdx] || null) : null}
                 fingerMap={showCur && practiceTarget[practiceIdx] != null && practiceFingers[practiceIdx] != null
                   ? { [practiceTarget[practiceIdx]]: practiceFingers[practiceIdx] } : {}}
@@ -709,7 +709,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
               </div>}
             </div>
 
-            <div className={`practicechips${isBlockMode ? "" : " pdots"}`}>
+            <div className={`practicechips${lightsOff ? " pdots" : " named-notes"}`}>
               {practiceTarget.map((n, i) => {
                 // lights off: a note not played yet is a dot with no name (in the chip and in its tooltip), unless a wrong press has brought it back
                 const shown = lightsOff && i >= practiceIdx && !liveMissMap[i] ? "•" : dispPc(n, practiceTarget);

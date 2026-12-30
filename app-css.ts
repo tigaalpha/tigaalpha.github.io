@@ -921,6 +921,9 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .practiceov{position:fixed;inset:0;z-index:1100;display:flex;flex-direction:column;background:var(--bg);animation:fadein .25s}
 .practicehdr{display:flex;align-items:center;justify-content:space-between;padding:12px 16px;border-bottom:1px solid #d9775733;background:var(--card2);flex-shrink:0;position:relative;z-index:1}
 .practicehtitle{font-family:var(--f-app);font-size:12px;color:#d97757;letter-spacing:1.5px;display:flex;flex-direction:column;gap:3px}
+.practicehtitle{min-width:0}
+.ai-practice-tab{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;padding:4px 12px 4px 5px;border:1px solid #d79aff;border-radius:10px 10px 10px 3px;background:linear-gradient(110deg,#260947,#6516ae 75%,#7612c8);color:white;font:750 clamp(12px,3.5vw,15px)/1.25 var(--f-app);letter-spacing:.2px;box-shadow:0 0 12px #aa30ff66,inset 0 0 9px #bd49ff77;text-shadow:0 0 6px #e6a5ff}
+.ai-practice-tab b{background:#f1dcff;color:#510c92;border-radius:6px 6px 6px 2px;padding:2px 5px;box-shadow:0 0 7px #ebacff;font-weight:900}
 .practicehtitle small{font-family:var(--f-num);font-size:9px;color:var(--muted);letter-spacing:.5px;text-transform:none}
 .practicechordstyle{margin:10px 14px 0;flex-shrink:0}
 .practicebody{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:13px;position:relative;z-index:1}
@@ -1011,6 +1014,10 @@ body[data-frame="fr-diamond"] .profava-frame{border:3px solid #8ad4ff;box-shadow
 .sensei-scroll .pw .piano{margin-bottom:0}
 .sensei-scroll .fchart{margin-top:2px}
 /* plan 27 · P1 — the practice screen for a six-year-old */
+.practicechips.named-notes{gap:4px}
+.practicechips.named-notes .pchip{min-width:26px;padding:4px 5px;font-size:12px}
+.practicechips.named-notes .pchip.cur{background:#153653;color:#fff;border-color:#53daff;animation:none}
+.pk.lit .guide-name{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);color:#fff;background:#10253e;border-radius:4px;font:700 11px/16px sans-serif;min-width:16px;text-align:center;pointer-events:none;white-space:nowrap;z-index:3}
 .practicechips.pdots{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:8px}
 .practicechips.pdots .pchip{min-width:0;width:16px;height:16px;padding:0;font-size:0;border-radius:50%}
 .practicechips.pdots .pchip.cur{width:auto;height:auto;min-width:34px;padding:5px 10px;font-size:13px;border-radius:12px;animation:none;box-shadow:0 0 0 3px rgba(217,119,87,.28)}
