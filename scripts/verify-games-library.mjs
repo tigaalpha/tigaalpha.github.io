@@ -45,7 +45,7 @@ async function openShelf(width, height, lang) {
 try {
   const p = await openShelf(390, 844);
   for (const [id, entry, back] of [
-    ["alien", ".ah-root .ah-sky", ".ah-x"],
+    ["alien", ".ah-root .ah-sky", ".ah-back"],
     ["adventure", ".adv-menu", '.adv-menu [aria-label="back"]'],
   ]) {
     await p.locator('[data-game="' + id + '"]').click();

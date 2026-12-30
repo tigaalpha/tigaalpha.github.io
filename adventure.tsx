@@ -1,3 +1,7 @@
+import expedition from "./assets/expedition.png";
+import lunarScene from "./assets/scene-lunar.webp";
+import solarScene from "./assets/scene-solar.webp";
+import neonScene from "./assets/scene-neon.webp";
 import { QUESTION_SECONDS } from "./game-clock";
 import { ArcadePhrase } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
@@ -919,6 +923,37 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .adv-menu .adv-mind .adv-planet.cur .adv-orb.adv-pic{outline:0!important;animation:none!important;--g:rgba(255,140,90,.9)}
 .adv-menu .adv-mind .adv-planet.lock{opacity:.9!important;filter:none!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic{filter:grayscale(.35) brightness(.8)!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic::before{opacity:.35}
 .adv-menu .adv-mind .adv-planet .adv-orb{border-radius:50%}.adv-menu .adv-mind .adv-planet::before,.adv-menu .adv-mind .adv-planet::after,.adv-menu .adv-mind .adv-planet:not(.lock) .adv-orb.adv-pic{background-color:transparent!important}
+
+.adv .adv-menu.logbook{box-sizing:border-box;background:linear-gradient(150deg,#18183d,#070d21 50%,#201337);border:2px solid #ba95ff;border-radius:2vmin;box-shadow:inset 0 0 18px #a857f87a;padding:1vmin 1.4vmax!important;grid-template-columns:17% minmax(0,1fr) 25%!important;grid-template-rows:11% 10% minmax(0,1fr) 23%!important;grid-template-areas:"head head chips" "tabs tools tools" "tabs photo file" "tabs strip strip"!important;gap:1.2vmin!important;overflow:hidden}
+.adv .logbook h2{font:bold italic 4vmin system-ui;color:white;text-shadow:0 0 10px #699aff}
+.adv .logbook .adv-chips{width:100%;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;align-items:center}
+.adv .logbook .adv-chip{flex:none;font-size:2.3vmin}.logbook .adv-chip-cry{order:-1}
+.adv .logbook .adv-sectors{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;background:#ffffff08;border-radius:12px;overflow:auto}
+.adv .logbook .adv-sec{white-space:normal!important;flex:1 0 18%!important;text-align:left;padding:1vmin!important;font-size:2.7vmin!important;border-radius:9px;font-weight:700}
+.adv .logbook .adv-sec.on,.log-file button{background:linear-gradient(125deg,#004452,#00977e);border:2px solid #70ffea;box-shadow:inset 0 0 9px cyan,0 0 9px #00ffc899;color:white}
+.adv .logbook .adv-rankbar{display:flex;align-items:center;justify-content:flex-end;white-space:nowrap;overflow-x:auto;margin:0;scrollbar-width:none}
+.logbook .adv-rankbar b{font:bold italic 3vmin system-ui;margin-right:auto;letter-spacing:.06em}
+.adv .logbook .adv-rankbar button{font-size:2.4vmin;min-height:0;padding:1vmin}
+.adv .logbook .adv-foot{grid-area:head;align-self:center;justify-self:end;z-index:5;max-width:49%;overflow-x:auto;scrollbar-width:none}
+.adv .logbook .adv-foot summary{white-space:nowrap;min-height:0!important;padding:.8vmin 1vmin!important;font-size:2.3vmin!important}
+.adv .logbook .adv-foot .adv-grp:not([open]){padding:0;margin:0;flex-shrink:0}
+.adv .logbook .adv-foot .adv-grp[open] summary{padding-right:40px!important}
+.adv .logbook .adv-sec{border-radius:1.5vmin!important}
+.adv .logbook .adv-sec.on{background:linear-gradient(120deg,#015068,#008e82)!important;border:1px solid #79fff3!important}
+.adv .logbook .adv-chip{order:0}
+.adv .logbook .adv-chip-cry{order:-1}
+.adv .logbook [data-power-chip]{order:-2}
+.log-photo,.log-file,.log-strip button{border:1px solid #bfa6ff;border-radius:1.5vmin;box-shadow:inset 0 0 10px #916eff50,0 3px 8px #0007}
+.log-photo{grid-area:photo}
+.log-file{grid-area:file;background:#101733;display:flex;flex-direction:column;gap:1vmin;padding:2vmin;overflow:auto;font-size:2.7vmin}
+.log-file strong{color:#5effec;font:italic 900 6vmin/1 system-ui}.log-file h3{margin:0;font:bold italic 3.8vmin/1.15 system-ui}
+.log-file button{margin-top:auto;padding:1vmin;border-radius:1vmin;font:bold italic 3.5vmin system-ui}.log-file button:disabled{filter:grayscale(1)}
+.log-strip{grid-area:strip;position:relative;display:flex;gap:1.5%;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;padding:3px}
+.log-strip button{flex:0 0 18.8%;min-width:0;position:relative;display:flex;flex-direction:column;background:#211c48;color:white;padding:3px;overflow:hidden}
+.log-strip i{flex:1;width:100%;border-radius:1vmin}.log-strip span{font:bold italic 2.4vmin system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;width:100%}
+.log-strip b{position:absolute;right:4%;bottom:26%;background:#063449;padding:2px 5px;border-radius:10px;color:#78fff1}
+.log-strip .cur{border:2px solid #57ffe3;box-shadow:0 0 9px cyan}
+@media(max-aspect-ratio:16/10) and (orientation:landscape),(orientation:portrait){.logbook .adv-rankbar [data-energy]{display:none}.adv .logbook h2{font-size:3vmin}}
 `;
 
 type Gfx = "standard" | "high";
@@ -943,12 +978,13 @@ export const AdventurePage = memo(function AdventurePage({ learner="guest", onRe
   const [sector, setSector] = useState<"ground" | "space" | "act2" | "solar">(() => { try { const v = localStorage.getItem("tg_adv_sector"); return v === "space" ? "space" : v === "act2" ? "act2" : v === "solar" ? "solar" : v === "ground" ? "ground" : v === "all" ? ("all" as any) : (localStorage.getItem("tg_adv_unlockall") === "1" ? "ground" : "solar"); } catch (e) { return "solar"; } });
 const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", moonbase: "solar", colmoon: "solar", spaceranch: "solar", marscolony: "solar", colmars: "solar", ranchmars: "solar", venussky: "solar", asteroids: "solar", mercury: "solar", solarcharge: "solar", jupitergas: "solar", gasskim: "solar", gaspump: "solar", saturnrings: "solar", titanassault: "space", titancolony: "space", coltitan: "space", ranchtitan: "space", arkbuild: "space", arkfarm: "space", arkherd: "space", arkexodus: "space", colproxima: "ground", ranchproxima: "ground", luma: "ground", ferro: "ground", jovia: "ground", kryo: "ground", pyra: "ground", nexa: "ground", cobalt: "ground", helios: "ground", ashfall: "ground", warpjump: "ground", starharvest: "ground", voidgate: "ground", deathstar: "ground", blackhole: "ground", dysondock: "act2", dyson: "act2", kindred: "act2", darkforge: "act2", shadow: "act2"};
   const sectorOf = (P: any): "ground" | "space" | "act2" | "solar" => (SECT_OF[P.id] as any) || (isSpace(P) ? "space" : "ground");
+  const [preview, setPreview] = useState("");
   const pathRef = useRef<HTMLDivElement>(null);
   const menuTools = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1"; } catch (e) { return false; } })();   // stat/skill/workshop/loadout live in the in-run upgrade page now; the bots keep them here as a test door
   const shipUps = useRef<any>(null); if (!shipUps.current) shipUps.current = readUps();   // the ship keeps this one object, so a Workshop buy in flight reaches it
   useEffect(() => { if (!planet) enterFs(); }, [planet]);   // the map is full screen and landscape (owner, 2026-10-16)
   useEffect(() => () => { if (KEEP_FS) KEEP_FS = false; else exitFsAndUnlock(); }, []);
-  const pickSector = (v: "ground" | "space" | "act2" | "solar") => { setSector(v); try { localStorage.setItem("tg_adv_sector", v); } catch (e) {} };
+  const pickSector = (v: "ground" | "space" | "act2" | "solar") => { setPreview(""); setSector(v); try { localStorage.setItem("tg_adv_sector", v); } catch (e) {} };
   const gearOpen = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" || adminTier >= 3; } catch (e) { return false; } })();
   const firstVisit = (() => { try { return localStorage.getItem("tg_adv_seen") === null; } catch (e) { return false; } })();
   useEffect(() => { try { localStorage.setItem("tg_adv_seen", "1"); } catch (e) {} }, []);
@@ -995,17 +1031,25 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
   const prevOf = (P) => { const i = CAMP.indexOf(P); return i > 0 ? CAMP[i - 1] : null; };
   const open = (P) => { if (!P.ok) return false; if (unlockAll) return true; const i = CAMP.indexOf(P); if (i <= 0) return true; const dn = readDone(); return dn.includes(CAMP[i - 1].id) || (i > 1 && dn.includes(CAMP[i - 2].id)); };
   const curId = (CAMP.find((Q: any) => Q.ok && open(Q) && !done.includes(Q.id) && ((sector as string) === "all" || sectorOf(Q) === sector)) || ({} as any)).id;
-  useEffect(() => { const box = pathRef.current, el = box && (box.querySelector(".cur") as HTMLElement | null); if (box && el) box.scrollLeft = Math.max(0, el.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2); }, [curId, sector, planet]);
+  const focus = vis.find(P=>P.id===preview) || vis.find(P=>P.id===curId) || vis[0];
+  const artFor = (P, large=false) => {
+    const i=stepOf(P);
+    if (large && P.id==="colmoon") return {backgroundImage:"url("+expedition+")",backgroundSize:"189% 209%",backgroundPosition:"39.5% 39%"};
+    if(i>=0 && i<5) return {backgroundImage:"url("+expedition+")",backgroundSize:"772% 780%",backgroundPosition:[21.9,39.8,57.8,75.9,93.8][i]+"% 86%"};
+    const scene = /mars|mercury|solar|venus/.test(P.id)?solarScene:sectorOf(P)==="space"?lunarScene:neonScene;
+    return {backgroundImage:"url("+orbPic(P.id,P.c[0],P.c[2])+"),linear-gradient(110deg,"+P.c[0]+"99,transparent),url("+scene+")",backgroundSize:"auto 85%,cover,cover",backgroundPosition:"center",backgroundRepeat:"no-repeat"};
+  };
+  useEffect(() => { const box = pathRef.current, el = box && (box.querySelector(".cur") as HTMLElement | null); if (box && el) box.scrollLeft = Math.max(0, el.offsetLeft - box.clientWidth / 2 + el.offsetWidth / 2); }, [focus?.id, sector, planet]);
   const t = (th, en, zh) => T3(lang, th, en, zh);
   return (
     <div className="adv" role="region" aria-label="Adventure Mode">
       <style>{CSS}</style>
       {powerNeed===1 && planet ? <NoteBreak lang={lang} onResume={()=>setPowerNeed(0)} onExit={()=>{setPowerNeed(0);setPlanet(null);setShipDone(null);}}/> : powerNeed !== 0 && <PowerSheet lang={lang} need={powerNeed > 0 ? powerNeed : 0} onClose={() => setPowerNeed(0)} />}
       {!planet ? (
-        <div className="adv-menu">
+        <div className="adv-menu logbook">
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <button className="adv-btn" onClick={() => { playUi && playUi("click"); onBack(); }} aria-label="back">←</button>
-            <h2 style={{ flex: 1 }}>🪐 Adventure Mode</h2>
+            <h2 style={{ flex: 1 }}>◉ ADVENTURE MODE</h2>
             <button className="adv-btn" data-menu-snd aria-pressed={menuSnd} onClick={() => setMenuSnd(v => !v)} aria-label="music">{menuSnd ? "♪" : "🔇"}</button>
           </div>
           <div className="adv-chips" data-chips>
@@ -1020,7 +1064,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
                 {v === "solar" ? t("ภาค 1 · ออกจากโลก", "Part 1 · Leaving Earth", "第一部 · 离开地球") : v === "space" ? t("ภาค 2 · ไททัน/อาร์ค", "Part 2 · Titan & Ark", "第二部 · 土卫六与方舟") : v === "ground" ? t("ภาค 3 · โลกใหม่", "Part 3 · New worlds", "第三部 · 新世界") : t("ภาค 4 · ฮาร์เวสเตอร์", "Part 4 · Harvesters", "第四部 · 收割者")} <em>{L.filter(P => done.includes(P.id)).length}/{L.length}</em>
               </button>); })}
           </div>
-          <div className="adv-rankbar"><span data-energy style={{ marginRight: 8, fontSize: 12 }}>⚡ {t("พลังงาน", "Energy", "能量")} {readEnergy()}/100{readEnergy() >= 50 ? " · +25%" : ""}</span><button className="adv-btn" data-galaxy-btn aria-expanded={galaxyOpen} style={{ marginRight: 8 }} onClick={() => setGalaxyOpen(o => !o)}>🌌 {t("แผนที่กาแล็กซี", "Galaxy map", "星系图")}</button><button className="adv-btn" data-rank-btn aria-expanded={rankOpen} onClick={() => setRankOpen(o => !o)}>🏆 {t("เวลาที่ดีที่สุด", "Best times", "最佳用时")}</button></div>
+          <div className="adv-rankbar"><b>EXPEDITION LOG</b><span data-energy style={{ marginRight: 8, fontSize: 12 }}>⚡ {t("พลังงาน", "Energy", "能量")} {readEnergy()}/100{readEnergy() >= 50 ? " · +25%" : ""}</span><button className="adv-btn" data-galaxy-btn aria-expanded={galaxyOpen} style={{ marginRight: 8 }} onClick={() => setGalaxyOpen(o => !o)}>🌌 {t("แผนที่กาแล็กซี", "Galaxy map", "星系图")}</button><button className="adv-btn" data-rank-btn aria-expanded={rankOpen} onClick={() => setRankOpen(o => !o)}>🏆 {t("เวลาที่ดีที่สุด", "Best times", "最佳用时")}</button></div>
           {galaxyOpen && (<div className="adv-rank" data-galaxy>
             <button className="adv-x" data-close-pop aria-label="close" onClick={() => setGalaxyOpen(false)}>✕</button>
             <svg viewBox="0 0 500 110" width="100%" role="img" aria-label="Galaxy map">
@@ -1036,22 +1080,23 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
             </svg>
           </div>)}
           {rankOpen && <><RankPanel lang={lang} maps={PLANETS.filter(P => sectorOf(P) === sector)} /><button className="adv-x adv-x-fixed" data-close-pop aria-label="close" onClick={() => setRankOpen(false)}>✕</button></>}
-          {(() => { const nx = CAMP.find(P => open(P) && !done.includes(P.id)); return nx && canStart(nx) ? (
-            <button className="adv-cta" data-continue={nx.id} onClick={() => { startPlanet(nx); }}>
-              <span className="adv-orb adv-pic" style={{ background: (orbPic(nx.id, nx.c[0], nx.c[2]) ? `center / contain no-repeat url(${orbPic(nx.id, nx.c[0], nx.c[2])})` : `radial-gradient(circle at 32% 28%,#fff6,${nx.c[2]} 45%,${nx.c[0]})`), "--g": `rgba(${nx.glow},.7)` } as any} />
-              <span><small>{done.length ? t("เล่นต่อ", "Continue", "继续") : t("เริ่มเลย", "Start here", "从这里开始")}</small><b>{T3(lang, nx.th, nx.en, nx.zh)}</b></span><em>▶</em>
-            </button>) : null; })()}
-          <div className="adv-planets adv-path adv-mind" ref={pathRef}>
-            {(() => { const n = vis.length, pts = mindPts(n); return n > 1 ? (<svg className="adv-route" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{pts.slice(1).map((q, i) => { const a = pts[i], mx = (a.x + q.x) / 2, my = (a.y + q.y) / 2 + (i % 2 ? 6 : -6); return <path key={i} d={`M${a.x} ${a.y} Q${mx} ${my} ${q.x} ${q.y}`} className={"adv-rt" + (done.includes(vis[i].id) ? " clr" : "")} />; })}</svg>) : null; })()}
-            {vis.map((P, vi) => (
-              <button key={P.id} title={T3(lang, P.th, P.en, P.zh)} className={"adv-planet" + (open(P) ? "" : " lock") + (done.includes(P.id) ? " clr" : "") + (curId === P.id ? " cur" : "")} style={{ "--c0": P.c[0], "--c1": P.c[1], "--g": `rgba(${P.glow},.7)`, "--x": mindPts(vis.length)[vi].x + "%", "--y": mindPts(vis.length)[vi].y + "%", "--sz": mindSize(P.id) + "px" } as any} disabled={!canStart(P)}
-                onClick={() => { if (canStart(P)) { startPlanet(P); } }}>
-                <span className="adv-orb adv-pic" style={{ background: (orbPic(P.id, P.c[0], P.c[2]) ? `center / contain no-repeat url(${orbPic(P.id, P.c[0], P.c[2])})` : `radial-gradient(circle at 32% 28%,#fff6,${P.c[2]} 45%,${P.c[0]})`), "--g": `rgba(${P.glow},.55)` } as any}>{done.includes(P.id) && <u className="adv-tick" aria-label="cleared">✓</u>}</span>
-                <span><b><i className="adv-ch" data-ch={stepOf(P) + 1}>{t("ตอนที่ ", "Ep. ", "第") + (stepOf(P) + 1) + (lang === "zh" ? "集" : xl(lang, ""))}</i> {T3(lang, P.th, P.en, P.zh)}</b><small>{open(P) ? t((P.survival ? "เก็บพลังงาน · " : P.mission === "mine" ? "ขุดแร่ · " : P.mission === "capture" ? "ยึดดาวฤกษ์ · " : P.mission === "strike" ? "ทิ้งนิวเคลียร์ · " : "แผนที่ ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · ผ่านแล้ว ✓" : " · เล่นได้"), (P.survival ? "Harvest · " : "Map ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · cleared ✓" : " · playable"), (P.survival ? "采集 · " : "地图 ") + (stepOf(P) + 1) + (done.includes(P.id) ? " · 已通关 ✓" : " · 可玩")) : P.ok ? (() => { const pv = prevOf(P), n = stepOf(P); return t("ต้องผ่านตอนที่ " + n + " หรือ " + (n - 1) + " ก่อน", "Clear episode " + n + (n > 1 ? " or " + (n - 1) : "") + " first" + (pv ? " (" + pv.en.split(" · ")[0] + ")" : ""), "先通关第 " + n + (n > 1 ? " 或 " + (n - 1) : "") + " 集"); })() : t("เร็ว ๆ นี้", "Coming soon", "敬请期待")}</small></span>
-                <em>{open(P) ? "▶" : "🔒"}</em>
+          {focus && <>
+            <div className="log-photo" style={artFor(focus,true)}/>
+            <section className="log-file">
+              <strong>{String(stepOf(focus)+1).padStart(2,"0")}</strong>
+              <h3>{T3(lang,focus.th,focus.en,focus.zh).split(" · ")[0]}</h3>
+              <div>{T3(lang,focus.th,focus.en,focus.zh).split(" · ").slice(1).join(" · ")}</div>
+              <button data-continue={focus.id} disabled={!canStart(focus)} onClick={()=>{setPreview("");startPlanet(focus)}}>
+                {!canStart(focus)? t("ยังล็อก","LOCKED","未解锁"):done.includes(focus.id)?t("เล่นซ้ำ","REPLAY","重玩"):t("เล่นต่อ","CONTINUE","继续")} ❯
               </button>
-            ))}
-          </div>
+            </section>
+            <div className="log-strip" ref={pathRef}>
+              {vis.map(P=><button key={P.id} data-ch={stepOf(P)+1} data-planet={P.id} className={focus===P?"cur":""} aria-pressed={focus===P} onClick={()=>setPreview(P.id)}>
+                <i style={artFor(P)}/><span>{stepOf(P)+1} · {T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</span>
+                {(!open(P)||done.includes(P.id))&&<b>{open(P)?"✓":"🔒"}</b>}
+              </button>)}
+            </div>
+          </>}
           <div className="adv-foot">
           {(menuTools || sector === "space" || (sector as string) === "all") && <details className="adv-grp" data-grp="gear" open={gearOpen}>
             <summary>{t("🧰 อัปเกรดและอุปกรณ์", "🧰 Upgrades & gear", "🧰 升级与装备")}</summary>
