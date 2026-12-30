@@ -40,6 +40,8 @@ export const STRING_SET: SampleInst = "strings_ens";
 type Inst = { notes: number[]; bufs: Map<number, AudioBuffer>; bend: number };
 const BASE = "band-samples/";
 let _manifest: Promise<Record<string, { notes: number[]; bend?: number }> | null> | null = null;
+declare const __GRAND_KEYS__: string[];
+const grandKeys = typeof __GRAND_KEYS__ === "undefined" ? null : __GRAND_KEYS__;
 const _insts = new Map<string, Inst>();
 const _loading = new Map<string, Promise<boolean>>();
 
@@ -102,16 +104,18 @@ export function loadBandSamples(ctx: BaseAudioContext, insts: string[], after: P
     const run = _loading.get(name);
     if (run) return run;
     const p = (async () => {
-      await idle();                                                               // (asked for during a run: nothing is requested until it is over)
-      if (after) { try { await after; } catch (_e) { /* the head start is over either way */ } }
-      const mf = await manifest();
+      // Bundled samples need no network or backing-track idle slot.
+      const local = name === "acoustic_grand_piano" && grandKeys;
+      if (!local) await idle();
+      if (!local && after) { try { await after; } catch (_e) { /* the head start is over either way */ } }
+      const mf = local ? { [name]: { notes: local.map((_, i) => 36 + i * 3), bend: 1.5 } } : await manifest();
       const spec = mf && mf[name];
       if (!spec || !spec.notes || !spec.notes.length) return false;
       const bufs = new Map<number, AudioBuffer>();
       /* every note of the instrument at once (2026-12-04): fetched one after another, an instrument of thirteen notes took thirteen round trips and
          the first bars of a song on a slow connection played the synthesiser. The browser's own per-host connection limit paces the requests. */
       const got = await Promise.all(spec.notes.map(async (n) => {
-        const data = await fetchBytes(BASE + name + "/" + n + ".mp3");
+        const data = local ? Uint8Array.from(atob(local[(n - 36) / 3]), c => c.charCodeAt(0)).buffer : await fetchBytes(BASE + name + "/" + n + ".mp3");
         if (!data) return false;
         // callback form too: old Safari has no promise-returning decodeAudioData
         const buf: AudioBuffer = await new Promise((ok, no) => { const r = (ctx as any).decodeAudioData(data, ok, no); if (r && r.then) r.then(ok, no); });

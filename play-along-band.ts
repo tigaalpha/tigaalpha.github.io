@@ -1558,7 +1558,7 @@ export function createBand(opts) {
   }
 
   /* 2026-12-10 · two voices of the mood devices. grand: one low piano note with the pedal down (the sampled grand the player's own piano
-     uses, let ring; a soft synthesised bell-like note until it is loaded). timp: one timpani stroke from one of two recorded takes (the
+     uses, let ring). timp: one timpani stroke from one of two recorded takes (the
      roll alternates them, so it is never the same recording twice in a row), or the synthesised drum the band always had. Both are
      pitched sounds and both blacklist their pitch for the mic like every other voice. */
   function grand(when, m, dur, v) {
@@ -1573,7 +1573,11 @@ export function createBand(opts) {
       suppress(mtof(m), when, Math.min(4.5, dur) + 0.7, 4);
       return;
     }
-    keys(when, [m], Math.min(3, dur), v, null, "c");
+    if (!sampleReady(inst)) {
+      loadBandSamples(ac, [inst]).then(ok => {
+        if (ok && when >= ac.currentTime) grand(when, m, dur, v);
+      }).catch(() => {});
+    }
   }
   function timp(when, m, v, take) {
     if (labRec) labRec("timp", [when, m, v, take]);

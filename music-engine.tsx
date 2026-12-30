@@ -4,7 +4,7 @@ import { track as trackEvent } from "./analytics";
 import { SONGS, SONG_TIMESIG } from "./songs-data";
 import { buildBusImpulse, busRnd, BUS_SEED, LIMIT_CURVE, BUS_WET } from "./bus-master";
 import { pianoNote, PIANO_SAMPLE } from "./piano-voice";
-import { loadBandSamples } from "./band-samples";
+import { loadBandSamples, sampleReady } from "./band-samples";
 
 /* ── music-engine.tsx ──
    Music theory tables (scales/chords/intervals/fingerings), the Web Audio
@@ -1149,16 +1149,22 @@ export function audioBus() {
   else setTimeout(addTail, 0);
   return { ac, bus: _busGain };
 }
-/* The grand's samples are asked for ONCE, at the first piano note of the page (a key, a demo, a hint): about half a megabyte from the app's
-   own host, never before a note is wanted and never again. Until they arrive, offline, or where they cannot be decoded, piano-voice.ts plays
-   its modelled voice, so no note waits for them. Play Along asks earlier, on its ready screen (preloadPianoSamples). */
-let _pianoAsked = false;
-function _wantPianoSamples(ac) {
-  if (_pianoAsked) return;
-  _pianoAsked = true;
-  try { if (typeof fetch === "function" && typeof location !== "undefined") loadBandSamples(ac, [PIANO_SAMPLE]).catch(() => {}); } catch (e) {}
+// Decode before the first gesture without opening an audio output.
+let pianoGeneration = 0;
+export function preloadPianoSamples() {
+  try { return loadBandSamples(getAC(), [PIANO_SAMPLE]); } catch { return Promise.resolve(false); }
 }
-export function preloadPianoSamples() { try { _wantPianoSamples(getAC()); } catch (e) {} }
+if (typeof window !== "undefined" && typeof OfflineAudioContext !== "undefined") {
+  try { loadBandSamples(new OfflineAudioContext(1, 1, 44100), [PIANO_SAMPLE]).catch(() => {}); } catch {}
+}
+function awaitGrand(ac, play) {
+  if (sampleReady(PIANO_SAMPLE)) return false;
+  const generation = pianoGeneration, at = Date.now();
+  loadBandSamples(ac, [PIANO_SAMPLE]).then(ok => {
+    if (ok && !_sfxMuted && generation === pianoGeneration && Date.now() - at < 1000) play();
+  }).catch(() => {});
+  return true;
+}
 // Every oscillator/gain pair playPianoNote has started that hasn't finished
 // ringing out yet — tracked so stopAllPianoNotes() can actually silence them
 // (self-pruned via each oscillator's own onended, so this never grows unbounded).
@@ -1181,10 +1187,8 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
     // audible, same mechanism the falling-notes game already uses for its own sfx.
     _accMarkSuppress(f, 50, Date.now() + dur * 1000 + 300);
     const { ac, bus } = audioBus();
-    _wantPianoSamples(ac);
-    /* the tone itself is piano-voice.ts (2026-12-04): a sampled grand once it is loaded, a modelled struck string until then. The
-       fundamental still peaks at 0.33 x velocity: that level is what the Play Along band is mixed against. */
-    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur, velocity, noise: _accNoise(ac) })) {
+    if (awaitGrand(ac, () => playPianoNote(note, dur, velocity))) return;
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur, velocity })) {
       _activeNotes.push(entry);
       entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
     }
@@ -1220,9 +1224,9 @@ export function playPianoNote(note, dur = 0.7, velocity = 1) {
 function _buildPianoVoices(handle, f, velocity) {
   try {
     const { ac, bus } = audioBus();
-    _wantPianoSamples(ac);
+    if (_sfxMuted || handle.generation !== pianoGeneration || awaitGrand(ac, () => _buildPianoVoices(handle, f, velocity))) return;
     /* a held key (no `dur`): piano-voice.ts lets it ring its own aftersound out, as a real key does, and releasePianoNote() is the damper */
-    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur: null, velocity: Math.max(0.15, Math.min(1, velocity)), noise: _accNoise(ac) })) {
+    for (const entry of pianoNote(ac, bus, f, ac.currentTime, { dur: null, velocity: Math.max(0.15, Math.min(1, velocity)) })) {
       _activeNotes.push(entry);
       entry.osc.onended = () => { const i = _activeNotes.indexOf(entry); if (i >= 0) _activeNotes.splice(i, 1); };
       handle.voices.push(entry);
@@ -1247,7 +1251,7 @@ export function startPianoNote(note, velocity = 1) {
     // window; releasePianoNote() re-suppresses for the release tail below.
     _accMarkSuppress(f, 50, Date.now() + 6000);
     const { ac } = audioBus();
-    const handle = { note, voices: [], released: false };
+    const handle = { note, voices: [], released: false, generation: pianoGeneration };
     if (ac.state === "suspended") {
       // wait for the clock, then play — see the note above
       Promise.resolve(ac.resume && ac.resume())
@@ -1268,10 +1272,13 @@ export function releasePianoNote(handle, releaseTime = 0.22) {
     const t0 = ac.currentTime;
     const f = NF[handle.note];
     if (f) _accMarkSuppress(f, 50, Date.now() + releaseTime * 1000 + 200);
-    for (const { osc, g } of handle.voices) {
-      const cur = g.gain.value;
-      g.gain.cancelScheduledValues(t0);
-      g.gain.setValueAtTime(Math.max(cur, 0.0001), t0);
+    for (const { osc, g, attackEnd, peak } of handle.voices) {
+      // Even a tap released during decoding should finish its hammer attack.
+      const end = Math.max(t0, attackEnd || 0);
+      const cur = end > t0 ? peak : g.gain.value;
+      g.gain.cancelScheduledValues(end);
+      if (end > t0) g.gain.exponentialRampToValueAtTime(cur, end);
+      else g.gain.setValueAtTime(Math.max(cur, 0.0001), end);
       g.gain.exponentialRampToValueAtTime(0.0001, t0 + releaseTime);
       try { osc.stop(t0 + releaseTime + 0.05); } catch (e2) { /* this voice has already ended; the others still need their release */ }
     }
@@ -1506,6 +1513,7 @@ export function _accIsSuppressed(freq) {
 }
 
 export function stopAllPianoNotes() {
+  pianoGeneration++;
   const ac = _busCtx || getAC();
   const now = ac.currentTime;
   for (const { osc, g } of _activeNotes) {
@@ -3237,7 +3245,7 @@ function usePianoKeys(onNote) {
     const entry = activeRef.current.get(e.pointerId);
     if (!entry || note === entry.note) return;
     letGo(entry);
-    const handle = startPianoNote(note, 1);
+    const handle = startPianoNote(note, velocityFromPointer(e));
     activeRef.current.set(e.pointerId, { note, handle, until: 0, timer: null });
     haptic();
     setHeld(prev => {

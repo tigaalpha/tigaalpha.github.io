@@ -30,7 +30,10 @@ export default defineConfig({
   plugins: [react()],
   /* the app's version, for anything on the device that should start over
      with a new release (the 3D room's learned quality tier, for one) */
-  define: { __APP_BUILD__: JSON.stringify(pkg.version), __ART__: JSON.stringify(ART) },
+  define: {
+    __GRAND_KEYS__: JSON.stringify(Array.from({ length: 25 }, (_, i) =>
+      readFileSync(resolve(__dirname, "public/band-samples/acoustic_grand_piano", (36 + i * 3) + ".mp3")).toString("base64"))),
+    __APP_BUILD__: JSON.stringify(pkg.version), __ART__: JSON.stringify(ART) },
   /* The 3D room renders inside a Web Worker. One classic-script bundle: no
      chunks to chase inside the worker, and it loads in every browser that
      can transfer a canvas at all. */
