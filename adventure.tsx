@@ -954,6 +954,37 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .log-strip b{position:absolute;right:4%;bottom:26%;background:#063449;padding:2px 5px;border-radius:10px;color:#78fff1}
 .log-strip .cur{border:2px solid #57ffe3;box-shadow:0 0 9px cyan}
 @media(max-aspect-ratio:16/10) and (orientation:landscape),(orientation:portrait){.logbook .adv-rankbar [data-energy]{display:none}.adv .logbook h2{font-size:3vmin}}
+/* Expedition log sheets share the journal frame and action colours. */
+.adv .logbook .adv-foot .adv-grp[open],.adv .logbook .adv-rank{
+ --clay:#9764f7;--muted:#bfcae8;--text:#f1f5ff;--card:#131935;--card2:#242446;
+ border:1px solid #bd9aff;border-radius:16px;color:#f3f6ff;
+ background:radial-gradient(ellipse at top left,#342262,transparent 65%),linear-gradient(135deg,#111631,#080e24);
+ box-shadow:0 0 0 100vmax #02041999,0 0 23px #9e61ff88,inset 0 0 12px #9d87ff30;
+ scrollbar-color:#8c7ced #0a1428;overscroll-behavior:contain;max-height:78vmin;
+}
+.adv .logbook .adv-foot .adv-grp[open]{inset:auto 6% 50%;transform:translateY(50%);max-width:900px;margin:auto;padding:0 14px 12px;touch-action:pan-y}
+.adv .logbook .adv-foot .adv-grp[open]>summary{
+ position:sticky;top:0;z-index:4;display:flex;align-items:center;padding:9px 46px 9px 14px!important;
+ margin:0 -14px 10px;border:0;border-bottom:1px solid #9579ed;border-radius:0!important;
+ font:italic 850 clamp(14px,3.8vmin,21px) system-ui!important;letter-spacing:.05em;text-transform:uppercase;
+ background:linear-gradient(110deg,#452686,#171832 65%,#073843);color:white;text-shadow:0 0 10px #928aff;min-height:42px!important
+}
+.adv .logbook .adv-foot .adv-grp[open]>summary:after,.adv .logbook .adv-x{
+ background:#0c2036;color:#77ffef;border:1px solid #51e8e2;box-shadow:0 0 9px #39eadf44;border-radius:10px;font-style:normal
+}
+.adv .logbook .adv-foot .adv-grp[open]>summary:after{right:8px;width:30px;height:30px}
+.adv .logbook .adv-grp .adv-shop>b{color:#9bfff2;font-size:clamp(12px,3vmin,16px);line-height:1.4}
+.adv .logbook .adv-shop[data-ark]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.logbook [data-ark]>:is(b,small){grid-column:1/-1}
+.adv .logbook .adv-grp :is(.adv-up,.adv-q,.adv-gfx button,.adv-load button){
+ background:linear-gradient(125deg,#25254d,#101932);border:1px solid #7976c1;border-radius:11px!important;color:#f6f5ff;opacity:1;min-height:42px
+}
+.adv .logbook .adv-grp :is(.adv-up,.adv-q){padding:8px 10px;text-align:start;line-height:1.35;font-size:clamp(12px,2.8vmin,15px)}
+.adv .logbook .adv-grp :is(.adv-up,.adv-q) em{border:1px solid #57ffdd80;background:#063740;color:#79ffeb;padding:4px 9px;border-radius:8px;white-space:nowrap}
+.adv .logbook .adv-grp :is(.adv-up,.adv-q):disabled{color:#b4bad6;border-color:#494c72}
+.adv .logbook .adv-grp :is(.adv-up,.adv-q):disabled em{color:#d4c8ed;background:#302849;border-color:#756194}
+.adv .logbook .adv-grp :is(.adv-gfx button.on,.adv-load button.on,.adv-up:enabled:hover,.adv-up:enabled:active){background:linear-gradient(110deg,#115060,#006c69);border-color:#6effe4;box-shadow:inset 0 0 10px #70ffea44}
+.adv .logbook .adv-grp small{color:#c4d5ef}
 `;
 
 type Gfx = "standard" | "high";
