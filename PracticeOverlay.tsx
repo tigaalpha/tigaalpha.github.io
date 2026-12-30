@@ -638,11 +638,7 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
             </div>
           )}
           <div className="practicebody">
-            {/* Every route that is actually live, not just the first one that
-                answered. MIDI, the microphone and the on-screen keys all feed
-                the same handler at the same time, so the badge lists them —
-                a learner who can see "keyboard + mic + screen" knows the tap
-                they just made was heard, rather than guessing. */}
+            {/* Keep live input details available without crowding the listening banner. */}
             <div className={`practicesrc${practiceSrc && practiceSrc.type === "error" ? " err" : ""}`}>
               {!practiceSrc ? "…" : practiceSrc.type === "error" ? lc.practiceMicErr : (() => {
                 const all = practiceSrc.all || [practiceSrc.type];
@@ -650,7 +646,11 @@ export function PracticeOverlay({ nextStep = null, guestSave = null, practiceHel
                 if (all.includes("midi")) parts.push(lc.practiceMidi);
                 if (all.includes("mic")) parts.push(practiceTune != null ? `${lc.practiceMic} · 🎚 ${practiceTune > 0 ? "+" : ""}${practiceTune}¢` : lc.practiceMic);
                 parts.push("👆");
-                return parts.join(" + ");
+                if (!all.includes("mic")) return parts.join(" + ");
+                return <span title={parts.join(" + ")} style={{fontFamily:"var(--f-app)",fontWeight:600,letterSpacing:0}}>
+                  Real-time Listening analysis by TIGA AI
+                  {practiceTune != null && <small> · {practiceTune > 0 ? "+" : ""}{practiceTune}¢</small>}
+                </span>;
               })()}
             </div>
 
