@@ -526,7 +526,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         // One sound per press (R1): an on-screen key already sounded itself as it went down, so it is not played again; MIDI keeps its echo
         // (a controller may have no sound of its own) and a note the mic heard was sounded by the learner. The mic is still shut for a moment
         // after a tap or an echo: the speaker is the app's own sound, never the learner's next note.
-        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[matchedIdx], 0.5); micMuteUntilRef.current = Date.now() + 450; }
+        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[matchedIdx], 0.5, d.vel == null ? 1 : 0.12 + 0.88 * Math.min(1, d.vel / 127) ** 0.8); micMuteUntilRef.current = Date.now() + 450; }
         setPracticeHeard({ note: heardNote, ok: true });
         countHitPause();
         // "how many done" across the WHOLE drill: for a plain chord lo is 0, so
@@ -613,7 +613,7 @@ export function usePracticeMode({ hand, chordStyle, setChordStyle, lastSeq, clea
         practiceStreakRef.current += 1;
         if (practiceStreakRef.current > practiceBestStreakRef.current) practiceBestStreakRef.current = practiceStreakRef.current;
         setPracticeStreak(practiceStreakRef.current);
-        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[idx], 0.5); micMuteUntilRef.current = Date.now() + 450; }   // same: one sound per press (an on-screen key sounded itself), and no echo or mute for a mic-heard note
+        if (d.source !== "mic") { if (d.source !== "screen") playPianoNote(targets[idx], 0.5, d.vel == null ? 1 : 0.12 + 0.88 * Math.min(1, d.vel / 127) ** 0.8); micMuteUntilRef.current = Date.now() + 450; }   // same: one sound per press (an on-screen key sounded itself), and no echo or mute for a mic-heard note
         setPracticeHeard({ note: heardNote, ok: true });
         countHitPause();
         const next = idx + 1;

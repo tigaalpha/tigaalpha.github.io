@@ -2393,7 +2393,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
       // practice: the hit lands, no score, no Fever — just the note and its sparkle
       songLaneFlashRef.current[best.lane] = { ok: true, until: now + 220 };
       flashJudge(grade, null, best.lane);
-      if (src === "midi") { playPianoNote(best.note, ringSecOf(best)); songEchoRef.current[pcOf(best.note)] = performance.now(); }
+      if (src === "midi") { playPianoNote(best.note, ringSecOf(best), d.vel == null ? 1 : 0.12 + 0.88 * Math.min(1, d.vel / 127) ** 0.8); songEchoRef.current[pcOf(best.note)] = performance.now(); }
       return ringOut(best, src, d, now);
     }
     let stung = false;       // one milestone sound per hit: ignition > combo mark > every-ten
@@ -2430,7 +2430,7 @@ export function usePlayAlong({ lang, isGuest, requireLogin, guestStart = null, e
     // Voice the hit only for a silent MIDI controller. A tap already sounded via
     // the keyboard, and mic input means the real piano already sounded — replaying
     // it would just echo back into the mic and cause phantom extra hits.
-    if (src === "midi") { playPianoNote(best.note, ringSecOf(best)); songEchoRef.current[pcOf(best.note)] = performance.now(); }
+    if (src === "midi") { playPianoNote(best.note, ringSecOf(best), d.vel == null ? 1 : 0.12 + 0.88 * Math.min(1, d.vel / 127) ** 0.8); songEchoRef.current[pcOf(best.note)] = performance.now(); }
     return ringOut(best, src, d, now);
   }
   /* A key that is not the note (or one key too many in a burst): the combo

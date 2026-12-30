@@ -99,7 +99,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                 return (
                   <div className="nowcard" data-scale-card={sc ? scLevel : undefined}>
                     <div className="nowcard-act">
-                      <button className={`practicebtn nowcard-go${!seqPlaying ? " ready" : ""}`} data-scale-main={sc ? scMain : undefined} onClick={sc ? () => onScalePractice(scMain) : startPractice} title={lc.practiceBtn}>▶ {sc && scMain === "off" ? lightsOffWord(lang) : TT.start}</button>
+                      <button className={`practicebtn nowcard-go${!seqPlaying ? " ready" : ""}`} data-scale-main={sc ? scMain : undefined} onClick={sc ? () => onScalePractice(scMain) : startPractice} title={lc.practiceBtn}>▶ {TT.start}</button>
                       <button className="handbtn on handtoggle handmini" onClick={() => setHand(hand === "left" ? "right" : "left")}
                   title={hand === "left" ? lc.leftHand : lc.rightHand} aria-label={hand === "left" ? lc.leftHand : lc.rightHand}>
                   <svg className="handsvg" width="16" height="16" viewBox="0 0 32 32" fill="none" aria-hidden="true" style={{ flexShrink: 0, transform: hand === "right" ? "scaleX(-1)" : undefined }}>
@@ -108,7 +108,7 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                   </svg><span className="handlbl">{hand === "left" ? lc.leftHand : lc.rightHand}</span>
                   <span className="handswap" aria-hidden="true">⇄</span>
                 </button>
-                      <button className="nowcard-sub" onClick={togglePlayPause} title={TT.listen}>{seqPlaying ? "⏸ " + lc.demoPause : "👂 " + TT.listen}</button>
+                      <button className="nowcard-sub" onClick={togglePlayPause} title={pickT(lang, "ฟัง", "Listen", "听")}>{seqPlaying ? "⏸ " + lc.demoPause : "👂 " + pickT(lang, "ฟัง", "Listen", "听")}</button>
                     </div>
                     <span className="nowcard-tag">{TT.now}</span>
                     <b className="nowcard-t">{fingerChart && fingerChart.label ? fingerChart.label : lc.practiceBtn}</b>

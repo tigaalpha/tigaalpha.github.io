@@ -1,13 +1,8 @@
 /* ── piano-voice.ts ── the player's own piano tone (owner, 2026-12-04: "the piano and the backing track must sound professional").
 
-   Before this file a key was five sine partials at fixed harmonic ratios with one envelope shape: thin, and closer to a drawbar organ than
-   to a piano. Two voices live here, and music-engine.tsx (playPianoNote / startPianoNote) plays whichever is available:
-
-   1. SAMPLED: a real acoustic grand (FluidR3_GM, CC BY 3.0, public/band-samples/acoustic_grand_piano, every third note from C2 to C8, bent by
-      at most 1.5 semitones). It is used the moment it is loaded (music-engine asks for it at the first note of a page and Play Along asks for
-      it on the ready screen) and never fetched by this file.
-   2. MODELLED: what sounds until the samples arrive, offline, and in any browser that cannot decode them. Not five harmonics any more, but
-      what makes a struck string a piano:
+   The app always uses the bundled FluidR3_GM acoustic grand (CC BY 3.0).
+   Each key from C2 through C8 is at most one semitone from its recording.
+   The modelled voice is available to audio comparison tools only:
         - inharmonic partials: partial n sits at n·f·sqrt(1 + B·n²), sharper the higher it is (a stiff string), B growing with the register
         - two unison strings a hair apart on the fundamental (a slow beat instead of a frozen tone) and the second partial off-centre
         - a two-stage decay: the "prompt" sound falls quickly, the "aftersound" rings on slowly, and upper partials die faster than low ones
@@ -41,7 +36,7 @@ const PARTIAL_AMP = [1, 0.5, 0.27, 0.17, 0.1, 0.07, 0.045, 0.03];
 const midiOf = (f: number) => 69 + 12 * Math.log2(f / 440);
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
-export type PianoVoice = { osc: any; g: GainNode };
+export type PianoVoice = { attackEnd?: number; peak?: number; osc: any; g: GainNode };
 export type PianoOpts = { dur?: number | null; velocity?: number; noise?: AudioBuffer | null; sampled?: boolean };
 
 /* what the model plays for a pitch: the numbers, apart from the nodes, so a test can read them */
@@ -136,7 +131,10 @@ function sampled(ac: BaseAudioContext, dest: AudioNode, f: number, t0: number, o
   const playable = (hit.buf.duration - skip) / hit.rate;
   g.gain.setValueAtTime(0.0001, t0);
   g.gain.exponentialRampToValueAtTime(top, t0 + 0.003);
-  if (!held) {
+  if (held) {
+    g.gain.setValueAtTime(top, t0 + playable - 0.35);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + playable - 0.01);
+  } else {
     const tEnd = t0 + Math.min(Math.max(0.03, o.dur as number), Math.max(0.05, playable - 0.16));
     g.gain.setValueAtTime(top, tEnd);
     g.gain.exponentialRampToValueAtTime(0.0001, tEnd + 0.14);
@@ -144,14 +142,13 @@ function sampled(ac: BaseAudioContext, dest: AudioNode, f: number, t0: number, o
   }
   src.connect(lp); lp.connect(g); g.connect(dest);
   src.start(t0, skip);
-  return [{ osc: src, g }];
+  return [{ osc: src, g, attackEnd: t0 + 0.003, peak: top }];
 }
 
 /** One piano note at frequency `f`, starting at `t0`, into `dest`. `dur` in seconds, or null / undefined for a key that is held (the caller
-    releases it). Returns the voices it started; the sampled voice when it is loaded and `sampled` is not false, the modelled one otherwise. */
+    releases it). Returns the voices it started; the model is explicit opt-in. */
 export function pianoNote(ac: BaseAudioContext, dest: AudioNode, f: number, t0: number, o: PianoOpts = {}): PianoVoice[] {
-  if (o.sampled !== false) {
-    try { const s = sampled(ac, dest, f, t0, o); if (s) return s; } catch (_e) { /* fall back to the model */ }
-  }
-  return modelled(ac, dest, f, t0, o);
+  // The model is opt-in for offline comparisons only.
+  if (o.sampled === false) return modelled(ac, dest, f, t0, o);
+  return sampled(ac, dest, f, t0, o) || [];
 }
