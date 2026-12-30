@@ -1,3 +1,6 @@
+import hullUrl from "./assets/ascent-ship.webp";
+import rockUrl from "./assets/ascent-rocks.webp";
+import earthUrl from "./assets/ascent-earth.webp";
 import { QUESTION_SECONDS } from "./game-clock";
 import { energyHold } from "./arena-training";
 /* Adventure: the starship dogfight (owner request, 2026-10-11: "drive a spaceship and shoot the aliens").
@@ -252,6 +255,11 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
   const retry = useRef<() => void>(() => {});
   useEffect(() => {
     const c = cv.current; if (!c) return undefined; const x = c.getContext("2d"); if (!x) return undefined; let raf = 0, last = performance.now(), dead = false;
+    const loadArt = (url: string) => { const img = new Image(); img.src = url; return img; };
+    const hull = MODE === "launch" ? loadArt(hullUrl) : null;
+    const earth = MODE === "launch" ? loadArt(earthUrl) : null;
+    const rocks = loadArt(rockUrl);
+    let pitch = 0;
     const sfx = createAdvSfx(); const mus = createAdvMusic("nexa"); musRef.current = mus; if (mus && mus.setOn) mus.setOn(musicOn); if (mus) { mus.start(); mus.setIntensity && mus.setIntensity(2); }
     const fit = () => { const dpr = highRef.current ? Math.min(2, window.devicePixelRatio || 1) : 1, r = c.getBoundingClientRect(); c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }; fitRef.current = fit; fit(); window.addEventListener("resize", fit);
     const ARKLV = SKY === "ark" ? readArk() : { g: 0, f: 0, l: 0, h: 0, s: 0 }, ARKST = arkStats(ARKLV);   // the Ark you outfitted in the Ark Bay
@@ -283,7 +291,9 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
       if (S.lsT > 0) { S.lsT -= dt; if (S.lsT <= 0) S.lsCd = LS_CD; } else if (S.lsCd > 0) S.lsCd -= dt;
       S.ls += ((S.lsT > 0 ? 1 : 0) - S.ls) * Math.min(1, dt * 5); S.vt += dt * (1 + S.ls * 12);
       if (!S.over && !S.win) {
+        const prevY = s.y;
         const sp = 330 * (S.lzF && S.lzF.t < 1.1 ? 0.45 : 1) * (S.form && S.form.k === "h2" ? 1.3 + 0.08 * S.form.rk : 1) * (1 + 0.06 * (ups.shp || 0)) * (1 + 0.6 * (S.ls || 0)) * (MODE === "solar" && (S.energy === undefined ? 55 : S.energy) <= 0 ? 0.5 : 1); s.x = Math.max(40, Math.min(MODE === "harvest" || MODE === "blackhole" || MODE === "warp" ? W - 90 : W * 0.62, s.x + Math.max(-1, Math.min(1, (k.r ? 1 : 0) - (k.l ? 1 : 0) + (k.ax || 0))) * sp * dt)); s.y = Math.max(90, Math.min(H - 40, s.y + Math.max(-1, Math.min(1, (k.d ? 1 : 0) - (k.u ? 1 : 0) + (k.ay || 0))) * sp * dt));
+        pitch += ((s.y - prevY) / Math.max(.001, sp * dt) * .24 - pitch) * (1 - Math.exp(-9 * dt));
         s.fireCd -= dt; s.mCd -= dt; s.inv -= dt;
         // ship career: spend a stored charge to transform the ship (solar wings / reactor surge / hydrogen boost)
         if (k.pwReq) { k.pwReq = false; if (!S.form) { const order = ["cell", "nuke", "h2"].sort((a, b) => (CAR[b] || 0) - (CAR[a] || 0)); const pick = order.find((q) => S.chg[q] > 0); if (pick) { S.chg[pick]--; const rk = rankOf(CAR[pick]); S.form = { k: pick, rk, t: 0, dur: 6 + 2 * rk }; CAR[pick] += 1; saveCar(); sfx.play(pick === "cell" ? "pwcell" : pick === "nuke" ? "pwnuke" : "pwh2"); S.shake = Math.max(S.shake, pick === "nuke" ? 10 : 6); burst(s.x, s.y, 26, POW_COL[pick], 320);
@@ -416,7 +426,23 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
       const hxs = HI() && hiX && HS ? HS : null;
       const k2 = c.width / W; x.setTransform(k2, 0, 0, k2, 0, 0); const sh = S.shake; x.translate((Math.random() - 0.5) * sh, (Math.random() - 0.5) * sh);
       const g = x.createLinearGradient(0, 0, 0, H); g.addColorStop(0, "#02030c"); g.addColorStop(1, "#0b0a24"); x.fillStyle = g; x.fillRect(-10, -10, W + 20, H + 20);
-      if (MODE === "launch") { const al = Math.max(0, 1 - S.t / LAUNCH_T), sk = x.createLinearGradient(0, 0, 0, H); sk.addColorStop(0, "rgba(40,90,170," + al * 0.9 + ")"); sk.addColorStop(1, "rgba(255,170,110," + al + ")"); x.fillStyle = sk; x.fillRect(-10, -10, W + 20, H + 20); }
+      if (MODE === "launch") {
+        const progress = Math.min(1, S.t / LAUNCH_T);
+        const horizon = H * (.51 + .44 * progress);
+        const sky = x.createLinearGradient(0, 0, 0, horizon + 90);
+        sky.addColorStop(0, "#020514");
+        sky.addColorStop(.52, "#071939");
+        sky.addColorStop(.84, "#154275");
+        sky.addColorStop(1, "#76caff");
+        x.fillStyle = sky;
+        x.fillRect(-10,-10,W+20,H+20);
+        const sun = x.createRadialGradient(W*.72,horizon+64,0,W*.72,horizon+64,220);
+        sun.addColorStop(0,"#fffce8");
+        sun.addColorStop(.12,"#ffba76dc");
+        sun.addColorStop(1,"#f76b4200");
+        x.fillStyle = sun;
+        x.fillRect(0,0,W,H);
+      }
       // a distant planet and nebula
       const ng = x.createRadialGradient(W * 0.75, H * 0.3, 10, W * 0.75, H * 0.3, 260); ng.addColorStop(0, "rgba(150,90,255,.28)"); ng.addColorStop(1, "rgba(150,90,255,0)"); x.fillStyle = ng; x.fillRect(0, 0, W, H);
       // more nebula, far planets, a drifting far asteroid layer and the odd meteor streak (all harmless scenery)
@@ -430,6 +456,10 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
       streakT -= 1 / 60; if (streakT <= 0 && MODE !== "launch" && MODE !== "warp") { streakT = 2 + Math.random() * 4; streaks.push({ x: W * (0.4 + Math.random() * 0.6), y: Math.random() * H * 0.5, life: 0.7 }); }
       for (const m of streaks) { m.life -= 1 / 60; m.x -= 14; m.y += 6; const al = Math.max(0, m.life / 0.7); const sg2 = x.createLinearGradient(m.x, m.y, m.x + 120, m.y - 52); sg2.addColorStop(0, "rgba(255,255,255," + al + ")"); sg2.addColorStop(1, "rgba(255,255,255,0)"); x.strokeStyle = sg2; x.lineWidth = 2; x.beginPath(); x.moveTo(m.x, m.y); x.lineTo(m.x + 120, m.y - 52); x.stroke(); } for (let i = streaks.length - 1; i >= 0; i--) if (streaks[i].life <= 0) streaks.splice(i, 1);
       for (const st of S.stars) { x.fillStyle = "rgba(210,225,255," + (0.3 + st.z * 0.7) + ")"; x.fillRect(st.x, st.y, MODE === "warp" ? 14 + st.z * 46 : 1 + st.z * 1.6, 1 + st.z * 1.2); }
+      if (earth?.naturalWidth) {
+        const progress = Math.min(1, S.t / LAUNCH_T);
+        x.drawImage(earth, -12 - progress*78, H*(.51+.44*progress), 1080,351);
+      }
       if (MODE === "warp") {   // the tunnel: streaks fan out from a vanishing point, gates and the final portal ride in it
         const vx = W * 0.72, vy = H / 2; x.globalCompositeOperation = "lighter"; for (let i = 0; i < 70; i++) { const ang = i * 2.399, rr = ((S.t * (0.7 + (S.boost || 0)) + i * 0.137) % 1), r0 = rr * rr * W * 0.9, r1 = r0 + 20 + rr * 90; x.strokeStyle = "rgba(" + (i % 3 ? "150,200,255" : "255,160,255") + "," + (0.1 + rr * 0.5) + ")"; x.lineWidth = 0.6 + rr * 2; x.beginPath(); x.moveTo(vx + Math.cos(ang) * r0, vy + Math.sin(ang) * r0 * 0.7); x.lineTo(vx + Math.cos(ang) * r1, vy + Math.sin(ang) * r1 * 0.7); x.stroke(); }
         const tg = x.createRadialGradient(vx, vy, 4, vx, vy, 260); tg.addColorStop(0, "rgba(220,235,255,.55)"); tg.addColorStop(1, "rgba(80,100,255,0)"); x.fillStyle = tg; x.fillRect(0, 0, W, H);
@@ -473,10 +503,23 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
         const by = S.band || H / 2; x.globalCompositeOperation = "lighter"; const bg = x.createLinearGradient(0, by - 80, 0, by + 80); bg.addColorStop(0, "rgba(255,200,100,0)"); bg.addColorStop(0.5, "rgba(255,210,120,.35)"); bg.addColorStop(1, "rgba(255,200,100,0)"); x.fillStyle = bg; x.fillRect(0, by - 80, W, 160); x.strokeStyle = "rgba(255,230,150,.6)"; x.setLineDash([14, 10]); x.lineWidth = 2; x.beginPath(); x.moveTo(0, by - 70); x.lineTo(W, by - 70); x.moveTo(0, by + 70); x.lineTo(W, by + 70); x.stroke(); x.setLineDash([]); x.globalCompositeOperation = "source-over";
         for (const b of S.bolts) { if (b.t > 0) { x.fillStyle = "rgba(255,70,90," + (0.15 + 0.2 * Math.sin(S.t * 24)) + ")"; x.fillRect(b.x - 36, 0, 72, H); } else { x.globalCompositeOperation = "lighter"; x.strokeStyle = "rgba(190,220,255,.95)"; x.lineWidth = 5; x.beginPath(); x.moveTo(b.x, 0); for (let yy = 30; yy < H; yy += 40) x.lineTo(b.x + (Math.random() - 0.5) * 36, yy); x.stroke(); x.globalCompositeOperation = "source-over"; } } }
       if (S.relay) { const R = S.relay; x.save(); x.translate(R.x, R.y); x.globalCompositeOperation = "lighter"; const rg = x.createRadialGradient(0, 0, 4, 0, 0, 40); rg.addColorStop(0, "rgba(160,230,255,.9)"); rg.addColorStop(1, "rgba(120,160,255,0)"); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 40 + Math.sin(R.ph * 6) * 4, 0, 7); x.fill(); x.globalCompositeOperation = "source-over"; x.strokeStyle = "#cfe8ff"; x.lineWidth = 2.5; x.beginPath(); x.arc(0, 0, 22, 0, 7); x.stroke(); x.fillStyle = "#fff"; x.font = "900 24px system-ui"; x.textAlign = "center"; x.fillText("♪", 0, 8); x.restore(); }
+      if (rocks.naturalWidth) {
+        for (const k of S.rk) {
+          const slot = Math.floor(k.seed) % 4, r = k.r * 1.48;
+          x.save();
+          x.translate(k.x,k.y);
+          x.rotate(k.rot);
+          const drawRock = () => x.drawImage(rocks, slot%2*256, Math.floor(slot/2)*256,256,256,-r,-r,r*2,r*2);
+          drawRock();
+          if (k.hit > 0) { x.globalCompositeOperation = "lighter"; drawRock(); drawRock(); }
+          x.restore();
+        }
+      } else {
       for (const k of S.rk) { x.save(); x.translate(k.x, k.y); x.rotate(k.rot); const n = 9; x.fillStyle = k.hit > 0 ? "#fff" : mg(x, -k.r, k.r, SKY === "saturn" ? "#b8cfe4" : "#8a7a6a"); x.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * 6.283, rr = k.r * (0.78 + 0.28 * Math.sin(k.seed + i * 2.3)); x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.strokeStyle = "rgba(255,210,150,.5)"; x.lineWidth = 1.5; x.stroke(); x.fillStyle = "rgba(0,0,0,.28)"; x.beginPath(); x.arc(k.r * 0.2, -k.r * 0.2, k.r * 0.22, 0, 7); x.arc(-k.r * 0.35, k.r * 0.25, k.r * 0.15, 0, 7); x.fill(); if (MODE === "belt") { x.globalCompositeOperation = "lighter"; x.fillStyle = "rgba(120,220,255,.7)"; x.fillRect(-k.r * 0.1, -k.r * 0.5, 3, 3); x.fillRect(k.r * 0.3, k.r * 0.1, 3, 3); } x.restore(); }
       if (HI()) for (const k of S.rk) { x.save(); x.translate(k.x, k.y); x.rotate(k.rot);
         if (hiX) { x.save(); x.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, rr = k.r * (0.78 + 0.28 * Math.sin(k.seed + i * 2.3)); x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.clip(); x.rotate(-k.rot); const kl = x.createLinearGradient(-k.r * 0.9, -k.r * 0.9, k.r * 0.9, k.r * 0.9); kl.addColorStop(0, "rgba(255,238,205,.3)"); kl.addColorStop(0.42, "rgba(255,238,205,0)"); kl.addColorStop(0.62, "rgba(0,0,14,.26)"); kl.addColorStop(1, "rgba(0,0,14,.72)"); x.fillStyle = kl; x.fillRect(-k.r * 1.4, -k.r * 1.4, k.r * 2.8, k.r * 2.8); x.restore(); }   // key light: a lit side toward the star, a dark side away from it, whatever the rock's spin
         for (let c2 = 0; c2 < 3; c2++) { const a2 = k.seed * 3 + c2 * 2.1, rr = k.r * 0.45, cx = Math.cos(a2) * rr, cy = Math.sin(a2) * rr, cr = k.r * (0.12 + 0.06 * c2); x.fillStyle = "rgba(20,14,10,.4)"; x.beginPath(); x.arc(cx, cy, cr, 0, 7); x.fill(); x.strokeStyle = "rgba(255,225,190,.35)"; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, cr, 3.6, 5.6); x.stroke(); } x.strokeStyle = "rgba(255,235,200,.5)"; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, k.r * 0.9, 3.9, 5.5); x.stroke(); x.restore(); }
+      }
       for (const e of S.en) drawEnemy(x, e);
       const B = S.boss; if (B && !B.dead) { if (B.st) drawStation(x, B, S.t, hxs && hxs.stn); else { drawBoss(x, B); bossFX(x, B); } } if (B && B.dead && B.st && S.mega && S.mega.t < 3) { x.save(); x.globalAlpha = Math.max(0, 1 - S.mega.t / 3); x.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4); drawStation(x, B, S.t, hxs && hxs.stn); x.restore(); } drawStationBeam(x, S, W, !!hxs);
       x.globalCompositeOperation = "lighter";
@@ -510,7 +553,26 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
         bar(ty + 8, prog, "#7ab8ff", "day " + eaten + "/600"); bar(ty + 26, left / 600, left > 0 ? "#6ee59a" : "#ff6a5a", left > 0 ? "food " + left : "no food"); bar(ty + 44, ARKST.gravity / 1.0, ARKST.health >= 1 ? "#8cffdc" : "#ffc060", ARKST.gravity + " g");
         x.restore();
       }
-      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else drawPlayer(x, glow, S.t, skin); drawForm(x, S.form, CAR, S.t); x.restore(); }
+      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else if (hull?.naturalWidth) {
+        x.rotate(pitch);
+        x.save();
+        x.globalCompositeOperation = "lighter";
+        for (const y of [-11, 0, 11]) {
+          const length = 55 + 6*Math.sin(35*S.t+y);
+          const jet = x.createLinearGradient(-48,y,-48-length,y);
+          jet.addColorStop(0,"#ffffff");
+          jet.addColorStop(.27,"rgba("+glow+",.95)");
+          jet.addColorStop(1,"#245bff00");
+          x.fillStyle = jet;
+          x.beginPath();
+          x.moveTo(-48,y-4);
+          x.lineTo(-48-length,y);
+          x.lineTo(-48,y+4);
+          x.fill();
+        }
+        x.restore();
+        x.drawImage(hull,-55,-35.75,110,71.5);
+      } else drawPlayer(x, glow, S.t, skin); drawForm(x, S.form, CAR, S.t); x.restore(); }
       drawWarpLaser(x, S, W, H); drawMega(x, S, W, H);
       if (HI()) { try {   // High only (plan 40 E): the engine's warm light falls on nearby rocks and enemies, a fresnel-style shield bubble, a lensing ring round the black hole
         x.save(); x.globalCompositeOperation = "lighter";
