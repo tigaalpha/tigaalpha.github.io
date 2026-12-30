@@ -15,7 +15,7 @@ const SHOT = process.env.SHOT || "";
 await p.evaluate(() => document.querySelector("[data-alien-hunt]").click()); await p.waitForSelector("[data-levels]", { timeout: 8000 }); await p.waitForTimeout(600);
 ok("ten mission cards", (await p.locator(".ah-pl").count()) === 10);
 ok("only stage 1 is open for a normal player", (await p.evaluate(() => [...document.querySelectorAll("[data-lv]")].map(b => !b.disabled).join())) === "true,false,false,false,false,false,false,false,false,false");
-ok("first playable mission selected", await p.locator("[data-launch=1]").count() === 1);
+ok("first playable mission selected", await p.locator("[data-launch='1']").count() === 1);
 ok("the map screen is landscape in a landscape window (no quarter turn)", (await p.locator(".ah-mapscr.rot").count()) === 0);
 const noOverlap = await p.evaluate(() => { const r = [...document.querySelectorAll(".ah-pl")].map(b => b.getBoundingClientRect()); for (let i = 0; i < r.length; i++) for (let j = i + 1; j < r.length; j++) { const a = r[i], b = r[j]; if (a.left < b.right - 20 && b.left < a.right - 20 && a.top < b.bottom - 4 && b.top < a.bottom - 4) return false; } return r.every(x => x.left >= 0 && x.right <= innerWidth && x.top >= 0 && x.bottom <= innerHeight); });
 ok("no card overlaps another or leaves the screen", noOverlap);
