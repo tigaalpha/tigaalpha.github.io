@@ -7,7 +7,7 @@ import { FingerHand } from "./PracticeOverlay";
 import { xl, by, pickT } from "./lang-extra";
 import { scaleLevel, scaleCounts, scaleRewardOffer } from "./scale-progress";
 import { readScaleMap } from "./scale-progress-store";
-import { ScalePips, SCALE_CSS, TEACHER_TOOLS_KEY, foldOpened, rememberFold, scaleDrillLen, scaleBlackKeys, lightsOffWord, firstTimeWord } from "./ScaleJourney";
+import { ScalePips, SCALE_CSS, TEACHER_TOOLS_KEY, foldOpened, rememberFold, scaleDrillLen, scaleBlackKeys, firstTimeWord } from "./ScaleJourney";
 import { logUsage } from "./shared-infra";
 /* ── SenseiView ──
    The default page (page==="sensei"), extracted verbatim from PianoApp's
@@ -80,15 +80,12 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
               const rec = recommendNext();
               const nNotes = fingerChart && fingerChart.notes ? fingerChart.notes.length : 0;
               const mins = Math.max(1, Math.round(nNotes / 6));
-              /* a full one-octave scale lesson (PianoApp says which): its steps, its real length, its black keys, and the round its mark asks for.
-                 Level 0: the main button is today's Practice (lights on) and a quiet link offers lights off to someone who knows the scale;
-                 from 🔦 on the main button is "Lights off" and the quiet link is the lit round. Nothing about lights off is offered by a build
-                 whose practice cannot do it (guideReady), and the first-time reward is named only where it is really paid. */
+              // Practice always guides. A memory test is a separate, explicit choice.
               const sc = hasSeq && scaleSeq && onScalePractice ? scaleSeq : null;
               const scHand = hand === "left" ? "left" : "right";
               const scLevel = sc ? scaleLevel(scaleMap, { typeId: sc.typeId, keyId: sc.keyId, hand: scHand }) : 0;
-              const scMain = sc && guideReady && scLevel >= 1 ? "off" : "full";
-              const scAlt = scMain === "off" ? "full" : "off";
+              const scMain = "full";
+              const scAlt = "off";
               const scLen = sc ? scaleDrillLen(sc.notes, !guideReady) : 0;
               const scBlack = sc ? scaleBlackKeys(sc.notes, sc.spelled) : [];
               /* The first-time reward is named here for 🔦 and 🌙 only (level 0 and 1). This page plays the lesson's demo as it opens, so a round
@@ -117,10 +114,10 @@ export function SenseiView({ scaleSeq = null, onScalePractice = null, guideReady
                     {sc && <span className="sj-fact" data-scale-fact={scBlack.length}>{scBlack.length
                       ? pickT(lang, `คีย์ดำ: ${scBlack.join(", ")}`, `Black keys: ${scBlack.join(", ")}.`, `黑键：${scBlack.join("、")}。`)
                       : pickT(lang, "มีแต่คีย์ขาว", "Only white keys.", "全是白键。")}</span>}
-                    {sc && scOffer > 0 && <span className="sj-first" data-scale-first={scOffer}>{(scMain === "off" ? lightsOffWord(lang) : pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹")) + ": " + firstTimeWord(scOffer, lang)}</span>}
+                    {sc && scOffer > 0 && <span className="sj-first" data-scale-first={scOffer}>{(pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹")) + ": " + firstTimeWord(scOffer, lang)}</span>}
                     {sc && guideReady && (
                       <button type="button" className="sj-quiet" data-scale-go={scAlt} onClick={() => onScalePractice(scAlt)}>
-                        {scAlt === "off" ? pickT(lang, "เล่นเป็นแล้ว: ปิดไฟเลย", "I know this one: lights off", "这个我会：直接关灯") : pickT(lang, "เล่นตามไฟ", "With lights", "跟着灯弹")}
+                        {pickT(lang, "เล่นเป็นแล้ว: ปิดไฟเลย", "I know this one: lights off", "这个我会：直接关灯")}
                       </button>
                     )}
                     {/* a Hit Chords lesson has a second way to practise: the same chords in Play Along, falling in time (owner's order, 2026-12-10) */}

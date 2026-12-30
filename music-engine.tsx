@@ -3277,7 +3277,7 @@ function usePianoKeys(onNote) {
   return { held, flash, onKeyPointerDown, onKeyPointerMove, onKeyPointerUp };
 }
 
-export const Piano = memo(function Piano({ litNote = null, litSet = null, fingerMap = {}, small = false, onNote = null, baseOct = 4, octs = null, extraC = false, hand = null }) {
+export const Piano = memo(function Piano({ guideNotes = null, litNote = null, litSet = null, fingerMap = {}, small = false, onNote = null, baseOct = 4, octs = null, extraC = false, hand = null }) {
   // hand ("right" | "left", Practice and the Teacher page): the lit key takes that hand's colour, the same pair Play Along uses
   // (HAND_HUE: right cyan-blue, left orange). Without it the key keeps the app's own lit colour (chat piano, games).
   const keys = octs != null ? keysFor(baseOct, octs) : (baseOct === 4 ? KEYS : keysFor(baseOct));
@@ -3295,6 +3295,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
   const renderKey = (k) => {
     const lit = litNote === k.n || (litSet != null && litSet.includes(k.n));
     const finger = fingerMap[k.n];
+    const label = guideNotes && lit ? dispPc(k.n, guideNotes) : null;
     return (
       <div key={k.n}
         className={`pk ${k.t}${lit ? " lit" : ""}${flash === k.n ? " flash" : ""}${held.has(k.n) ? " pressed" : ""}`}
@@ -3302,7 +3303,7 @@ export const Piano = memo(function Piano({ litNote = null, litSet = null, finger
         onPointerDown={(e) => onKeyPointerDown(e, k.n)}
         onPointerMove={(e) => onKeyPointerMove(e, k.n)}
         onPointerUp={onKeyPointerUp}>
-        {k.t === "w" && <span className="kn">{k.l}</span>}
+        {label ? <span className="guide-name">{label}</span> : k.t === "w" && <span className="kn">{k.l}</span>}
         {lit && finger != null && <span className="finger">{finger}</span>}
       </div>
     );
