@@ -13452,6 +13452,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           {/* Daily-reward chest button removed from the header per feedback (decluttering) —
               still fully reachable from ProfilePage's own dailyhub chest button, same openChestNow(). */}
           {metroOn && <button className="metropill" onClick={() => setMetroOn(false)} title={xl(lang, "Metronome")} aria-label={xl(lang, "Metronome on")}>🥁 {metroBpm}</button>}
+          {page === "pathway" && (
+            <button type="button" className="path-chat" aria-label="TIGA Chat"
+              onClick={() => { playUi("click"); logUsage("nav", "path-chat"); stopPracticeListeners(); setFlagOpen(false); setModal(true); }}>
+              <svg aria-hidden="true" width="23" height="21" viewBox="0 0 28 24" fill="none">
+                <path d="M14 2C7 2 2 6 2 11c0 3 1.6 5.4 4.2 7L4 22l7-2c8 1.3 15-3 15-9C26 6 21 2 14 2Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/>
+                {[9,14,19].map(x => <circle key={x} cx={x} cy="11" r="1.5" fill="currentColor"/>)}
+              </svg>
+              <span>Chat</span>
+            </button>
+          )}
           <div className="flagwrap" onClick={e => e.stopPropagation()}>
             <button className="flagbtn" onClick={() => setFlagOpen(o => !o)}
               aria-label={xl(lang, "Language")} aria-expanded={flagOpen}>
