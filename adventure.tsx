@@ -951,7 +951,7 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .adv-menu .adv-mind .adv-planet.lock{opacity:.9!important;filter:none!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic{filter:grayscale(.35) brightness(.8)!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic::before{opacity:.35}
 .adv-menu .adv-mind .adv-planet .adv-orb{border-radius:50%}.adv-menu .adv-mind .adv-planet::before,.adv-menu .adv-mind .adv-planet::after,.adv-menu .adv-mind .adv-planet:not(.lock) .adv-orb.adv-pic{background-color:transparent!important}
 
-.adv .adv-menu.logbook{box-sizing:border-box;background:linear-gradient(150deg,#18183d,#070d21 50%,#201337);border:2px solid #ba95ff;border-radius:2vmin;box-shadow:inset 0 0 18px #a857f87a;padding:1vmin 1.4vmax!important;grid-template-columns:17% minmax(0,1fr) 25%!important;grid-template-rows:11% 10% minmax(0,1fr) 29%!important;grid-template-areas:"head head chips" "tabs tools tools" "tabs photo file" "tabs strip strip"!important;gap:1.2vmin!important;overflow:hidden}
+.adv .adv-menu.logbook{box-sizing:border-box;background:linear-gradient(150deg,#18183d,#070d21 50%,#201337);border:2px solid #ba95ff;border-radius:2vmin;box-shadow:inset 0 0 18px #a857f87a;padding:1vmin 1.4vmax!important;grid-template-columns:17% minmax(0,1fr) 25%!important;grid-template-rows:11% 10% 29% minmax(0,1fr)!important;grid-template-areas:"head head chips" "tabs tools tools" "tabs strip strip" "tabs photo file"!important;gap:1.2vmin!important;overflow:hidden}
 .adv .logbook h2{font:bold italic 4vmin system-ui;color:white;text-shadow:0 0 10px #699aff}
 .adv .logbook .adv-chips{width:100%;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;align-items:center}
 .adv .logbook .adv-chip{flex:none;font-size:2.3vmin}.logbook .adv-chip-cry{order:-1}
@@ -1140,6 +1140,12 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
           </div>)}
           {rankOpen && <><RankPanel lang={lang} maps={PLANETS.filter(P => sectorOf(P) === sector)} /><button className="adv-x adv-x-fixed" data-close-pop aria-label="close" onClick={() => setRankOpen(false)}>✕</button></>}
           {focus && <>
+            <div className="log-strip" ref={pathRef}>
+              {vis.map(P=><button key={P.id} data-ch={stepOf(P)+1} data-planet={P.id} className={focus===P?"cur":""} aria-pressed={focus===P} onClick={()=>setPreview(P.id)}>
+                <i style={artFor(P)}><MissionArt id={P.id}/></i><span>{stepOf(P)+1} · {T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</span>
+                {(!open(P)||done.includes(P.id))&&<b>{open(P)?"✓":"🔒"}</b>}
+              </button>)}
+            </div>
             <div className="log-photo" style={artFor(focus,true)}><MissionArt id={focus.id}/></div>
             <section className="log-file">
               <strong>{String(stepOf(focus)+1).padStart(2,"0")}</strong>
@@ -1149,12 +1155,6 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
                 {!canStart(focus)? t("ยังล็อก","LOCKED","未解锁"):done.includes(focus.id)?t("เล่นซ้ำ","REPLAY","重玩"):t("เล่นต่อ","CONTINUE","继续")} ❯
               </button>
             </section>
-            <div className="log-strip" ref={pathRef}>
-              {vis.map(P=><button key={P.id} data-ch={stepOf(P)+1} data-planet={P.id} className={focus===P?"cur":""} aria-pressed={focus===P} onClick={()=>setPreview(P.id)}>
-                <i style={artFor(P)}><MissionArt id={P.id}/></i><span>{stepOf(P)+1} · {T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</span>
-                {(!open(P)||done.includes(P.id))&&<b>{open(P)?"✓":"🔒"}</b>}
-              </button>)}
-            </div>
           </>}
           <div className="adv-foot">
           {(menuTools || sector === "space" || (sector as string) === "all") && <details className="adv-grp" data-grp="gear" open={gearOpen}>
