@@ -1,3 +1,8 @@
+import atlas0 from "./assets/expedition-0.webp";
+import atlas1 from "./assets/expedition-1.webp";
+import atlas2 from "./assets/expedition-2.webp";
+import atlas3 from "./assets/expedition-3.webp";
+import atlas4 from "./assets/expedition-4.webp";
 import expedition from "./assets/expedition.png";
 import lunarScene from "./assets/scene-lunar.webp";
 import solarScene from "./assets/scene-solar.webp";
@@ -282,6 +287,29 @@ const mindPts = (n: number): { x: number; y: number }[] => { const rows = n > 8 
   for (let i = 0; i < n; i++) { const r = i < r1 ? 0 : 1, j = r ? i - r1 : i, cnt = r ? n - r1 : r1, f = cnt > 1 ? j / (cnt - 1) : 0.5, x = r ? 93 - 86 * f : 7 + 86 * f, wob = Math.sin(i * 1.7) * 6 + ((mindHash("p" + i) % 5) - 2);
     out.push({ x: Math.max(6, Math.min(94, x + ((mindHash("q" + i) % 3) - 1))), y: (rows === 1 ? 45 : r ? 70 : 26) + wob }); }
   return out; };
+// Each atlas has two columns and four rows. Keep the artwork independent of campaign ordering.
+const missionArt = new Map<string, {src:string; view:string}>();
+[
+  ["marscolony", "colmars", "ranchmars", "venussky", "asteroids", "mercury", "solarcharge", "jupitergas"],
+  ["gasskim", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild"],
+  ["arkfarm", "arkherd", "arkexodus", "colproxima", "ranchproxima", "luma", "ferro", "jovia"],
+  ["kryo", "pyra", "nexa", "cobalt", "helios", "ashfall", "warpjump", "starharvest"],
+  ["voidgate", "deathstar", "blackhole", "dysondock", "dyson", "kindred", "darkforge", "shadow"],
+].forEach((row, index) => {
+  const src = [atlas0, atlas1, atlas2, atlas3, atlas4][index];
+  const w = index < 2 ? 1774 : 1254, h = index < 2 ? 887 : 1254;
+  row.forEach((id, slot) => {
+    const x = slot % 2 * w / 2, y = Math.floor(slot / 2) * h / 4;
+    missionArt.set(id, {src, view:[x+4, y+4, w/2-8, h/4-8].join(" ")});
+  });
+});
+function MissionArt({id}: {id:string}) {
+  const art = missionArt.get(id);
+  if (!art) return null;
+  return <svg aria-hidden="true" viewBox={art.view} preserveAspectRatio="xMidYMid slice" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
+    <image href={art.src} width={art.src===atlas0||art.src===atlas1?1774:1254} height={art.src===atlas0||art.src===atlas1?887:1254}/>
+  </svg>;
+}
 export const CAMPAIGN = ["departure", "moonhe3", "moonbase", "colmoon", "spaceranch", "marscolony", "colmars", "ranchmars", "venussky", "asteroids", "mercury", "solarcharge", "jupitergas", "gasskim", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild", "arkfarm", "arkherd", "arkexodus", "colproxima", "ranchproxima", "luma", "ferro", "jovia", "kryo", "pyra", "nexa", "cobalt", "helios", "ashfall", "warpjump", "starharvest", "voidgate", "deathstar", "blackhole", "dysondock", "dyson", "kindred", "darkforge", "shadow"];
 export const campList = (): any[] => { const by: any = {}; for (const P of PLANETS) by[P.id] = P; const seen = new Set<string>(); const out: any[] = []; for (const id of CAMPAIGN) if (by[id] && !seen.has(id)) { seen.add(id); out.push(by[id]); } for (const P of PLANETS) if (!seen.has(P.id)) out.push(P); return out; };
 
@@ -943,7 +971,7 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .adv .logbook .adv-chip-cry{order:-1}
 .adv .logbook [data-power-chip]{order:-2}
 .log-photo,.log-file,.log-strip button{border:1px solid #bfa6ff;border-radius:1.5vmin;box-shadow:inset 0 0 10px #916eff50,0 3px 8px #0007}
-.log-photo{grid-area:photo}
+.log-photo,.log-strip i{position:relative;overflow:hidden}.log-photo{grid-area:photo}
 .log-file{min-height:0;grid-area:file;background:#101733;display:flex;flex-direction:column;gap:1vmin;padding:2vmin;overflow:auto;font-size:2.7vmin}
 .log-file strong{color:#5effec;font:italic 900 6vmin/1 system-ui}.log-file h3{margin:0;font:bold italic 3.8vmin/1.15 system-ui}
 .log-file button{position:sticky;bottom:0;margin-top:auto;padding:1vmin;border-radius:1vmin;font:bold italic 3.5vmin system-ui}.log-file button:disabled{filter:grayscale(1)}
@@ -1063,6 +1091,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
   const curId = (CAMP.find((Q: any) => Q.ok && open(Q) && !done.includes(Q.id) && ((sector as string) === "all" || sectorOf(Q) === sector)) || ({} as any)).id;
   const focus = vis.find(P=>P.id===preview) || vis.find(P=>P.id===curId) || vis[0];
   const artFor = (P, large=false) => {
+    if (missionArt.has(P.id)) return {};
     const i=stepOf(P);
     if (large && P.id==="colmoon") return {backgroundImage:"url("+expedition+")",backgroundSize:"189% 209%",backgroundPosition:"39.5% 39%"};
     if(i>=0 && i<5) return {backgroundImage:"url("+expedition+")",backgroundSize:"772% 780%",backgroundPosition:[21.9,39.8,57.8,75.9,93.8][i]+"% 86%"};
@@ -1111,7 +1140,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
           </div>)}
           {rankOpen && <><RankPanel lang={lang} maps={PLANETS.filter(P => sectorOf(P) === sector)} /><button className="adv-x adv-x-fixed" data-close-pop aria-label="close" onClick={() => setRankOpen(false)}>✕</button></>}
           {focus && <>
-            <div className="log-photo" style={artFor(focus,true)}/>
+            <div className="log-photo" style={artFor(focus,true)}><MissionArt id={focus.id}/></div>
             <section className="log-file">
               <strong>{String(stepOf(focus)+1).padStart(2,"0")}</strong>
               <h3>{T3(lang,focus.th,focus.en,focus.zh).split(" · ")[0]}</h3>
@@ -1122,7 +1151,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
             </section>
             <div className="log-strip" ref={pathRef}>
               {vis.map(P=><button key={P.id} data-ch={stepOf(P)+1} data-planet={P.id} className={focus===P?"cur":""} aria-pressed={focus===P} onClick={()=>setPreview(P.id)}>
-                <i style={artFor(P)}/><span>{stepOf(P)+1} · {T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</span>
+                <i style={artFor(P)}><MissionArt id={P.id}/></i><span>{stepOf(P)+1} · {T3(lang,P.th,P.en,P.zh).split(" · ")[0]}</span>
                 {(!open(P)||done.includes(P.id))&&<b>{open(P)?"✓":"🔒"}</b>}
               </button>)}
             </div>
