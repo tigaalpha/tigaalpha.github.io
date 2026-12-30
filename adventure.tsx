@@ -4,6 +4,8 @@ import atlas2 from "./assets/expedition-2.webp";
 import atlas3 from "./assets/expedition-3.webp";
 import atlas4 from "./assets/expedition-4.webp";
 import expedition from "./assets/expedition.png";
+import launchHD from "./assets/launch-hd.webp";
+import lunarHD from "./assets/lunar-hd.webp";
 import lunarScene from "./assets/scene-lunar.webp";
 import solarScene from "./assets/scene-solar.webp";
 import neonScene from "./assets/scene-neon.webp";
@@ -287,8 +289,8 @@ const mindPts = (n: number): { x: number; y: number }[] => { const rows = n > 8 
   for (let i = 0; i < n; i++) { const r = i < r1 ? 0 : 1, j = r ? i - r1 : i, cnt = r ? n - r1 : r1, f = cnt > 1 ? j / (cnt - 1) : 0.5, x = r ? 93 - 86 * f : 7 + 86 * f, wob = Math.sin(i * 1.7) * 6 + ((mindHash("p" + i) % 5) - 2);
     out.push({ x: Math.max(6, Math.min(94, x + ((mindHash("q" + i) % 3) - 1))), y: (rows === 1 ? 45 : r ? 70 : 26) + wob }); }
   return out; };
-// Each atlas has two columns and four rows. Keep the artwork independent of campaign ordering.
-const missionArt = new Map<string, {src:string; view:string}>();
+// Keep the artwork independent of campaign ordering.
+const missionArt = new Map<string, {src:string; w:number; h:number; view:string}>();
 [
   ["marscolony", "colmars", "ranchmars", "venussky", "asteroids", "mercury", "solarcharge", "jupitergas"],
   ["gasskim", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild"],
@@ -300,14 +302,20 @@ const missionArt = new Map<string, {src:string; view:string}>();
   const w = index < 2 ? 1774 : 1254, h = index < 2 ? 887 : 1254;
   row.forEach((id, slot) => {
     const x = slot % 2 * w / 2, y = Math.floor(slot / 2) * h / 4;
-    missionArt.set(id, {src, view:[x+4, y+4, w/2-8, h/4-8].join(" ")});
+    missionArt.set(id, {src, w, h, view:[x+4, y+4, w/2-8, h/4-8].join(" ")});
   });
 });
+for (const [src, top, bottom] of [[launchHD, "departure", "moonhe3"], [lunarHD, "moonbase", "spaceranch"]]) {
+  const w = 1484, h = 1060;
+  [top, bottom].forEach((id, i) => {
+    missionArt.set(id, {src, w, h, view:[0, i*h/2+5, w, h/2-10].join(" ")});
+  });
+}
 function MissionArt({id}: {id:string}) {
   const art = missionArt.get(id);
   if (!art) return null;
   return <svg aria-hidden="true" viewBox={art.view} preserveAspectRatio="xMidYMid slice" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}}>
-    <image href={art.src} width={art.src===atlas0||art.src===atlas1?1774:1254} height={art.src===atlas0||art.src===atlas1?887:1254}/>
+    <image href={art.src} width={art.w} height={art.h}/>
   </svg>;
 }
 export const CAMPAIGN = ["departure", "moonhe3", "moonbase", "colmoon", "spaceranch", "marscolony", "colmars", "ranchmars", "venussky", "asteroids", "mercury", "solarcharge", "jupitergas", "gasskim", "gaspump", "saturnrings", "titanassault", "titancolony", "coltitan", "ranchtitan", "arkbuild", "arkfarm", "arkherd", "arkexodus", "colproxima", "ranchproxima", "luma", "ferro", "jovia", "kryo", "pyra", "nexa", "cobalt", "helios", "ashfall", "warpjump", "starharvest", "voidgate", "deathstar", "blackhole", "dysondock", "dyson", "kindred", "darkforge", "shadow"];
