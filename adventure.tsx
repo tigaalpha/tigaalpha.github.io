@@ -924,7 +924,7 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .adv-menu .adv-mind .adv-planet.lock{opacity:.9!important;filter:none!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic{filter:grayscale(.35) brightness(.8)!important}.adv-menu .adv-mind .adv-planet.lock .adv-orb.adv-pic::before{opacity:.35}
 .adv-menu .adv-mind .adv-planet .adv-orb{border-radius:50%}.adv-menu .adv-mind .adv-planet::before,.adv-menu .adv-mind .adv-planet::after,.adv-menu .adv-mind .adv-planet:not(.lock) .adv-orb.adv-pic{background-color:transparent!important}
 
-.adv .adv-menu.logbook{box-sizing:border-box;background:linear-gradient(150deg,#18183d,#070d21 50%,#201337);border:2px solid #ba95ff;border-radius:2vmin;box-shadow:inset 0 0 18px #a857f87a;padding:1vmin 1.4vmax!important;grid-template-columns:17% minmax(0,1fr) 25%!important;grid-template-rows:11% 10% minmax(0,1fr) 23%!important;grid-template-areas:"head head chips" "tabs tools tools" "tabs photo file" "tabs strip strip"!important;gap:1.2vmin!important;overflow:hidden}
+.adv .adv-menu.logbook{box-sizing:border-box;background:linear-gradient(150deg,#18183d,#070d21 50%,#201337);border:2px solid #ba95ff;border-radius:2vmin;box-shadow:inset 0 0 18px #a857f87a;padding:1vmin 1.4vmax!important;grid-template-columns:17% minmax(0,1fr) 25%!important;grid-template-rows:11% 10% minmax(0,1fr) 29%!important;grid-template-areas:"head head chips" "tabs tools tools" "tabs photo file" "tabs strip strip"!important;gap:1.2vmin!important;overflow:hidden}
 .adv .logbook h2{font:bold italic 4vmin system-ui;color:white;text-shadow:0 0 10px #699aff}
 .adv .logbook .adv-chips{width:100%;overflow-x:auto;justify-content:flex-start;scrollbar-width:none;align-items:center}
 .adv .logbook .adv-chip{flex:none;font-size:2.3vmin}.logbook .adv-chip-cry{order:-1}
@@ -945,13 +945,13 @@ radial-gradient(1px 1px at 42% 20%,#fff,transparent),radial-gradient(1px 1px at 
 .adv .logbook [data-power-chip]{order:-2}
 .log-photo,.log-file,.log-strip button{border:1px solid #bfa6ff;border-radius:1.5vmin;box-shadow:inset 0 0 10px #916eff50,0 3px 8px #0007}
 .log-photo{grid-area:photo}
-.log-file{grid-area:file;background:#101733;display:flex;flex-direction:column;gap:1vmin;padding:2vmin;overflow:auto;font-size:2.7vmin}
+.log-file{min-height:0;grid-area:file;background:#101733;display:flex;flex-direction:column;gap:1vmin;padding:2vmin;overflow:auto;font-size:2.7vmin}
 .log-file strong{color:#5effec;font:italic 900 6vmin/1 system-ui}.log-file h3{margin:0;font:bold italic 3.8vmin/1.15 system-ui}
-.log-file button{margin-top:auto;padding:1vmin;border-radius:1vmin;font:bold italic 3.5vmin system-ui}.log-file button:disabled{filter:grayscale(1)}
+.log-file button{position:sticky;bottom:0;margin-top:auto;padding:1vmin;border-radius:1vmin;font:bold italic 3.5vmin system-ui}.log-file button:disabled{filter:grayscale(1)}
 .log-strip{grid-area:strip;position:relative;display:flex;gap:1.5%;overflow-x:auto;scrollbar-width:thin;touch-action:pan-x;padding:3px}
 .log-strip button{flex:0 0 18.8%;min-width:0;position:relative;display:flex;flex-direction:column;background:#211c48;color:white;padding:3px;overflow:hidden}
-.log-strip i{flex:1;width:100%;border-radius:1vmin}.log-strip span{font:bold italic 2.4vmin system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;width:100%}
-.log-strip b{position:absolute;right:4%;bottom:26%;background:#063449;padding:2px 5px;border-radius:10px;color:#78fff1}
+.log-strip i{flex:1;width:100%;border-radius:1vmin}.log-strip span{order:-1;flex:none;color:#fff;padding:0 0 3px;font:bold italic 2.7vmin system-ui;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;width:100%}
+.log-strip b{position:absolute;right:4%;bottom:5%;background:#063449;padding:2px 5px;border-radius:10px;color:#78fff1}
 .log-strip .cur{border:2px solid #57ffe3;box-shadow:0 0 9px cyan}
 @media(max-aspect-ratio:16/10) and (orientation:landscape),(orientation:portrait){.logbook .adv-rankbar [data-energy]{display:none}.adv .logbook h2{font-size:3vmin}}
 /* Expedition log sheets share the journal frame and action colours. */
