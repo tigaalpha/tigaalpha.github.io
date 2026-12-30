@@ -132,3 +132,46 @@
   .tg .neon-history .chhnew {padding:0 9px}
   .tg .neon-history .chhhead b {font-size:16px}
 }
+
+/* Pathway shortcut, between Game Power and the language menu. */
+#root .tg[data-screen="pathway"] .hdr .hdr-r {
+  overflow:visible; margin-inline-end:0; flex:none; gap:clamp(5px,1.6vw,10px);
+}
+#root .tg[data-screen="pathway"] .hdr .flagwrap {
+  position:relative; inset:auto; transform:none;
+}
+#root .tg .hdr .path-chat {
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  gap:5px; flex:none; height:36px; padding:0 12px; border-radius:99px;
+  border:1.6px solid transparent;
+  background:linear-gradient(115deg,#00182e,#120523 72%,#2a0825) padding-box,
+             linear-gradient(105deg,#00f7ff 12%,#5cefff 35%,#ff41b0 76%,#ff0086) border-box;
+  box-shadow:-2px 0 7px #00ecff88,2px 0 7px #ff008d88,inset 0 0 6px #9747ff69;
+  color:white; font:700 15px/1 var(--f-app); cursor:pointer;
+}
+#root .path-chat svg {color:#14f5ff;filter:drop-shadow(0 0 3px #00eaff77)}
+#root .path-chat::after {content:"";position:absolute;inset:-4px 0}
+#root .path-chat:active {filter:brightness(1.3)}
+#root .path-chat:focus-visible {outline:2px solid #008aab;outline-offset:3px}
+@media(max-width:699px){
+  #root .tg[data-screen="pathway"] .hdr .hdrgo {display:none}
+  #root .tg[data-screen="pathway"] .hdr .lmark {padding:0;gap:4px}
+  #root .tg[data-screen="pathway"] .hdr .lmark-tx {font-size:12px;letter-spacing:0}
+  #root .tg[data-screen="pathway"] .hdr .guestloginpill {width:36px;min-width:36px;padding:0!important}
+  #root .tg[data-screen="pathway"] .hdr .guestloginpill span {display:none}
+  #root .tg[data-screen="pathway"] .hdr .guestloginpill .oauthico {display:inline-flex}
+}
+@media(max-width:450px){
+  #root .tg[data-screen="pathway"] .hdr {padding-inline:10px;gap:3px}
+  #root .tg .hdr .path-chat {padding:0 8px;gap:4px;font-size:14px}
+  #root .tg[data-screen="pathway"] .hdr .flagbtn {min-width:40px;padding:0 5px}
+  #root .tg[data-screen="pathway"] .hdr .lmark-tx {font-size:11px}
+}
+@media(max-width:409px){
+  #root .tg[data-screen="pathway"] .hdr .guestloginpill {display:none}
+}
+@media(max-width:365px){
+  #root .tg[data-screen="pathway"] .hdr .lmark-tx {width:40px;white-space:normal;font-size:10px;line-height:1.15}
+  #root .tg .hdr .path-chat {padding:0 6px;font-size:13px}
+  #root .tg .hdr .path-chat svg {width:18px}
+}
