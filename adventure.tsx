@@ -3,7 +3,6 @@ import lunarScene from "./assets/scene-lunar.webp";
 import solarScene from "./assets/scene-solar.webp";
 import neonScene from "./assets/scene-neon.webp";
 import { QUESTION_SECONDS } from "./game-clock";
-import { ArcadePhrase } from "./arcade-phrase";
 import { PersonalBest } from "./personal-best";
 import { energyHold, NoteBreak } from "./arena-training";
 /* ── adventure.tsx · ADVENTURE MODE (owner, 2026-10-12) ──
@@ -1501,7 +1500,7 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
   const finishQuiz = (q: any) => {
     setQuiz(null); quizOn.current = false;
     if (q?.spell && spellFire.current) spellFire.current(q.right > 0);
-    if (q?.charged && !net) chargeSpell.current?.();
+    if (q?.res === "good" && !net) chargeSpell.current?.();
     if (q && q.spell) { if (q.right > 0) { const l = bumpQuest("right", 1); for (const d of l) addRpgExpX(me, d.exp); } logUsage("adv", "spell:" + P.id + ":" + (q.right > 0 ? "ok" : "miss")); return; }
     if (q && q.tap && tapFire.current) tapFire.current(q.right > 0);
     if (q && q.right > 0) { const l = bumpQuest("right", q.right); for (const d of l) { addRpgExpX(me, d.exp); } if (l.length) setBanner({ k: Date.now(), a: "QUEST ✓", b: "+" + l[0].exp + " EXP" }); }
@@ -2501,7 +2500,6 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
         if (q.kind === "key") answerQuiz(judgeKeys(q, [pc]));
         else { const has = cur.sel.some((x) => x.pc === pc); setQuiz({ ...cur, sel: has ? cur.sel.filter((x) => x.pc !== pc) : [...cur.sel, { pc, name }] }); }
       }} onConfirm={() => { const cur = quiz; const q = cur.qs[cur.i].q; answerQuiz(judgeKeys(q, cur.sel.map((x) => x.pc))); }}
-        onCharge={net ? undefined : () => setQuiz(cur => cur && {...cur,charged:true})}
         onChoice={(ok) => answerQuiz(ok)} onNext={nextQuiz} onSkip={() => finishQuiz(quiz)} />}
       {/* the same buttons as PvP: ◀ ▶ on the left (+ dash); shoot, jump, punch, kick and the class skill on the right */}
       <div className={"adv-pad" + (simplePad ? " simple" : "")}>
@@ -2565,7 +2563,7 @@ function spotTag(ctx: CanvasRenderingContext2D, tm: number, x: number, ground: n
   ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 8, by + 15); ctx.lineTo(x + 8, by + 15); ctx.lineTo(x, by + 26); ctx.closePath(); ctx.fill();   // arrow pointing down at the spot
   ctx.restore();
 }
-function QuizCard({ quiz, lang, onKey, onConfirm, onChoice, onNext, onSkip, onCharge }: any) {
+function QuizCard({ quiz, lang, onKey, onConfirm, onChoice, onNext, onSkip }: any) {
   const item = quiz.qs[quiz.i], q = item.q;
   const t = (th, en, zh) => T3(lang, th, en, zh);
   const [picked, setPicked] = useState<number | null>(null);
@@ -2600,8 +2598,6 @@ function QuizCard({ quiz, lang, onKey, onConfirm, onChoice, onNext, onSkip, onCh
           <div className={"adv-qres " + quiz.res}>
             <b>{quiz.res === "good" ? t("ถูกต้อง! ✓", "Correct! ✓", "答对了！✓") : t("ยังไม่ใช่ — ดูคีย์ที่เรืองแสงบนเปียโน", "Not quite — see the lit keys on the piano", "不对——看琴键上亮起的音")}</b>
             {q.teach.why}
-            <ArcadePhrase lang={lang} notes={q.teach.lit} names={q.teach.names} onCharge={onCharge}
-              power={onCharge && t("เวท +25 · โล่ 2 วิ","Spell +25 · 2s shield","法术 +25 · 护盾 2 秒")}/>
           </div>
         )}
         <div style={{ display: "flex", gap: 8 }}>
