@@ -13809,7 +13809,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             <button className="vmback" onClick={() => { playUi("click"); setNavOpen(true); }} aria-expanded={navOpen} aria-label={pickT(lang,"เมนู","Menu","菜单")}>
               <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
             </button>
-            <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA PIANO <b>CHAT</b></div>
+            <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA <b>ALPHA</b></div>
           </div>
           <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => !v); }}><PianoIcon size={21} /></button>
           <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }}>
