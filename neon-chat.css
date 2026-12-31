@@ -270,3 +270,11 @@
   #root .neon-chat :is(.vmback,.chhbtn) {width:36px}
   #root .neon-chat .mlbl {gap:2px;font-size:11px}
 }
+
+#root .neon-chat .tutor-strip {
+ display:flex; align-items:center; gap:6px; flex:none; margin:3px var(--edge);
+ color:#e6faff; font-size:13px; text-align:center;
+}
+.tutor-strip span {flex:1;max-height:4.5em;overflow:auto;line-height:1.45}
+#root .tutor-strip button {padding:6px 9px;min-height:36px;background:#082341;border:1px solid #21c9ed;border-radius:12px;color:#73ffff;font:inherit}
+#root .tutor-strip button:last-child {background:#931353;color:white;border-color:#fd5ab1}
