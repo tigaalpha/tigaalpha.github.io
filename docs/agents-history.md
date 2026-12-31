@@ -1559,3 +1559,7 @@ Every lesson tile is a single button. The orange Play area and the title open th
 
 - Add a voluntary Share TIGA ALPHA action in the main drawer, with native share, attributed copy, and manual-copy fallback. A code from the authenticated matching profile is kept in tab memory only, never recovered from an old browser account; guest, logout, switched account and unknown profile links omit the code. Guard legacy admin copy/share while the server code is not verified; no reward or schema changes.
 - Shared visitors on the default landing variant can enter the normal Learning Pathway before signup in all eleven languages. Pass only referral/UTM query tags, preserve landing language and existing signup options, leave the existing three-start guest gate unchanged. No referral messages or accounts are created by tests.
+
+
+### 2027-01-01 — Shared TIGA brand assets (owner provided)
+- Replaced the existing orange website icon and default social share card with the owner's supplied TIGA Studio-style logo. Existing root and public asset paths remain unchanged so browser, landing and generated content metadata continue to work. The SVG contains the resized supplied image; the standard 1200×630 card preserves the whole square logo. No changes to app flows, learning content, schema structure, or backend. No new network requests or AI calls.
