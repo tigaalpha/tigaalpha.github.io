@@ -1,4 +1,4 @@
-// Pilot and second batch: existing Thai equivalents of high-citation articles in Bing AI Performance, 2026-12-31.
+// Existing Thai equivalents of observed Bing AI citations and Google AI impressions, 2026-12-31.
 // Exact, verified public paths only. No database writes, new URLs or external services.
 const topics = {
   "piano-trills-even-technique": {
@@ -115,7 +115,15 @@ const topics = {
   },
 };
 export const GEO_TH_SLUGS = Object.freeze(Object.keys(topics));
-const foreignToThai = new Map(Object.entries(topics).flatMap(([slug, t]) => t.foreign.map(p => [p, slug])));
+// Google AI Performance: two observed English articles have canonical Thai counterparts.
+export const GEO_GOOGLE_AI_PAIRS = Object.freeze([
+  "harpsichord-to-piano-history",
+  "auto-tune-pitch-detection-piano-apps",
+]);
+const foreignToThai = new Map([
+  ...Object.entries(topics).flatMap(([slug, t]) => t.foreign.map(p => [p, slug])),
+  ...GEO_GOOGLE_AI_PAIRS.map(slug => ["en/" + slug, slug]),
+]);
 export const GEO_FOREIGN_PATHS = Object.freeze([...foreignToThai.keys()]);
 export const stripGeoThBridge = html => html.replace(/<!--tg-geo-th:v\d+-->[\s\S]*?<!--\/tg-geo-th-->/g, "");
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -128,6 +136,16 @@ export function patchGeoThBridge(html, lang, slug, site = "https://www.tigaalpha
     const block = wrap('<section aria-label="สรุปสำหรับผู้ฝึกเปียโน" style="margin:24px 0;padding:16px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1"><h2 style="margin-top:0">'+esc(t.title)+'</h2><p>'+esc(t.answer)+'</p><p><strong>ลองฝึก:</strong> '+esc(t.exercise)+'</p><p><a href="'+root+'/blog/th/'+t.related+'.html">'+esc(t.relatedTitle)+'</a> · <a href="'+root+'/'+t.guide+'/">เลือกวิธีเรียนเปียโนออนไลน์ที่เหมาะกับคุณ</a></p><p><a href="'+root+'/?aid=th.'+slug+'">ลองฝึกกับ TIGA ALPHA</a> ก่อนสมัครได้ 3 กิจกรรมต่อเบราว์เซอร์</p></section>');
     // Supplementary public summary; preserve the existing preview gate and original body.
     return clean.replace(/(<article>[\s\S]*?<\/time><\/p>(?:<img[^>]*>)?<p>[\s\S]*?<\/p>)/, m => m + block);
+  }
+  if (lang === "th" && GEO_GOOGLE_AI_PAIRS.includes(slug)) {
+    const url = root + "/blog/en/" + slug + ".html";
+    let clean = stripGeoThBridge(html);
+    const tag = '<link rel="alternate" hreflang="en" href="' + url + '">';
+    // Preserve any existing alternate; the public Thai pages already name this English version.
+    if (!/<link\s+[^>]*hreflang="en"[^>]*>/i.test(clean))
+      clean = clean.replace(/(<link rel="alternate" hreflang="x-default")/, tag + "$1");
+    const link = wrap('<p class="meta"><a lang="en" hreflang="en" href="'+url+'">อ่านฉบับภาษาอังกฤษ / English version</a></p>');
+    return clean.replace(/(<article>[\s\S]*?<\/time><\/p>(?:<img[^>]*>)?<p>[\s\S]*?<\/p>)/, m => m + link);
   }
   const th = foreignToThai.get(lang + "/" + slug);
   if (!th) return html;

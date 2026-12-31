@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GEO_TH_SLUGS, GEO_FOREIGN_PATHS, patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
+import { GEO_TH_SLUGS, GEO_FOREIGN_PATHS, GEO_GOOGLE_AI_PAIRS, patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
 import { articleHtml } from "./build-blog-pages.mjs";
 const site = "https://www.tigaalpha.com";
 const marker = "<!--tg-geo-th:v1-->";
@@ -14,6 +14,20 @@ for (const slug of GEO_TH_SLUGS) {
   assert.ok(h.indexOf(marker) < h.indexOf('class="tg-locked"') || !h.includes('class="tg-locked"'));
   assert.equal(patchGeoThBridge(h,"th",slug),h);
   assert.ok(!stripGeoThBridge(h).includes(marker));
+}
+for (const slug of GEO_GOOGLE_AI_PAIRS) {
+  const th = {...fixture,slug};
+  const en = {...th,lang:"en",title:"Example"};
+  const h = articleHtml(th,{th,en});
+  assert.equal(h.split(marker).length,2,slug);
+  assert.ok(h.includes('<link rel="alternate" hreflang="en" href="'+site+'/blog/en/'+slug+'.html">'));
+  assert.ok(h.includes('<a lang="en" hreflang="en" href="'+site+'/blog/en/'+slug+'.html">'));
+  assert.ok(h.includes("เนื้อหาต้นฉบับ") && h.includes("คำอธิบายเดิม"));
+  assert.equal(patchGeoThBridge(h,"th",slug),h);
+  const withoutEn = articleHtml(th,{th});
+  assert.ok(withoutEn.includes('<link rel="alternate" hreflang="en" href="'+site+'/blog/en/'+slug+'.html">'));
+  assert.equal(patchGeoThBridge(withoutEn,"th",slug),withoutEn);
+  assert.equal(patchGeoThBridge(h,"fr",slug),h);
 }
 for (const path of GEO_FOREIGN_PATHS) {
   const [lang,slug] = path.split("/");
@@ -40,4 +54,4 @@ for (const path of GEO_FOREIGN_PATHS) {
   else assert.equal(out,h);
 }
 assert.ok(!articleHtml({...fixture,slug:"irrelevant"},{}).includes(marker));
-console.log("GEO Thai bridge: 14 Thai render paths and 16 exact cited foreign pages passed");
+console.log("GEO Thai bridge: 14 Thai summaries, 2 Google AI pairs, and 18 exact foreign pages passed");
