@@ -1,3 +1,4 @@
+import { reviewPrompt } from "./chat-coach";
 import { theoryDemo, verified, checkClaim, explain, tutorLevel } from "./tutor-theory";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
@@ -407,7 +408,7 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
         setMsgs(prev => {
           const copy = prev.slice();
           for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, streaming: !complete, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
+            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, retrying: false, streaming: !complete, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
           }
           return copy;
         });
@@ -482,7 +483,7 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
         signalBlock = learnerSignalContext(lang, learnerSignal(signalInputs(lang)));   // the same three inputs the Mentor card and the pop-up read (App.tsx signalInputs)
       } catch (e) { signalBlock = ""; }
       const system = lc.sys + refs + kbContext + studentBlock + coachBlock + signalBlock + memoryContext(lang) + homeworkContext(lang)
-        + curriculumContext(lang, { chat: true }) + (songTalk ? songRecommendationHint(lang, { titles: true }) : "") + jevHint + kidPromptBlock(lang);
+        + curriculumContext(lang, { chat: true }) + (songTalk ? songRecommendationHint(lang, { titles: true }) : "") + jevHint + kidPromptBlock(lang) + reviewPrompt(msgs);
       let acc = "";
       let haveBubble = false; // did any streaming attempt reach the response?
       const runStream = () => streamChatCompletion(
@@ -633,10 +634,10 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
         const last = copy[copy.length - 1];
         if (last?.streaming) copy[copy.length - 1] = { ...last, streaming: false };
         if (last && last.role === "ai" && (!String(last.text || "").trim() || last.retrying)) {
-          copy[copy.length - 1] = { ...last, text, streaming: false, error: !fb && !paused };
+          copy[copy.length - 1] = { ...last, text, streaming: false, nonLesson: !fb, error: !fb && !paused };
           return copy;
         }
-        return [...copy, { role: "ai", text, error: !fb && !paused }];
+        return [...copy, { role: "ai", text, nonLesson: !fb, error: !fb && !paused }];
       });
       setLoading(false);
     } finally {
@@ -721,7 +722,7 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
           const refuse = lang === "th" ? "ขอโทษนะ ฉันช่วยเรื่องการเรียนเปียโนได้อย่างเดียวเลย ลองถามเรื่องการซ้อม ทฤษฎีดนตรี หรือเพลงดูสิ 🎹"
             : lang === "zh" ? "抱歉，我只能帮忙学钢琴相关的问题。试试问练习、乐理或歌曲吧 🎹"
             : xl(lang, "Sorry — I can only help with piano learning. Try asking about practice, theory, or songs 🎹");
-          setMsgs(prev => [...prev, { role: "ai", text: refuse }]);
+          setMsgs(prev => [...prev, { role: "ai", text: refuse, nonLesson: true }]);
           return;
         }
         callClaude(t, pc);

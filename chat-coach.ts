@@ -166,3 +166,23 @@ export function nextActionOf(text: string, lang: string): Action | null {
   }
   return null;
 }
+
+// Count answered learner turns in this thread, never greetings or status bubbles.
+export function reviewSchedule(messages) {
+  let count = 0, pending = false;
+  const due = new Set<number>();
+  messages.forEach((m, i) => {
+    if (m.role === "user") pending = !!m.text?.trim();
+    if (!pending || m.role !== "ai" || m.streaming || m.retrying || m.error ||
+        m.upsell || m.nonLesson || !m.text?.trim()) return;
+    pending = false;
+    if (++count % 10 === 0) due.add(i);
+  });
+  return { due, next: (count + 1) % 10 === 0 };
+}
+
+export function reviewPrompt(messages) {
+  return reviewSchedule(messages).next
+    ? "\nThis is a ten-turn milestone. End with one short check about this lesson, using [? question | option | *correct option | option] in the learner's language."
+    : "\nTeach directly. Skip all automatic comprehension checks, quizzes and [? ...] lines this turn, even if earlier instructions suggest one.";
+}
