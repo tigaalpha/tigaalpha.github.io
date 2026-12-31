@@ -259,6 +259,34 @@ function relatedHtml(lang, items) {
   if (list.length < 3) return "";
   return `<nav class="rel" aria-label="${esc(REL[lang])}"><h2>${esc(REL[lang])}</h2>${list.map(x => `<a href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html">${esc(x.title)}</a>`).join("")}</nav>`;
 }
+// A small curated set of Thai articles links to the relevant evergreen learning guides.
+const TH_GUIDES = {
+  learn: ["learn-piano-online", "เรียนเปียโนออนไลน์"],
+  course: ["piano-course-online", "คอร์สเรียนเปียโนออนไลน์"],
+  teach: ["piano-teaching-online", "สอนเปียโนออนไลน์"],
+};
+const TH_ARTICLE_GUIDES = {
+  "tiga-alpha-start-piano-at-fifty": "learn",
+  "practice-15-minutes-5-methods": "learn",
+  "tiga-alpha-free-trial-subscription-music-apps": "course",
+  "tiga-alpha-online-trial-lesson-before-visiting-studio": "course",
+  "tiga-alpha-teacher-and-ai-homework-split": "teach",
+  "tiga-alpha-touchscreen-piano-apps-how-far-practice": "teach",
+};
+const guideLink = ([path, label]) => `<a href="${SITE}/${path}/">${label}</a>`;
+const GUIDE_MARK = "<!--tg-learning-guide:v1-->", GUIDE_END = "<!--/tg-learning-guide-->";
+const guideArticle = (lang, slug) => {
+  const key = lang === "th" && TH_ARTICLE_GUIDES[slug];
+  return key ? `${GUIDE_MARK}<p>อ่านเพิ่มเติมจาก TIGA ALPHA: ${guideLink(TH_GUIDES[key])}</p>${GUIDE_END}` : "";
+};
+const guideIndex = lang => lang === "th" ? `<nav aria-label="คู่มือการเรียนเปียโน" class="meta" style="margin:0 0 18px"><strong>คู่มือการเรียนเปียโน:</strong> ${Object.values(TH_GUIDES).map(guideLink).join(" · ")}</nav>` : "";
+// Kept article HTML must receive the same link as freshly rendered HTML.
+export function patchLearningGuide(html, lang, slug) {
+  const guide = guideArticle(lang, slug);
+  if (!guide) return html;
+  const clean = html.replace(/<!--tg-learning-guide:v\d+-->[\s\S]*?<!--\/tg-learning-guide-->/g, "");
+  return clean.replace(/<\/article>(?![\s\S]*<\/article>)/, () => guide + "</article>");
+}
 export function articleHtml(p, set, related = []) {
   const L = LG[p.lang], canon = `${SITE}/blog/${p.lang}/${encodeURIComponent(p.slug)}.html`;
   const sl = (l) => (set[l] && set[l].slug) || p.slug;   // a translation may live under <slug>-<lang>: each alternate points at its own slug
@@ -275,7 +303,7 @@ export function articleHtml(p, set, related = []) {
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = altForLang(p.cover_alt, p.lang, p.title);
-  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
+  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
 }
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
@@ -293,7 +321,7 @@ export function indexHtml(lang, list, page = 1) {
   const links = `${prev ? `<link rel="prev" href="${prev}">` : ""}${next ? `<link rel="next" href="${next}">` : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + L.name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${base}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
   const pager = `<nav class="pager">${prev ? `<a href="${prev}">${esc(PREV[lang])}</a>` : ""}${next ? `<a href="${next}">${esc(MORE[lang])}</a>` : ""}</nav>`;
-  return head(lang, `${L.name} | TIGA ALPHA`, L.sub, canon, indexAlts(lang) + links, ld) + `<body>${topbar(lang)}<main><h1>${L.name}</h1><p class="meta">${L.sub}</p>${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}</main>${idxHtml(lang)}</body></html>\n`;
+  return head(lang, `${L.name} | TIGA ALPHA`, L.sub, canon, indexAlts(lang) + links, ld) + `<body>${topbar(lang)}<main><h1>${L.name}</h1><p class="meta">${L.sub}</p>${guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}</main>${idxHtml(lang)}</body></html>\n`;
 }
 export function feedXml(lang, list) {
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug).slice(0, 40);
@@ -497,6 +525,7 @@ if (!fetched) {
         if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
         h1 = addAlternates(h1, f.slice(0, -5), bySlug[baseSlug(f.slice(0, -5), lang)] || bySlug[f.slice(0, -5)]);   // a translation added after this page was rendered: link to it (and it links back, see the pages written from blog-src)
         if (isFictionalSlug(f.slice(0, -5)) && !h1.includes(NOINDEX_FOLLOW_META)) h1 = h1.replace(/(<link rel="canonical"[^>]*>)/, (m) => m + "\n" + NOINDEX_FOLLOW_META);   // a kept page of an invented article gets the noindex tag in place (idempotent)
+        h1 = patchLearningGuide(h1, lang, f.slice(0, -5));
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }

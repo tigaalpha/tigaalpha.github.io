@@ -1476,3 +1476,8 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Separate the ephemeral recap from saving scores and rewards. An explicit save uses the existing 10-entry history, streak, activity log and profile sync. No new database or function deployment. Older client versions can still make the legacy remote request.
 - Verification: scripts/verify-hand-privacy.mjs after the build, scripts/verify-camera-open.mjs and tigamodel/scripts/smoke-camera-close.mjs. Use synthetic media in tests. Confirm the controller's legal identity, address, privacy contact and any DPO with the owner before describing this as a complete PDPA notice. The existing published legal contact is only a route to inquire, not a verified privacy mailbox.
 - CI follow-up for Hand Coach: the overlay smoke creates its own directory on clean installs. Check the actual hook's mission, praise, and game state at runtime and verify that App spreads the hook into the overlay without overriding those props.
+
+### 2026-12-31 — Thai SEO learning-guide internal links
+- The home HTML fallback and hydrated Thai web Pathway footer expose ordinary links to /learn-piano-online/, /piano-course-online/ and /piano-teaching-online/. No change to lesson or login behavior; native builds do not display the footer.
+- The Thai blog index lists all three guides; six relevant articles each link to one guide. Both live rendering and kept static HTML use an idempotent guide block; other article languages and routes are unchanged.
+- Verification: node scripts/smoke-learning-guides.mjs (including a check of the original article content and repeated patching).

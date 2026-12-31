@@ -1120,6 +1120,15 @@ const PathwayPage = memo(function PathwayPage({ owner, startLab, level, guestSta
       {/* Full-course certificate also moved to the Challenging page. */}
 
       <div className="pathfoot">{lc.pathFoot}</div>
+      {lang === "th" && !isNative && (
+        <nav aria-label="ข้อมูลการเรียนเปียโนออนไลน์" className="pathfoot" style={{ fontSize: 13, letterSpacing: 0, marginBottom: 16 }}>
+          <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: "8px 16px" }}>
+            <a style={{ color: "var(--clay-ink)", textDecoration: "underline" }} href="https://www.tigaalpha.com/learn-piano-online/">เรียนเปียโนออนไลน์</a>
+            <a style={{ color: "var(--clay-ink)", textDecoration: "underline" }} href="https://www.tigaalpha.com/piano-course-online/">คอร์สเรียนเปียโนออนไลน์</a>
+            <a style={{ color: "var(--clay-ink)", textDecoration: "underline" }} href="https://www.tigaalpha.com/piano-teaching-online/">สอนเปียโนออนไลน์</a>
+          </div>
+        </nav>
+      )}
     </div>
   );
 });
