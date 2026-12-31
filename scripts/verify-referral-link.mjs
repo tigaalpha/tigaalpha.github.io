@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* verify-referral-link.mjs — Step 3.4: share links back to www.tigaalpha.com with the referral code, and the ?ref= capture.
      node scripts/verify-referral-link.mjs        (no browser; transpiles the REAL share-links.ts and local-identity.ts with esbuild and runs them against a fake browser)
-   (a) buildShareUrl: the real domain, utm_source=share, utm_medium, utm_campaign, and ref=<code> only when this browser knows the account's own code (tg_my_ref);
+   (a) buildShareUrl: the real domain, utm_source=share, utm_medium, utm_campaign, and ref=<code> only when the currently authenticated profile owns the code;
    (b) no user-visible share point still prints the old github.io host (share points are named; comments and the studio / OTA / edge-function files are not share points);
    (c) ?ref= is stored (tg_ref, 30 days), an invalid code is not, an old one expires, and the code rides handoffUrl; nothing here needs the landing page to work differently (it only calls attributionEvent). */
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
@@ -18,12 +18,38 @@ globalThis.document = { referrer: "" };
 const S = await load("share-links.ts", "share-links-ref");
 const u0 = new URL(S.buildShareUrl({ medium: "line", campaign: "song" }));
 ok(u0.origin === "https://www.tigaalpha.com" && u0.pathname === "/landing/" && u0.searchParams.get("utm_source") === "share" && u0.searchParams.get("utm_medium") === "line" && u0.searchParams.get("utm_campaign") === "song" && !u0.searchParams.has("ref"), "buildShareUrl: real domain, utm_source=share, medium, campaign, no ref while the code is unknown");
-store["tg_my_ref"] = "ab3k9xz";
+store["tg_my_ref"] = "AB3K9XZ";
+ok(!S.buildShareUrl({ medium: "copy" }).includes("ref="), "legacy stored code never used by the share builder");
+S.setShareAccount("account-a");
+ok(!store["tg_my_ref"], "legacy persisted code cleared");
+S.setShareReferral("account-a", "ab3k9xz");
 const u1 = new URL(S.buildShareUrl({ medium: "native" }));
-ok(u1.searchParams.get("ref") === "AB3K9XZ" && !u1.searchParams.has("utm_campaign"), "buildShareUrl: the account's own code rides as ref (upper-case), no empty campaign");
-ok(S.shareUrl("copy").includes("ref=AB3K9XZ") && S.shareUrl("copy").includes("utm_medium=copy"), "shareUrl (the older name) goes through the same builder");
-store["tg_my_ref"] = "<script>x";
-ok(!S.buildShareUrl({ medium: "line" }).includes("script"), "a hostile stored value cannot inject into the link");
+ok(u1.searchParams.get("ref") === "AB3K9XZ" && !u1.searchParams.has("utm_campaign"), "only matching current profile code rides as ref");
+ok(S.shareUrl("copy").includes("ref=AB3K9XZ") && S.shareUrl("copy").includes("utm_medium=copy"), "existing shareUrl points use the same verified builder");
+ok(!S.buildShareUrl({ medium: "copy", accountId: null }).includes("ref="), "guest share with explicit null account does not use member code");
+S.setShareAccount("account-b");
+ok(!S.shareUrl("copy").includes("ref="), "account switch clears the prior code immediately");
+S.setShareReferral("account-a", "AB3K9XZ");
+ok(!S.shareUrl("copy").includes("ref="), "late profile response from a previous account cannot restore prior code");
+S.setShareReferral("account-b", "<script>x");
+ok(!S.shareUrl("copy").includes("ref="), "invalid code is never sanitized into a false referral");
+S.setShareReferral("account-b", "BC4M9XY");
+let sent = null, copied = null;
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: { share: async d => { sent=d; }, clipboard: { writeText: async v => { copied=v; } } } });
+ok((await S.shareAppInvite("account-b")).status === "shared" && sent.url.includes("ref=BC4M9XY") && sent.url.includes("utm_medium=native"), "native sheet mock receives current verified referral, no external share");
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: { share: async () => { throw Object.assign(new Error("cancel"), { name: "AbortError" }); }, clipboard: { writeText: async v => { copied=v; } } } });
+ok((await S.shareAppInvite("account-b")).status === "cancelled" && copied === null, "dismissed native sheet does not silently copy");
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async v => { copied=v; } } } });
+ok((await S.shareAppInvite(null)).status === "copied" && !copied.includes("ref=") && copied.includes("utm_medium=copy"), "guest clipboard fallback has only share attribution");
+Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard: { writeText: async () => { throw Error("denied"); } } } });
+ok((await S.shareAppInvite("account-b")).status === "manual", "clipboard denial offers manual-copy fallback");
+S.setShareAccount(null);
+ok(!S.shareUrl("line").includes("ref="), "signout clears share code");
+const guestPath = S.sharedGuestPath("?ref=AB3K9XZ&utm_source=share&utm_medium=native&utm_campaign=invite&wall=signup&song=invalid");
+const gp = new URL(guestPath, "https://www.tigaalpha.com/");
+ok(gp.pathname === "/" && gp.hash === "#pathway" && gp.searchParams.get("ref") === "AB3K9XZ" && gp.searchParams.get("utm_campaign") === "invite" && !gp.searchParams.has("wall") && !gp.searchParams.has("song"), "shared arrival routes to the existing guest Pathway with original attribution but no gate/song flags");
+ok(S.sharedGuestPath("?utm_source=ad") === null, "non-share landing visitor is unchanged");
+Object.defineProperty(globalThis, "navigator", { value: { userAgent: "Mozilla/5.0 (Linux; Android 13) Chrome/120 Mobile Safari/537.36", language: "en-US" }, configurable: true });
 // (b) share points
 const shareFiles = ["App.tsx", "SongPlayOverlay.tsx", "ReferralDashboard.tsx", "adventure.tsx", "share-links.ts", "PianoLevelQuiz.tsx"];
 for (const f of shareFiles) { const t = fs.readFileSync(path.join(ROOT, f), "utf8").split("\n").filter((l) => /tigaalpha\.github\.io/.test(l) && !/^\s*(\/\/|\/\*|\*)/.test(l) && !/\/\*.*tigaalpha\.github\.io/.test(l)); ok(t.length === 0, f + ": no user-visible old-domain text (" + t.length + ")"); }

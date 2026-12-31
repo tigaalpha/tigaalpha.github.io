@@ -1,6 +1,7 @@
 import { useState, useRef, useEffect, useCallback, Fragment } from "react";
 import { Piano, startPianoNote, releasePianoNote } from "../music-engine";
 import { logLand } from "./land-log";
+import { sharedGuestPath } from "../share-links";
 import { track as trackEvent } from "./landing-analytics";
 import { GUEST_PROFILE_KEY, setSkipOnboard, stampLandingOrigin, attributionEvent, handoffUrl, landingVariant } from "../local-identity";
 import { inAppBrowser, inAppKind, openInRealBrowser, waitForPageLeave, escapeUrl, PDPA_VERSION, friendlyAuthError } from "./landing-utils";
@@ -171,6 +172,7 @@ const FIRST_SONG = "twinkle";
 export default function LandingPage1() {
   const [lang, setLang] = useState(() => pickLang(PRESET));
   const t = C[lang];
+  const guestSharePath = !NEW_FX && typeof window !== "undefined" ? sharedGuestPath(window.location.search) : null;
 
   /* keyboard */
   const [lit, setLit] = useState([]);
@@ -790,6 +792,8 @@ export default function LandingPage1() {
             <a className="lp-btn primary" href={"/?song=" + FIRST_SONG}
               onClick={() => { land("hero:firstsong"); storeLang(lang); }}>{t.firstSong}</a>
           )}
+          {guestSharePath && <a className="lp-btn ghost" href={guestSharePath} data-share-guest-cta
+            onClick={() => { land("hero:guest-share"); storeLang(lang); }}>{t.guestShareTrial}</a>}
           {inApp ? (
             <button className="lp-btn primary" onClick={() => openSignup("", "hero")}>{t.gateBtn}</button>
           ) : (

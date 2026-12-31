@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { shareUrl, buildShareUrl } from "./share-links";
+import { getShareReferral, buildShareUrl } from "./share-links";
 import { sb } from "./supabase-client";
 import { withExternalBrowserFlag } from "./app-shell";
 
@@ -129,7 +129,6 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
     /* Step 3.4: the real numbers live on the server (supabase-referral-migration.sql: my_referral_stats). Until that is applied the call errors and the local placeholder stays. A friend is an initial and a date, never an e-mail or a full name. */
     sb.rpc("my_referral_stats").then(({ data, error }) => {
       if (error || !data || !data.code) return;
-      try { localStorage.setItem("tg_my_ref", String(data.code)); } catch (e) {}
       const days = 7;   // reward_days in app_settings 'referral' (default 7); shown only as a multiple of what was actually rewarded
       setStats({ code: String(data.code), totalReferrals: Number(data.total) || 0, successfulReferrals: Number(data.rewarded) || 0, pendingReferrals: Math.max(0, (Number(data.total) || 0) - (Number(data.rewarded) || 0)),
         rewardEarned: (Number(data.rewarded) || 0) * days,
@@ -138,7 +137,7 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
   }, []);
 
   function copyCode() {
-    if (stats) {
+    if (stats && stats.code === getShareReferral()) {
       navigator.clipboard.writeText(stats.code).catch(() => {});
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
@@ -146,7 +145,7 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
   }
 
   function shareMessage(platform: string) {
-    if (!stats) return;
+    if (!stats || !stats.code || stats.code !== getShareReferral()) return;
     const msg = c.shareMsg.replace("{code}", stats.code);
     const medium = platform === "line" ? "line" : platform === "facebook" ? "facebook" : "copy";
     const url = medium === "line" ? withExternalBrowserFlag(buildShareUrl({ medium, campaign: "referral" })) : buildShareUrl({ medium, campaign: "referral" });   // the landing page of the real domain, the channel in utm_medium; a link opened inside LINE leaves for the phone's browser
@@ -163,6 +162,7 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
   }
 
   if (!stats) return null;
+  const verifiedCode = stats.code && stats.code === getShareReferral() ? stats.code : "";
 
   return (
     <div style={{
@@ -189,10 +189,11 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
             fontSize: 32, fontWeight: 800, letterSpacing: 4, color: "#ffd23f",
             fontFamily: "monospace", marginBottom: 16,
           }}>
-            {stats.code}
+            {verifiedCode || "—"}
           </div>
           <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap" }}>
             <button
+              disabled={!verifiedCode}
               onClick={copyCode}
               style={{
                 padding: "10px 24px", borderRadius: 10, border: "none",
@@ -203,6 +204,7 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
               {copied ? c.copiedBtn : `📋 ${c.copyBtn}`}
             </button>
             <button
+              disabled={!verifiedCode}
               onClick={() => setShowShare(!showShare)}
               style={{
                 padding: "10px 24px", borderRadius: 10, border: "1px solid rgba(255,255,255,0.2)",
@@ -214,7 +216,7 @@ export function ReferralDashboard({ lang = "th" }: { lang?: string }) {
           </div>
 
           {/* Share options */}
-          {showShare && (
+          {verifiedCode && showShare && (
             <div style={{ display: "flex", gap: 10, justifyContent: "center", marginTop: 16, flexWrap: "wrap" }}>
               <button onClick={() => shareMessage("line")} style={{
                 padding: "8px 16px", borderRadius: 8, border: "none",

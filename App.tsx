@@ -8,7 +8,7 @@ import { squadOf } from "./mixed-squad";
 import { squadArt } from "./squad-art";
 import { track as trackEvent, signupUtm, authViaNow } from "./analytics";
 import { readRef, clearRef } from "./local-identity";
-import { MY_REF_KEY, buildShareUrl } from "./share-links";
+import { setShareAccount, setShareReferral, shareAppInvite } from "./share-links";
 import { rankTopics } from "./learn-plan";
 import { tempoFactorOf } from "./plan-store";
 import { takeBlogReturn } from "./blog-return";
@@ -10275,6 +10275,12 @@ export default function App() {
   const [authReady, setAuthReady] = useState(false);
   const [profileReady, setProfileReady] = useState(false);
 
+  // A referral belongs to the currently authenticated profile, not the device.
+  useLayoutEffect(() => {
+    setShareAccount(session?.user?.id);
+    setShareReferral(profile?.id, profile?.referral_code);
+  }, [session?.user?.id, profile?.id, profile?.referral_code]);
+
   useEffect(() => {
     let mounted = true;
     /* STAY SIGNED IN (owner 2026-10-31: "people keep getting kicked out; once logged in they should stay logged in for good"). supabase-js keeps the session in
@@ -10292,15 +10298,16 @@ export default function App() {
       if (!mounted) return;
       let s = data.session || null; if (!s) s = await restore(); if (!mounted) return;
       if (s) { save(s); try { localStorage.removeItem(OUT); } catch (e) {} }
-      setSession(s); setAccessToken((s && s.access_token) || null); setAuthReady(true);
+      setShareAccount(s?.user?.id); setSession(s); setAccessToken((s && s.access_token) || null); setAuthReady(true);
     });
     const { data: sub } = sb.auth.onAuthStateChange((e, s) => {
       if (s) { save(s); try { localStorage.removeItem(OUT); } catch (er) {} }
       if (!s && e === "SIGNED_OUT") {   // asked for, or lost? only an explicit Sign out (flag set in signOut) is believed at once
         let mine = false; try { mine = localStorage.getItem(OUT) === "1"; } catch (er) {}
-        if (!mine) { restore().then(r => { if (!mounted) return; if (r) { setSession(r); setAccessToken(r.access_token || null); } else { setSession(null); setAccessToken(null); } setAuthReady(true); }); return; }
+        if (!mine) { restore().then(r => { if (!mounted) return; if (r) { setShareAccount(r?.user?.id); setSession(r); setAccessToken(r.access_token || null); } else { setShareAccount(null); setSession(null); setAccessToken(null); } setAuthReady(true); }); return; }
       }
       if (!s && e !== "SIGNED_OUT" && e !== "INITIAL_SESSION") return;   // never treat an odd empty event as a logout
+      setShareAccount(s?.user?.id);
       setSession(s || null);
       setAccessToken((s && s.access_token) || null); // kept fresh across silent token refreshes too
       setAuthReady(true);
@@ -10415,11 +10422,10 @@ export default function App() {
           }
         } catch (e) {}
       }
-      /* ── Step 3.4: referrals. Keep this account's own code for the share buttons, and claim the code of the friend whose link brought this browser, once per page load; a RPC that is not there yet
+      /* ── Step 3.4: referrals. Claim the code of the friend whose link brought this browser, once per page load; a RPC that is not there yet
          (supabase-referral-migration.sql not applied) or any error is silent and the code stays for the next login. The server refuses an account older than 7 days, your own code and a second claim. ── */
       if (data) {
         try {
-          if (data.referral_code) localStorage.setItem(MY_REF_KEY, String(data.referral_code));
           const rc = readRef();
           if (rc && !REF_CLAIM_TRIED.has(uid)) {
             REF_CLAIM_TRIED.add(uid);
@@ -10484,6 +10490,7 @@ export default function App() {
   }, [session && session.user && session.user.id]);
 
   async function signOut() {
+    setShareAccount(null);
     stopCloudSync(); // flush pending cloud-sync writes first, then stop watching
     try { localStorage.setItem("tg_user_signed_out", "1"); localStorage.removeItem("tg_auth_bk"); } catch (e) {}   // an explicit Sign out: the stay-signed-in restore must not undo it
     try { await sb.auth.signOut(); } catch (e) {}
@@ -13788,6 +13795,12 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         })}
         <div className="drawer-foot">
           {!PLAY_BUILD && (!isGuest || pricingDoor()) && <button className="draweritem sub" onClick={() => { playUi("click"); setNavOpen(false); setPricingOpen(true); }}><span className="drawericon"><Ico e="✦" size={20} /></span><span className="drawerlabel">{premium ? lc.prManage : lc.upgrade}</span></button>}
+          <button className="draweritem sub" data-share-invite onClick={async () => {
+            playUi("click");
+            const result = await shareAppInvite(!isGuest && session?.user?.id === profile?.id ? session.user.id : null);
+            if (result.status === "copied") window.alert(pickT(lang, "คัดลอกลิงก์แล้ว", "Link copied", "链接已复制"));
+            if (result.status === "manual") window.prompt(pickT(lang, "คัดลอกลิงก์นี้เพื่อแชร์", "Copy this link to share", "复制此链接分享"), result.url);
+          }}><span className="drawericon"><Ico e="📤" size={20} /></span><span className="drawerlabel">{by({ th: "แชร์ TIGA ALPHA ให้เพื่อน", en: "Share TIGA ALPHA with friends", zh: "分享 TIGA ALPHA 给朋友", ja: "TIGA ALPHA を友達に共有", ko: "친구에게 TIGA ALPHA 공유", ru: "Поделиться TIGA ALPHA с друзьями", hi: "दोस्तों के साथ TIGA ALPHA साझा करें", es: "Comparte TIGA ALPHA con amigos", fr: "Partager TIGA ALPHA avec vos amis", ar: "شارك TIGA ALPHA مع الأصدقاء", de: "TIGA ALPHA mit Freunden teilen" }, lang)}</span></button>
           <button className="draweritem sub" onClick={() => { playUi("click"); setNavOpen(false); setSettingsOpen(true); }}><span className="drawericon"><Ico e="⚙️" size={20} /></span><span className="drawerlabel">{lc.setTitle}</span></button>
           {isGuest && <button className="draweritem sub" data-drawer-login onClick={() => { playUi("click"); setNavOpen(false); setLoginModalOpen(true); }}><span className="drawericon"><Ico e="🔐" size={20} /></span><span className="drawerlabel">{pickT(lang, "เข้าสู่ระบบหรือสมัครสมาชิก", "Login or sign up", "登录或注册")}</span></button>}
           {onSignOut && !isGuest && <button className="draweritem sub" onClick={() => { playUi("click"); onSignOut(); }}><span className="drawericon"><Ico e="⏻" size={20} /></span><span className="drawerlabel">{lc.signOut}</span></button>}
