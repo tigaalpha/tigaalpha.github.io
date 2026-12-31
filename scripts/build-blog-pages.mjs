@@ -16,6 +16,7 @@ import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs"
 import { ctaHref } from "./blog-cta-map.mjs";
 import { patchTeacherVideo, stripTeacherVideo } from "./blog-teacher-videos.mjs";
 import { patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
+import { articleMeta, indexMeta, patchArticleMeta } from "./blog-meta-20261231.mjs";
 export { STATIC_LANGS };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
@@ -332,7 +333,7 @@ export function articleHtml(p, set, related = []) {
   const L = LG[p.lang], canon = `${SITE}/blog/${p.lang}/${encodeURIComponent(p.slug)}.html`;
   const sl = (l) => (set[l] && set[l].slug) || p.slug;   // a translation may live under <slug>-<lang>: each alternate points at its own slug
   const alts = Object.keys(set).map(l => `<link rel="alternate" hreflang="${LG[l].html}" href="${SITE}/blog/${l}/${encodeURIComponent(sl(l))}.html">`).join("") + `<link rel="alternate" hreflang="x-default" href="${SITE}/blog/${set.en ? "en" : p.lang}/${encodeURIComponent(set.en ? sl("en") : p.slug)}.html">\n`;
-  const desc = p.excerpt || plainText(p.body).slice(0, 155);
+  const desc = articleMeta(p.lang, p.slug, p.excerpt || plainText(p.body).slice(0, 155));
   const articleBody = plainText(p.body).slice(0, 8000);
   const words = ["zh", "ja", "ko"].includes(p.lang) ? articleBody.replace(/\s/g, "").length : articleBody.split(/\s+/).filter(Boolean).length;   // no spaces between words in Chinese / Japanese, so characters are counted (Korean the same way, by the owner's rule)
   // the preview gate: the body is cut at about 30% (blog-gate.mjs); the other blocks, the related list and the call-to-action sit inside .tg-locked
@@ -384,6 +385,7 @@ export function indexHtml(lang, list, page = 1, opts = {}) {
   const base = category ? thaiCategoryBase(category) : articleBase;
   const name = category ? thaiCategoryLabel(category) : L.name;
   const description = category ? TH_CATEGORY_DESC[category] : L.sub;
+  const metaDescription = !category && p === 1 ? indexMeta(lang, description) : description;
   const canon = pageUrl(base, p);
   const prev = p === 1 ? "" : pageUrl(base, p - 1);
   const next = p < pages ? pageUrl(base, p + 1) : "";
@@ -391,7 +393,7 @@ export function indexHtml(lang, list, page = 1, opts = {}) {
   const links = `${prev ? `<link rel="prev" href="${prev}">` : ""}${next ? `<link rel="next" href="${next}">` : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${articleBase}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
   const pager = `<nav class="pager">${prev ? `<a href="${prev}">${esc(PREV[lang])}</a>` : ""}${next ? `<a href="${next}">${esc(MORE[lang])}</a>` : ""}</nav>`;
-  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, description, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
+  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, metaDescription, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
 }
 export function feedXml(lang, list) {
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug).slice(0, 40);
@@ -599,6 +601,7 @@ if (!fetched) {
         h1 = patchArticlePublisher(h1, lang);
         h1 = patchTeacherVideo(h1, lang, f.slice(0, -5));
         h1 = patchGeoThBridge(h1, lang, f.slice(0, -5), SITE);
+        h1 = patchArticleMeta(h1, lang, f.slice(0, -5));
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }
