@@ -173,6 +173,7 @@ export default function LandingPage1() {
   const [lang, setLang] = useState(() => pickLang(PRESET));
   const t = C[lang];
   const guestSharePath = !NEW_FX && typeof window !== "undefined" ? sharedGuestPath(window.location.search) : null;
+  const directGuestPath = !NEW_FX && typeof window !== "undefined" && !window.location.search ? "/#pathway" : null;
 
   /* keyboard */
   const [lit, setLit] = useState([]);
@@ -208,13 +209,15 @@ export default function LandingPage1() {
      a real session exists the page swaps to a welcome strip and every ask
      (gate, sticky, nudge) is suppressed for the whole visit. */
   const [returningUser, setReturningUser] = useState(false);
+  const [guestConfirmed, setGuestConfirmed] = useState(false);
   useEffect(() => {
     let dead = false;
     (async () => {
       try {
         const sb = await getSb();
-        const { data } = await sb.auth.getSession();
+        const { data, error } = await sb.auth.getSession();
         const s = data && data.session;
+        if (!dead && !error && (!s || s.user?.is_anonymous === true)) setGuestConfirmed(true);
         if (!dead && s && s.user && !s.user.is_anonymous) {
           /* Owner request (2026-09-24): after a Google login the visitor goes
              straight into the app — not to a strip asking them to tap again.
@@ -807,6 +810,8 @@ export default function LandingPage1() {
             land("hero:try");
             bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
           }}>{t.heroTry}</button>
+          {guestConfirmed && directGuestPath && !guestSharePath && <a className="lp-herolink" href={directGuestPath} data-direct-guest-cta
+            onClick={() => storeLang(lang)}>{t.guestShareTrial}</a>}
         </div>
       )}
 
@@ -901,7 +906,7 @@ export default function LandingPage1() {
 
       <p className="lp-foot">
         {t.footTag}<br />
-        <a href={APP_URL}>{t.enterApp}</a> · <a href={"/songs/" + (SONG_PAGE_LANGS.includes(lang) ? lang : "en") + "/"}>{t.allSongs}</a> · <a href="/privacy-policy.html">{t.privacy}</a>
+        <a href={APP_URL} onClick={() => { if (guestConfirmed && !returningUser) storeLang(lang); }}>{t.enterApp}</a> · <a href={"/songs/" + (SONG_PAGE_LANGS.includes(lang) ? lang : "en") + "/"}>{t.allSongs}</a> · <a href="/privacy-policy.html">{t.privacy}</a>
       </p>
       <p className="lp-foot" style={{ marginTop: 6 }} lang={lang === "th" || lang === "zh" ? undefined : "en"}>
         {(() => { const g = GUIDE_LINKS[lang] || GUIDE_LINKS.en; return GUIDE_SLUGS.map((slug, i) => (

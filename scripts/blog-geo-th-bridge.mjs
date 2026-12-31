@@ -1,6 +1,15 @@
 // Existing Thai equivalents of observed AI citations/impressions and targeted Thai search-intent articles, 2026-12-31.
 // Exact, verified public paths only. No database writes, new URLs or external services.
 const topics = {
+  // January 1: Thai AI-overview question gap (external AI topic, not our citation).
+  "microphone-vs-midi-how-an-app-hears-piano": {
+    foreign: [],
+    title: "เรียนเปียโนด้วยแอป: ไมโครโฟน, MIDI หรือคีย์บนหน้าจอ",
+    answer: "ไมโครโฟนรับเสียงจริงจากห้อง ส่วน MIDI เป็นตัวอย่างของเส้นทางข้อมูลที่ส่งเหตุการณ์กดและปล่อยคีย์จากเครื่องดนตรีที่รองรับ จึงควรเลือกตามเครื่องและอุปกรณ์ หากยังไม่มีเปียโน TIGA ALPHA ให้เริ่มจำตำแหน่งคีย์บนจอได้โดยไม่ต้องต่อ MIDI หรือใช้ไมโครโฟน",
+    exercise: "ก่อนซื้ออุปกรณ์เพิ่ม ให้ทดสอบหนึ่งคีย์ในวิธีที่จะใช้จริง: ถ้าเป็นเปียโนอะคูสติก ตรวจสิทธิ์ไมโครโฟนและลดเสียงรบกวน ถ้าเป็นเปียโนไฟฟ้า ตรวจว่ารุ่นเครื่องและเบราว์เซอร์รองรับ MIDI ก่อนต่อ หากยังตรวจเสียงหรือข้อมูลไม่ได้ ให้ทดลองคีย์บนหน้าจอก่อน ไม่จำเป็นต้องซื้อสายหรือเปลี่ยนเครื่องทันที",
+    related: "wired-usb-and-wireless-midi-connection", relatedTitle: "วิธีตรวจการเชื่อมต่อเปียโนไฟฟ้าด้วย USB หรือ MIDI ไร้สาย",
+    guide: "learn-piano-online",
+  },
   // Thai search-demand pilot (Google Trends related queries, not AI citation evidence).
   "adult-beginner-piano-first-weeks": {
     foreign: [],
