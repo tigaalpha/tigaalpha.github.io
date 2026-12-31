@@ -10,7 +10,7 @@ import { toStaticCovers } from "./blog-cover-urls.mjs";
 import { altForLang, blogImgHtml, rewriteBlogImageUrl } from "../blog-cover-img.mjs";
 const siteCovers = (p) => (p && (typeof p.cover_url === "string" || typeof p.body === "string") ? { ...p, cover_url: toStaticCovers(p.cover_url), body: toStaticCovers(p.body) } : p);
 import fs from "node:fs"; import path from "node:path"; import { fileURLToPath } from "node:url";
-import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange, isFictionalSlug, NOINDEX_FOLLOW_META } from "./blog-paths.mjs";
+import { BLOG_LANGS, STATIC_BLOG_LANGS as STATIC_LANGS, baseSlug, totalFromContentRange, isFictionalSlug, NOINDEX_FOLLOW_META, TH_BLOG_CATEGORIES, thaiCategoryRows } from "./blog-paths.mjs";
 import { blog2Config, mergeBlogRows } from "./blog-sources.mjs";
 import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
 import { ctaHref } from "./blog-cta-map.mjs";
@@ -308,20 +308,49 @@ export function articleHtml(p, set, related = []) {
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
 const PREV = { th: "หน้าก่อน", en: "Previous page", zh: "上一页", ja: "前のページ", ko: "이전 페이지", ru: "Предыдущая страница", hi: "पिछला पृष्ठ", es: "Página anterior", fr: "Page précédente", ar: "الصفحة السابقة", de: "Vorherige Seite" };
-export function indexHtml(lang, list, page = 1) {
+const TH_CATEGORY_DESC = {
+  tips: "รวมบทความเกี่ยวกับวิธีฝึกเปียโน การวางแผนซ้อม และเทคนิคพัฒนาทักษะสำหรับผู้เรียน",
+  theory: "รวมบทความทฤษฎีดนตรีสำหรับผู้เรียนเปียโน เช่น โน้ต จังหวะ สเกล และคอร์ด",
+  songs: "รวมบทความเกี่ยวกับเพลง บทเพลงฝึก และแนวทางทำความเข้าใจเพลงบนเปียโน",
+  news: "รวมบทความเกี่ยวกับเทคโนโลยีดนตรี เครื่องมือเรียนเปียโน และข่าวสารการเรียนการสอน",
+  story: "รวมเรื่องเล่า ประสบการณ์ และกรณีศึกษาที่เกี่ยวข้องกับการเรียนและการสอนดนตรี",
+};
+const thaiCategoryLabel = cat => cat === "news" ? "เทคโนโลยีดนตรีและข่าวสาร" : cat === "story" ? "เรื่องเล่าและกรณีศึกษา" : CATN[cat].th;
+const thaiCategoryBase = cat => `${SITE}/blog/th/category/${cat}`;
+const pageUrl = (base, n) => n === 1 ? base : `${base.replace(/\/$/, "")}/page/${n}`;
+export function thaiCategories(rows) {
+  return TH_BLOG_CATEGORIES.filter(cat => thaiCategoryRows(rows, cat).length > 0);
+}
+function thaiCategoryNav(categories, active) {
+  const chips = [["", "บทความทั้งหมด"], ...categories.map(cat => [cat, thaiCategoryLabel(cat)])];
+  return `<nav aria-label="หมวดหมู่บทความ" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px">${chips.map(([cat, label]) => `<a href="${cat ? thaiCategoryBase(cat) : SITE + "/blog/th/"}"${(active || "") === cat ? ' aria-current="page"' : ''} style="padding:6px 10px;border:1px solid #eadfd4;border-radius:8px;background:#fff">${esc(label)}</a>`).join("")}</nav>`;
+}
+// Give readers and crawlers shortcuts to older groups, without linking every page on every page.
+function thaiPageLinks(base, p, pages) {
+  if (pages < 2) return "";
+  const numbers = new Set([1, pages, p, p - 2, p - 1, p + 1, p + 2]);
+  for (let n = 10; n < pages; n += 10) numbers.add(n);
+  return `<nav aria-label="เลือกหน้าบทความ" style="display:flex;flex-wrap:wrap;gap:12px;margin:18px 0">${[...numbers].filter(n => n >= 1 && n <= pages).sort((a,b)=>a-b).map(n => n === p ? `<strong aria-current="page">${n}</strong>` : `<a href="${pageUrl(base,n)}">${n}</a>`).join("")}</nav>`;
+}
+export function indexHtml(lang, list, page = 1, opts = {}) {
   const L = LG[lang];
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug);
   const pages = Math.max(1, Math.ceil(rows.length / INDEX_PAGE));
   const p = Math.min(Math.max(1, page || 1), pages);
   const slice = rows.slice((p - 1) * INDEX_PAGE, p * INDEX_PAGE);
-  const base = `${SITE}/blog/${lang}/`;
-  const canon = p === 1 ? base : `${base}page/${p}`;
-  const prev = p === 1 ? "" : (p === 2 ? base : `${base}page/${p - 1}`);
-  const next = p < pages ? `${base}page/${p + 1}` : "";
+  const category = lang === "th" && TH_BLOG_CATEGORIES.includes(opts.category) ? opts.category : null;
+  const articleBase = `${SITE}/blog/${lang}/`;
+  const base = category ? thaiCategoryBase(category) : articleBase;
+  const name = category ? thaiCategoryLabel(category) : L.name;
+  const description = category ? TH_CATEGORY_DESC[category] : L.sub;
+  const canon = pageUrl(base, p);
+  const prev = p === 1 ? "" : pageUrl(base, p - 1);
+  const next = p < pages ? pageUrl(base, p + 1) : "";
+
   const links = `${prev ? `<link rel="prev" href="${prev}">` : ""}${next ? `<link rel="next" href="${next}">` : ""}`;
-  const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + L.name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${base}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
+  const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${articleBase}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
   const pager = `<nav class="pager">${prev ? `<a href="${prev}">${esc(PREV[lang])}</a>` : ""}${next ? `<a href="${next}">${esc(MORE[lang])}</a>` : ""}</nav>`;
-  return head(lang, `${L.name} | TIGA ALPHA`, L.sub, canon, indexAlts(lang) + links, ld) + `<body>${topbar(lang)}<main><h1>${L.name}</h1><p class="meta">${L.sub}</p>${guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}</main>${idxHtml(lang)}</body></html>\n`;
+  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, description, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
 }
 export function feedXml(lang, list) {
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug).slice(0, 40);

@@ -1,9 +1,9 @@
 // On-demand blog HTML. Reads published rows only. Never writes a post, a slug, or a queue.
 import fs from "node:fs";
-import { articleHtml, feedXml, indexHtml, relatedPosts, INDEX_PAGE } from "./build-blog-pages.mjs";
+import { articleHtml, feedXml, indexHtml, relatedPosts, INDEX_PAGE, thaiCategories } from "./build-blog-pages.mjs";
 import { toStaticCovers } from "./blog-cover-urls.mjs";
 import { blog2Config, mergeBlogRows, mergeBlogRowsByTime } from "./blog-sources.mjs";
-import { BLOG_LANGS, STATIC_BLOG_LANGS, baseSlug, groupSlugs, sameGroup, blogSitemapIndexXml, fromQuery, notFoundHtml, pickPost, sitemapLangBuild, totalFromContentRange } from "./blog-paths.mjs";
+import { BLOG_LANGS, STATIC_BLOG_LANGS, baseSlug, groupSlugs, sameGroup, blogSitemapIndexXml, fromQuery, notFoundHtml, pickPost, sitemapLangBuild, totalFromContentRange, thaiCategoryRows } from "./blog-paths.mjs";
 export { totalFromContentRange };
 
 const src = fs.readFileSync(new URL("../supabase-client.ts", import.meta.url), "utf8");
@@ -180,8 +180,9 @@ function memoList(fetchImpl, key, load) {
 // The rows of ONE language, the five columns a sitemap needs, newest first: what a sitemap-blog-<lang>.xml is made of. No live_only filter: the file lists the rows that are files in the deploy and the live_only ones alike,
 // and a database without that column (it answers 400 to a filter on it) needs no special case.
 export function fetchLangMeta(lang, fetchImpl, readOpts) {
-  const load = () => { const read = langRead(META_COLS, readOpts)(lang); return withNew(read, read, fetchImpl); };
-  return memoList(fetchImpl, "meta:" + lang, load);
+  const includeCategory = !!readOpts?.includeCategory;
+  const load = () => { const read = langRead(META_COLS + (includeCategory ? ",category,title" : ""), readOpts)(lang); return withNew(read, read, fetchImpl); };
+  return memoList(fetchImpl, (includeCategory ? "category-meta:" : "meta:") + lang, load);
 }
 
 // Titles and excerpts for ONE index page or the feed, after the order was decided from the meta columns. feedXml keeps 40 items.
@@ -203,7 +204,7 @@ async function hydrateVisible(lang, list, kind, page, fetchImpl) {
     const p = Math.min(Math.max(1, page || 1), pages);
     visible = list.slice((p - 1) * INDEX_PAGE, p * INDEX_PAGE);
   }
-  const need = visible.filter((row) => typeof row.title !== "string").map((row) => row.slug);
+  const need = visible.filter((row) => typeof row.title !== "string" || !Object.hasOwn(row, "excerpt")).map((row) => row.slug);
   if (!need.length) return;
   const cards = await fetchCards(lang, need, fetchImpl);
   const by = new Map(cards.filter((row) => row && row.slug).map((row) => [row.slug, row]));
@@ -312,9 +313,12 @@ export async function serveBlog(query, fetchImpl, opts) {
   if (parsed.kind === "index" || parsed.kind === "feed") {
     let db = [], failed = false;
     // Meta columns decide the order and the page count. Title and excerpt are read only for the rows this response shows (one index page, or the feed's 40).
-    try { db = await fetchLangMeta(parsed.lang, fetchImpl, { timeoutMs: opts && opts.listTimeoutMs }); }
+    try { db = await fetchLangMeta(parsed.lang, fetchImpl, { timeoutMs: opts && opts.listTimeoutMs, includeCategory: parsed.lang === "th" && parsed.kind === "index" }); }
     catch { failed = true; }
-    const list = rowsForLang(parsed.lang, failed ? [] : db, catalog);
+    const all = rowsForLang(parsed.lang, failed ? [] : db, catalog);
+    const list = parsed.category ? thaiCategoryRows(all, parsed.category) : all;
+    if (parsed.category && failed) return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang));
+    if (parsed.category && (!list.length || parsed.page > Math.ceil(list.length / INDEX_PAGE))) return result(404, notFoundHtml(parsed.lang), miss(parsed.lang));
     if (!list.length && failed) return result(503, notFoundHtml(parsed.lang), unavailable(parsed.lang));
     if (!list.length && (STATIC_BLOG_LANGS.includes(parsed.lang) || parsed.lang === "de")) return result(404, notFoundHtml(parsed.lang), miss(parsed.lang));   // de has no committed article: until a row exists its index is a 404, like a source-file language
     try { await hydrateVisible(parsed.lang, list, parsed.kind, parsed.page || 1, fetchImpl); }
@@ -326,7 +330,7 @@ export async function serveBlog(query, fetchImpl, opts) {
         "x-blog-source": "live",
       });
     }
-    const html = indexHtml(parsed.lang, list, parsed.page || 1);
+    const html = indexHtml(parsed.lang, list, parsed.page || 1, { category: parsed.category, categories: parsed.lang === "th" ? thaiCategories(all) : undefined });
     return result(200, html, {
       "content-type": HTML,
       "content-language": contentLanguage(parsed.lang),

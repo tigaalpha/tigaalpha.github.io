@@ -10,6 +10,12 @@ export const STATIC_BLOG_LANGS = ["ja", "ko", "ru", "hi", "es", "fr", "ar"];
 const LANG_ALT = BLOG_LANGS.join("|");
 const FEED_RE = new RegExp(`^/blog/(${LANG_ALT})/feed\\.xml$`), PAGED_RE = new RegExp(`^/blog/(${LANG_ALT})/page/(\\d+)$`), HINT_RE = new RegExp(`-(${LANG_ALT})$`);
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+// Public category pages start with Thai, using the same five editorial categories as the in-app blog.
+export const TH_BLOG_CATEGORIES = ["tips", "theory", "songs", "news", "story"];
+const TH_CATEGORY_RE = /^\/blog\/th\/category\/(tips|theory|songs|news|story)(?:\/page\/([1-9]\d*))?$/;
+export const blogCategoryOf = row => row.category || "tips";
+export const thaiCategoryRows = (rows, category) => rows.filter(row => row.lang === "th" && row.published !== false && blogCategoryOf(row) === category && !isFictionalSlug(row.slug) && !/^\s*เรื่องสมมติ(?:\s*:|\s*：|\s*—)/.test(row.title || ""));
+
 /* Invented ("fictional") case-study / example articles: the slug carries the word "fictional" as a whole hyphen-separated part (-fictional-studio, fictional-case-*, fictional-example-*, ...-fictional-ar).
    They are marked <meta name="robots" content="noindex, follow"> by articleHtml (build-blog-pages.mjs, which the live function uses too) and are NOT listed in any blog sitemap (sitemapLangBuild below,
    staticSitemapXml / the root sitemap.xml appends in build-blog-pages.mjs). The pages stay readable and keep their links. SEO request, owner 2026-12-11. */
@@ -20,6 +26,11 @@ export function parseBlogPath(raw) {
   let path = String(raw || "").split("?")[0];
   try { path = decodeURIComponent(path); } catch { return { kind: "bad" }; }
   if (path.length > 1 && path.endsWith("/")) path = path.slice(0, -1);
+  const category = path.match(TH_CATEGORY_RE);
+  if (category) {
+    const page = category[2] ? Number(category[2]) : 1;
+    return Number.isSafeInteger(page) ? { kind: "index", lang: "th", category: category[1], page } : { kind: "bad" };
+  }
   const feed = path.match(FEED_RE);
   if (feed) return { kind: "feed", lang: feed[1] };
   const paged = path.match(PAGED_RE);

@@ -1481,3 +1481,8 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - The home HTML fallback and hydrated Thai web Pathway footer expose ordinary links to /learn-piano-online/, /piano-course-online/ and /piano-teaching-online/. No change to lesson or login behavior; native builds do not display the footer.
 - The Thai blog index lists all three guides; six relevant articles each link to one guide. Both live rendering and kept static HTML use an idempotent guide block; other article languages and routes are unchanged.
 - Verification: node scripts/smoke-learning-guides.mjs (including a check of the original article content and repeated patching).
+
+### 2026-12-31 — Thai public blog category hubs
+- Expose existing editorial categories as Thai public paths under /blog/th/category/ with crawlable navigation and paginated shortcuts. Reuse the published category metadata rather than rewriting article rows; exclude explicit fictional slugs and titles from the new hubs only. Technology/news wording reflects the existing technology articles.
+- Category pages are self-canonical and link to the existing article URLs; invalid/empty/out-of-range categories return 404, transient reads return 503. Other languages, article URLs, and sitemap behavior remain unchanged.
+- Verification: node scripts/smoke-blog-category-hubs.mjs; existing blog live ja/ko/ru, markup and learning-guide smoke tests. The broader live-only fixture has a pre-existing missing blog-cover-img.mjs dependency in its temporary sandbox; not treated as passing.

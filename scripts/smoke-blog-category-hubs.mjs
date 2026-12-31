@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import { parseBlogPath, fromQuery, thaiCategoryRows } from "./blog-paths.mjs";
+import { indexHtml, thaiCategories } from "./build-blog-pages.mjs";
+import { serveBlog } from "./blog-live.mjs";
+const date = "2026-12-01T00:00:00Z";
+const row=(slug,category,lang="th",published=true)=>({slug,category,lang,published,title:slug,excerpt:"คำอธิบาย",created_at:date,updated_at:date});
+const rows=[...Array.from({length:51},(_,i)=>row("tips-"+String(i).padStart(2,"0"),"tips")),row("theory-01","theory"),row("songs-01","songs"),row("news-01","news"),row("story-01","story"),row("fictional-story-01","story"),{...row("made-up-story","story"),title:"เรื่องสมมติ: ตัวอย่าง"},row("unpublished","tips","th",false),row("foreign","tips","en")];
+assert.deepEqual(thaiCategories(rows),["tips","theory","songs","news","story"]);
+assert.equal(thaiCategoryRows(rows,"tips").length,51);
+assert.equal(thaiCategoryRows(rows,"story").length,1);
+assert.deepEqual(parseBlogPath("/blog/th/category/theory/page/2"),{kind:"index",lang:"th",category:"theory",page:2});
+assert.deepEqual(fromQuery({lang:"th",rest:"category/theory"}),{kind:"index",lang:"th",category:"theory",page:1});
+for(const bad of ["/blog/th/category/unknown","/blog/en/category/tips","/blog/th/category/tips/page/0","/blog/th/category/tips/page/9999999999999999999999"])assert.ok(!parseBlogPath(bad).category,bad);
+const main=indexHtml("th",rows);
+for(const k of thaiCategories(rows)) assert.ok(main.includes('/blog/th/category/'+k));
+const second=indexHtml("th",thaiCategoryRows(rows,"tips"),2,{category:"tips",categories:thaiCategories(rows)});
+assert.ok(second.includes('rel="canonical" href="https://www.tigaalpha.com/blog/th/category/tips/page/2"'));
+assert.ok(second.includes('href="https://www.tigaalpha.com/blog/th/category/tips"'));
+assert.ok(second.includes('href="https://www.tigaalpha.com/blog/th/tips-48.html"'));
+assert.ok(!second.includes('href="https://www.tigaalpha.com/blog/th/theory-01.html"'));
+assert.ok(!second.includes('hreflang='));
+assert.ok(!indexHtml("en",rows).includes('/blog/th/category/'));
+const fake=async url=>{
+ const u=new URL(url), slug=u.searchParams.get("slug"), select=u.searchParams.get("select")||"";
+ let data=rows.filter(r=>r.lang==="th"&&r.published);
+ if(slug?.startsWith("in.(")){const set=new Set(slug.slice(4,-1).split(","));data=data.filter(r=>set.has(r.slug));}
+ if(!select.includes("excerpt"))data=data.map(({title,excerpt,...meta})=>select.includes("title")?{...meta,title}:meta);
+ return new Response(JSON.stringify(data),{status:200,headers:{"content-range":"0-"+(data.length-1)+"/"+data.length}});
+};
+const res=await serveBlog({lang:"th",rest:"category/theory"},fake,{catalog:[]});
+assert.equal(res.status,200);assert.ok(res.body.includes("theory-01.html"));assert.ok(!res.body.includes('href="https://www.tigaalpha.com/blog/th/tips-00.html"'));
+const empty=await serveBlog({lang:"th",rest:"category/theory/page/2"},fake,{catalog:[]});assert.equal(empty.status,404);
+const fail=await serveBlog({lang:"th",rest:"category/theory"},async()=>{throw Error("unavailable")},{catalog:[]});assert.equal(fail.status,503);
+console.log("Thai category hubs: URL, counts, relevance, canonical, pagination, live handler, error status OK");
