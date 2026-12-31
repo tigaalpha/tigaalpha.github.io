@@ -104,9 +104,10 @@ const PRECHECK_BUDGET_MS = 700;
 /* The conversation the learner was last in, if there is one (the old single-thread history is
    carried over once, as the first conversation). Any language: a saved conversation is the
    learner's own words, and opening it back should not depend on the app language today. */
-function loadActiveChat() {
+function loadActiveChat(fresh = false) {
   try {
     migrateLegacy();
+    if (fresh) return null;
     const id = getActive();
     if (id) { const m = readMsgs(id); if (m.length > 1) return { id, msgs: m }; }
   } catch (e) {}
@@ -117,7 +118,7 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
   const lc = L[lang];
 
   const startRef = useRef(null);
-  if (startRef.current === null) startRef.current = loadActiveChat() || false;
+  if (startRef.current === null) startRef.current = loadActiveChat(initiallyOpen) || false;
   const threadId = useRef(startRef.current ? startRef.current.id : null);
   const [msgs, setMsgs] = useState(() => (startRef.current ? startRef.current.msgs : [{ role: "ai", text: lc.welcome }]));
   const [threads, setThreads] = useState(() => listMeta());
