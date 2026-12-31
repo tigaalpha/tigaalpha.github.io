@@ -124,7 +124,7 @@ async function newLearner({ lang = "th", plan = "premium", guest = false, usage 
   return { ctx, page, state, errors };
 }
 async function openChat(page) {
-  await page.locator(".draweritem").filter({hasText:"TIGA Chat"}).first().evaluate(b=>b.click());
+  await page.locator(".draweritem").filter({hasText:"TIGA PIANO CHAT"}).first().evaluate(b=>b.click());
   await page.waitForSelector(".mov.open", { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(500);
 }

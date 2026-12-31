@@ -3113,7 +3113,7 @@ const StudioPage = memo(function StudioPage({ owner, level, guestStart, onCompos
                     <div className="pd-tags">{dueReviews.practice.map((s, i) => {
                       const match = SONGS.find(a=>[a.en,a.th,a.zh,tr(a,lang)].includes(s.label) && songPlayable(a,level,plan));
                       return <div key={i}>{match&&<button className="st-btn" onClick={()=>{setSrsOpen(false);onPlay(match,{studio:true,noIntro:true})}}>▶ {s.label}</button>}
-                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA Chat":s.label}</button></div>;
+                      <button className="pd-tag focus" onClick={() => { setSrsOpen(false); onAskStruggle(s); }}>💬 {match?"TIGA PIANO CHAT":s.label}</button></div>;
                     })}</div>
                   </>
                 )}
@@ -9525,7 +9525,7 @@ function AdminAnalytics({ lang }) {
      exclusion flag); get_usage_stats stays as the automatic fallback while
      the migration is not yet applied. */
   const [noAdmins, setNoAdmins] = useState(true);
-  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA CHAT", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
+  const NAV_LABELS = { myclass: "★ MY CLASS", pathway: "⬡ PATHWAY", sensei: "◈ TIGA PIANO CHAT", studio: "▶ STUDIO", videos: "🎬 " + T("วิดีโอสอน", "Video Lessons", "视频课程"), profile: "PROFILE", admin: "ADMIN" };
 
   const load = useCallback(() => {
     setStats(null);
@@ -11140,7 +11140,15 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
   // ── routing + secret admin unlock ──
   // Root visits start on the learning path. Preserve explicit learning links and active tools on OTA reload.
+  // Keep explicit lesson, sign-in and hash links intact. Home always opens the tutor.
+  const [chatHome] = useState(() => {
+    const { pathname, hash, search } = window.location;
+    const params = new URLSearchParams(search);
+    return ["/", "/index.html"].includes(pathname) && !hash &&
+      !["song", "wall", "go", "code", "lesson", "page", "reset", "invite"].some(key => params.has(key));
+  });
   const [page, setPage] = useState(() => {
+    if (chatHome) return "pathway";
     try {
       if (window.location.hash === "#pathway") return "pathway";
       const saved = sessionStorage.getItem("tiga_page");
@@ -11692,7 +11700,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     setPage("sensei");
   }
 
-  const { threads, historyOpen, setHistoryOpen, newChat, openThread, removeThread, pinThread, moveThread, threadId: chatThreadId, msgs, setMsgs, input, setInput, loading, setLoading, slow, modal, setModal, activeSpk, setActiveSpk, endRef, mendRef, topicHint, lessonKey, send, sendText, askMore, chatLeft, busy: chatBusy, askDirect, retryLast, callClaude, pushMessage, setLessonContext, chatStats, chatQuota } = useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, isGuest, onUpsell: () => setPricingOpen(true) });
+  const { threads, historyOpen, setHistoryOpen, newChat, openThread, removeThread, pinThread, moveThread, threadId: chatThreadId, msgs, setMsgs, input, setInput, loading, setLoading, slow, modal, setModal, activeSpk, setActiveSpk, endRef, mendRef, topicHint, lessonKey, send, sendText, askMore, chatLeft, busy: chatBusy, askDirect, retryLast, callClaude, pushMessage, setLessonContext, chatStats, chatQuota } = useChat({ initiallyOpen: chatHome, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, isGuest, onUpsell: () => setPricingOpen(true) });
   // the line under the chat box: how many free AI messages are left today (a free account only)
   /* The cap is per plan (free 2 / Premium 5 / Max 10), so the line under the input reads
      the SAME number the gate in use-chat.ts enforces — `chatQuota` — instead of a
@@ -13453,7 +13461,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               still fully reachable from ProfilePage's own dailyhub chest button, same openChestNow(). */}
           {metroOn && <button className="metropill" onClick={() => setMetroOn(false)} title={xl(lang, "Metronome")} aria-label={xl(lang, "Metronome on")}>🥁 {metroBpm}</button>}
           {page === "pathway" && (
-            <button type="button" className="path-chat" aria-label="TIGA Chat"
+            <button type="button" className="path-chat" aria-label="TIGA PIANO CHAT"
               onClick={() => { playUi("click"); logUsage("nav", "path-chat"); stopPracticeListeners(); setFlagOpen(false); setModal(true); }}>
               <svg aria-hidden="true" width="23" height="21" viewBox="0 0 28 24" fill="none">
                 <path d="M14 2C7 2 2 6 2 11c0 3 1.6 5.4 4.2 7L4 22l7-2c8 1.3 15-3 15-9C26 6 21 2 14 2Z" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round"/>
@@ -13730,13 +13738,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       {navOpen && <div className="drawer-scrim" onClick={() => setNavOpen(false)} />}
       <nav className={`drawer${navOpen ? " open" : ""}`} aria-hidden={!navOpen}>
         <div className="drawer-tools">
-          <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("pathway"); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
+          <button className="drawer-brand" aria-label="TIGA ALPHA" onClick={() => {stopPracticeListeners(); setPage("pathway"); setModal(true); setNavOpen(false);}}><HomeIcon size={19}/><span>TIGA ALPHA<small>v{APP_VER}</small></span></button>
           <button aria-label={lc.pdTitle} onClick={() => { setNavOpen(false); premium ? setParentOpen(true) : setPricingOpen(true); }}><ParentLock size={19}/></button>
           <button aria-label={themeLabel(lang)} aria-pressed={mode === "dark"} onClick={toggleAppearance}>{mode === "dark" ? <DayIcon size={21}/> : <NightIcon size={21}/>}</button>
         </div>
         {[
+          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA PIANO CHAT" },
           { p: "pathway", ic: "⬡", c: "#d97757", t: lc.navPath },
-          { p: "sensei", chat: true, ic: "◈", c: "#d97757", t: "TIGA Chat" },
           // free preview inside; the Max-only AI report/plan is upsold there, not walled off at the nav
           { p: "coach", ic: "🎯", c: "#d97757", t: pickT(lang, "AI Daily Mentor", "AI Daily Mentor", "AI 每日导师") },
           // the profile row is where your character lives, so it wears a
@@ -13794,7 +13802,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         <div className="mhdr">
           <div className="mhdr-l">
             <button className="vmback" onClick={() => setModal(false)} aria-label={lc.back} title={lc.back}>←</button>
-            <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA <b>CHAT</b></div>
+            <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA PIANO <b>CHAT</b></div>
           </div>
           <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => !v); }}><PianoIcon size={21} /></button>
           <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }} />
