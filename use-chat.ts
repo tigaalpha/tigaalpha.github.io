@@ -1,6 +1,7 @@
+import { theoryDemo, verified, checkClaim, explain, tutorLevel } from "./tutor-theory";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
-  LESSON_MODE, extractNotes, playPianoNote, FINGERING_REF, THEORY_REF,
+  LESSON_MODE, getFingers, extractNotes, playPianoNote, FINGERING_REF, THEORY_REF,
 } from "./music-engine";
 import { tr, L, matchFaqTopic } from "./i18n";
 import { canonicalPlan } from "./payment";
@@ -396,14 +397,17 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
       // throttle UI updates to ~16fps instead of re-rendering on every token
       let lastFlush = 0;
       let latest = "";
+      let checked = null;
       const flush = (complete = false) => {
         pendingFlush = null;
         lastFlush = Date.now();
+        // Do not expose a partial note-list claim before validation.
+        if (!complete && /[:=]\s*\**[A-G]/.test(latest)) return;
         const text = latest;
         setMsgs(prev => {
           const copy = prev.slice();
           for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, streaming: !complete, ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
+            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, streaming: !complete, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
           }
           return copy;
         });
@@ -564,6 +568,10 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
       }
       if (pendingFlush) clearTimeout(pendingFlush);
       setSlow(false);
+      if (topicHint.current !== LESSON_MODE) {
+        checked = checkClaim(acc,hand);
+        if (checked) acc = checked.text;
+      }
       latest = acc;
       // the JSON fallback can succeed without any streaming attempt reaching
       // the response — make sure a bubble exists before filling it
@@ -578,7 +586,8 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
       if (acc.trim()) logAnswerLen(acc);
 
       if (acc.trim()) {
-        handleAIReply(acc);
+        if (checked?.seq) playSequence(checked.seq);
+        else if (!checked) handleAIReply(acc);
         /* a real answer happened → book its REAL weighted cost against the
            day's budget (m47). A refused/error answer books nothing. */
         try {
@@ -666,6 +675,19 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
     lessonKey.current = null; // free-typed: don't force a lesson key, detect from text
     if (!fromChip) setInput("");
     setMsgs(prev => [...prev, { role: "user", text: t }]);
+    const d = theoryDemo(t,hand);
+    if (d && verified(d)) {
+      const fingers = d.mode==="scale" && ["major","minor"].includes(d.quality)
+        ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",hand)
+        : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
+          ? (hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
+      const seq = {...d, fingers:fingers || []};
+      const text = explain(d,lang,tutorLevel(),fingers);
+      setMsgs(prev=>[...prev,{role:"ai",text,seq}]);
+      playSequence(seq);
+      payForAsk();
+      return;
+    }
     playPianoNote("C5", 0.1);
     // tier 1: does this clearly match a prepared Pathway chapter/case study already in the app?
     // — answered entirely locally, so guests get this tier free, same as any

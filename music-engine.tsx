@@ -1,3 +1,4 @@
+import { theoryDemo, checkClaim } from "./tutor-theory";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo, memo, useCallback, Fragment } from "react";
 import { isPianoLike, getPianoTuneOffset } from "./piano-guard";
 import { track as trackEvent } from "./analytics";
@@ -711,6 +712,10 @@ function progressionFromText(text, hand) {
 }
 
 export function extractNotes(text, hand = "right", hint = null, forceKey = null) {
+  if (!forceKey && typeof text === "string") {
+    const exact = theoryDemo(text, hand) || checkClaim(text, hand)?.seq;
+    if (exact && (!hint || hint === exact.mode)) return exact;
+  }
   text = normMusic(text);
   const lo = text.toLowerCase();
 

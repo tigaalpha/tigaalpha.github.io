@@ -15,6 +15,7 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, memo, useCallbac
 import { bioAvailable, bioEnrolled, bioEnroll, bioVerify } from "./biometric-lock";
 import { Capacitor } from "@capacitor/core";
 import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
+import TutorKeys from "./TutorKeys";
 import PianoWelcome from "./PianoWelcome";
 import { personalAsks } from "./chat-starters";
 import { SONGS, SONG_GENRES, SONG_TIMESIG, SONG_ERAS, CLASSICAL_IDS } from "./songs-data";
@@ -11742,7 +11743,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (!modal) return null;
     if (chatDemo || !msgs.length) return null;
     const m = msgs[msgs.length - 1];
-    if (m.role !== "ai" || m.noSeq || !m.text) return null;
+    if (m.role !== "ai" || m.streaming || m.noSeq || !m.text) return null;
     return m.seq?.notes?.length ? m.seq : extractNotes(m.text);
   }, [modal, msgs, chatDemo]);
   const chatLights = litSet?.length ? litSet : litNote ? [litNote] : chatLesson?.notes || [];
@@ -13836,7 +13837,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           <div ref={mendRef} />
           </>}
         </div>
-        {modal && chatPiano && <ChatKeys lights={chatLights} fingers={fingerMap} />}
+        {modal && chatPiano && (chatLesson?.trainer ?
+          <TutorKeys key={chatThreadId+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
+            {(target, press) => <ChatKeys lights={target || chatLights} range={chatLesson.notes} fingers={fingerMap} onNote={press} />}
+          </TutorKeys> : <ChatKeys lights={chatLights} fingers={fingerMap} />)}
         <div className="miw">
           <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={pickT(lang,"ถาม TIGA…","Ask TIGA…","问 TIGA…")} note={chatNote} noteOut={chatLeft === 0} />
         </div>
@@ -14837,7 +14841,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   );
 }
 
-function ChatKeys({lights, fingers}) {
+function ChatKeys({lights, fingers, range=lights, onNote=null}) {
   const [wide, setWide] = useState(() => window.innerWidth >= 768);
   useEffect(() => {
     const resize = () => setWide(window.innerWidth >= 768);
@@ -14845,9 +14849,9 @@ function ChatKeys({lights, fingers}) {
     return () => window.removeEventListener("resize", resize);
   }, []);
   const octs = wide ? 4 : 2;
-  const octaves = lights.map(n => Number(String(n).slice(-1))).filter(Number.isFinite);
+  const octaves = range.map(n => Number(String(n).slice(-1))).filter(Number.isFinite);
   const base = Math.min(Math.min(wide ? 3 : 4, ...octaves), 8 - octs);
   return <div className="neon-keys"><GamePiano fullWidth octs={octs}
     baseOct={Math.max(base, ...octaves.map(o => o - octs + 1))}
-    litSet={lights} fingerMap={fingers} /></div>;
+    litSet={lights} onNote={onNote} fingerMap={fingers} /></div>;
 }
