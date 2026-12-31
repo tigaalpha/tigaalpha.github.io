@@ -6,6 +6,26 @@
    Every link carries utm_source=blog&utm_medium=seo&utm_campaign=<slug>&lg=<lang>&aid=<article id>. `aid` is "<lang>.<slug>": stable, readable, the same for a page rendered from the
    database and one patched in place. Pure functions, no I/O except the optional song-page lookup passed in by the caller. */
 const SITE = "https://www.tigaalpha.com";
+// Dec 31 Thai conversion audit: exact approved topics with no matching direct lesson.
+// An explicit Learning Path is more honest than opening an unrelated starter song.
+export const TH_PRACTICE_CTA = Object.freeze([
+  "practice-15-minutes-5-methods",
+  "tiga-alpha-controlling-pianissimo-touch",
+  "tiga-alpha-five-finger-position-c-g",
+  "tiga-alpha-five-minute-warm-up-routine",
+  "tiga-alpha-left-hand-leaps-piano",
+  "tiga-alpha-left-hand-melody-practice",
+  "tiga-alpha-slow-practice-with-purpose",
+  "piano-trills-even-technique",
+  "alberti-bass-even-accompaniment",
+  "sequence-melody-repeated-at-new-pitch",
+  "wired-usb-and-wireless-midi-connection",
+  "dynamics-markings-pp-to-ff-reading",
+  "primary-chords-one-four-five",
+  "beginner-black-keys-groups-of-two-and-three",
+  "microphone-vs-midi-how-an-app-hears-piano",
+]);
+
 // [pattern on the article slug, SONGS id in songs-data.ts] — checked in order; a song named in the slug beats a general topic
 export const LESSON_RULES = [
   [/twinkle/, "twinkle"], [/ode-to-joy|ode_to_joy/, "ode"], [/fur-elise|für-elise|elise/, "furelise"], [/happy-birthday|birthday/, "birthday"], [/jingle/, "jingle"],
@@ -22,6 +42,7 @@ export const articleId = (lang, slug) => `${lang}.${slug}`;
 /* `songPage(lang, slug)` (optional) says whether /songs/<lang>/<slug>.html exists; without it step 2 is skipped. */
 export function ctaHref(lang, slug, songPage) {
   const utm = `utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}&lg=${lang}&aid=${encodeURIComponent(articleId(lang, slug))}`;
+  if (lang === "th" && TH_PRACTICE_CTA.includes(slug)) return `${SITE}/?${utm}#pathway`;
   const id = lessonFor(slug);
   if (id) return `${SITE}/?song=${encodeURIComponent(id)}&${utm}`;
   if (songPage) {

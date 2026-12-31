@@ -1541,3 +1541,9 @@ Every lesson tile is a single button. The orange Play area and the title open th
 
 - Google Trends Thailand related queries surfaced adult piano learning; the broader teaching/learning terms showed more relative interest than narrow online variants. No absolute volume or ranking claim. Extend the exact Thai allowlist in the existing article renderer for adult-beginner-piano-first-weeks and learn-piano-online-first-30-days, not the AI citation mapping.
 - Add concise beginner answers, original measurable practice tasks and one verified companion article each. Reuse the existing guest activity CTA and leave the 30-day article's existing learning-guide link in place without duplication. No new URL, database changes, indexing submission, paid promotion, or customer data. Test dynamic rendering, idempotence, existing links and unchanged foreign pages with the GEO bridge smoke test.
+
+
+### 2026-12-31: Thai article practice CTA conversion pilot
+
+- Verified 20 published Thai articles: eight led to the Twinkle starter, one to the scale exercise, and eleven to the generic app. Four specific technique topics were mismatched (five-finger position, left-hand leaps, left-hand melody, black-key groups). The app routes `#pathway` to its Learning Path; it has no verified direct link for each of these topics.
+- Owner approved exactly fifteen audited articles. Point their existing mid/end trial buttons at the Learning Path with honest Thai copy, preserving all UTM/aid/lang parameters, original articles, video links, trial limits, sign-up and payment behavior. Leave four beginner pages and one scale page unchanged. Patch seven kept HTML files only; the other eight render on demand. `node scripts/smoke-thai-blog-practice-cta.mjs` verifies all fifteen targets, kept content preservation and five controls. No new URLs or paid traffic.

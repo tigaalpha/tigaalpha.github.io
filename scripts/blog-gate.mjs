@@ -53,7 +53,10 @@ export const CTA_T = {
 };
 export const CTA_CSS = `.tg-cta{margin:26px 0;padding:16px 18px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1;text-align:center}.tg-cta a{display:inline-block;min-height:44px;box-sizing:border-box;padding:11px 18px;border-radius:12px;background:#b4492a;color:#fff;font-weight:700;font-size:16px;line-height:1.4;text-decoration:none}.tg-cta a:focus-visible{outline:3px solid #2a211b;outline-offset:3px}@media print{.tg-cta{display:none}}`;
 export function ctaHtml(lang, href, where) {
-  return `${CTA_MARK}<aside class="tg-cta" data-cta="${where}"><a href="${esc(href)}">${esc(CTA_T[lang] || CTA_T.en)}</a></aside>${CTA_END}`;
+  const label = lang === "th" && href.endsWith("#pathway")
+    ? "เปิดเส้นทางเรียนเปียโน เลือกแบบฝึกได้โดยไม่ต้องสมัคร"
+    : CTA_T[lang] || CTA_T.en;
+  return `${CTA_MARK}<aside class="tg-cta" data-cta="${where}"><a href="${esc(href)}">${esc(label)}</a></aside>${CTA_END}`;
 }
 // everything an earlier build wrote: the old unlock card / cut, and an earlier CTA block
 export const OLD_CUT = /<!--tg-cut:v\d+-->[\s\S]*?<div class="tg-locked"[^>]*>/;
