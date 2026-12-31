@@ -1,0 +1,55 @@
+// Short original teaching cards. References identify the reading or exercise, not the author of the prompt.
+const book="https://viva.pressbooks.pub/openmusictheory/chapter/";
+const lessons=[
+ {pattern:/^(?:นับจังหวะ|ฝึกจังหวะ|จังหวะ|count the beat|rhythm|数节拍|4\/4)$/,
+  th:"ใน 4/4 หนึ่งห้องมี 4 จังหวะ โน้ตตัวดำยาว 1 จังหวะ ลองตบมือสม่ำเสมอ 1 2 3 4 แล้วแบ่งแต่ละจังหวะเป็น 1 และ 2 และ 3 และ 4 และ โดยไม่เปลี่ยนความเร็ว",
+  en:"In 4/4 each quarter note lasts one beat. Clap four steady beats. Say 1 and 2 and 3 and 4 and without speeding up.",
+  zh:"四四拍每小节四拍，四分音符一拍。稳定拍四下，再把每拍均分成两份。",ref:"notating-rhythm",title:"Notating Rhythm"},
+ {pattern:/^(?:อ่านโน้ตเบื้องต้น|อ่านโน้ต|อ่านโน๊ต|read your first notes|sight reading|认识音符)$/,
+  th:"ในกุญแจซอล เส้นล่างสุดคือ E4 ช่องถัดขึ้นมาคือ F4 เส้นที่สองคือ G4 ลองไล่สายตาจากเส้นไปช่องแล้วไปเส้นถัดไป จากนั้นเล่นตามช้า ๆ",
+  en:"In treble clef the bottom line is E4, the space above is F4 and the next line is G4. Trace line, space, line, then play slowly.",
+  zh:"高音谱号第一线为 E4，第一间 F4，第二线 G4。先看线、间、线，再慢慢弹。",ref:"clefs",title:"Clefs",notes:["E4","F4","G4"]},
+ {pattern:/^(?:ฝึกหู|ฝึกฟัง|ฝึกการฟัง|การฟัง|ear training|听音)$/,
+  th:"ฟัง C4 ไป G4 เป็นคู่ 5 เพอร์เฟกต์ ห่าง 7 ครึ่งเสียง แล้วฟัง C4 ไป E4 เป็นคู่ 3 เมเจอร์ ห่าง 4 ครึ่งเสียง ลองฮัมเสียงบนก่อนกดคีย์",
+  en:"Compare C4 to G4 (perfect fifth, seven semitones) with C4 to E4 (major third, four semitones). Hum the upper note before playing.",
+  zh:"听 C4 到 G4 的纯五度（七个半音），再听 C4 到 E4 的大三度（四个半音）。先哼唱高音再弹。",ref:"intervals",title:"Intervals",notes:["C4","G4","C4","E4"]},
+ {pattern:/^(?:วางมือและใช้นิ้ว|เทคนิคการเล่น|การวางมือ|hand position and fingering|piano technique|手型与指法)$/,
+  th:"วางปลายแขนสบาย ๆ ข้อมือใกล้แนวตรง นิ้วโค้งตามธรรมชาติ มือขวาใช้นิ้วโป้ง ชี้ กลาง เล่น C4 D4 E4 เบา ๆ ปล่อยน้ำหนักระหว่างโน้ต หยุดหากเจ็บ",
+  en:"Keep the wrist neutral and fingers naturally curved. With the right thumb, index and middle fingers play C4 D4 E4 softly. Release tension and stop if it hurts.",
+  zh:"手腕保持自然，手指微弯。用右手拇指、食指、中指轻弹 C4 D4 E4，放松，疼痛时停止。",ref:"technique",title:"Piano technique",notes:["C4","D4","E4"]},
+ {pattern:/^(?:รู้จักคีย์เปียโน|explore the piano keys|认识琴键)$/,
+  th:"มองหากลุ่มคีย์ดำ 2 ตัว คีย์ขาวที่อยู่ติดด้านซ้ายของกลุ่มคือ C ลองเล่น C4 D4 E4 แล้วหาคีย์ C ที่สูงขึ้นหนึ่งคู่แปด",
+  en:"Find a pair of black keys. The white key immediately to their left is C. Play C4 D4 E4, then locate C one octave higher.",
+  zh:"找到两个黑键，左侧紧挨的白键是 C。弹 C4 D4 E4，再找高一个八度的 C。",ref:"pitch-and-pitch-class",title:"Pitch and Pitch Class",notes:["C4","D4","E4"]}
+];
+export function lessonCard(q:string,lang:string){
+ const l=lessons.find(l=>l.pattern.test(q.trim().toLowerCase().replace(/^(ช่วยสอน|สอน|ขอ)/,"").replace(/(หน่อย|ครับ|ค่ะ|\?)+$/,"").trim()));
+ if(!l)return null;
+ const seq=l.notes?{notes:l.notes,mode:"seq",label:l.notes.join(" · "),oneWay:true,fingers:l.ref==="technique"?[1,2,3]:[]}:null;
+ return {role:"ai",text:lang==="th"?l.th:lang==="zh"?l.zh:l.en,seq,noSeq:!seq,
+  reference:l.ref==="technique"?null:{title:"Open Music Theory · "+l.title,url:book+l.ref+"/"}};
+}
+export function referenceFor(d){
+ const slug=d.mode==="scale"?(d.quality==="major"?"major-scales":d.quality.includes("minor")?"minor-scales":""):d.turn?(d.notes.length===3?"triads":"seventh-chords"):"chord-symbols";
+ return {title:"Open Music Theory",url:slug?book+slug+"/":"https://viva.pressbooks.pub/openmusictheory/"};
+}
+const storageKey=(user:string)=>"tg_tutor_progress_v2:"+(user||"guest");
+function read(user:string){
+ try{return JSON.parse(localStorage.getItem(storageKey(user))||"{}")||{}}catch{return {}}
+}
+export function saveResult(user:string,d,errors:number,missed:string){
+ const data=read(user),id=d.hand+"|"+d.label;
+ const old=data[id]||{};
+ const result={runs:(old.runs||0)+1,clean:(old.clean||0)+Number(!errors),errors,missed};
+ data[id]=result;
+ try{localStorage.setItem(storageKey(user),JSON.stringify(data))}catch{}
+ return result;
+}
+export function progressHint(user:string,d,lang:string){
+ const r=read(user)[d.hand+"|"+d.label];
+ if(!r)return "";
+ const stats=r.clean+"/"+r.runs;
+ return lang==="th"?"\nเล่นถูกครบ "+stats+" รอบ"+(r.errors?" · ซ้อมช้า ๆ ที่ "+r.missed:" · ลองเล่นจากความจำ"):
+ lang==="zh"?"\n全对 "+stats+(r.errors?" · 慢练 "+r.missed:" · 试着背奏"):
+ "\nClean runs "+stats+(r.errors?" · Slow down at "+r.missed:" · Try from memory");
+}

@@ -202,7 +202,10 @@ export function useKeyboard() {
        progression and then played it BACKWARDS (IV, vi, V, I from the top note down), which is not that progression at all. */
     const progGs = mode === "chord" && parsed.chordGroupSize > 0 && parsed.chordGroupSize < notes.length && notes.length % parsed.chordGroupSize === 0 ? parsed.chordGroupSize : 0;
     let order, fingerOrder;
-    if (progGs) {
+    if (parsed.trainer || parsed.oneWay) {
+      order = notes;
+      fingerOrder = notes.map((_,i)=>fingers?.[i]??null);
+    } else if (progGs) {
       order = notes;
       fingerOrder = fingers ? fingers.slice() : notes.map(() => null);
     } else if (mode === "chord") {

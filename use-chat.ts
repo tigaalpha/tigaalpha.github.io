@@ -1,8 +1,10 @@
+import { lessonCard, progressHint, referenceFor } from "./tutor-curriculum";
+import { clarification, resolveFollowUp } from "./tutor-language";
 import { reviewPrompt } from "./chat-coach";
-import { theoryDemo, verified, checkClaim, explain, tutorLevel } from "./tutor-theory";
+import { theoryDemo, verified, screenReply, explain, tutorLevel } from "./tutor-theory";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
-  LESSON_MODE, getFingers, extractNotes, playPianoNote, FINGERING_REF, THEORY_REF,
+  LESSON_MODE, getFingers, playPianoNote, FINGERING_REF, THEORY_REF,
 } from "./music-engine";
 import { tr, L, matchFaqTopic } from "./i18n";
 import { canonicalPlan } from "./payment";
@@ -19,7 +21,7 @@ import { xl, modelLang } from "./lang-extra";
 /* ── use-chat.ts ──
    Owns the main AI-sensei chat panel: the message list + typed-input box
    + streaming Claude call (send/callClaude), the [play:]-tag reply
-   interpreter (handleAIReply, internal), the expanded-chat-modal toggle,
+   interpreter (screenReply), the expanded-chat-modal toggle,
    and which message is currently being spoken aloud (activeSpk). Msg/
    Typing/Input (chat-ui.tsx, Phase 1) and SenseiView/the inline expanded-
    modal JSX (still in PianoApp) are this hook's consumers; every prop
@@ -116,7 +118,7 @@ function loadActiveChat(fresh = false) {
   return null;
 }
 
-export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, onUpsell, isGuest = false }) {
+export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, onUpsell, isGuest = false }) {
   const lc = L[lang];
 
   const startRef = useRef(null);
@@ -275,17 +277,6 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
     return () => cancelAnimationFrame(id);
   }, [msgs, loading]);
 
-  function handleAIReply(text) {
-    // when a lesson is active we already played the correct demo explicitly —
-    // do NOT auto-play from the AI text (that mis-detected the topic before)
-    if (topicHint.current === LESSON_MODE) return;
-    const parsed = extractNotes(text, hand, topicHint.current, lessonKey.current);
-    if (parsed) {
-      const t = setTimeout(() => playSequence(parsed), 500);
-      seqTimers.current.push(t); // tracked so clearSeq()/unmount can cancel it
-    }
-  }
-
   function buildHistory() {
     // Never feed a failed-error bubble into the AI's context: ↻ retry resends
     // right after removing one, and state updates asynchronously — the filter
@@ -391,35 +382,21 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
       return;
     }
     const history = buildHistory();
-    let pendingFlush = null;
-    let retryHintT = null; // "still connecting" hint timer (12s of round-1 silence)
-
+    let retryHintT = null;
     try {
-      // throttle UI updates to ~16fps instead of re-rendering on every token
-      let lastFlush = 0;
+      // Buffer tokens so that only the screened answer reaches the learner.
       let latest = "";
       let checked = null;
-      const flush = (complete = false) => {
-        pendingFlush = null;
-        lastFlush = Date.now();
-        // Do not expose a partial note-list claim before validation.
-        if (!complete && /[:=]\s*\**[A-G]/.test(latest)) return;
+      const flush = () => {
         const text = latest;
         setMsgs(prev => {
           const copy = prev.slice();
           for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, retrying: false, streaming: !complete, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
+            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, retrying: false, streaming: false, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {noSeq:topicHint.current!==LESSON_MODE}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
           }
           return copy;
         });
       };
-      const scheduleFlush = () => {
-        if (pendingFlush) return;
-        const since = Date.now() - lastFlush;
-        const wait = since >= 60 ? 0 : 60 - since;
-        pendingFlush = setTimeout(flush, wait);
-      };
-
       /* Three-layer resilience for the request (verified live 2026-09-09:
          the endpoint answers correctly from a clean network — the failures
          happen on the last leg, the phone's own connection, or as a
@@ -500,7 +477,7 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
             });
             setLoading(false);
           },
-          onChunk: (soFar) => { latest = soFar; scheduleFlush(); },
+          onChunk: (soFar) => { latest = soFar; },
         }
       );
       const runJson = () => fetchChatCompletion(
@@ -567,10 +544,9 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
           throw round1Err;
         }
       }
-      if (pendingFlush) clearTimeout(pendingFlush);
       setSlow(false);
-      if (topicHint.current !== LESSON_MODE) {
-        checked = checkClaim(acc,hand);
+      {
+        checked = screenReply(acc,hand,lang);
         if (checked) acc = checked.text;
       }
       latest = acc;
@@ -583,12 +559,11 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
           return [...prev, { role: "ai", text: "", live: true, fresh: Date.now() }];
         });
       }
-      flush(true); // final flush with the complete text
+      flush(); // final flush with the complete text
       if (acc.trim()) logAnswerLen(acc);
 
       if (acc.trim()) {
-        if (checked?.seq) playSequence(checked.seq);
-        else if (!checked) handleAIReply(acc);
+        if (checked?.seq && topicHint.current !== LESSON_MODE) playSequence(checked.seq);
         /* a real answer happened → book its REAL weighted cost against the
            day's budget (m47). A refused/error answer books nothing. */
         try {
@@ -610,7 +585,6 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
       }
       setLoading(false);
     } catch (e) {
-      if (pendingFlush) clearTimeout(pendingFlush);
       console.error("Chat error:", e);
       if (retryHintT) clearTimeout(retryHintT);
       /* Two fixes in here. First, the message: an aborted request is a slow
@@ -676,15 +650,29 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
     lessonKey.current = null; // free-typed: don't force a lesson key, detect from text
     if (!fromChip) setInput("");
     setMsgs(prev => [...prev, { role: "user", text: t }]);
-    const d = theoryDemo(t,hand);
+    const card=lessonCard(t,lang);
+    if(card) {
+      setMsgs(prev=>[...prev,card]);
+      if(card.seq) playSequence(card.seq);
+      payForAsk();
+      return;
+    }
+    const resolved=resolveFollowUp(t,msgs.at(-1)?.clarify);
+    const d = theoryDemo(resolved,hand);
+    const question=!d && clarification(resolved,lang);
+    if(question) {
+      setMsgs(prev=>[...prev,{role:"ai",text:question,clarify:resolved,noSeq:true,nonLesson:true}]);
+      return;
+    }
     if (d && verified(d)) {
-      const fingers = d.mode==="scale" && ["major","minor"].includes(d.quality)
-        ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",hand)
+      const baseFingers = d.mode==="scale" && ["major","minor"].includes(d.quality)
+        ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",d.hand)
         : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
-          ? (hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
+          ? (d.hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
+      const fingers=d.down && baseFingers ? [...baseFingers].reverse():baseFingers;
       const seq = {...d, fingers:fingers || []};
-      const text = explain(d,lang,tutorLevel(),fingers);
-      setMsgs(prev=>[...prev,{role:"ai",text,seq}]);
+      const text = explain(d,lang,tutorLevel(),fingers)+progressHint(learnerId,d,lang);
+      setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);
       playSequence(seq);
       payForAsk();
       return;
