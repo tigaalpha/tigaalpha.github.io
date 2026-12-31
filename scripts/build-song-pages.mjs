@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { blogSitemapIndexEntries } from "./blog-paths.mjs";
+import { renderThaiSongPractice } from "./thai-song-practice.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
@@ -167,7 +168,7 @@ for (const lang of LANGS) {
 ${classical ? "" : `<dt>${esc(T.range)}</dt><dd>${esc(lo || "")} – ${esc(hi || "")}</dd>\n`}<dt>${esc(T.era)}</dt><dd>${esc(gl)}</dd>${comp ? `\n<dt>${esc(T.composer)}</dt><dd>${esc(comp)}</dd>` : ""}${classical ? "" : `\n<dt>${esc(T.first)}</dt><dd>${esc(open)}</dd>`}
 </dl>
 <h2>${esc(T.how)}</h2>
-<p>${esc(T.howText)}</p>
+<p>${esc(T.howText)}</p>${renderThaiSongPractice(lang, slugOf(s.id), SITE)}
 ${same.length ? `<h2>${esc(T.more)}</h2>\n<ul>\n${same.map(x => `<li><a href="${pageUrl(lang, x.id)}">${esc(x[lang] || x.en)}</a></li>`).join("\n")}\n</ul>` : ""}
 </main></body></html>
 `;
