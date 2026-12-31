@@ -18,6 +18,18 @@ for (const slug of GEO_TH_SLUGS) {
 for (const path of GEO_FOREIGN_PATHS) {
   const [lang,slug] = path.split("/");
   const file = new URL("../blog/"+path+".html",import.meta.url);
+  // These two verified equivalents are served on demand, not committed as static files.
+  const runtimeOnly = /^(ar|fr)\/fixed-do-movable-do-solfege-difference-(ar|fr)$/.test(path);
+  if (runtimeOnly && !fs.existsSync(file)) {
+    const th = {...fixture,slug:"fixed-do-movable-do-solfege-difference"};
+    const post = {...th,lang,slug};
+    const h = articleHtml(post,{th,[lang]:post});
+    assert.equal(h.split(marker).length,2,path);
+    assert.equal(h.match(/<link rel="alternate" hreflang="th"[^>]*>/g)?.length,1,path);
+    assert.ok(h.includes('href="'+site+'/blog/th/'+th.slug+'.html"'));
+    assert.equal(patchGeoThBridge(h,lang,slug),h);
+    continue;
+  }
   const h = fs.readFileSync(file,"utf8");
   const out = patchGeoThBridge(h,lang,slug);
   assert.equal(out.split(marker).length,2,path);
@@ -28,4 +40,4 @@ for (const path of GEO_FOREIGN_PATHS) {
   else assert.equal(out,h);
 }
 assert.ok(!articleHtml({...fixture,slug:"irrelevant"},{}).includes(marker));
-console.log("GEO Thai bridge: 5 Thai article render paths and 6 exact cited foreign pages passed");
+console.log("GEO Thai bridge: 14 Thai render paths and 16 exact cited foreign pages passed");

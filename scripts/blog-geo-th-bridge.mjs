@@ -1,4 +1,4 @@
-// Pilot: existing Thai equivalents of high-citation articles in Bing AI Performance, 2026-12-31.
+// Pilot and second batch: existing Thai equivalents of high-citation articles in Bing AI Performance, 2026-12-31.
 // Exact, verified public paths only. No database writes, new URLs or external services.
 const topics = {
   "piano-trills-even-technique": {
@@ -40,6 +40,78 @@ const topics = {
     exercise: "บนเปียโนจริงหรือคีย์บอร์ดที่รองรับน้ำหนักการกด ลองกดคีย์เดียวที่ระดับเบา ปานกลาง และดัง ฟังความต่างโดยไม่เกร็งมือ หากหน้าจอไม่รองรับน้ำหนักการกด ให้ใช้เครื่องดนตรีจริงฝึกส่วนนี้",
     related: "tiga-alpha-controlling-pianissimo-touch", relatedTitle: "เทคนิคคุมน้ำหนักเสียงพร้อมคลิปสอน",
     guide: "piano-teaching-online",
+  },
+  "repeated-notes-changing-fingers": {
+    foreign: ["fr/repeated-notes-changing-fingers-fr"],
+    title: "เล่นโน้ตซ้ำบนเปียโน ทำไมบางครั้งต้องเปลี่ยนนิ้ว",
+    answer: "การเปลี่ยนนิ้วบนคีย์เดิมช่วยให้ท่ามือไม่ต้องออกแรงซ้ำที่นิ้วเดียว และช่วยรักษาความสม่ำเสมอเมื่อโน้ตซ้ำเร็วขึ้น ควรปล่อยคีย์ให้กลไกกลับพร้อมก่อนกดครั้งต่อไป",
+    exercise: "เลือกคีย์เดียวแล้วกดสี่ครั้งด้วยจังหวะช้า ลองสลับนิ้ว 2 และ 3 โดยไม่เกร็งข้อมือ ฟังให้เสียงเท่ากัน หากยังไม่สม่ำเสมอให้ชะลอความเร็ว",
+    related: "tiga-alpha-slow-practice-with-purpose", relatedTitle: "วิธีซ้อมช้าและคลิปแก้ปัญหานิ้วเล่นเร็ว",
+    guide: "learn-piano-online",
+  },
+  "harmonic-minor-scale-raised-seventh": {
+    foreign: ["es/harmonic-minor-scale-raised-seventh-es"],
+    title: "สเกลไมเนอร์ฮาร์โมนิก ต่างจากไมเนอร์ธรรมชาติอย่างไร",
+    answer: "สเกลไมเนอร์ฮาร์โมนิกมีขั้นที่เจ็ดสูงกว่าไมเนอร์ธรรมชาติครึ่งเสียง จึงเกิดเสียงนำที่ดึงไปหาโทนิกและช่วงเสียงระหว่างขั้นหกกับเจ็ดที่โดดเด่น",
+    exercise: "ลองเปรียบเทียบสเกล A ไมเนอร์ธรรมชาติกับ A ไมเนอร์ฮาร์โมนิก โดยฟังเสียงขั้นเจ็ดก่อนกลับสู่ A ฝึกช้า ๆ ให้การเปลี่ยนตำแหน่งนิ้วผ่อนคลาย",
+    related: "tiga-alpha-scale-accent-rotation-practice", relatedTitle: "วิธีฝึกสเกลให้ควบคุมนิ้วได้",
+    guide: "piano-course-online",
+  },
+  "legato-and-staccato-two-touches-on-piano": {
+    foreign: ["fr/legato-and-staccato-two-touches-on-piano-fr"],
+    title: "เลกาโตกับสตัคคาโต เล่นต่างกันอย่างไร",
+    answer: "เลกาโตทำให้เสียงต่อเนื่องเป็นวลี ส่วนสตัคคาโตทำให้เสียงแยกกันอย่างชัดเจน ความสั้นและน้ำหนักของเสียงควรสอดคล้องกับบริบท ไม่ใช่กดแรงหรือกระแทกทุกครั้ง",
+    exercise: "ใช้คีย์ขาวติดกันสามตัว เล่นช้า ๆ รอบแรกให้เสียงเชื่อมกัน รอบที่สองปล่อยแต่ละคีย์ให้เกิดช่องว่างเล็กน้อย ฟังความแตกต่างและสังเกตว่ามือยังผ่อนคลาย",
+    related: "tiga-alpha-five-finger-position-c-g", relatedTitle: "พื้นฐานวางนิ้วและรูปทรงมือ",
+    guide: "learn-piano-online",
+  },
+  "piano-mordent-upper-lower-guide": {
+    foreign: ["zh/piano-mordent-upper-lower-guide-zh"],
+    title: "มอร์เดนต์บนกับมอร์เดนต์ล่างต่างกันอย่างไร",
+    answer: "มอร์เดนต์เป็นโน้ตประดับสั้น ๆ ที่ไปยังโน้ตข้างเคียงแล้วกลับมาที่โน้ตหลัก มอร์เดนต์บนใช้เพื่อนบ้านด้านบน ส่วนมอร์เดนต์ล่างใช้ด้านล่าง ให้ดูเครื่องหมาย ยุค และบริบทของเพลงประกอบ",
+    exercise: "แยกฝึกโน้ตหลักกับโน้ตข้างเคียงทีละด้านจากแบบฝึกที่สร้างเองที่คีย์บอร์ด เล่นช้า ๆ ให้เสียงทั้งสามชัดเจนก่อนรวมเข้าจังหวะของเพลง",
+    related: "piano-trills-even-technique", relatedTitle: "เข้าใจการฝึกโน้ตประดับและการสลับนิ้ว",
+    guide: "piano-course-online",
+  },
+  "accent-marks-types-how-to-play": {
+    foreign: ["ru/accent-marks-types-how-to-play-ru"],
+    title: "เครื่องหมายแอคเซนต์บนโน้ตเปียโนคืออะไร",
+    answer: "แอคเซนต์บอกให้เน้นเสียงหรือจังหวะหนึ่งให้โดดเด่นกว่าสิ่งที่อยู่รอบ ๆ แต่ความโดดเด่นไม่ได้แปลว่าต้องกดแรงมากเสมอไป ควรสัมพันธ์กับระดับความดังเบาและแนวทำนอง",
+    exercise: "บนเปียโนที่รองรับน้ำหนักการกด ลองกดคีย์เดิมสี่ครั้ง แล้วเน้นครั้งที่สองเพียงเล็กน้อยโดยรักษาจังหวะเดิม สลับตำแหน่งเสียงเน้นเพื่อฝึกการควบคุม",
+    related: "tiga-alpha-scale-accent-rotation-practice", relatedTitle: "แบบฝึกการสลับเสียงเน้นในสเกล",
+    guide: "piano-teaching-online",
+  },
+  "contrary-motion-scales-mirror": {
+    foreign: ["zh/contrary-motion-scales-mirror-zh"],
+    title: "ฝึกสเกลสองมือสวนทาง เริ่มจากอะไร",
+    answer: "สเกลสวนทางคือการให้มือหนึ่งเคลื่อนไปทางเสียงสูง ขณะที่อีกมือเคลื่อนไปทางเสียงต่ำ หรือกลับกัน ช่วยฝึกการประสานมือและการเตรียมนิ้วก่อนเปลี่ยนตำแหน่ง",
+    exercise: "เริ่มจากมือทั้งสองวางใกล้คีย์ C ตามช่วงเสียงที่สะดวก ฝึกเคลื่อนออกด้านนอกให้แต่ละมือเล่นช้าและพร้อมกัน หากจังหวะไม่ตรงให้ลดความเร็วหรือแยกฝึกมือก่อน",
+    related: "tiga-alpha-five-finger-position-c-g", relatedTitle: "ฝึกตำแหน่งนิ้วพื้นฐานก่อนขยายช่วงสเกล",
+    guide: "learn-piano-online",
+  },
+  "fixed-do-movable-do-solfege-difference": {
+    foreign: ["ar/fixed-do-movable-do-solfege-difference-ar", "fr/fixed-do-movable-do-solfege-difference-fr"],
+    title: "โดคงที่กับโดเคลื่อนที่ ใช้ฝึกหูต่างกันอย่างไร",
+    answer: "โดคงที่ใช้ชื่อโดแทนเสียง C และชื่ออื่นแทนระดับเสียงคงที่ ส่วนโดเคลื่อนที่อ้างโดเป็นโทนิกของคีย์ที่กำลังเรียน ช่วยให้เห็นความสัมพันธ์ของขั้นเสียงเมื่อเปลี่ยนคีย์",
+    exercise: "ลองฟังโทนิกของ C เมเจอร์และ G เมเจอร์ทีละคีย์ แล้วเรียกขั้นแรกว่าโดในระบบโดเคลื่อนที่ เปรียบเทียบกับชื่อคีย์จริงก่อนฝึกอ่านโน้ตต่อ",
+    related: "beginner-black-keys-groups-of-two-and-three", relatedTitle: "หาตำแหน่งโน้ตจากกลุ่มคีย์ดำ",
+    guide: "piano-course-online",
+  },
+  "ai-auto-harmonize-melody-chords": {
+    foreign: ["zh/ai-auto-harmonize-melody-chords-zh"],
+    title: "AI ช่วยเลือกคอร์ดให้ทำนองได้อย่างไร และควรตรวจอะไร",
+    answer: "ระบบช่วยเลือกคอร์ดอาจใช้กฎทฤษฎีดนตรี สถิติ หรือแบบจำลองที่เรียนรู้จากข้อมูล แต่ทำนองเดียวกันรองรับคอร์ดได้หลายชุด จึงควรฟังและพิจารณาหน้าที่ของคอร์ดด้วยตนเอง",
+    exercise: "เริ่มจากทำนองสั้น ๆ ที่สร้างเอง แล้วลองประกอบด้วยคอร์ดหลักในคีย์เดียวกัน เปรียบเทียบความรู้สึกของแต่ละคอร์ดและตรวจว่าทำนองกับเสียงประสานเข้ากันหรือไม่",
+    related: "primary-chords-one-four-five", relatedTitle: "พื้นฐานคอร์ดหลัก I–IV–V บนเปียโน",
+    guide: "piano-course-online",
+  },
+  "primary-chords-one-four-five": {
+    foreign: ["ar/primary-chords-one-four-five-ar"],
+    title: "คอร์ด I, IV และ V คืออะไร ทำไมมือใหม่ควรฝึก",
+    answer: "คอร์ด I, IV และ V คือคอร์ดที่สร้างจากขั้นที่ 1, 4 และ 5 ของสเกล ในฮาร์โมนีแบบโทนัลมักใช้เป็นจุดตั้งต้นสำหรับฟังการเคลื่อนไหวจากโทนิกไปสู่โดมิแนนต์และกลับมา",
+    exercise: "ในคีย์ C เมเจอร์ ลองกดคอร์ด C, F และ G แยกทีละคอร์ด ฟังความแตกต่าง ค่อย ๆ เปลี่ยนคอร์ดโดยวางมือใกล้ตำแหน่งเดิมที่เหมาะสม ไม่ต้องเล่นเพลงจริง",
+    related: "ai-auto-harmonize-melody-chords", relatedTitle: "วิธีประเมินคอร์ดที่ระบบ AI แนะนำ",
+    guide: "piano-course-online",
   },
 };
 export const GEO_TH_SLUGS = Object.freeze(Object.keys(topics));
