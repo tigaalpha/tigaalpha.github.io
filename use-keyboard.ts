@@ -186,8 +186,9 @@ export function useKeyboard() {
         return;
       }
       const dur = tail.length ? 2.0 : 2.6;
-      notes.forEach(n => playPianoNote(n, dur));
-      setLitSet(notes);
+      const strike=parsed.partner?.length?[...new Set([...notes,...parsed.partner])]:notes;
+      strike.forEach(n => playPianoNote(n, dur));
+      setLitSet(strike);
       const fmap = {};
       if (fingers) notes.forEach((n, i) => { if (fingers[i] != null) fmap[n] = fingers[i]; });
       setFingerMap(fmap);
@@ -257,7 +258,10 @@ export function useKeyboard() {
       const delay = at ? at[i] : i * interval;
       const t = setTimeout(() => {
         playPianoNote(n, dur);
-        setLitNote(n);
+        if(parsed.partner?.[i]){
+          playPianoNote(parsed.partner[i],dur);
+          setLitSet([parsed.partner[i],n]);
+        } else setLitNote(n);
         const fg = fingerOrder[i];
         setFingerMap(fg != null ? { [n]: fg } : {});
       }, delay);

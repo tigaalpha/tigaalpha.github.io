@@ -183,6 +183,6 @@ export function reviewSchedule(messages) {
 
 export function reviewPrompt(messages) {
   return reviewSchedule(messages).next
-    ? "\nThis is a ten-turn milestone. End with one short check about this lesson, using [? question | option | *correct option | option] in the learner's language."
+    ? "\nThis is a ten-turn milestone. The app handles the quiz. Do not include any quiz or answer key."
     : "\nTeach directly. Skip all automatic comprehension checks, quizzes and [? ...] lines this turn, even if earlier instructions suggest one.";
 }

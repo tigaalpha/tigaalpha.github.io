@@ -37,10 +37,14 @@ const storageKey=(user:string)=>"tg_tutor_progress_v2:"+(user||"guest");
 function read(user:string){
  try{return JSON.parse(localStorage.getItem(storageKey(user))||"{}")||{}}catch{return {}}
 }
-export function saveResult(user:string,d,errors:number,missed:string){
+export function saveResult(user:string,d,errors:number,missed:string,metrics:any={}){
  const data=read(user),id=d.hand+"|"+d.label;
  const old=data[id]||{};
- const result={runs:(old.runs||0)+1,clean:(old.clean||0)+Number(!errors),errors,missed};
+ const misses={...old.misses};
+ for(const n of metrics.misses||[])misses[n]=(misses[n]||0)+1;
+ const streak=errors?0:(old.streak||0)+1;
+ const result={request:d.request,misses,streak,accuracy:metrics.accuracy,timing:metrics.timing,
+   due:Date.now()+(errors?0:streak===1?1:streak===2?3:7)*86400000,runs:(old.runs||0)+1,clean:(old.clean||0)+Number(!errors),errors,missed};
  data[id]=result;
  try{localStorage.setItem(storageKey(user),JSON.stringify(data))}catch{}
  return result;
@@ -52,4 +56,22 @@ export function progressHint(user:string,d,lang:string){
  return lang==="th"?"\nเล่นถูกครบ "+stats+" รอบ"+(r.errors?" · ซ้อมช้า ๆ ที่ "+r.missed:" · ลองเล่นจากความจำ"):
  lang==="zh"?"\n全对 "+stats+(r.errors?" · 慢练 "+r.missed:" · 试着背奏"):
  "\nClean runs "+stats+(r.errors?" · Slow down at "+r.missed:" · Try from memory");
+}
+
+export function reviewPlan(user:string,q:string,lang:string) {
+ if(!/^(?:แผนฝึก|แผนทบทวน|ทบทวน|วันนี้ฝึกอะไรดี|review plan|practice plan|复习计划)[?？]?$/i.test(q.trim()))return null;
+ const all=Object.entries(read(user)) as [string,any][];
+ const now=Date.now();
+ const chosen=all.sort(([,a],[,b])=>Number(b.errors>0)-Number(a.errors>0)||(a.due||0)-(b.due||0)).slice(0,3);
+ const th=lang==="th";
+ const rows=chosen.map(([id,r],i)=>{
+   const focus=Object.entries(r.misses||{}).sort((a,b)=>Number(b[1])-Number(a[1]))[0]?.[0];
+   return (i+1)+". "+(r.request||id.split("|")[1])+" · "+r.clean+"/"+r.runs+
+    (r.errors&&focus?(th?" · เน้น ":" · Focus ")+focus:"")+
+    (r.due>now?(th?" · อีก ":" · In ")+Math.ceil((r.due-now)/86400000)+(th?" วัน":" days"):(th?" · วันนี้":" · Today"));
+ });
+ return {role:"ai",noSeq:true,text:rows.length?
+   [(th?"แผนฝึกของคุณ · พิมพ์ชื่อบทเพื่อฝึกซ้ำ":"Your plan · Type a lesson to repeat it"),...rows,
+    th?"ฝึกช้า ๆ ให้ถูกสองรอบ แล้วลองเล่นจากความจำ":"Play two slow clean rounds, then try from memory."].join("\n"):
+   (th?"เริ่มจากคอร์ด C เมเจอร์ กดฝึกแล้วเล่นให้จบหนึ่งรอบ เพื่อสร้างแผนทบทวน":"Start with C major chord. Complete one practice round to build a review plan.")};
 }
