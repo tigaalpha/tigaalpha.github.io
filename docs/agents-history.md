@@ -1493,3 +1493,7 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Source-link the founder profile and knowledge transparency on /about/; show the site publisher on all blog languages without asserting unsupported individual article authorship. Correct stale language counts of humans/llms reference files.
 - Add focused Thai FAQ answers on three search-intent landings and /faq/ with matching visible content and JSON-LD, including the three-activity guest limit. No new URLs or bulk indexing submission.
 - Smoke checks: node scripts/smoke-seo-discovery-quality.mjs, smoke-learning-guides.mjs, smoke-blog-category-hubs.mjs. Search ranking/indexing remains Google's decision.
+
+### 2026-12-31 — Thai learning-guide practice examples / organic growth
+- The three existing Thai learning guides (learn-piano-online, piano-course-online, piano-teaching-online) now link to the corresponding verified, teacher-video-enhanced articles and include distinct, short, actionable practice examples. FAQ links to those sections. No new landing pages, no new embeds, no changes to prices, trials, payment, language variants or FAQ answers; visible update dates and the matching JSON-LD dateModified fields are updated.
+- The linked articles are verified live with the teacher-video marker, using original TIGA Studio Shorts as supplementary educational sources. The examples are independent teaching explanations, not a transcript of the Shorts.
