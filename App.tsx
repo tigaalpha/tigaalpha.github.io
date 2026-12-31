@@ -13803,7 +13803,14 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
             <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA PIANO <b>CHAT</b></div>
           </div>
           <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => !v); }}><PianoIcon size={21} /></button>
-          <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }} />
+          <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }}>
+            <label className="chhbtn chat-language">
+              <span aria-hidden="true">{FLAGS[lang]}</span>
+              <select aria-label={xl(lang, "Language")} value={lang} onChange={e => setLang(e.target.value)}>
+                {ALL_LANGS.map(lg => <option key={lg} value={lg}>{FLAGS[lg]} {FLAG_NAMES[lg]}</option>)}
+              </select>
+            </label>
+          </ChatHistoryButtons>
         </div>
         <div className="mmsgs">
           {chatDemo && !loading ? <PianoWelcome lang={lang} ask={q => sendText(q, { fromChip: true })} /> : <>

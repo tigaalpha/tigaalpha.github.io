@@ -206,19 +206,15 @@ export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTi
   }, []);
   function setLessonContext(hint, key = null, seq = null) { topicHint.current = hint; lessonKey.current = key; lessonSeq.current = hint === LESSON_MODE ? seq : null; }
 
-  // First mount already has the right thread (restored from storage, or a
-  // fresh welcome — see the useState initializer above); only a REAL
-  // language switch after that should wipe it back to that language's
-  // welcome message, so this guard skips exactly one run.
+  // Only translate the empty welcome screen. Keep active conversations and drafts.
   const isFirstMount = useRef(true);
   useEffect(() => {
     if (isFirstMount.current) { isFirstMount.current = false; return; }
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     stopCloudTTS();
     setActiveSpk(null);
-    threadId.current = null; lastLen.current = 0; setActive(null);
+    if (threadId.current || msgs.length !== 1 || msgs[0].role !== "ai") return;
     setMsgs([{ role: "ai", text: lc.welcome }]);
-    setInput("");
   }, [lang]);
 
   // Persist the conversation as it grows (one key for its messages, a small index for the list).

@@ -456,12 +456,13 @@ function whenOf(ts, lang) {
   if (d < m * 60 * 24 * 7) return Math.round(d / (m * 60 * 24)) + HT(lang, " วันที่แล้ว", " d ago", " 天前");
   try { return new Date(ts).toLocaleDateString(dateLocale(lang), { day: "numeric", month: "short" }); } catch (e) { return ""; }
 }
-export function ChatHistoryButtons({ lang, onHistory, onNew, count = 0 }) {
+export function ChatHistoryButtons({ lang, onHistory, onNew, children, count = 0 }) {
   return (
     <span className="chhbtns">
       <button type="button" className="chhbtn" onClick={onHistory} aria-label={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")} title={HT(lang, "ประวัติแชต", "Chat history", "聊天记录")}>
         <History size={21} />{count > 0 && <i className="chhbtn-n">{count > 99 ? "99+" : count}</i>}
       </button>
+      {children}
       <button type="button" className="chhbtn" onClick={onNew} aria-label={HT(lang, "แชตใหม่", "New chat", "新对话")} title={HT(lang, "แชตใหม่", "New chat", "新对话")}><span aria-hidden="true">＋</span></button>
     </span>
   );

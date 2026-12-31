@@ -258,3 +258,15 @@
 .piano-welcome button b {width:17%;border-right:1px solid #448ca8;display:grid;place-items:center;padding-right:3%}
 .piano-welcome b svg {width:clamp(21px,7cqh,39px);height:clamp(21px,7cqh,39px);filter:drop-shadow(0 0 4px currentColor)}
 .piano-welcome button>svg {margin-left:auto;color:cyan;stroke-width:3;flex:none}
+
+#root .neon-chat .chat-language {position:relative;flex:none;cursor:pointer}
+.chat-language select {position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:16px}
+#root .neon-chat .chat-language:focus-within {outline:2px solid var(--ice)}
+@media(max-width:420px) {
+  #root .neon-chat .mlbl img {display:none}
+}
+@media(max-width:365px) {
+  #root .tg .neon-chat .mhdr {padding-inline:6px}
+  #root .neon-chat :is(.vmback,.chhbtn) {width:36px}
+  #root .neon-chat .mlbl {gap:2px;font-size:11px}
+}
