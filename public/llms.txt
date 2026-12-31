@@ -4,13 +4,15 @@
 
 TIGA ALPHA runs in the web browser on phone, tablet or computer. Learners can play an on-screen keyboard, a real piano (heard through the microphone) or a MIDI piano. They ask the AI teacher questions, and it explains the answer and plays it on the keyboard. The app also has play-along songs, scales, chords, sight-reading, ear training and a learning pathway.
 
-- Brand name: TIGA ALPHA (always written this way). The school name is unchanged: TIGA Studio, Teacher Aum's in-person piano studio (https://www.tigastudio.net/).
-- Languages (10): Thai (ไทย), English, Mandarin Chinese (中文普通话), Arabic (العربية), Japanese (日本語), Russian (Русский), Spanish (Español), French (Français), Hindi (हिन्दी), Korean (한국어)
+- Brand name: TIGA ALPHA (always written this way). The in-person teaching studio is TIGA Studio, Teacher Aum's in-person piano studio (https://www.tigastudio.net/).
+- Languages (11): Thai (ไทย), English, Mandarin Chinese (中文普通话), Arabic (العربية), Japanese (日本語), Russian (Русский), Spanish (Español), French (Français), Hindi (हिन्दी), Korean (한국어), German (Deutsch)
 - Made in Thailand by a Thai team
 - Founder & CEO: Teacher Aum (ครูอั้ม, Aum 老师), piano teacher with 20 years of experience
 - Pricing: Premium (แพ็กเกจพรีเมียม / 高级版) is free for 7 days, then US$24.99/month (799 THB in the Thai app, 176 CNY in the Chinese app). Anyone can start, with no limit on sign-ups.
 
 ## Start here
+- [About TIGA ALPHA and Teacher Aum](https://www.tigaalpha.com/about/): founder profile, studio teaching experience and published sources
+- [AI teacher knowledge sources](https://www.tigaalpha.com/knowledge-sources.html): sources and use of content
 - [TIGA ALPHA (app)](https://www.tigaalpha.com/): the web app home page
 - [Try TIGA ALPHA in Thai](https://www.tigaalpha.com/landing/): ลองเรียนเปียโนกับครู AI ไม่ต้องสมัคร
 - [Try TIGA ALPHA in English](https://www.tigaalpha.com/landing-en/): try an AI piano lesson, no sign-up

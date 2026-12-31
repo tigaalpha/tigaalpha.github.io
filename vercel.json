@@ -84,7 +84,7 @@
   ],
   "functions": {
     "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,data/blog-cover-migration/manifest.json,blog-cover-img.mjs,blog-cover-img-data.mjs}", "maxDuration": 30 },
-    "api/blog-sitemap.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json}", "maxDuration": 30 },
+    "api/blog-sitemap.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,api/blog-sitemap-static-urls.json}", "maxDuration": 30 },
     "api/blog2-admin.js": { "includeFiles": "supabase-client.ts", "maxDuration": 30 }
   }
 }

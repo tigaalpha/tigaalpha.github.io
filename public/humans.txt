@@ -2,5 +2,8 @@
 TIGA ALPHA
 Site: https://www.tigaalpha.com/
 Studio: https://www.tigastudio.net/
+Founder: Teacher Aum
+About: https://www.tigaalpha.com/about/
+Knowledge sources: https://www.tigaalpha.com/knowledge-sources.html
 Contact: the site
-Language: Thai, English, Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean
+Language: Thai, English, Chinese, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean, German

@@ -273,11 +273,21 @@ const TH_ARTICLE_GUIDES = {
   "tiga-alpha-teacher-and-ai-homework-split": "teach",
   "tiga-alpha-touchscreen-piano-apps-how-far-practice": "teach",
 };
+// Carefully selected companion articles: actual published Thai articles, not generated recommendations.
+const TH_COMPANION_ARTICLES = {
+  "tiga-alpha-start-piano-at-fifty": ["practice-15-minutes-5-methods", "ฝึกเปียโนวันละ 15 นาทีให้เก่งขึ้นจริง: 5 วิธีที่ใช้ได้ผล"],
+  "practice-15-minutes-5-methods": ["tiga-alpha-start-piano-at-fifty", "เริ่มเรียนเปียโนตอนอายุห้าสิบ: วางแผนซ้อมให้เข้ากับชีวิตจริง"],
+  "tiga-alpha-teacher-and-ai-homework-split": ["tiga-alpha-touchscreen-piano-apps-how-far-practice", "คีย์บอร์ดบนแท็บเล็ต แอปเปียโนบนจอสัมผัสใช้ฝึกได้แค่ไหน"],
+  "tiga-alpha-touchscreen-piano-apps-how-far-practice": ["tiga-alpha-teacher-and-ai-homework-split", "ครูเปียโนกับผู้ช่วย AI: แบ่งงานการบ้านระหว่างคนกับเครื่อง"],
+};
 const guideLink = ([path, label]) => `<a href="${SITE}/${path}/">${label}</a>`;
 const GUIDE_MARK = "<!--tg-learning-guide:v1-->", GUIDE_END = "<!--/tg-learning-guide-->";
 const guideArticle = (lang, slug) => {
   const key = lang === "th" && TH_ARTICLE_GUIDES[slug];
-  return key ? `${GUIDE_MARK}<p>อ่านเพิ่มเติมจาก TIGA ALPHA: ${guideLink(TH_GUIDES[key])}</p>${GUIDE_END}` : "";
+  if (!key) return "";
+  const companion = TH_COMPANION_ARTICLES[slug];
+  const next = companion ? `<p>บทความแนะนำให้อ่านต่อ: <a href="${SITE}/blog/th/${esc(companion[0])}.html">${esc(companion[1])}</a></p>` : "";
+  return `${GUIDE_MARK}<p>อ่านเพิ่มเติมจาก TIGA ALPHA: ${guideLink(TH_GUIDES[key])}</p>${next}${GUIDE_END}`;
 };
 const guideIndex = lang => lang === "th" ? `<nav aria-label="คู่มือการเรียนเปียโน" class="meta" style="margin:0 0 18px"><strong>คู่มือการเรียนเปียโน:</strong> ${Object.values(TH_GUIDES).map(guideLink).join(" · ")}</nav>` : "";
 // Kept article HTML must receive the same link as freshly rendered HTML.
@@ -286,6 +296,35 @@ export function patchLearningGuide(html, lang, slug) {
   if (!guide) return html;
   const clean = html.replace(/<!--tg-learning-guide:v\d+-->[\s\S]*?<!--\/tg-learning-guide-->/g, "");
   return clean.replace(/<\/article>(?![\s\S]*<\/article>)/, () => guide + "</article>");
+}
+// Publication is verified by the site; individual authorship/review is not recorded for every post.
+const PUBLISHER_LABEL = {
+  th: "เผยแพร่โดย", en: "Published by", zh: "发布方", ja: "発行元", ko: "게시자",
+  ru: "Опубликовано", hi: "प्रकाशक", es: "Publicado por", fr: "Publié par", ar: "الناشر", de: "Veröffentlicht von",
+};
+const PUBLISHER_MARK = "<!--tg-article-publisher:v1-->", PUBLISHER_END = "<!--/tg-article-publisher-->";
+function articlePublisher(lang) {
+  return `${PUBLISHER_MARK}<p class="meta">${PUBLISHER_LABEL[lang] || PUBLISHER_LABEL.en} <a href="${SITE}/about/">TIGA ALPHA</a></p>${PUBLISHER_END}`;
+}
+// For offline-kept pages update only this site's generated BlogPosting attribution.
+export function patchArticlePublisher(html, lang) {
+  let clean = html.replace(/<!--tg-article-publisher:v\d+-->[\s\S]*?<!--\/tg-article-publisher-->/g, "");
+  if (!/<article>[\s\S]*?<\/article>/.test(clean)) return html;
+  clean = clean.replace(/(<article>[\s\S]*?<\/h1>)/, m => m + articlePublisher(lang));
+  return clean.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/g, (all, open, raw, close) => {
+    try {
+      const ld = JSON.parse(raw);
+      const graph = Array.isArray(ld["@graph"]) ? ld["@graph"] : [ld];
+      let changed = false;
+      for (const node of graph) {
+        if (node["@type"] === "BlogPosting" && node.author?.["@id"] === SITE + "/#teacher-aum" && node.publisher?.["@id"] === SITE + "/#org") {
+          delete node.author;
+          changed = true;
+        }
+      }
+      return changed ? open + JSON.stringify(ld).replace(/</g, "\\u003c") + close : all;
+    } catch { return all; }
+  });
 }
 export function articleHtml(p, set, related = []) {
   const L = LG[p.lang], canon = `${SITE}/blog/${p.lang}/${encodeURIComponent(p.slug)}.html`;
@@ -298,12 +337,12 @@ export function articleHtml(p, set, related = []) {
   const g = ctaTail(body(p.body, p.lang, p.title) + relatedHtml(p.lang, related) + `<p><a class="cta" href="${SITE}/">${L.cta}</a></p>`, { lang: p.lang, href: gateBase(p.lang, p.slug) });
   const faq = faqLd(body(p.body, p.lang, p.title));
   const ld = { "@context": "https://schema.org", "@graph": [
-    { "@type": "BlogPosting", "@id": canon + "#article", headline: p.title, keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/og-card.png` }, author: { "@id": SITE + "/#teacher-aum" }, publisher: { "@id": SITE + "/#org" } },
-    { "@type": "Person", "@id": SITE + "/#teacher-aum", name: AUM[p.lang], jobTitle: "Founder & CEO, TIGA ALPHA", worksFor: { "@id": SITE + "/#org" }, sameAs: ["https://www.tigastudio.net/", "https://www.tigaalpha.com/"] },
+    { "@type": "BlogPosting", "@id": canon + "#article", headline: p.title, keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/og-card.png` }, publisher: { "@id": SITE + "/#org" } },
+    { "@type": "Person", "@id": SITE + "/#teacher-aum", name: AUM[p.lang], url: SITE + "/about/#teacher-aum", jobTitle: "Founder & CEO, TIGA ALPHA", worksFor: { "@id": SITE + "/#org" }, },
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = altForLang(p.cover_alt, p.lang, p.title);
-  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1><p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
+  return head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`;
 }
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
@@ -363,7 +402,7 @@ export function feedXml(lang, list) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0"><channel><title>TIGA ALPHA ${esc(L.name)}</title><link>${SITE}/blog/${lang}/</link><description>${esc(L.sub)}</description><language>${L.html}</language>${items}</channel></rss>\n`;
 }
 // The sitemap file for the languages that ship as source files. sitemap.xml is an index whose blog entries (the ten sitemap-blog-<lang>.xml, see blogSitemapIndexEntries in blog-paths.mjs) are rendered from the database on request, and the
-// database does not hold these articles until the owner applies the seed SQL, so they get a plain file of their own (with the hreflang sets), listed in the index below. Duplicates with the live sitemap files are harmless.
+// database may not hold all these articles, so retain this independently available file. Its exact URL set is emitted for the live sitemap to avoid duplicate listings.
 function staticSitemapXml(posts, bySlug, groupKey) {
   const day = (p) => String(p.updated_at || p.created_at || "").slice(0, 10);
   const xl = (l, h) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`;
@@ -555,6 +594,7 @@ if (!fetched) {
         h1 = addAlternates(h1, f.slice(0, -5), bySlug[baseSlug(f.slice(0, -5), lang)] || bySlug[f.slice(0, -5)]);   // a translation added after this page was rendered: link to it (and it links back, see the pages written from blog-src)
         if (isFictionalSlug(f.slice(0, -5)) && !h1.includes(NOINDEX_FOLLOW_META)) h1 = h1.replace(/(<link rel="canonical"[^>]*>)/, (m) => m + "\n" + NOINDEX_FOLLOW_META);   // a kept page of an invented article gets the noindex tag in place (idempotent)
         h1 = patchLearningGuide(h1, lang, f.slice(0, -5));
+        h1 = patchArticlePublisher(h1, lang);
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }
@@ -567,6 +607,7 @@ if (!fetched) console.log("build-blog-pages: kept pages " + JSON.stringify(kept)
 const staticPosts = posts.filter(p => STATIC_LANGS.includes(p.lang));
 if (staticPosts.length) { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, "sitemap-static.xml"), staticSitemapXml(posts, bySlug, groupKey)); }
 const sm = path.join(ROOT, "sitemap.xml");
+let indexedStaticUrls = [];
 if (urls.length && fs.existsSync(sm) && !process.env.BLOG_OUT && !process.env.BLOG_OFFLINE && !fs.readFileSync(sm, "utf8").includes("<sitemapindex")) {   // an offline patch run only knows the pages on disk (no dates, no alternates): it must not rewrite the sitemap. A sitemap index points at the ten sitemap-blog-<lang>.xml instead of copying each post.
   const add = urls.map(([u, alts, d]) => `<url><loc>${u}</loc>${d ? `<lastmod>${d}</lastmod>` : ""}${alts.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`).join("")}</url>`).join("\n");
   // blog entries already in the file (a second run without build-song-pages.mjs in front of it) are dropped first, so the append never duplicates them
@@ -579,6 +620,8 @@ if (urls.length && fs.existsSync(sm) && !process.env.BLOG_OUT && !process.env.BL
     const entry = `<sitemap><loc>${SITE}/blog/sitemap-static.xml</loc><lastmod>${last}</lastmod></sitemap>`;
     const t1 = t0.replace(/<sitemap><loc>[^<]*\/blog\/sitemap-static\.xml<\/loc>[\s\S]*?<\/sitemap>\n?/g, "").replace("</sitemapindex>", entry + "\n</sitemapindex>");
     if (t1 !== t0) fs.writeFileSync(sm, t1);
+    // Exclude only exact URLs in a static sitemap actually advertised by this deployment.
+    indexedStaticUrls = [...fs.readFileSync(path.join(OUT, "sitemap-static.xml"), "utf8").matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
   }
 }
 console.log(`build-blog-pages: ${posts.length} posts (${statics.length} from blog-src), ${urls.length} urls  (${SITE})`);
@@ -590,6 +633,7 @@ if (!process.env.BLOG_OUT) {
   const cat = liveCatalogRows(shadowed.size ? statics.filter(p => !shadowed.has(p.lang + "/" + p.slug)) : statics);
   fs.mkdirSync(path.join(ROOT, "api"), { recursive: true });
   fs.writeFileSync(path.join(ROOT, "api/blog-live-catalog.json"), JSON.stringify(cat));
+  fs.writeFileSync(path.join(ROOT, "api/blog-sitemap-static-urls.json"), JSON.stringify(indexedStaticUrls));
   console.log(`build-blog-pages: live catalog ${cat.length} static rows`);
 }
 }

@@ -42,28 +42,31 @@ const songs = SONGS.filter(s => s && !s.custom && !s.drill && s.id && s.seq && s
 
 const TXT = {
   th: {
-    brand: "TIGA ครูเปียโน AI", home: "หน้าแรก", all: "เพลงทั้งหมด", play: "▶ เล่นเพลงนี้เลย (ไม่ต้องสมัคร)",
+    brand: "TIGA ครูเปียโน AI", home: "หน้าแรก", all: "เพลงทั้งหมด", play: "▶ ลองฝึกเพลงนี้",
     title: (n) => `${n} — เล่นตามบนเปียโนออนไลน์ | TIGA`,
-    desc: (n, lv, sec, notes) => notes ? `เล่น ${n} บนเปียโนออนไลน์ ระดับ ${lv} ความยาวประมาณ ${sec} วินาที โน้ตเริ่มต้น ${notes} ไม่ต้องสมัครและไม่ต้องโหลดแอป ฝึกพร้อมครู AI ได้ที่ TIGA` : `เล่น ${n} บนเปียโนออนไลน์ ระดับ ${lv} ความยาวประมาณ ${sec} วินาที ไม่ต้องสมัครและไม่ต้องโหลดแอป ฝึกพร้อมครู AI ได้ที่ TIGA`,
+    desc: (n, lv, sec, notes) => notes ? `เล่น ${n} บนเปียโนออนไลน์ ระดับ ${lv} ความยาวประมาณ ${sec} วินาที โน้ตเริ่มต้น ${notes} ทดลองฝึกในเบราว์เซอร์กับ TIGA ได้` : `เล่น ${n} บนเปียโนออนไลน์ ระดับ ${lv} ความยาวประมาณ ${sec} วินาที ทดลองฝึกในเบราว์เซอร์กับ TIGA ได้`,
     facts: "ข้อมูลเพลง", level: "ระดับ", len: "ความยาว", secs: "วินาที", tempo: "จังหวะ", meter: "ห้อง", range: "ช่วงเสียง", era: "ประเภท", composer: "ผู้ประพันธ์/ที่มา", first: "โน้ตเริ่มต้น",
     how: "เล่นตามอย่างไร", howText: "กดปุ่มด้านบน TIGA จะเปิดเพลงนี้ให้เล่นตามบนคีย์บอร์ดหน้าจอ แบบโน้ตตกลงมาให้กดตามจังหวะ หรือแบบโน้ตเพลงบนบรรทัดห้าเส้น ใช้เปียโนจริงผ่านไมค์ได้ด้วย ได้ดาวตามความแม่นยำ ไม่ต้องอ่านโน้ตก็เล่นได้",
-    more: "เพลงในหมวดเดียวกัน", index: "เพลงทั้งหมดใน TIGA", indexLead: (n) => `${n} เพลงให้เล่นตามบนเปียโนออนไลน์ แบ่งตามหมวดและระดับ ทุกเพลงเริ่มเล่นได้ทันที ไม่ต้องสมัคร`,
+    preview: "ทดลองเล่นได้ก่อนสมัครภายในจำนวนครั้งที่เหลือของผู้ใช้ทั่วไป เมื่อใช้ครบ ระบบจะเชิญให้เข้าสู่ระบบ", arrangement: "ข้อมูลระดับ ความยาว จังหวะ และช่วงเสียงเป็นของแบบฝึกใน TIGA ไม่ใช่เกรดสอบหรือรายละเอียดฉบับเต็มของเพลง", categories: "เลือกหมวดเพลง",
+    more: "เพลงในหมวดเดียวกัน", index: "เพลงทั้งหมดใน TIGA", indexLead: (n) => `${n} เพลงให้เล่นตามบนเปียโนออนไลน์ แบ่งตามหมวดและระดับ เลือกเพลงเพื่อทดลองฝึก`,
   },
   en: {
-    brand: "TIGA ALPHA piano teacher", home: "Home", all: "All songs", play: "▶ Play this song now (no sign-up)",
+    brand: "TIGA ALPHA piano teacher", home: "Home", all: "All songs", play: "▶ Try practising this song",
     title: (n) => `${n} — play along on an online piano | TIGA`,
-    desc: (n, lv, sec, notes) => notes ? `Play ${n} on an online piano — level ${lv}, about ${sec} seconds, opening notes ${notes}. No sign-up and nothing to install; practise with the AI teacher at TIGA.` : `Play ${n} on an online piano — level ${lv}, about ${sec} seconds. No sign-up and nothing to install; practise with the AI teacher at TIGA.`,
+    desc: (n, lv, sec, notes) => notes ? `Play ${n} on an online piano — level ${lv}, about ${sec} seconds, opening notes ${notes}. Try practising with TIGA in your browser.` : `Play ${n} on an online piano — level ${lv}, about ${sec} seconds. Try practising with TIGA in your browser.`,
     facts: "About this song", level: "Level", len: "Length", secs: "seconds", tempo: "Tempo", meter: "Time signature", range: "Range", era: "Category", composer: "Composer / source", first: "Opening notes",
     how: "How to play along", howText: "Tap the button above and TIGA opens this song for you on an on-screen keyboard — falling notes you play in time, or the notes on a staff. A real piano works through the microphone too. You earn stars for accuracy, and you do not need to read music.",
-    more: "More in this category", index: "All songs on TIGA", indexLead: (n) => `${n} songs to play along to on an online piano, by category and level. Every one starts at once, no sign-up.`,
+    preview: "You can try activities without an account while your guest preview lasts. When it runs out, the app will invite you to sign in.", arrangement: "Level, duration, tempo and range describe the TIGA practice arrangement, not a formal exam grade or the complete original composition.", categories: "Choose a song category",
+    more: "More in this category", index: "All songs on TIGA", indexLead: (n) => `${n} songs to play along to on an online piano, by category and level. Choose a song to try practising.`,
   },
   zh: {
-    brand: "TIGA ALPHA 钢琴老师", home: "首页", all: "全部曲目", play: "▶ 马上弹这首歌（无需注册）",
+    brand: "TIGA ALPHA 钢琴老师", home: "首页", all: "全部曲目", play: "▶ 试弹这首曲目",
     title: (n) => `${n} — 在线钢琴跟弹 | TIGA`,
-    desc: (n, lv, sec, notes) => notes ? `在线钢琴弹奏 ${n}：难度 ${lv}，约 ${sec} 秒，起始音符 ${notes}。无需注册、无需下载，在 TIGA 与 AI 老师一起练习。` : `在线钢琴弹奏 ${n}：难度 ${lv}，约 ${sec} 秒。无需注册、无需下载，在 TIGA 与 AI 老师一起练习。`,
+    desc: (n, lv, sec, notes) => notes ? `在线钢琴弹奏 ${n}：难度 ${lv}，约 ${sec} 秒，起始音符 ${notes}。可在浏览器中使用 TIGA 试练。` : `在线钢琴弹奏 ${n}：难度 ${lv}，约 ${sec} 秒。可在浏览器中使用 TIGA 试练。`,
     facts: "曲目信息", level: "难度", len: "时长", secs: "秒", tempo: "速度", meter: "拍号", range: "音域", era: "类别", composer: "作者 / 来源", first: "起始音符",
     how: "怎么跟弹", howText: "点上面的按钮，TIGA 会在屏幕键盘上打开这首歌——掉落的音符跟着节奏弹，或看五线谱弹。也可以用真钢琴通过麦克风弹。按准确率得星，不会识谱也能弹。",
-    more: "同类曲目", index: "TIGA 全部曲目", indexLead: (n) => `${n} 首可在线钢琴跟弹的曲目，按类别和难度分类。每一首都能马上开始，无需注册。`,
+    preview: "访客免费试练次数尚未用完时，无需账号即可体验。次数用完后，应用会邀请您登录。", arrangement: "这里的难度、时长、速度和音域是 TIGA 练习版本的数据，并非正式考级等级或完整原曲的资料。", categories: "选择曲目类别",
+    more: "同类曲目", index: "TIGA 全部曲目", indexLead: (n) => `${n} 首可在线钢琴跟弹的曲目，按类别和难度分类。选择曲目即可试练。`,
   },
 };
 
@@ -149,11 +152,13 @@ for (const lang of LANGS) {
         { "@type": "ListItem", position: 3, name, item: canon } ] },
     };
     const html = head(lang, T.title(name), T.desc(name, s.diff, sec, open), canon, alts, ld) + `<body><main>
-<nav><a href="${SITE}/">${esc(T.home)}</a> › <a href="${idxUrl(lang)}">${esc(T.all)}</a> › ${esc(gl)}</nav>
+<nav><a href="${SITE}/">${esc(T.home)}</a> › <a href="${idxUrl(lang)}">${esc(T.all)}</a> › <a href="${idxUrl(lang)}#genre-${esc(g)}">${esc(gl)}</a></nav>
 <h1>${esc(name)}</h1>
 <p class="sub">${esc(T.brand)}</p>
 <a class="cta" href="${SITE}/?song=${encodeURIComponent(s.id)}&amp;utm_source=songpage&amp;utm_medium=organic&amp;utm_campaign=${lang}">${esc(T.play)}</a>
+<p class="sub">${esc(T.preview)}</p>
 <h2>${esc(T.facts)}</h2>
+<p class="sub">${esc(T.arrangement)}</p>
 <dl>
 <dt>${esc(T.level)}</dt><dd>${s.diff || 1}</dd>
 <dt>${esc(T.len)}</dt><dd>${sec} ${esc(T.secs)}</dd>
@@ -175,11 +180,13 @@ ${same.length ? `<h2>${esc(T.more)}</h2>\n<ul>\n${same.map(x => `<li><a href="${
   const canon = idxUrl(lang);
   const alts = LANGS.map(l => [l, idxUrl(l)]).concat([["x-default", idxUrl("en")]]);
   const ld = { "@context": "https://schema.org", "@type": "CollectionPage", name: T.index, inLanguage: lang, url: canon };
-  const body = order.map(c => `<h2>${esc((GENRE[c] || GENRE.other)[lang])} (${byGenre[c].length})</h2>\n<ul>\n${byGenre[c].map(x => `<li><a href="${pageUrl(lang, x.id)}">${esc(x[lang] || x.en)}</a></li>`).join("\n")}\n</ul>`).join("\n");
+  const body = order.map(c => `<h2 id="genre-${esc(c)}">${esc((GENRE[c] || GENRE.other)[lang])} (${byGenre[c].length})</h2>\n<ul>\n${byGenre[c].map(x => `<li><a href="${pageUrl(lang, x.id)}">${esc(x[lang] || x.en)}</a></li>`).join("\n")}\n</ul>`).join("\n");
   fs.writeFileSync(path.join(ROOT, "songs", lang, "index.html"), head(lang, `${T.index} | TIGA`, T.indexLead(songs.length), canon, alts, ld) + `<body><main>
 <nav><a href="${SITE}/">${esc(T.home)}</a> › ${esc(T.all)}</nav>
 <h1>${esc(T.index)}</h1>
 <p class="sub">${esc(T.indexLead(songs.length))}</p>
+<p class="sub">${esc(T.preview)}</p>
+<nav aria-label="${esc(T.categories)}"><ul>${order.map(c => `<li><a href="#genre-${esc(c)}">${esc((GENRE[c] || GENRE.other)[lang])} (${byGenre[c].length})</a></li>`).join("")}</ul></nav>
 ${body}
 </main></body></html>
 `);

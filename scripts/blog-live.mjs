@@ -384,6 +384,16 @@ function sitemapAnswer(built, lang) {
   return result(200, built.xml, headers);
 }
 
+// The build advertises the independent static sitemap in the root index and bundles
+// its exact URL set. Missing/unreadable manifest fails open (duplicate listings,
+// never lost discovery). Do not infer exclusions from the language or the catalog.
+export function readStaticSitemapUrls(file = new URL("../api/blog-sitemap-static-urls.json", import.meta.url)) {
+  try {
+    const urls = JSON.parse(fs.readFileSync(file, "utf8"));
+    return new Set(Array.isArray(urls) ? urls.filter(u => typeof u === "string" && u.startsWith(BLOG_SITE + "/blog/")) : []);
+  } catch { return new Set(); }
+}
+
 export async function serveBlogSitemap(fetchImpl, opts, lang) {
   const which = lang !== undefined ? lang : opts && opts.lang;
   if (which === undefined || which === null || which === "") return result(200, blogSitemapIndexXml(BLOG_SITE, new Date().toISOString().slice(0, 10)), { ...SITEMAP_HEADERS });
@@ -391,7 +401,8 @@ export async function serveBlogSitemap(fetchImpl, opts, lang) {
   const catalog = activeCatalog(opts);
   try {
     const rows = rowsForLang(which, await fetchLangMeta(which, fetchImpl, { timeoutMs: opts && opts.listTimeoutMs }), catalog);
-    return sitemapAnswer(sitemapLangBuild(rows, BLOG_SITE, which, opts && opts.sitemapLimits), which);
+    const staticUrls = opts?.staticSitemapUrls ?? (process.env.VERCEL ? readStaticSitemapUrls() : new Set());
+    return sitemapAnswer(sitemapLangBuild(rows, BLOG_SITE, which, opts && opts.sitemapLimits, staticUrls), which);
   } catch (e) {
     console.warn(`blog-sitemap ${which}: not served (${e && e.message}); answering 503`);   // the function log is the only place that says why a crawler got a 503 with no body
     return result(503, "", { ...SITEMAP_FAILED });

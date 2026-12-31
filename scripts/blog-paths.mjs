@@ -142,7 +142,7 @@ const validDay = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d);
    database), and a sitemap that says less than the page cannot disagree with it; a file that reads only ONE language's rows could not name the sibling languages anyway. The language index address closes the file (lastmod: the
    newest article), and only when the language has an article, so no address in a sitemap is a 404; a language with no article yet is an empty but valid urlset. The newest articles are kept when the cap is reached,
    and the result says how many were left out. */
-export function sitemapLangBuild(posts, site, lang, limits) {
+export function sitemapLangBuild(posts, site, lang, limits, staticUrls = new Set()) {
   const maxUrls = (limits && limits.maxUrls) || SITEMAP_MAX_URLS, maxBytes = (limits && limits.maxBytes) || SITEMAP_MAX_BYTES;
   const seen = new Set(), list = [];
   if (LANGS.has(lang)) for (const p of posts || []) {
@@ -150,10 +150,11 @@ export function sitemapLangBuild(posts, site, lang, limits) {
     seen.add(p.slug); list.push(p);
   }
   const newest = list.map(dayOf).filter(validDay).sort().pop();
-  const tail = list.length ? `<url><loc>${site}/blog/${lang}/</loc>${newest ? `<lastmod>${newest}</lastmod>` : ""}</url>` : "";
+  const tail = list.length && !staticUrls.has(`${site}/blog/${lang}/`) ? `<url><loc>${site}/blog/${lang}/</loc>${newest ? `<lastmod>${newest}</lastmod>` : ""}</url>` : "";
+  const dynamic = list.filter(p => !staticUrls.has(`${site}/blog/${lang}/${encodeURIComponent(p.slug)}.html`));
   let urlsLeft = maxUrls - (tail ? 1 : 0), bytesLeft = maxBytes - 1024 - (tail ? tail.length + 1 : 0);   // 1,024 bytes for the xml header and the closing tag (every line is ASCII: a slug is a-z0-9-)
   const lines = [];
-  for (const p of list) {
+  for (const p of dynamic) {
     const day = dayOf(p);
     const line = `<url><loc>${site}/blog/${lang}/${encodeURIComponent(p.slug)}.html</loc>${validDay(day) ? `<lastmod>${day}</lastmod>` : ""}</url>`;
     if (urlsLeft < 1 || line.length + 1 > bytesLeft) break;
@@ -163,7 +164,7 @@ export function sitemapLangBuild(posts, site, lang, limits) {
   if (tail) lines.push(tail);
   return {
     xml: `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${lines.join("\n")}${lines.length ? "\n" : ""}</urlset>\n`,
-    total: list.length, kept, dropped: list.length - kept, urls: lines.length, maxUrls, maxBytes,
+    total: dynamic.length, kept, dropped: dynamic.length - kept, urls: lines.length, maxUrls, maxBytes,
   };
 }
 

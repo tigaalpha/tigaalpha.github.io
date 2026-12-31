@@ -1486,3 +1486,10 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Expose existing editorial categories as Thai public paths under /blog/th/category/ with crawlable navigation and paginated shortcuts. Reuse the published category metadata rather than rewriting article rows; exclude explicit fictional slugs and titles from the new hubs only. Technology/news wording reflects the existing technology articles.
 - Category pages are self-canonical and link to the existing article URLs; invalid/empty/out-of-range categories return 404, transient reads return 503. Other languages, article URLs, and sitemap behavior remain unchanged.
 - Verification: node scripts/smoke-blog-category-hubs.mjs; existing blog live ja/ko/ru, markup and learning-guide smoke tests. The broader live-only fixture has a pre-existing missing blog-cover-img.mjs dependency in its temporary sandbox; not treated as passing.
+
+### 2026-12-31 — SEO discovery and content quality
+- Preserve the independent static blog sitemap and its hreflang entries; the build emits the exact advertised URL set for the live language sitemap handlers to exclude. Missing manifest fails open, and no article path, robots rule, or indexing policy changes. Production baseline: 20,888 sitemap listings / 19,637 distinct URLs; all 1,251 static entries were also in live language maps.
+- Explain guest preview limits and app-arrangement metadata on song pages; provide category jump navigation and four vetted Thai companion-article links. No song data or article bodies rewritten.
+- Source-link the founder profile and knowledge transparency on /about/; show the site publisher on all blog languages without asserting unsupported individual article authorship. Correct stale language counts of humans/llms reference files.
+- Add focused Thai FAQ answers on three search-intent landings and /faq/ with matching visible content and JSON-LD, including the three-activity guest limit. No new URLs or bulk indexing submission.
+- Smoke checks: node scripts/smoke-seo-discovery-quality.mjs, smoke-learning-guides.mjs, smoke-blog-category-hubs.mjs. Search ranking/indexing remains Google's decision.
