@@ -269,6 +269,10 @@ const TH_GUIDES = {
   teach: ["piano-teaching-online", "สอนเปียโนออนไลน์"],
 };
 const TH_ARTICLE_GUIDES = {
+  "learn-piano-online-first-30-days": "learn",
+  "choose-piano-teacher-questions": "teach",
+  "what-is-tiga-alpha": "course",
+  "best-piano-app-comparison": "course",
   "tiga-alpha-start-piano-at-fifty": "learn",
   "practice-15-minutes-5-methods": "learn",
   "tiga-alpha-free-trial-subscription-music-apps": "course",

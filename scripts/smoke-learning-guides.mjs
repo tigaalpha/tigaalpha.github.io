@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { articleHtml, indexHtml, patchLearningGuide } from "./build-blog-pages.mjs";
 const site = "https://www.tigaalpha.com";
 const cases = {
+  "learn-piano-online-first-30-days": "learn-piano-online",
+  "choose-piano-teacher-questions": "piano-teaching-online",
+  "what-is-tiga-alpha": "piano-course-online",
+  "best-piano-app-comparison": "piano-course-online",
   "tiga-alpha-start-piano-at-fifty": "learn-piano-online",
   "practice-15-minutes-5-methods": "learn-piano-online",
   "tiga-alpha-free-trial-subscription-music-apps": "piano-course-online",
@@ -24,6 +28,11 @@ for (const [slug, route] of Object.entries(cases)) {
   assert.equal(patchLearningGuide(fresh, "th", slug), fresh);
   assert.equal(patchLearningGuide(fresh, "en", slug), fresh);
   const file = new URL(`../blog/th/${slug}.html`, import.meta.url);
+  // On-demand articles have no committed HTML; the fresh renderer above is their production path.
+  if (!existsSync(file)) {
+    assert.ok(["learn-piano-online-first-30-days", "choose-piano-teacher-questions", "what-is-tiga-alpha"].includes(slug), `missing kept article: ${slug}`);
+    continue;
+  }
   const existing = readFileSync(file, "utf8");
   const patched = patchLearningGuide(existing, "th", slug);
   assert.equal(patched.match(marker)?.length, 1, slug);
@@ -41,4 +50,4 @@ for (const route of routes) {
   assert.ok(matches(readFileSync(new URL("../App.tsx", import.meta.url), "utf8"), route));
   assert.ok(matches(readFileSync(new URL("../index.template.html", import.meta.url), "utf8").split("<noscript>")[0], route));
 }
-console.log("smoke-learning-guides: 6 article links, Thai blog index and pathway links OK");
+console.log("smoke-learning-guides: 10 article links, Thai blog index and pathway links OK");

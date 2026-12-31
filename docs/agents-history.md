@@ -1516,3 +1516,10 @@ Every lesson tile is a single button. The orange Play area and the title open th
 - Live audit: all 32 sitemap-pages URLs returned 200; 31 self-canonical, privacy policy no canonical. HTML hreflang matched the core XML. Three recently improved Thai SEO guides and Thai FAQ still advertised old lastmod dates, while home/landing/about used the build clock.
 - All 32 URL entries and their alternate links are unchanged. Record verified significant date updates per URL in `PAGE_LASTMOD`; omit optional dates when not verified. Update the map only for actual content, link or structured-data changes, not a rebuild. Sitemap-index timestamps and blog/song entries are unchanged.
 - Regressions compare core URLs and hreflang independently of optional lastmod values and check known updates. Google Search Central documents that lastmod is useful only when consistently accurate; this is not a request for indexing or a ranking guarantee.
+
+
+### 2026-12-31: Thai intent mapping for seven search phrases
+
+- Google Search Console Nov 22–Dec 29: 21 total impressions, 2 clicks, sole visible query `alpha piano` (1 impression). This is insufficient to establish actual target-query cannibalization; do not remove or merge useful pages based on hypothetical overlap.
+- Intent clusters: เรียนเปียโน → /learn-piano-online/; คอร์สสอนเปียโนออนไลน์ → /piano-course-online/; สอนเปียโน, สอนเปียโนออนไลน์, ครูเปียโน → /piano-teaching-online/; แอปสอนเปียโน, สอนเปียโนด้วยแอป → / (product), with /landing/ as demo and /faq/ as support. TIGA Studio remains the human-lesson site, distinct from the AI app. No changes to pricing or enrollment.
+- Differentiate Thai course and teaching title/description, H1 where appropriate, Open Graph and WebPage JSON-LD. Keep canonical/hreflang, body and trial rules. Add exact-slug links from four existing relevant Thai articles to the matching guide through the shared fresh/kept renderer. Keep the three dynamic articles dynamic; patch the existing static comparison article. No new URLs, no duplicate content, no blanket indexing request.
