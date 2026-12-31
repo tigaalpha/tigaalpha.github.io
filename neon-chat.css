@@ -212,3 +212,49 @@
   #root .tg .mov.neon-chat > .room-dock {margin-block:1px max(2px,env(safe-area-inset-bottom));padding:1px}
   #root .tg .mov.neon-chat > .room-dock button:nth-child(n) {min-height:36px}
 }
+
+#root .tg .neon-chat .mmsgs:has(.piano-welcome) {
+  container-type:size;
+  padding-block:0;
+}
+.piano-welcome {
+  width:min(100%,640px);
+  margin:auto;
+  height:100%;
+  min-height:238px;
+  max-height:660px;
+  display:grid;
+  grid-template-rows:1.65fr repeat(5,1fr);
+  gap:clamp(4px,1.55cqh,12px);
+  padding-block:clamp(4px,2cqh,16px) clamp(6px,3cqh,20px);
+  box-sizing:border-box;
+}
+.piano-welcome header {display:flex;align-items:center;gap:5%}
+.piano-welcome header img {
+  width:min(20%,21cqh,96px);aspect-ratio:1;object-fit:contain;
+  border-radius:50%;padding:2px;border:1.5px solid transparent;
+  background:linear-gradient(#080d22,#080d22) padding-box,linear-gradient(45deg,cyan,#ff249d) border-box;
+  box-shadow:0 0 16px #882cad66;
+}
+.piano-welcome h2 {
+  margin:0;flex:1;position:relative;text-align:center;line-height:1.35;
+  font-size:clamp(14px,4.65vw,26px);color:white;
+  background:#031831ef;border:1.5px solid #00eeff;border-radius:16px;
+  padding:clamp(4px,1.4cqh,14px) 3px;box-shadow:inset 0 0 14px #00dcff20;
+}
+.piano-welcome h2:before {
+  content:"";position:absolute;left:-7px;top:55%;width:11px;height:11px;
+  background:#031831;border:solid cyan;border-width:0 0 1px 1px;transform:rotate(45deg)
+}
+.piano-welcome h2 span {display:block;color:#36ffff}
+#root .piano-welcome button {
+  display:flex;align-items:center;gap:4%;padding:0 3%;margin:0;
+  border:1px solid #45caff;border-radius:13px;background:linear-gradient(110deg,#061a36f5,#02142af0);
+  color:white;line-height:1.2;
+  font-family:inherit;font-size:clamp(15px,4.6vw,23px);font-weight:600;
+  text-align:left;box-shadow:inset 0 0 12px #00caff10;touch-action:manipulation;
+}
+#root .piano-welcome button:is(:hover,:focus-visible,:active) {border-color:cyan;background:#093451}
+.piano-welcome button b {width:17%;border-right:1px solid #448ca8;display:grid;place-items:center;padding-right:3%}
+.piano-welcome b svg {width:clamp(21px,7cqh,39px);height:clamp(21px,7cqh,39px);filter:drop-shadow(0 0 4px currentColor)}
+.piano-welcome button>svg {margin-left:auto;color:cyan;stroke-width:3;flex:none}

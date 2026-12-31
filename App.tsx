@@ -15,7 +15,8 @@ import { useState, useRef, useEffect, useLayoutEffect, useMemo, memo, useCallbac
 import { bioAvailable, bioEnrolled, bioEnroll, bioVerify } from "./biometric-lock";
 import { Capacitor } from "@capacitor/core";
 import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
-import { chatAsks, personalAsks } from "./chat-starters";
+import PianoWelcome from "./PianoWelcome";
+import { personalAsks } from "./chat-starters";
 import { SONGS, SONG_GENRES, SONG_TIMESIG, SONG_ERAS, CLASSICAL_IDS } from "./songs-data";
 import { useInjectCSS } from "./app-styles";
 import { robotFinish } from "./robot-finish";
@@ -11727,10 +11728,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [badgeToast, setBadgeToast] = useState(null);
   const [chatQuestTick, setChatQuestTick] = useState(0);
   useEffect(() => { try { const fresh = evalBadges(); if (fresh.length) setBadgeToast(fresh[0]); } catch (e) {} }, [threads]);   // first chat, 5 chats, 4 categories, streak, a pin
-  const chatDemo = msgs.length <= 1;
+  const chatDemo = msgs.length === 1 && msgs[0].role === "ai" && msgs[0].text === lc.welcome;
   const chatLesson = useMemo(() => {
     if (!modal) return null;
-    if (chatDemo) return { notes: ["C4","E4","G4"], mode: "chord" };
+    if (chatDemo || !msgs.length) return null;
     const m = msgs[msgs.length - 1];
     if (m.role !== "ai" || m.noSeq || !m.text) return null;
     return m.seq?.notes?.length ? m.seq : extractNotes(m.text);
@@ -11806,11 +11807,6 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, lang]);
 
-  /* The full-screen chat's opening: tappable questions (the learner's own record
-     first, then everyday beginner ones) and the app's pick for what to do next.
-     Re-read each time the chat is opened, so it reflects what was just practised. */
-  const chatChips = useMemo(() => chatAsks(lang, learnerAsks(), dayKey()), [modal, lang]);
-  const chatRec = useMemo(() => (modal ? recommendNext() : null), [modal, lang]);
 
   const uid = session && session.user && session.user.id;
 
@@ -13764,13 +13760,13 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           // no "admin" entry here on purpose — /admin is reachable ONLY via the 5-tap
           // logo gesture + code (handleLogoTap/checkAdminCode), never a visible nav link.
         ].map(it => {
-          const isOn = it.p === "studio" ? (page === "studio" && studioView === it.sv) : page === it.p;
+          const isOn = modal ? !!it.chat : it.p === "studio" ? (page === "studio" && studioView === it.sv) : page === it.p;
           return (
           <button key={it.p + (it.sv || "")} className={`draweritem${isOn ? " on" : ""}`} style={{ "--nav-c": it.c }}
             onClick={() => {
               playUi("click"); haptic(6);
               if (it.locked) { setNavOpen(false); setPricingOpen(true); return; }
-              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); if (it.chat) { setModal(true); } else setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
+              logUsage("nav", it.p + (it.sv ? "-" + it.sv : "")); stopPracticeListeners(); setModal(!!it.chat); if (!it.chat) setPage(it.p); if (it.p === "studio") setStudioView(it.sv); setNavOpen(false);
             }}>
             <span className="drawericon" aria-hidden="true">{typeof it.ic === "string" ? <Ico e={it.ic} size={21} /> : it.ic}</span>
             <span className="drawerlabel">{it.t}{it.locked && " 🔒"}</span>
@@ -13801,17 +13797,16 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       <div className={`mov neon-chat${modal ? " open" : ""}`}>
         <div className="mhdr">
           <div className="mhdr-l">
-            <button className="vmback" onClick={() => setModal(false)} aria-label={lc.back} title={lc.back}>←</button>
+            <button className="vmback" onClick={() => { playUi("click"); setNavOpen(true); }} aria-expanded={navOpen} aria-label={pickT(lang,"เมนู","Menu","菜单")}>
+              <svg width="23" height="23" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18M3 12h18M3 19h18" stroke="currentColor" strokeWidth="2" strokeLinecap="round"/></svg>
+            </button>
             <div className="mlbl"><img alt="" src={new URL("./titanium-red.webp",import.meta.url).href} />TIGA PIANO <b>CHAT</b></div>
           </div>
           <button type="button" className={"chhbtn" + (chatPiano ? " on" : "")} aria-pressed={chatPiano} aria-label={xl(lang, "Piano")} title={xl(lang, "Piano")} onClick={() => { playUi("click"); setChatPiano(v => !v); }}><PianoIcon size={21} /></button>
           <ChatHistoryButtons lang={lang} count={threads.length} onHistory={() => { playUi("click"); setHistoryOpen(true); }} onNew={() => { playUi("click"); newChat(); }} />
         </div>
         <div className="mmsgs">
-          {chatDemo && chatLesson && <button className="neon-lesson" onClick={() => playSequence(chatLesson)}>
-            <span><small>PIANO LESSON</small><strong>C Major Chord</strong><em>▶　C　E　G</em></span>
-            <StaffNotes notes={chatLesson.notes} />
-          </button>}
+          {chatDemo && !loading ? <PianoWelcome lang={lang} ask={q => sendText(q, { fromChip: true })} /> : <>
           {msgs.map((m, i) => (
             <Msg key={i} m={m} idx={i} lang={lang}
               activeSpk={activeSpk} setActiveSpk={setActiveSpk} onPlay={playSequence} onRetry={retryLast}
@@ -13820,31 +13815,10 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
               onMore={i === msgs.length - 1 && !chatBusy ? askMore : null} />
           ))}
           {loading && <Typing slow={slow} lang={lang} />}
-          {/* Before the first question: what to do next, and questions to tap —
-              a beginner no longer meets a blank box. Gone once the talk begins. */}
-          {modal && msgs.length <= 1 && !loading && (
-            <div className="mstarters">
-              {chatRec && (
-                <button className="mrec" onClick={() => { playUi("click"); setModal(false); chatRec.fn(); }}>
-                  <span className="mrec-ic" aria-hidden="true">{chatRec.icon}</span>
-                  <span className="mrec-tx">{chatRec.label}</span>
-                  <span className="mrec-go" aria-hidden="true">→</span>
-                </button>
-              )}
-              <div className="mstarters-hint">💡 {lc.chatTry}</div>
-              <div className="mstarters-row">
-                {chatChips.map(a => (
-                  <button key={a.key} className="starterchip" onClick={() => sendText(a.q, { fromChip: true })}>
-                    <span className="starterchip-ic" aria-hidden="true">{a.icon}</span>
-                    <span className="starterchip-tx">{a.label}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
           <ChatQuest lang={lang} tick={chatQuestTick} />
           <ChatProgress lang={lang} streak={chatProg.streak} askedToday={chatProg.askedToday} questCount={chatProg.questCount} questGoal={chatProg.questGoal} expToday={chatProg.expToday} />
-          <div ref={chatDemo ? null : mendRef} />
+          <div ref={mendRef} />
+          </>}
         </div>
         {modal && chatPiano && <ChatKeys lights={chatLights} fingers={fingerMap} />}
         <div className="miw">
