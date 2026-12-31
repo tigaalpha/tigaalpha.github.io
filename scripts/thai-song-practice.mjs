@@ -1,6 +1,18 @@
 // Thai song-page quality pilot. Advice applies to TIGA's practice excerpt, not the full score.
-// Keep the exact ten existing slugs; do not infer new song pages from this map.
+// Exact approved slugs only (original ten-page pilot plus C major scale).
 export const THAI_SONG_PRACTICE = {
+  "scale": {
+    "goal": "ฝึกการเคลื่อนนิ้วในสเกล C เมเจอร์ให้ชัดและรักษาจังหวะ",
+    "steps": [
+      "เริ่มด้วยมือเดียว ใช้คีย์ขาวในระดับเสียงที่สบาย เล่นขึ้นแล้วลงหนึ่งช่วงอย่างช้า ๆ โดยไม่เร่ง",
+      "บนเปียโนจริง ฝึกจังหวะผ่านนิ้วโป้งของมือขวาจากนิ้ว 3 ไปนิ้ว 1 และย้อนกลับอย่างผ่อนคลาย แยกมือซ้ายฝึกภายหลัง",
+      "ลองเล่นตามแบบฝึกใน TIGA ALPHA ด้วยความเร็วที่รักษาได้ ฟังให้ระยะห่างระหว่างโน้ตสม่ำเสมอ หากสะดุดให้ซ้อมช่วงที่เปลี่ยนนิ้วซ้ำช้า ๆ"
+    ],
+    "check": "เล่นขึ้นลงได้สามรอบต่อเนื่องโดยจังหวะคงที่ ไม่เกร็งมือ ก่อนเพิ่มความเร็วทีละน้อย",
+    "guide": "/blog/th/scale-practice-purpose-routine.html",
+    "guideLabel": "วางแผนซ้อมสเกลแบบมีเป้าหมาย",
+    "preview": "ผู้เยี่ยมชมเปิดดูเมนูได้ฟรี และเริ่มกิจกรรมเรียนหรือเล่นได้ 3 ครั้งต่อเบราว์เซอร์ เมื่อใช้ครบ ระบบจะเชิญเข้าสู่ระบบเพื่อทดลองพรีเมียม 7 วัน ไม่ใช่การเล่นฟรีไม่จำกัด"
+  },
   "canon_d": {
     "goal": "ควบคุมความต่อเนื่องของทำนอง",
     "steps": [
@@ -118,5 +130,5 @@ const escapeHtml = (value) => String(value).replace(/&/g, "&amp;").replace(/</g,
 export function renderThaiSongPractice(lang, slug, site) {
   if (lang !== "th" || !Object.hasOwn(THAI_SONG_PRACTICE, slug)) return "";
   const item = THAI_SONG_PRACTICE[slug];
-  return `\n<section class="song-practice" aria-label="แนวทางฝึกเฉพาะเพลง">\n<h2>แนวทางฝึกเฉพาะเพลง</h2>\n<p><strong>เป้าหมาย:</strong> ${escapeHtml(item.goal)}</p>\n<ol>\n${item.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("\n")}\n</ol>\n<p><strong>สัญญาณว่าพร้อมไปต่อ:</strong> ${escapeHtml(item.check)}</p>\n<p>ศึกษาต่อ: <a href="${escapeHtml(site + item.guide)}">${escapeHtml(item.guideLabel)}</a></p>\n</section>`;
+  return `\n<section class="song-practice" aria-label="แนวทางฝึกเฉพาะเพลง">\n<h2>แนวทางฝึกเฉพาะเพลง</h2>\n<p><strong>เป้าหมาย:</strong> ${escapeHtml(item.goal)}</p>\n<ol>\n${item.steps.map(step => `<li>${escapeHtml(step)}</li>`).join("\n")}\n</ol>\n<p><strong>สัญญาณว่าพร้อมไปต่อ:</strong> ${escapeHtml(item.check)}</p>\n${item.preview ? `<p class="sub">${escapeHtml(item.preview)}</p>\n` : ""}<p>ศึกษาต่อ: <a href="${escapeHtml(site + item.guide)}">${escapeHtml(item.guideLabel)}</a></p>\n</section>`;
 }
