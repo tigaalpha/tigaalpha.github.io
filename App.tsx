@@ -1,3 +1,4 @@
+import { reviewSchedule } from "./chat-coach";
 import "./neon-chat.css";
 import { Piano as PianoIcon } from "lucide-react";
 import { RaidView } from "./raid-view";
@@ -11738,6 +11739,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   const [badgeToast, setBadgeToast] = useState(null);
   const [chatQuestTick, setChatQuestTick] = useState(0);
   useEffect(() => { try { const fresh = evalBadges(); if (fresh.length) setBadgeToast(fresh[0]); } catch (e) {} }, [threads]);   // first chat, 5 chats, 4 categories, streak, a pin
+  const reviews = useMemo(() => reviewSchedule(msgs), [msgs]);
   const chatDemo = msgs.length === 1 && msgs[0].role === "ai" && msgs[0].text === lc.welcome;
   const chatLesson = useMemo(() => {
     if (!modal) return null;
@@ -13825,7 +13827,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         <div className="mmsgs">
           {chatDemo && !loading ? <PianoWelcome lang={lang} ask={q => sendText(q, { fromChip: true })} /> : <>
           {msgs.map((m, i) => (
-            <Msg key={i} m={m} idx={i} lang={lang}
+            <Msg key={i} reviewDue={reviews.due.has(i)} m={m} idx={i} lang={lang}
               activeSpk={activeSpk} setActiveSpk={setActiveSpk} onPlay={playSequence} onRetry={retryLast}
               speakMode="off" onSpeakLocked={onSpeakLocked}
               onMark={markUnderstood} onGoStep={handleCoachNavigate}

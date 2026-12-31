@@ -301,7 +301,7 @@ export function ChatProgress({ lang, streak, askedToday, questCount, questGoal, 
 }
 
 /* ── Message (memoized: only re-renders when its own props change) ── */
-export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, onPlay, onRetry, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null }) {
+export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSpk, setActiveSpk, onPlay, onRetry, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null }) {
   // parse notes only when the message text or language actually changes
   const parsed = useMemo(
     () => (m.role === "ai" && !m.streaming && m.text && !m.noSeq ? (m.seq && Array.isArray(m.seq.notes) && m.seq.notes.length ? m.seq : extractNotes(m.text)) : null),
@@ -326,7 +326,16 @@ export const Msg = memo(function Msg({ m, idx, lang, activeSpk, setActiveSpk, on
      while the answer streams in. */
   const split = useMemo(() => (m.role === "ai" && m.text && !m.error ? splitAskLine(m.text) : null), [m.role, m.text, m.error]);
   const bodyText = split ? split.text : (m.text || "");
-  const ask = useMemo(() => (split && split.had && m.live !== false && !m.error ? askQuestionOf(m.text, lang) : null), [m, m.text, split, lang]);
+  const ask = useMemo(() => {
+    if (!reviewDue || !split || m.streaming || m.live === false || m.error) return null;
+    if (split.had) return askQuestionOf(m.text,lang);
+    if (m.seq?.trainer && m.seq.spelled?.length >= 3) {
+      const [first,second,third] = m.seq.spelled;
+      const q = lang === "th" ? "โน้ตตัวที่สองในตัวอย่างนี้คืออะไร" : lang === "zh" ? "示例中的第二个音是什么？" : "Which note comes second in this example?";
+      return {id:"review-"+idx,q,opts:[third,first,second],answer:2,source:"note"};
+    }
+    return askQuestionOf(m.text,lang);
+  }, [reviewDue, split, m, idx, lang]);
   const act = useMemo(() => (m.role === "ai" && !m.error && !waiting && onGoStep ? nextActionOf(String(m.text || ""), lang) : null), [m.role, m.text, m.error, waiting, onGoStep, lang]);
   /* The tutor now answers short on purpose; under the newest live answer a
      tap asks for the long version. Not on errors, chapters or local replies. */
