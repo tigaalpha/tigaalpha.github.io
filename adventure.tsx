@@ -1,3 +1,6 @@
+import moonRidge from "./assets/ridge-moon.webp";
+import marsRidge from "./assets/ridge-mars.webp";
+import { ArtReady } from "./adventure-art-ready";
 import atlas0 from "./assets/expedition-0.webp";
 import atlas1 from "./assets/expedition-1.webp";
 import atlas2 from "./assets/expedition-2.webp";
@@ -1041,17 +1044,16 @@ export const AdventurePage = memo(function AdventurePage({ learner="guest", onRe
   const ACT2 = ["kindred", "darkforge", "shadow"], SOLAR = ["moonhe3", "moonbase", "marscolony", "mercury", "venussky", "jupitergas", "saturnrings", "titanassault", "titancolony", "arkbuild", "arkfarm", "arkherd", "arkexodus"];
   const isSpace = (P: any) => ["dogfight", "launch", "belt", "skim", "harvest", "solar", "warp", "blackhole"].includes(P.mission);
   const [farmKey, setFarmKey] = useState(0);
-  const [sector, setSector] = useState<"ground" | "space" | "act2" | "solar">(() => { try { const v = localStorage.getItem("tg_adv_sector"); return v === "space" ? "space" : v === "act2" ? "act2" : v === "solar" ? "solar" : v === "ground" ? "ground" : v === "all" ? ("all" as any) : (localStorage.getItem("tg_adv_unlockall") === "1" ? "ground" : "solar"); } catch (e) { return "solar"; } });
+  const [sector, setSector] = useState<"ground" | "space" | "act2" | "solar">("solar");
 const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", moonbase: "solar", colmoon: "solar", spaceranch: "solar", marscolony: "solar", colmars: "solar", ranchmars: "solar", venussky: "solar", asteroids: "solar", mercury: "solar", solarcharge: "solar", jupitergas: "solar", gasskim: "solar", gaspump: "solar", saturnrings: "solar", titanassault: "space", titancolony: "space", coltitan: "space", ranchtitan: "space", arkbuild: "space", arkfarm: "space", arkherd: "space", arkexodus: "space", colproxima: "ground", ranchproxima: "ground", luma: "ground", ferro: "ground", jovia: "ground", kryo: "ground", pyra: "ground", nexa: "ground", cobalt: "ground", helios: "ground", ashfall: "ground", warpjump: "ground", starharvest: "ground", voidgate: "ground", deathstar: "ground", blackhole: "ground", dysondock: "act2", dyson: "act2", kindred: "act2", darkforge: "act2", shadow: "act2"};
   const sectorOf = (P: any): "ground" | "space" | "act2" | "solar" => (SECT_OF[P.id] as any) || (isSpace(P) ? "space" : "ground");
-  const [preview, setPreview] = useState("");
+  const [preview, setPreview] = useState("departure");
   const pathRef = useRef<HTMLDivElement>(null);
   const menuTools = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1"; } catch (e) { return false; } })();   // stat/skill/workshop/loadout live in the in-run upgrade page now; the bots keep them here as a test door
   const shipUps = useRef<any>(null); if (!shipUps.current) shipUps.current = readUps();   // the ship keeps this one object, so a Workshop buy in flight reaches it
   useEffect(() => { if (!planet) enterFs(); }, [planet]);   // the map is full screen and landscape (owner, 2026-10-16)
   useEffect(() => () => { if (KEEP_FS) KEEP_FS = false; else exitFsAndUnlock(); }, []);
   const pickSector = (v: "ground" | "space" | "act2" | "solar") => { setPreview(""); setSector(v); try { localStorage.setItem("tg_adv_sector", v); } catch (e) {} };
-  const gearOpen = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" || adminTier >= 3; } catch (e) { return false; } })();
   const firstVisit = (() => { try { return localStorage.getItem("tg_adv_seen") === null; } catch (e) { return false; } })();
   useEffect(() => { try { localStorage.setItem("tg_adv_seen", "1"); } catch (e) {} }, []);
   const done = readDone().filter(id => PLANETS.some(p => p.id === id)); const crystals = readCrystals(); const ups = readUps(); const diff = readDiff(); const qs = readQuests(); const load = readLoad(); const ore = readOre(); const ostage = oreStage(ore);
@@ -1087,7 +1089,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
   const canStart = (P: any) => open(P);
   const CAMP = campList();
   const visOf = (L: any[], sec: string) => L.filter((P: any) => sec === "all" || sectorOf(P) === sec);
-  const LIST = (() => { try { return localStorage.getItem("tg_adv_unlockall") === "1" && !localStorage.getItem("tg_adv_sector") ? PLANETS : CAMP; } catch (e) { return CAMP; } })();   // test door: the bots that set no tab see the original order (Luma first)
+  const LIST = CAMP;
   const vis = visOf(LIST, sector as string);
   const nextOf = (cur: any) => { const dn = readDone(); const idx = CAMP.findIndex(q => q.id === cur.id); const rest = [...CAMP.slice(idx + 1), ...CAMP.slice(0, idx)].filter(Q => Q.ok && open(Q)); return rest.find(Q => !dn.includes(Q.id)) || rest[0] || null; };   // the next map you have not cleared yet, wrapping round   // the orbital-strike result (which bases are gone) before an Ashfall run
   // Maps are played one step at a time inside each sector: step n opens when step n-1 is cleared (owner, 2026-10-12).
@@ -1165,7 +1167,7 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
             </section>
           </>}
           <div className="adv-foot">
-          {(menuTools || sector === "space" || (sector as string) === "all") && <details className="adv-grp" data-grp="gear" open={gearOpen}>
+          {(menuTools || sector === "space" || (sector as string) === "all") && <details className="adv-grp" data-grp="gear">
             <summary>{t("🧰 อัปเกรดและอุปกรณ์", "🧰 Upgrades & gear", "🧰 升级与装备")}</summary>
           {menuTools && <SkillBook me={me} petNow={petNow} lang={lang} crystals={crystals} playUi={playUi} onChange={() => setTick(x => x + 1)} />}
           {(sector === "space" || (sector as string) === "all") && (() => { const ar = readArk(), st = arkStats(ar); const nm: any = { g: ["วงแหวนแรงโน้มถ่วง", "Gravity ring", "重力环"], f: ["ชั้นปลูกพืช", "Farm decks", "农业层"], l: ["ชั้นเลี้ยงสัตว์", "Livestock decks", "牲畜层"], h: ["ที่อยู่อาศัย", "Habitat", "居住区"], s: ["เกราะและโล่", "Hull & shields", "船体与护盾"] };
@@ -1265,8 +1267,10 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
         ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole"].includes(planet.mission) ? <Suspense fallback={<div className="adv-cine" />}><AdventureShip skin={colorway} key={planet.id} ctl={shipCtl} P={planet} lang={lang} ups={shipUps.current} upgrade={(close: any) => <UpgradePanel me={me} petNow={petNow} lang={lang} playUi={playUi} shopOnly onStats={() => { Object.assign(shipUps.current, readUps()); }} onClose={close} />} glow={colorway && colorway.glow ? colorway.glow : "127,232,255"} onExit={() => { settleShip(null, planet, onReward); setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
-        <Run learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
-          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />
+        <ArtReady key={planet.id} exit={()=>setPlanet(null)} urls={planet.id==="moonhe3" ? [moonRidge] : planet.id==="marscolony" ? [marsRidge] : []}>
+          {([ridge])=><Run ridge={ridge} learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
+          getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />}
+        </ArtReady>
         }</AdvGuard>
       )}
       {shipQuiz && <QuizGate key={gateKeyOf(shipQuiz)} quiz={shipQuiz} lang={lang} onKey={(pc, name) => {
@@ -1486,7 +1490,7 @@ function StrikePhase({ P, lang, playUi, onDone, onBack }: any) {
 }
 
 /** One run on one planet. The game state lives in refs and a canvas: React only draws the HUD (a few times a second). */
-const Run = memo(function Run({ learner, net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
+const Run = memo(function Run({ ridge, learner, net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
   const high = gfx === "high"; const highRef = useRef(high); highRef.current = high;
   const statRef = useRef<any>(null);
   useEffect(() => { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, [gfx]);
@@ -2191,8 +2195,19 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       const HX = HI() && hxOn ? bake.hi : null;   // the High extras of this frame (null in Lite: the lines below are then exactly the old ones)
       const tileBand = (b: any, f: number) => { const w = b.c.width, off = -((camX * f * k) % w + w) % w; for (let x0 = off + sx; x0 < cw; x0 += w) ctx.drawImage(b.c, x0, b.y + sy); };
       if (HX) tileBand(HX.haze, 0.07);
-      tile(bake.far, 0.15); tile(bake.mid, 0.4);
+      if (ridge) {
+        const width = 1200*k, offset = camX*.28*k;
+        for (let i=Math.floor(offset/width); i*width-offset<cw+10; i++) {
+          ctx.save();
+          ctx.translate(Math.round(i*width-offset+sx)+(i%2 ? Math.ceil(width) : 0),sy);
+          if (i%2) ctx.scale(-1,1);
+          ctx.drawImage(ridge,0,0,Math.ceil(width)+1,GROUND*k+1);
+          ctx.restore();
+        }
+      } else {
+        tile(bake.far, 0.15); tile(bake.mid, 0.4);
       if (HX) tileBand(HX.hills, 0.7);
+      }
       if (bake.fog) tile(bake.fog, 0.55);
       tile(HX ? HX.ground : bake.ground, 1);
       // world layer
@@ -2377,7 +2392,9 @@ const Run = memo(function Run({ learner, net = null, onReward = null, getNext = 
       // the warp gate at the end of the map (it glows and says WARP once the goal is done)
       { const gx = WORLD - 90; if ((NOBOSS ? finished : boss.dead) && gx > camX - 120 && gx < camX + vw + 120) { ctx.save(); ctx.fillStyle = "#fff"; ctx.font = "900 15px system-ui"; ctx.textAlign = "center"; ctx.fillText("WARP ▶", gx, GROUND - 140 + Math.sin(tm * 5) * 4); ctx.restore(); } if (gx > camX - 60 && gx < camX + vw + 60) { ctx.strokeStyle = `rgba(${P.acc},.9)`; ctx.lineWidth = 4; ctx.beginPath(); ctx.ellipse(gx, GROUND - 60, 26, 62, 0, 0, 7); ctx.stroke(); ctx.globalCompositeOperation = "lighter"; ctx.fillStyle = `rgba(${P.acc},${0.18 + 0.1 * Math.sin(tm * 3)})`; ctx.beginPath(); ctx.ellipse(gx, GROUND - 60, 24, 60, 0, 0, 7); ctx.fill(); ctx.globalCompositeOperation = "source-over"; } }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
+      if (!ridge) {
       if (HX && (NEAR_STYLE[P.id] === undefined || NEAR_STYLE[P.id] === "wisp")) { const sk = Math.sin(tm * 0.85 + camX * 0.003) * 0.022 + Math.sin(tm * 2.3 + camX * 0.011) * 0.008; ctx.setTransform(1, 0, sk, 1, -sk * GROUND * k, 0); tile(bake.near, 1.25); ctx.setTransform(1, 0, 0, 1, 0, 0); } else tile(bake.near, 1.25);   // High: the soft plants (ferns, wisps) lean slowly in the wind, rooted at the ground line
+      }
       if (P.survival && !surv.done) { const bw = Math.min(cw * 0.6, 420 * k), bx = (cw - bw) / 2, by = 56 * k; ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(bx, by, bw, 9 * k); ctx.fillStyle = "#ffbe6e"; ctx.fillRect(bx, by, bw * Math.min(1, surv.t / SURV_T), 9 * k); ctx.fillStyle = "#fff"; ctx.font = `800 ${11 * k}px system-ui,sans-serif`; ctx.textAlign = "center"; ctx.fillText(T3(lang, "พลังงาน ", "ENERGY ", "能量 ") + Math.round(Math.min(1, surv.t / SURV_T) * 100) + "% · " + T3(lang, "คลื่น ", "wave ", "波 ") + surv.wave, cw / 2, by - 4 * k); }
       if ((MINE || CAPM || DYS) && !finished) { const bw = Math.min(cw * 0.6, 420 * k), bx = (cw - bw) / 2, by = 56 * k; const cur = stations.find(q => !q.done), fr = MINE || DYS ? cargo / CARGO_CAP : (cur ? cur.p / CAP_T : 1); ctx.fillStyle = "rgba(0,0,0,.6)"; ctx.fillRect(bx, by, bw, 9 * k); ctx.fillStyle = MINE || DYS ? "#7fd8ff" : "#ffd23f"; ctx.fillRect(bx, by, bw * Math.min(1, fr), 9 * k); ctx.fillStyle = "#fff"; ctx.font = `800 ${11 * k}px system-ui,sans-serif`; ctx.textAlign = "center";
         ctx.fillText(DYS ? T3(lang, "แร่ ", "ORE ", "矿 ") + cargo + "/" + CARGO_CAP + " · " + T3(lang, PARTS[0] + " ", xl(lang, PARTS[1]).toUpperCase() + " ", PARTS[2]) + dframes.filter(q => q.built).length + "/4" : MINE ? T3(lang, "แร่ ", "ORE ", "矿 ") + cargo + "/" + CARGO_CAP + " · " + T3(lang, "ส่งที่แท่นขวาสุด ≥ ", "deliver at the far-right pad ≥ ", "送到最右平台 ≥ ") + ORE_NEED : T3(lang, "สถานี ", "STATION ", "采集站 ") + (stations.filter(q => q.done).length + (cur ? 1 : 0)) + "/3 · " + Math.round(Math.min(1, fr) * 100) + "%", cw / 2, by - 4 * k); }
