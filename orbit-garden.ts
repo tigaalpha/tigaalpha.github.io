@@ -1,3 +1,4 @@
+import {outpostGeometry} from "./adventure-outpost";
 import * as T from "three";
 import {mergeGeometries} from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
@@ -8,6 +9,14 @@ export function garden(){
   return (id:string)=>{
     const g=new T.Group();
     let model=library.get(id);
+    if(!model){
+      const mesh=outpostGeometry(id);
+      if(mesh){
+        model=new T.Mesh(mesh,material);
+        model.castShadow=model.receiveShadow=true;
+        library.set(id,model);
+      }
+    }
     if(!model){
       const parts:T.BufferGeometry[]=[];
       function oval(color:number,x:number,y:number,z:number,w:number,h:number,d:number,angle=0,tilt=0){

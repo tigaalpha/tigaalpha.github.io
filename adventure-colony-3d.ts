@@ -1,3 +1,4 @@
+import {outpostGeometry} from "./adventure-outpost";
 import { orbitModel } from "./orbit-model";
 import {climate} from "./planet-theme";
 import {habitat} from "./planet-building";
@@ -134,9 +135,10 @@ export function createColony3D(host: HTMLElement, theme:keyof typeof climate="lu
     return unit;
   }
   let hub:THREE.Group | undefined;
-  const closeHub = orbitModel("hub", theme, model=>{ hub=model });
+  const closeHub = theme==="lunar" ? Object.assign(()=>{}, {ready:()=>true}) : orbitModel("hub", theme, model=>{ hub=model });
   const withBase = (id: string, era: number, seed: number) => {
-    const g = id==="hab" && era===0 && hub ? hub.clone() : id==="hab" && theme==="lunar" ? lunarHab(era) : (id==="hab" && era===0) ? habitat(theme,1) : build(id, era, seed), w = new THREE.Group();
+    const mesh = theme==="lunar" && era===0 && (id==="hab" || id==="solar") ? outpostGeometry(id) : null;
+    const g = mesh ? shadowed(new THREE.Mesh(mesh, mk("outpost",()=>new THREE.MeshStandardMaterial({vertexColors:true,flatShading:true,metalness:.32,roughness:.42})))) : id==="hab" && era===0 && hub ? hub.clone() : id==="hab" && theme==="lunar" ? lunarHab(era) : (id==="hab" && era===0) ? habitat(theme,1) : build(id, era, seed), w = new THREE.Group();
     const pad = shadowed(new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.54, 0.05, 28), mk("pad", () => std(0xd8d2c8, 0.8, 0.05)))); pad.position.y = 0.0; w.add(pad);
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.018, 8, 40), glow(RING[id] || 0xffffff)); ring.rotation.x = Math.PI / 2; ring.position.y = 0.04; w.add(ring);
     const ao = new THREE.Mesh(new THREE.CircleGeometry(0.78, 24), mk("aoMat", () => new THREE.MeshBasicMaterial({ map: blobTex(), transparent: true, depthWrite: false, opacity: 0.55 }))); ao.rotation.x = -Math.PI / 2; ao.position.y = 0.012; w.add(ao);

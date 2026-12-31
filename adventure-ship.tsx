@@ -1,3 +1,4 @@
+import { ArtReady } from "./adventure-art-ready";
 import hullUrl from "./assets/ascent-ship.webp";
 import rockUrl from "./assets/ascent-rocks.webp";
 import earthUrl from "./assets/ascent-earth.webp";
@@ -238,7 +239,13 @@ const POW_ICO: any = { cell: "☀", nuke: "☢", h2: "H₂" };
 const LOOTK = ["scrap", "ore", "gold", "core"] as const;
 
 const toRgb = (g: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(g || ""); if (m) { const n = parseInt(m[1], 16); return `${(n >> 16) & 255},${(n >> 8) & 255},${n & 255}`; } return /^\d+,\s*\d+,\s*\d+$/.test(g || "") ? g : "127,232,255"; };
-export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin, onWin, onExit, ctl }: any) {
+export default function AdventureShip(props:any) {
+  const launch = props.P.mission==="launch";
+  return <ArtReady key={props.P.id} exit={props.onExit} urls={launch ? [rockUrl,hullUrl,earthUrl] : [rockUrl]}>
+    {images=><Flight {...props} images={images}/>}
+  </ArtReady>;
+}
+function Flight({ images, P, lang, ups, upgrade, glow: glow0, skin, onWin, onExit, ctl }: any) {
   try { if (localStorage.getItem("tg_adv_crash") === "1") throw new Error("test crash"); } catch (e) { if (e && (e as any).message === "test crash") throw e; }   // a test-only switch for the map guard
 
   const [gear, setGear] = useState(false), [upOpen, setUpOpen] = useState(false), pausedRef = useRef(false), fitRef = useRef<any>(null), musRef = useRef<any>(null);
@@ -255,10 +262,7 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
   const retry = useRef<() => void>(() => {});
   useEffect(() => {
     const c = cv.current; if (!c) return undefined; const x = c.getContext("2d"); if (!x) return undefined; let raf = 0, last = performance.now(), dead = false;
-    const loadArt = (url: string) => { const img = new Image(); img.src = url; return img; };
-    const hull = MODE === "launch" ? loadArt(hullUrl) : null;
-    const earth = MODE === "launch" ? loadArt(earthUrl) : null;
-    const rocks = loadArt(rockUrl);
+    const [rocks,hull,earth] = images;
     let pitch = 0;
     const sfx = createAdvSfx(); const mus = createAdvMusic("nexa"); musRef.current = mus; if (mus && mus.setOn) mus.setOn(musicOn); if (mus) { mus.start(); mus.setIntensity && mus.setIntensity(2); }
     const fit = () => { const dpr = highRef.current ? Math.min(2, window.devicePixelRatio || 1) : 1, r = c.getBoundingClientRect(); c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr); }; fitRef.current = fit; fit(); window.addEventListener("resize", fit);
@@ -503,22 +507,15 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
         const by = S.band || H / 2; x.globalCompositeOperation = "lighter"; const bg = x.createLinearGradient(0, by - 80, 0, by + 80); bg.addColorStop(0, "rgba(255,200,100,0)"); bg.addColorStop(0.5, "rgba(255,210,120,.35)"); bg.addColorStop(1, "rgba(255,200,100,0)"); x.fillStyle = bg; x.fillRect(0, by - 80, W, 160); x.strokeStyle = "rgba(255,230,150,.6)"; x.setLineDash([14, 10]); x.lineWidth = 2; x.beginPath(); x.moveTo(0, by - 70); x.lineTo(W, by - 70); x.moveTo(0, by + 70); x.lineTo(W, by + 70); x.stroke(); x.setLineDash([]); x.globalCompositeOperation = "source-over";
         for (const b of S.bolts) { if (b.t > 0) { x.fillStyle = "rgba(255,70,90," + (0.15 + 0.2 * Math.sin(S.t * 24)) + ")"; x.fillRect(b.x - 36, 0, 72, H); } else { x.globalCompositeOperation = "lighter"; x.strokeStyle = "rgba(190,220,255,.95)"; x.lineWidth = 5; x.beginPath(); x.moveTo(b.x, 0); for (let yy = 30; yy < H; yy += 40) x.lineTo(b.x + (Math.random() - 0.5) * 36, yy); x.stroke(); x.globalCompositeOperation = "source-over"; } } }
       if (S.relay) { const R = S.relay; x.save(); x.translate(R.x, R.y); x.globalCompositeOperation = "lighter"; const rg = x.createRadialGradient(0, 0, 4, 0, 0, 40); rg.addColorStop(0, "rgba(160,230,255,.9)"); rg.addColorStop(1, "rgba(120,160,255,0)"); x.fillStyle = rg; x.beginPath(); x.arc(0, 0, 40 + Math.sin(R.ph * 6) * 4, 0, 7); x.fill(); x.globalCompositeOperation = "source-over"; x.strokeStyle = "#cfe8ff"; x.lineWidth = 2.5; x.beginPath(); x.arc(0, 0, 22, 0, 7); x.stroke(); x.fillStyle = "#fff"; x.font = "900 24px system-ui"; x.textAlign = "center"; x.fillText("♪", 0, 8); x.restore(); }
-      if (rocks.naturalWidth) {
-        for (const k of S.rk) {
-          const slot = Math.floor(k.seed) % 4, r = k.r * 1.48;
-          x.save();
-          x.translate(k.x,k.y);
-          x.rotate(k.rot);
-          const drawRock = () => x.drawImage(rocks, slot%2*256, Math.floor(slot/2)*256,256,256,-r,-r,r*2,r*2);
-          drawRock();
-          if (k.hit > 0) { x.globalCompositeOperation = "lighter"; drawRock(); drawRock(); }
-          x.restore();
-        }
-      } else {
-      for (const k of S.rk) { x.save(); x.translate(k.x, k.y); x.rotate(k.rot); const n = 9; x.fillStyle = k.hit > 0 ? "#fff" : mg(x, -k.r, k.r, SKY === "saturn" ? "#b8cfe4" : "#8a7a6a"); x.beginPath(); for (let i = 0; i < n; i++) { const a = i / n * 6.283, rr = k.r * (0.78 + 0.28 * Math.sin(k.seed + i * 2.3)); x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.fill(); x.strokeStyle = "rgba(255,210,150,.5)"; x.lineWidth = 1.5; x.stroke(); x.fillStyle = "rgba(0,0,0,.28)"; x.beginPath(); x.arc(k.r * 0.2, -k.r * 0.2, k.r * 0.22, 0, 7); x.arc(-k.r * 0.35, k.r * 0.25, k.r * 0.15, 0, 7); x.fill(); if (MODE === "belt") { x.globalCompositeOperation = "lighter"; x.fillStyle = "rgba(120,220,255,.7)"; x.fillRect(-k.r * 0.1, -k.r * 0.5, 3, 3); x.fillRect(k.r * 0.3, k.r * 0.1, 3, 3); } x.restore(); }
-      if (HI()) for (const k of S.rk) { x.save(); x.translate(k.x, k.y); x.rotate(k.rot);
-        if (hiX) { x.save(); x.beginPath(); for (let i = 0; i < 9; i++) { const a = i / 9 * 6.283, rr = k.r * (0.78 + 0.28 * Math.sin(k.seed + i * 2.3)); x.lineTo(Math.cos(a) * rr, Math.sin(a) * rr); } x.closePath(); x.clip(); x.rotate(-k.rot); const kl = x.createLinearGradient(-k.r * 0.9, -k.r * 0.9, k.r * 0.9, k.r * 0.9); kl.addColorStop(0, "rgba(255,238,205,.3)"); kl.addColorStop(0.42, "rgba(255,238,205,0)"); kl.addColorStop(0.62, "rgba(0,0,14,.26)"); kl.addColorStop(1, "rgba(0,0,14,.72)"); x.fillStyle = kl; x.fillRect(-k.r * 1.4, -k.r * 1.4, k.r * 2.8, k.r * 2.8); x.restore(); }   // key light: a lit side toward the star, a dark side away from it, whatever the rock's spin
-        for (let c2 = 0; c2 < 3; c2++) { const a2 = k.seed * 3 + c2 * 2.1, rr = k.r * 0.45, cx = Math.cos(a2) * rr, cy = Math.sin(a2) * rr, cr = k.r * (0.12 + 0.06 * c2); x.fillStyle = "rgba(20,14,10,.4)"; x.beginPath(); x.arc(cx, cy, cr, 0, 7); x.fill(); x.strokeStyle = "rgba(255,225,190,.35)"; x.lineWidth = 1; x.beginPath(); x.arc(cx, cy, cr, 3.6, 5.6); x.stroke(); } x.strokeStyle = "rgba(255,235,200,.5)"; x.lineWidth = 2; x.beginPath(); x.arc(0, 0, k.r * 0.9, 3.9, 5.5); x.stroke(); x.restore(); }
+      for (const k of S.rk) {
+        const slot = Math.floor(k.seed) % 4, r = k.r * 1.48;
+        x.save();
+        x.translate(k.x,k.y);
+        x.rotate(k.rot);
+        const drawRock = () => x.drawImage(rocks, slot%2*256, Math.floor(slot/2)*256,256,256,-r,-r,r*2,r*2);
+        drawRock();
+        if (k.hit > 0) { x.globalCompositeOperation = "lighter"; drawRock(); drawRock(); }
+        x.restore();
       }
       for (const e of S.en) drawEnemy(x, e);
       const B = S.boss; if (B && !B.dead) { if (B.st) drawStation(x, B, S.t, hxs && hxs.stn); else { drawBoss(x, B); bossFX(x, B); } } if (B && B.dead && B.st && S.mega && S.mega.t < 3) { x.save(); x.globalAlpha = Math.max(0, 1 - S.mega.t / 3); x.translate((Math.random() - 0.5) * 4, (Math.random() - 0.5) * 4); drawStation(x, B, S.t, hxs && hxs.stn); x.restore(); } drawStationBeam(x, S, W, !!hxs);
@@ -553,7 +550,7 @@ export default function AdventureShip({ P, lang, ups, upgrade, glow: glow0, skin
         bar(ty + 8, prog, "#7ab8ff", "day " + eaten + "/600"); bar(ty + 26, left / 600, left > 0 ? "#6ee59a" : "#ff6a5a", left > 0 ? "food " + left : "no food"); bar(ty + 44, ARKST.gravity / 1.0, ARKST.health >= 1 ? "#8cffdc" : "#ffc060", ARKST.gravity + " g");
         x.restore();
       }
-      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else if (hull?.naturalWidth) {
+      const s = S.ship; if (!S.over) { x.save(); x.translate(s.x, s.y); if (s.inv > 0 && Math.floor(S.t * 20) % 2) x.globalAlpha = 0.4; if (SKY === "ark") { x.scale(0.82, 0.82); drawArk(x, glow, S.t, ARKLV); } else if (MODE === "launch") {
         x.rotate(pitch);
         x.save();
         x.globalCompositeOperation = "lighter";
