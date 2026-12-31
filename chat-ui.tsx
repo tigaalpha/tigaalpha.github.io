@@ -375,6 +375,8 @@ export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSp
           </button>
         </div>
       )}
+      {m.role==="ai" && m.reference && /^https:\/\/viva\.pressbooks\.pub\/openmusictheory\//.test(m.reference.url) &&
+        <a style={{color:"#60e8ff",fontSize:12}} href={m.reference.url} target="_blank" rel="noopener noreferrer">{m.reference.title} ↗</a>}
       {m.role === "ai" && ask && !waiting && (
         <AskRow ask={ask} lang={lang}
           onAnswer={(ok) => { if (onMark) onMark(ok ? 100 : 55, ask); }}

@@ -11703,7 +11703,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     setPage("sensei");
   }
 
-  const { threads, historyOpen, setHistoryOpen, newChat, openThread, removeThread, pinThread, moveThread, threadId: chatThreadId, msgs, setMsgs, input, setInput, loading, setLoading, slow, modal, setModal, activeSpk, setActiveSpk, endRef, mendRef, topicHint, lessonKey, send, sendText, askMore, chatLeft, busy: chatBusy, askDirect, retryLast, callClaude, pushMessage, setLessonContext, chatStats, chatQuota } = useChat({ initiallyOpen: chatHome, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, isGuest, onUpsell: () => setPricingOpen(true) });
+  const { threads, historyOpen, setHistoryOpen, newChat, openThread, removeThread, pinThread, moveThread, threadId: chatThreadId, msgs, setMsgs, input, setInput, loading, setLoading, slow, modal, setModal, activeSpk, setActiveSpk, endRef, mendRef, topicHint, lessonKey, send, sendText, askMore, chatLeft, busy: chatBusy, askDirect, retryLast, callClaude, pushMessage, setLessonContext, chatStats, chatQuota } = useChat({ learnerId:session?.user?.id, initiallyOpen: chatHome, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, isGuest, onUpsell: () => setPricingOpen(true) });
   // the line under the chat box: how many free AI messages are left today (a free account only)
   /* The cap is per plan (free 2 / Premium 5 / Max 10), so the line under the input reads
      the SAME number the gate in use-chat.ts enforces — `chatQuota` — instead of a
@@ -13831,7 +13831,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </>}
         </div>
         {modal && chatPiano && (chatLesson?.trainer ?
-          <TutorKeys key={chatThreadId+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
+          <TutorKeys learnerId={uid} key={uid+"-"+chatThreadId.current+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
             {(target, press) => <ChatKeys lights={target || chatLights} range={chatLesson.notes} fingers={fingerMap} onNote={press} />}
           </TutorKeys> : <ChatKeys lights={chatLights} fingers={fingerMap} />)}
         <div className="miw">
@@ -14841,8 +14841,8 @@ function ChatKeys({lights, fingers, range=lights, onNote=null}) {
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const octs = wide ? 4 : 2;
   const octaves = range.map(n => Number(String(n).slice(-1))).filter(Number.isFinite);
+  const octs = Math.max(wide?4:2,Math.max(...octaves)-Math.min(...octaves)+1);
   const base = Math.min(Math.min(wide ? 3 : 4, ...octaves), 8 - octs);
   return <div className="neon-keys"><GamePiano fullWidth octs={octs}
     baseOct={Math.max(base, ...octaves.map(o => o - octs + 1))}
