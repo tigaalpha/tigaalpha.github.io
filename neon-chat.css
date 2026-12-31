@@ -57,7 +57,7 @@
 #root .tg .neon-chat .gpw span {color:#102240}
 #root .tg .neon-chat :is(.gpw,.gpb).lit {background:linear-gradient(#037ecb,#39f5ff);box-shadow:0 0 12px #05eeff}
 #root .tg .neon-chat :is(.gpw,.gpb).pressed {background:#ff58b5}
-#root .tg .neon-chat .miw {background:none;padding:10px var(--edge) calc(10px + env(safe-area-inset-bottom));border:none}
+#root .tg .neon-chat .miw {background:none;padding:10px var(--edge) 2px;border:none}
 #root .tg .neon-chat .ir {border:1px solid transparent;border-radius:16px;padding:5px;background:linear-gradient(#091328,#091328) padding-box,linear-gradient(110deg,var(--ice),var(--pink)) border-box}
 #root .tg .neon-chat .tin {background:transparent;border:none;color:white;box-shadow:none;font-size:16px;min-width:0;min-height:44px;padding:10px}
 #root .tg .neon-chat .tin::placeholder,#root .neon-chat .qnote {color:var(--muted)}
@@ -187,3 +187,28 @@
   box-shadow:0 0 7px #e058ff!important;color:#ffda22!important;
 }
 #root [data-screen="pathway"] .gpbar-hdrp .gpbar-v b{color:#fff!important}
+
+/* Keep the shared dock in the chat layout, below the composer and quota. */
+#root .tg .mov.neon-chat > .room-dock {
+  display:flex !important;
+  position:static;
+  transform:none;
+  flex:none;
+  width:min(94%,820px);
+  margin:4px auto max(6px,env(safe-area-inset-bottom));
+  padding:4px;
+  background:#091831;
+  border:1px solid #266888;
+  box-shadow:0 0 14px #00ccff12;
+}
+#root .tg .mov.neon-chat > .room-dock button:nth-child(n) {
+  display:flex; width:auto; color:#e5eeff; min-height:44px; padding:3px 1px;
+}
+#root .tg .mov.neon-chat > .room-dock button svg {color:var(--ice)}
+#root .tg .mov.neon-chat > .room-dock button:is(:active,:focus-visible) {
+  background:#143957; outline:1px solid var(--ice);
+}
+@media(max-height:500px) {
+  #root .tg .mov.neon-chat > .room-dock {margin-block:1px max(2px,env(safe-area-inset-bottom));padding:1px}
+  #root .tg .mov.neon-chat > .room-dock button:nth-child(n) {min-height:36px}
+}

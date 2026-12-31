@@ -13738,7 +13738,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
 
       {/* ─── TAB BAR ─── (premium interface, ux2.ts) the five common destinations, a thumb away; the drawer below still holds
           everything. It is the last child of the column, so every page simply ends above it. */}
-      {inRoom && <AcademyDock lang={lang} page={page} studioView={studioView} go={roomGo}/>}
+      {inRoom && !modal && <AcademyDock lang={lang} page={page} studioView={studioView} go={roomGo}/>}
       {!inRoom && uxOn && page !== "videos" && page !== "admin" && page !== "pvp" && (
         <TabBar page={page} lang={lang} onGo={tabGo} />
       )}
@@ -13859,6 +13859,8 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         <div className="miw">
           <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={pickT(lang,"ถาม TIGA…","Ask TIGA…","问 TIGA…")} note={chatNote} noteOut={chatLeft === 0} />
         </div>
+        {modal && <AcademyDock lang={lang} page="chat" studioView={studioView}
+          go={target => { setModal(false); roomGo(target); }} />}
       </div>
 
       {hdrGp && <PowerSheet lang={lang} onClose={() => setHdrGp(false)} />}
