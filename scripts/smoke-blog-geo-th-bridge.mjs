@@ -54,4 +54,13 @@ for (const path of GEO_FOREIGN_PATHS) {
   else assert.equal(out,h);
 }
 assert.ok(!articleHtml({...fixture,slug:"irrelevant"},{}).includes(marker));
-console.log("GEO Thai bridge: 14 Thai summaries, 2 Google AI pairs, and 18 exact foreign pages passed");
+const adult = articleHtml({...fixture,slug:"adult-beginner-piano-first-weeks"},{});
+const month = articleHtml({...fixture,slug:"learn-piano-online-first-30-days"},{});
+assert.ok(adult.includes("ผู้ใหญ่เริ่มเรียนเปียโนอย่างไร ถ้าไม่มีพื้นฐาน"));
+assert.ok(adult.includes("tiga-alpha-start-piano-at-fifty.html"));
+assert.ok(month.includes("เรียนเปียโนด้วยตัวเอง 30 วันแรก ควรฝึกอะไรบ้าง"));
+assert.ok(month.includes("adult-first-month-piano-goals.html"));
+assert.equal(month.split('href="'+site+'/learn-piano-online/"').length,2,"existing guide appears once");
+assert.ok(!month.includes("/null/"));
+assert.ok(!articleHtml({...fixture,lang:"en",slug:"adult-beginner-piano-first-weeks"},{}).includes(marker));
+console.log(`GEO Thai bridge: ${GEO_TH_SLUGS.length} Thai summaries, ${GEO_GOOGLE_AI_PAIRS.length} Google AI pairs, and ${GEO_FOREIGN_PATHS.length} exact foreign pages passed`);

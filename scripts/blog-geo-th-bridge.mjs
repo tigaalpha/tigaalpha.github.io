@@ -1,6 +1,24 @@
-// Existing Thai equivalents of observed Bing AI citations and Google AI impressions, 2026-12-31.
+// Existing Thai equivalents of observed AI citations/impressions and targeted Thai search-intent articles, 2026-12-31.
 // Exact, verified public paths only. No database writes, new URLs or external services.
 const topics = {
+  // Thai search-demand pilot (Google Trends related queries, not AI citation evidence).
+  "adult-beginner-piano-first-weeks": {
+    foreign: [],
+    title: "ผู้ใหญ่เริ่มเรียนเปียโนอย่างไร ถ้าไม่มีพื้นฐาน",
+    answer: "ผู้ใหญ่เริ่มเรียนเปียโนได้แม้ไม่เคยอ่านโน้ตมาก่อน เริ่มจากหาตำแหน่งคีย์ ฝึกจังหวะและวางนิ้วทีละมือ วันละ 10–15 นาที แล้วค่อยเพิ่มความยากตามความแม่นยำ ไม่ต้องรีบเล่นสองมือหรือเล่นเพลงยาว",
+    exercise: "ลองแบ่งเวลา 10 นาที: 2 นาทีหาคีย์โดในหลายช่วงเสียง, 5 นาทีกดคีย์ขาวห้าตัวทีละตัวช้า ๆ แล้วกลับทิศ, 3 นาทีทบทวนโดยไม่เกร็งนิ้ว บันทึกว่าทำซ้ำได้กี่รอบโดยไม่หยุดหรือเสียจังหวะ เปรียบเทียบกับตัวเองในวันต่อไป",
+    related: "tiga-alpha-start-piano-at-fifty", relatedTitle: "เริ่มเรียนเปียโนตอนอายุห้าสิบ: จัดเวลาฝึกให้เข้ากับชีวิต",
+    guide: "learn-piano-online",
+  },
+  "learn-piano-online-first-30-days": {
+    foreign: [],
+    title: "เรียนเปียโนด้วยตัวเอง 30 วันแรก ควรฝึกอะไรบ้าง",
+    answer: "ให้ใช้เดือนแรกสร้างพื้นฐาน 4 ขั้น: รู้ตำแหน่งคีย์และนิ้ว รักษาจังหวะขณะอ่านโน้ต ฝึกท่อนสั้นจนต่อกันได้ และทบทวนข้อผิดพลาดจากการฟังตัวเอง การเรียนออนไลน์เริ่มจากกิจกรรมง่าย ๆ แล้วปรับตามผลการฝึก ไม่จำเป็นต้องเล่นเพลงยากให้จบภายใน 30 วัน",
+    exercise: "ทำแบบทดสอบเดิมในวันที่ 1, 7, 14 และ 30: นับจังหวะสี่ครั้งให้เท่ากัน แตะคีย์ที่เลือกสี่ครั้งตามจังหวะ แล้วอ่านโน้ตง่าย ๆ ที่กำลังฝึกสองห้องในความเร็วเดิม ให้คะแนนตัวเอง 0–1 ในสามด้าน ได้แก่ คีย์ถูก จังหวะนิ่ง และมือผ่อนคลาย ใช้คะแนนเป็นแนวทางเลือกแบบฝึกวันถัดไป ไม่ใช่การรับรองระดับความสามารถ",
+    related: "adult-first-month-piano-goals", relatedTitle: "ตั้งเป้าหมายเดือนแรกของการเรียนเปียโนสำหรับผู้ใหญ่",
+    // The existing learning-guide block already links to the online learning page.
+    guide: null,
+  },
   "piano-trills-even-technique": {
     foreign: ["ja/piano-trills-even-technique", "en/piano-trills-even-technique"],
     title: "ทริล (Trill) คืออะไร และฝึกอย่างไรให้สม่ำเสมอ",
@@ -133,8 +151,8 @@ export function patchGeoThBridge(html, lang, slug, site = "https://www.tigaalpha
   if (lang === "th" && Object.hasOwn(topics, slug)) {
     const t = topics[slug];
     const clean = stripGeoThBridge(html);
-    const block = wrap('<section aria-label="สรุปสำหรับผู้ฝึกเปียโน" style="margin:24px 0;padding:16px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1"><h2 style="margin-top:0">'+esc(t.title)+'</h2><p>'+esc(t.answer)+'</p><p><strong>ลองฝึก:</strong> '+esc(t.exercise)+'</p><p><a href="'+root+'/blog/th/'+t.related+'.html">'+esc(t.relatedTitle)+'</a> · <a href="'+root+'/'+t.guide+'/">เลือกวิธีเรียนเปียโนออนไลน์ที่เหมาะกับคุณ</a></p><p><a href="'+root+'/?aid=th.'+slug+'">ลองฝึกกับ TIGA ALPHA</a> ก่อนสมัครได้ 3 กิจกรรมต่อเบราว์เซอร์</p></section>');
-    // Supplementary public summary; preserve the existing preview gate and original body.
+    const block = wrap('<section aria-label="สรุปสำหรับผู้ฝึกเปียโน" style="margin:24px 0;padding:16px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1"><h2 style="margin-top:0">'+esc(t.title)+'</h2><p>'+esc(t.answer)+'</p><p><strong>ลองฝึก:</strong> '+esc(t.exercise)+'</p><p><a href="'+root+'/blog/th/'+t.related+'.html">'+esc(t.relatedTitle)+'</a>'+(t.guide ? ' · <a href="'+root+'/'+t.guide+'/">เลือกวิธีเรียนเปียโนออนไลน์ที่เหมาะกับคุณ</a>' : '')+'</p><p><a href="'+root+'/?aid=th.'+slug+'">ลองฝึกกับ TIGA ALPHA</a> ก่อนสมัครได้ 3 กิจกรรมต่อเบราว์เซอร์</p></section>');
+    // Supplementary public summary; preserve all original HTML and existing lesson CTAs.
     return clean.replace(/(<article>[\s\S]*?<\/time><\/p>(?:<img[^>]*>)?<p>[\s\S]*?<\/p>)/, m => m + block);
   }
   if (lang === "th" && GEO_GOOGLE_AI_PAIRS.includes(slug)) {
