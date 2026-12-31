@@ -199,30 +199,43 @@ const HREFLANG = { th: "th", en: "en", zh: "zh-Hans", ja: "ja", ko: "ko", ru: "r
 const landingAlts = LANDING.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${HREFLANG[l] || l}" href="${h}"/>`).join("")
   + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/landing-en/"/>`;
 const lastmod = new Date().toISOString().slice(0, 10);
+// Page-level lastmod is optional; record only verified, substantive page changes.
+// Update this map when changing a page's content, structured data, or links. Never use the build timestamp for pages.
+const PAGE_LASTMOD = new Map([
+  ["/", "2026-12-31"],
+  ["/about/", "2026-12-31"],
+  ["/landing-ko/", "2026-12-31"],
+  ["/faq/", "2026-12-31"],
+  ["/learn-piano-online/", "2026-12-31"],
+  ["/piano-course-online/", "2026-12-31"],
+  ["/piano-teaching-online/", "2026-12-31"],
+]);
+const pageLastmod = href => {
+  const day = PAGE_LASTMOD.get(new URL(href).pathname);
+  return day ? `<lastmod>${day}</lastmod>` : "";
+};
 const pagesXml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'];
-pagesXml.push(`<url><loc>${SITE}/</loc><lastmod>${lastmod}</lastmod></url>`);
-for (const [, href] of LANDING) pagesXml.push(`<url><loc>${href}</loc><lastmod>${lastmod}</lastmod>${landingAlts}</url>`);
+pagesXml.push(`<url><loc>${SITE}/</loc>${pageLastmod(SITE + "/")}</url>`);
+for (const [, href] of LANDING) pagesXml.push(`<url><loc>${href}</loc>${pageLastmod(href)}${landingAlts}</url>`);
 pagesXml.push(`<url><loc>${SITE}/privacy-policy.html</loc></url>`);
-pagesXml.push(`<url><loc>${SITE}/about/</loc><lastmod>${lastmod}</lastmod></url>`);
+pagesXml.push(`<url><loc>${SITE}/about/</loc>${pageLastmod(SITE + "/about/")}</url>`);
 // Comparison + FAQ pages: static HTML in public/compare/** and public/faq/** (vite copies public/ to the site root).
 // Thai at /<page>/, English at /<page>/en/, Simplified Chinese at /<page>/zh/; x-default = English. lastmod = the content date.
 const GUIDES = ["compare/simply-piano", "compare/flowkey", "faq"];
-const GUIDES_LASTMOD = "2026-10-30";
 for (const g of GUIDES) {
   const set = [["th", `${SITE}/${g}/`], ["en", `${SITE}/${g}/en/`], ["zh-Hans", `${SITE}/${g}/zh/`]];
   const alts = set.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`).join("")
     + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/${g}/en/"/>`;
-  for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc><lastmod>${GUIDES_LASTMOD}</lastmod>${alts}</url>`);
+  for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc>${pageLastmod(href)}${alts}</url>`);
 }
 // SEO landings (2026-12-10): Thai at /<slug>/, English at /<slug>/en/, Chinese at /<slug>/zh/.
 // x-default is the Thai page (these keywords are Thai-first). The older guides above keep English as x-default.
 const SEO_LANDINGS = ["learn-piano-online", "piano-course-online", "piano-teaching-online"];
-const SEO_LASTMOD = "2026-12-10";
 for (const g of SEO_LANDINGS) {
   const set = [["th", `${SITE}/${g}/`], ["en", `${SITE}/${g}/en/`], ["zh-Hans", `${SITE}/${g}/zh/`]];
   const alts = set.map(([l, h]) => `<xhtml:link rel="alternate" hreflang="${l}" href="${h}"/>`).join("")
     + `<xhtml:link rel="alternate" hreflang="x-default" href="${SITE}/${g}/"/>`;
-  for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc><lastmod>${SEO_LASTMOD}</lastmod>${alts}</url>`);
+  for (const [, href] of set) pagesXml.push(`<url><loc>${href}</loc>${pageLastmod(href)}${alts}</url>`);
 }
 pagesXml.push("</urlset>");
 const songsXml = ['<?xml version="1.0" encoding="UTF-8"?>', '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">'];

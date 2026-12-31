@@ -1509,3 +1509,10 @@ Every lesson tile is a single button. The orange Play area and the title open th
 ### 2026-12-31 — GEO Thai bridge batch 2
 - After the first 19 metadata URLs were confirmed live and the owner approved the next step, expanded the existing bridge by nine verified Thai article topics and their ten foreign counterparts reported by Bing AI Performance (eight missing reciprocal Thai alternates, two already correct). The 14 Thai / 16 foreign total allowlist remains exact. Existing multilingual content, pricing, preview gates and other URLs are unchanged; no new articles, paid ads or indexing submissions.
 - New practice summaries link to existing relevant learning articles and guides, and use the existing article attribution as the app CTA. Fixed-do's Arabic/French articles are live-only and tested via generated HTML, not new static pages. The owner requires completed work to be reported and explicitly approved before step 3 (social content).
+
+
+### 2026-12-31: Core sitemap freshness accuracy
+
+- Live audit: all 32 sitemap-pages URLs returned 200; 31 self-canonical, privacy policy no canonical. HTML hreflang matched the core XML. Three recently improved Thai SEO guides and Thai FAQ still advertised old lastmod dates, while home/landing/about used the build clock.
+- All 32 URL entries and their alternate links are unchanged. Record verified significant date updates per URL in `PAGE_LASTMOD`; omit optional dates when not verified. Update the map only for actual content, link or structured-data changes, not a rebuild. Sitemap-index timestamps and blog/song entries are unchanged.
+- Regressions compare core URLs and hreflang independently of optional lastmod values and check known updates. Google Search Central documents that lastmod is useful only when consistently accurate; this is not a request for indexing or a ranking guarantee.
