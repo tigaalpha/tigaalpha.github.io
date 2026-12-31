@@ -13,7 +13,7 @@
 #root .neon-chat .mhdr-l { flex:1; gap:6px }
 #root .neon-chat .mlbl {
   display:flex; align-items:center; gap:5px; color:white; white-space:nowrap;
-  font:italic 950 clamp(15px,4vw,24px)/1 system-ui; letter-spacing:-.5px;
+  font:italic 950 clamp(11px,3.35vw,24px)/1 system-ui; letter-spacing:-.5px;
 }
 #root .neon-chat .mlbl b { color:var(--ice); font-weight:inherit }
 #root .neon-chat .mlbl img { width:clamp(32px,9vw,46px); margin-right:3px }

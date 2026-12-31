@@ -113,7 +113,7 @@ function loadActiveChat() {
   return null;
 }
 
-export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, onUpsell, isGuest = false }) {
+export function useChat({ initiallyOpen = false, lang, hand, playSequence, seqTimers, gainExp, earnCoins, requireLogin, premium, plan, onUpsell, isGuest = false }) {
   const lc = L[lang];
 
   const startRef = useRef(null);
@@ -124,7 +124,7 @@ export function useChat({ lang, hand, playSequence, seqTimers, gainExp, earnCoin
   const [historyOpen, setHistoryOpen] = useState(false);
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
-  const [modal, setModal] = useState(false);
+  const [modal, setModal] = useState(initiallyOpen);
 
   const [activeSpk, setActiveSpk] = useState(null);
 
