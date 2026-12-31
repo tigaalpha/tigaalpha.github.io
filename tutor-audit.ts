@@ -1,5 +1,6 @@
 // Independent reference: degrees and alterations, not the generator's semitone tables.
 const chord:Record<string,string>={
+ "6":"1 3 5 6",m6:"1 b3 5 6","69":"1 3 5 6 9","7sus4":"1 4 5 b7","9sus4":"1 4 5 b7 9",
  major:"1 3 5",minor:"1 b3 5",augmented:"1 3 #5",diminished:"1 b3 b5",
  "7":"1 3 5 b7",maj7:"1 3 5 7",m7:"1 b3 5 b7",dim7:"1 b3 b5 bb7",m7b5:"1 b3 b5 b7",
  sus2:"1 2 5",sus4:"1 4 5",add9:"1 3 5 9","9":"1 3 5 b7 9","11":"1 3 5 b7 9 11","13":"1 3 5 b7 9 11 13",

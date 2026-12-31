@@ -1,3 +1,4 @@
+import {safeReview} from "./tutor-facts";
 import { History, Search, Star, Trash2, Ellipsis, Plus, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -5,7 +6,7 @@ import { L } from "./i18n";
 import { extractNotes, getAC } from "./music-engine";
 import { logUsage } from "./shared-infra";
 import { stopSpeaking, stopCloudTTS, speakCloud, speakDeviceOrNative, unlockDeviceSpeech, detectSpeechLang, ttsRoundSpend, ttsRoundRefund, ttsRoundsLeft, ttsFree, prewarmTts, prefetchTtsHead, ttsListener, primeCachedVoice, TTS_DAILY_ROUNDS, CHAT_TTS_RATE } from "./speech";
-import { askQuestionOf, splitAskLine, nextActionOf } from "./chat-coach";
+import { splitAskLine, nextActionOf } from "./chat-coach";
 import { CATS, CAT_ICON, catLevel, readKnow, catPoints, BADGES, readBadges, QUEST_GOAL, QUEST_EXP, readQuest } from "./chat-store";
 
 import { pickT, dateLocale, xl } from "./lang-extra";
@@ -328,13 +329,7 @@ export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSp
   const bodyText = split ? split.text : (m.text || "");
   const ask = useMemo(() => {
     if (!reviewDue || !split || m.streaming || m.live === false || m.error) return null;
-    if (split.had) return askQuestionOf(m.text,lang);
-    if (m.seq?.trainer && m.seq.spelled?.length >= 3) {
-      const [first,second,third] = m.seq.spelled;
-      const q = lang === "th" ? "โน้ตตัวที่สองในตัวอย่างนี้คืออะไร" : lang === "zh" ? "示例中的第二个音是什么？" : "Which note comes second in this example?";
-      return {id:"review-"+idx,q,opts:[third,first,second],answer:2,source:"note"};
-    }
-    return askQuestionOf(m.text,lang);
+    return safeReview(m.seq,split.text,lang,idx);
   }, [reviewDue, split, m, idx, lang]);
   const act = useMemo(() => (m.role === "ai" && !m.error && !waiting && onGoStep ? nextActionOf(String(m.text || ""), lang) : null), [m.role, m.text, m.error, waiting, onGoStep, lang]);
   /* The tutor now answers short on purpose; under the newest live answer a
@@ -375,7 +370,7 @@ export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSp
           </button>
         </div>
       )}
-      {m.role==="ai" && m.reference && /^https:\/\/viva\.pressbooks\.pub\/openmusictheory\//.test(m.reference.url) &&
+      {m.role==="ai" && m.reference && /^https:\/\/(?:viva\.pressbooks\.pub\/openmusictheory|www\.yamaha\.com\/en\/musical_instrument_guide)\//.test(m.reference.url) &&
         <a style={{color:"#60e8ff",fontSize:12}} href={m.reference.url} target="_blank" rel="noopener noreferrer">{m.reference.title} ↗</a>}
       {m.role === "ai" && ask && !waiting && (
         <AskRow ask={ask} lang={lang}

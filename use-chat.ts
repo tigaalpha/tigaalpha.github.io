@@ -1,7 +1,10 @@
-import { lessonCard, progressHint, referenceFor } from "./tutor-curriculum";
+import {topicLesson} from "./tutor-lessons";
+import {guidedDemo,carryQuestion} from "./tutor-guidance";
+import {factLesson} from "./tutor-facts";
+import { reviewPlan, lessonCard, progressHint, referenceFor } from "./tutor-curriculum";
 import { clarification, resolveFollowUp } from "./tutor-language";
 import { reviewPrompt } from "./chat-coach";
-import { theoryDemo, verified, screenReply, explain, tutorLevel } from "./tutor-theory";
+import { verified, screenReply, explain, tutorLevel } from "./tutor-theory";
 import { useState, useRef, useEffect, useCallback } from "react";
 import {
   LESSON_MODE, getFingers, playPianoNote, FINGERING_REF, THEORY_REF,
@@ -392,7 +395,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
         setMsgs(prev => {
           const copy = prev.slice();
           for (let i = copy.length - 1; i >= 0; i--) {
-            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, retrying: false, streaming: false, ...(checked ? {seq:checked.seq,noSeq:!checked.seq} : {noSeq:topicHint.current!==LESSON_MODE}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
+            if (copy[i].role === "ai") { copy[i] = { ...copy[i], text, retrying: false, streaming: false, ...(checked ? {seq:checked.seq,noSeq:!checked.seq,reference:checked.reference} : {noSeq:topicHint.current!==LESSON_MODE}), ...(topicHint.current === LESSON_MODE && lessonSeq.current ? { seq: lessonSeq.current } : {}) }; break; }
           }
           return copy;
         });
@@ -650,26 +653,26 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
     lessonKey.current = null; // free-typed: don't force a lesson key, detect from text
     if (!fromChip) setInput("");
     setMsgs(prev => [...prev, { role: "user", text: t }]);
-    const card=lessonCard(t,lang);
+    const card=reviewPlan(learnerId,t,lang)||factLesson(t,lang)||lessonCard(t,lang)||topicLesson(t,lang);
     if(card) {
       setMsgs(prev=>[...prev,card]);
-      if(card.seq) playSequence(card.seq);
+      if("seq" in card && card.seq) playSequence(card.seq);
       payForAsk();
       return;
     }
-    const resolved=resolveFollowUp(t,msgs.at(-1)?.clarify);
-    const d = theoryDemo(resolved,hand);
+    const resolved=carryQuestion(resolveFollowUp(t,msgs.at(-1)?.clarify),msgs);
+    const d = guidedDemo(resolved,hand);
     const question=!d && clarification(resolved,lang);
     if(question) {
       setMsgs(prev=>[...prev,{role:"ai",text:question,clarify:resolved,noSeq:true,nonLesson:true}]);
       return;
     }
-    if (d && verified(d)) {
+    if (d && verified(d.baseDemo)) {
       const baseFingers = d.mode==="scale" && ["major","minor"].includes(d.quality)
         ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",d.hand)
         : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
           ? (d.hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
-      const fingers=d.down && baseFingers ? [...baseFingers].reverse():baseFingers;
+      const fingers=d.partner.length?undefined:d.trip&&baseFingers?[...baseFingers,...baseFingers.slice(0,-1).reverse()]:d.down&&baseFingers?[...baseFingers].reverse():baseFingers;
       const seq = {...d, fingers:fingers || []};
       const text = explain(d,lang,tutorLevel(),fingers)+progressHint(learnerId,d,lang);
       setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);

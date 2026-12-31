@@ -1,3 +1,4 @@
+import {wrongFact} from "./tutor-facts";
 import {audit} from "./tutor-audit";
 import {normalQuestion,requestOptions} from "./tutor-language";
 // Keep diatonic spelling separate from the sampler's sharp-only key IDs.
@@ -5,6 +6,7 @@ const letters = "CDEFGAB";
 const natural = [0,2,4,5,7,9,11];
 const keys = "C C# D D# E F F# G G# A A# B".split(" ");
 const chords = new Map(Object.entries({
+  "6":[0,4,7,9],m6:[0,3,7,9],"69":[0,4,7,9,14],"7sus4":[0,5,7,10],"9sus4":[0,5,7,10,14],
   sus2:[0,2,7],sus4:[0,5,7],add9:[0,4,7,14],"9":[0,4,7,10,14],"11":[0,4,7,10,14,17],"13":[0,4,7,10,14,17,21],
   maj9:[0,4,7,11,14],m9:[0,3,7,10,14],"7b9":[0,4,7,10,13],"7#9":[0,4,7,10,15],"7b5":[0,4,6,10],"7#5":[0,4,8,10],"7#11":[0,4,7,10,18],"7b13":[0,4,7,10,20],
   major:[0,4,7], minor:[0,3,7], diminished:[0,3,6], augmented:[0,4,8],
@@ -15,7 +17,7 @@ const scales = new Map(Object.entries({
   "melodic minor":[0,2,3,5,7,9,11], dorian:[0,2,3,5,7,9,10], mixolydian:[0,2,4,5,7,9,10]
 }));
 const aliases = new Map(Object.entries({
-  maj:"major",m:"minor",min:"minor",dim:"diminished",aug:"augmented",
+  "major 9":"maj9","minor 9":"m9","major9":"maj9","minor9":"m9","dominant 9":"9","major 6":"6","minor 6":"m6",maj:"major",m:"minor",min:"minor",dim:"diminished",aug:"augmented",
   "major 7":"maj7","minor 7":"m7","major seventh":"maj7","minor seventh":"m7",
   "dominant seventh":"7","dominant 7":"7","natural minor":"minor"
 }));
@@ -41,19 +43,21 @@ export function theoryDemo(raw:string, hand="right") {
   const rotation = inv ? (/first|1/i.test(inv[0])?1:/second|2/i.test(inv[0])?2:3) : 0;
   const shell = /shell voicing/i.test(q);
   q=q.replace(inv?.[0] || "","").replace(/shell voicing|\b(?:scale|chord|triad)\b|สเกล|บันไดเสียง|คอร์ด/gi," ").trim().replace(/\s+/g," ");
+  q=q.replace("6/9","69");
   const match=q.match(/^([A-Ga-g][#b]?)\s*([a-zA-Z0-9# ]*?)(?:\s*\/\s*([A-Ga-g][#b]?))?$/);
   if (!match || (q==="am" && !chord && !rotation)) return null;
   const [,r,suffix,bass]=match;
   const root=r[0].toUpperCase()+r.slice(1);
   if (!suffix && !chord && !bass && !rotation) return null;
-  const token=suffix==="M"?"major":suffix.toLowerCase().replace(/7th$/,"7").replace(/^(minor|major)7$/,"$1 7");
+  const token=suffix==="M"?"major":suffix==="M9"?"maj9":suffix.toLowerCase().replace(/7th$/,"7").replace(/^(minor|major)7$/,"$1 7");
   const quality=aliases.get(token)||token.replace(/^(sus|add) /,"$1")||"major";
   if (!scale && !chord && !bass && !rotation && !shell && (!chords.has(quality) || /^(major|minor)$/.test(token))) return null;
   const steps=(scale?scales:chords).get(quality);
-  if (!steps || (!scale&&down) || (down&&quality==="melodic minor") || (shell&&quality==="add9") || (scale && (bass||rotation||shell)) || (shell && (steps.length!==4||rotation||bass)) || rotation>=steps.length) return null;
+  if (!steps || (shell && ["6","m6","7sus4"].includes(quality)) || (!scale&&down) || (down&&quality==="melodic minor") || (shell&&quality==="add9") || (scale && (bass||rotation||shell)) || (shell && (steps.length!==4||rotation||bass)) || rotation>=steps.length) return null;
   const start=letters.indexOf(root[0]);
   const tones=steps.map((delta,i)=>{
-    const degree=start+(quality==="sus2"?[0,1,4][i]:quality==="sus4"?[0,3,4][i]:
+    const degree=start+((quality==="6"||quality==="69"||quality==="m6")&&i===3?5:
+      quality.endsWith("sus4")&&i===1?3:quality==="sus2"?[0,1,4][i]:quality==="sus4"?[0,3,4][i]:
       quality==="add9"&&i===3?8:quality==="7#11"&&i===4?10:quality==="7b13"&&i===4?12:i*(scale?1:2));
     const offset=pitch(root)+delta-natural[degree%7]-12*Math.floor(degree/7);
     return letters[degree%7]+(offset<0?"b":"#").repeat(Math.abs(offset));
@@ -87,7 +91,7 @@ export function checkClaim(text:string, hand="right"): {seq:ReturnType<typeof th
     return {seq:demos.length===1?demos[0].seq:null,
       text:rows.map((line,i)=>facts[i]?.text??line).join("\n"),corrected:demos.some(f=>f.corrected)};
   }
-  const row=text.replace(/\*+/g,"").trim().match(/^([^:=\n]+?)\s*(?:[:=]|ประกอบด้วย|ประกอบไปด้วย|มีโน้ต|คือ|consists of|contains|is made of)\s*((?:[A-G][#♯♭b]{0,2}[ ,·–-]+){2,}[A-G][#♯♭b]{0,2})(?=$|[ (.,!])/);
+  const row=text.replace(/\*+/g,"").replace(/([A-G][b#♯♭]?)\s+(?:และ|and)\s+([A-G])/g,"$1 $2").trim().match(/^([^:=\n]+?)\s*(?:[:=]|ประกอบด้วย|ประกอบไปด้วย|มีโน้ต|คือ|consists of|contains|is made of)\s*((?:[A-G][#♯♭b]{0,2}[ ,·–-]+){2,}[A-G][#♯♭b]{0,2})(?=$|[ (.,!])/);
   if(!row) return null;
   const demo=theoryDemo(row[1].replace(/^[-•]\s*/,""),hand);
   if(!demo || !verified(demo)) return null;
@@ -105,6 +109,9 @@ export function checkClaim(text:string, hand="right"): {seq:ReturnType<typeof th
 }
 
 export function screenReply(text:string,hand:string,lang:string) {
+  text=text.split("\n").filter(l=>!/^\s*\[\?/.test(l)).join("\n").trim();
+  const fact=wrongFact(text,lang);
+  if(fact)return {...fact,seq:null,corrected:true};
   const result=checkClaim(text,hand);
   if(result?.corrected){
     // Don't leave follow-up prose or a quiz that might depend on the incorrect claim.
@@ -120,20 +127,23 @@ export function screenReply(text:string,hand:string,lang:string) {
 export function tutorLevel() {
   try {return localStorage.getItem("tg_theory_detail")==="1"} catch {return false}
 }
-export function explain(d:NonNullable<ReturnType<typeof theoryDemo>>,lang:string,detail:boolean,fingers?:number[]) {
+export function explain(d:NonNullable<ReturnType<typeof theoryDemo>> & {trip?:boolean,partner?:string[],extra?:string},lang:string,detail:boolean,fingers?:number[]) {
   const t=(th:string,en:string,zh:string)=>lang==="th"?th:lang==="zh"?zh:en;
   const names=d.spelled;
   const steps=d.notes.map(n=>keys.indexOf(n.slice(0,-1))+12*Number(n.slice(-1)));
   const lines=[d.label+"\n"+names.join(" · ")];
-  if(d.mode==="scale") lines.push((d.down?t("ไล่ลงจาก ","Descend from ","向下弹 "):t("ไล่ขึ้นจาก ","Ascend from ","向上弹 "))+names[0]+" · "+d.notes[0]+" → "+d.notes.at(-1));
+  if(d.trip) lines.push(t("ไล่ขึ้นแล้วลง ไม่ซ้ำตัวบน","Up then down, play the top note once","上下行，最高音只弹一次"));
+  else if(d.mode==="scale") lines.push((d.down?t("ไล่ลงจาก ","Descend from ","向下弹 "):t("ไล่ขึ้นจาก ","Ascend from ","向上弹 "))+names[0]+" · "+d.notes[0]+" → "+d.notes.at(-1));
   else lines.push(t("ซ้อมทีละตัวจากต่ำไปสูง แล้วกดพร้อมกัน เสียงต่ำสุดคือ ","Practise low to high, then play together. Lowest note: ","从低到高练，再同时弹。最低音是 ")+names[0]);
   if(d.mode==="chord" && d.notes.length>1 && steps[steps.length-1]-steps[0]>12)
     lines[1]=t("โครงสร้างเต็ม ฝึกทีละตัวจากต่ำไปสูง ไม่ต้องฝืนกางมือ","Full formula. Play one note at a time without stretching.","完整结构。逐音弹奏，不要勉强伸展。");
   if(d.turn) lines.push(t("กลับเสียงครั้งที่ ","Inversion ","转位 ")+d.turn+t(" ใช้โน้ตชุดเดิม เปลี่ยนเสียงเบส"," keeps the chord tones but changes the bass.","，和弦音不变，低音改变。"));
   if(d.shell) lines.push(t("แจ๊สแบบ Shell นี้ใช้ราก ขั้น 3 และ 7 ละขั้น 5","This jazz shell uses root, third and seventh, omitting the fifth.","爵士外壳和弦保留根音、三音和七音，省略五音。"));
-  if(!fingers?.length) lines.push(d.hand==="left"?t("มือซ้าย","Left hand","左手"):t("มือขวา","Right hand","右手"));
+  if(d.extra) lines.push(t("เล่นเบส ","Bass ","低音 ")+d.extra);
+  if(d.partner?.length)lines.push(t("สองมือ เล่นคู่กันห่างหนึ่งอ็อกเทฟ เริ่ม ","Both hands, an octave apart. Start ","双手相隔八度 ")+d.partner[0]+" + "+d.notes[0]);
+  else if(!fingers?.length) lines.push(d.hand==="left"?t("มือซ้าย","Left hand","左手"):t("มือขวา","Right hand","右手"));
   if(fingers?.length===names.length) lines.push((d.hand==="left"?t("มือซ้าย","Left hand","左手"):t("มือขวา","Right hand","右手"))+" · "+fingers.join("–")+t(" (1 = นิ้วโป้ง)"," (1 = thumb)"," (1 = 拇指)"));
-  if(d.mode==="chord" && !d.shell && names.length===4 && d.quality!=="add9")
+  if(d.mode==="chord" && !d.extra && !d.shell && names.length===4 && !["6","m6","7sus4","add9"].includes(d.quality))
     lines.push(t("ลองพิมพ์เพื่อฝึกการจัดเสียงแจ๊ส: ","Try this jazz voicing prompt: ","试试爵士排列：")+d.root+" "+d.quality+" shell voicing");
   if(detail) {
     lines.push(t("ระยะห่างทีละคู่ (ครึ่งเสียง) ","Adjacent intervals in semitones: ","相邻半音数 ")+steps.slice(1).map((s,i)=>s-steps[i]).map(Math.abs).join("–"));

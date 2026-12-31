@@ -11748,7 +11748,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
     if (m.role !== "ai" || m.streaming || m.noSeq || !m.text) return null;
     return m.seq?.notes?.length ? m.seq : extractNotes(m.text);
   }, [modal, msgs, chatDemo]);
-  const chatLights = litSet?.length ? litSet : litNote ? [litNote] : chatLesson?.notes || [];
+  const chatLights = litSet?.length ? litSet : litNote ? [litNote] : (chatLesson?.notes||[]).concat(chatLesson?.partner||[]);
   const [chatPiano, setChatPiano] = useState(true);
   // Folding is temporary. Reset while the chat is closed so it opens with keys on the first frame.
   useEffect(() => { if (!modal) setChatPiano(true); }, [modal]);
@@ -13841,7 +13841,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         </div>
         {modal && chatPiano && (chatLesson?.trainer ?
           <TutorKeys learnerId={uid} key={uid+"-"+chatThreadId.current+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
-            {(target, press) => <ChatKeys lights={target || chatLights} range={chatLesson.notes} fingers={fingerMap} onNote={press} />}
+            {(target, press, wrong) => <ChatKeys wrong={wrong} guide={target} lights={target || chatLights} range={chatLesson.notes.concat(chatLesson.partner||[])} fingers={fingerMap} onNote={press} />}
           </TutorKeys> : <ChatKeys lights={chatLights} fingers={fingerMap} />)}
         <div className="miw">
           <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={pickT(lang,"ถาม TIGA…","Ask TIGA…","问 TIGA…")} note={chatNote} noteOut={chatLeft === 0} />
@@ -14843,7 +14843,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   );
 }
 
-function ChatKeys({lights, fingers, range=lights, onNote=null}) {
+function ChatKeys({lights, fingers, range=lights, onNote=null,wrong=null,guide=null}) {
   const [wide, setWide] = useState(() => window.innerWidth >= 768);
   useEffect(() => {
     const resize = () => setWide(window.innerWidth >= 768);
@@ -14855,5 +14855,5 @@ function ChatKeys({lights, fingers, range=lights, onNote=null}) {
   const base = Math.min(Math.min(wide ? 3 : 4, ...octaves), 8 - octs);
   return <div className="neon-keys"><GamePiano fullWidth octs={octs}
     baseOct={Math.max(base, ...octaves.map(o => o - octs + 1))}
-    litSet={lights} onNote={onNote} fingerMap={fingers} /></div>;
+    litSet={lights} wrongNote={wrong} litColors={guide?Object.fromEntries(guide.map(n=>[n,"#10e99a"])):null} onNote={onNote} fingerMap={fingers} /></div>;
 }

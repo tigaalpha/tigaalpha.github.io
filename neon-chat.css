@@ -278,3 +278,5 @@
 .tutor-strip span {flex:1;max-height:4.5em;overflow:auto;line-height:1.45}
 #root .tutor-strip button {padding:6px 9px;min-height:36px;background:#082341;border:1px solid #21c9ed;border-radius:12px;color:#73ffff;font:inherit}
 #root .tutor-strip button:last-child {background:#931353;color:white;border-color:#fd5ab1}
+#root .tg .neon-chat .neon-keys :is(.gpw,.gpb).lit[style*="--kc"] {background:var(--kc);box-shadow:0 0 12px var(--kc)}
+#root .tg .neon-chat .neon-keys :is(.gpw,.gpb).wrongk {background:#ff425e;box-shadow:0 0 12px #ff425e}
