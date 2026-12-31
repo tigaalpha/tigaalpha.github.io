@@ -15,6 +15,7 @@ import { blog2Config, mergeBlogRows } from "./blog-sources.mjs";
 import { ctaTail, patchArticle, faqLd, CTA_CSS, BOT_SRC } from "./blog-gate.mjs";
 import { ctaHref } from "./blog-cta-map.mjs";
 import { patchTeacherVideo, stripTeacherVideo } from "./blog-teacher-videos.mjs";
+import { patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
 export { STATIC_LANGS };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
@@ -343,7 +344,7 @@ export function articleHtml(p, set, related = []) {
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = altForLang(p.cover_alt, p.lang, p.title);
-  return patchTeacherVideo(head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug);
+  return patchGeoThBridge(patchTeacherVideo(head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug), p.lang, p.slug, SITE);
 }
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
@@ -588,7 +589,7 @@ if (!fetched) {
       const fp = path.join(dir, f), h0 = fs.readFileSync(fp, "utf8");
       if (h0.includes("</body>")) {
         let h1 = h0.replace(OLD_GATE, "").replace(lastBody, () => gateHtml(lang, f.slice(0, -5)) + "</body>");
-        const pa = patchArticle(stripTeacherVideo(h1), { lang, href: gateBase(lang, f.slice(0, -5)) });   // the "try this lesson" blocks, in place (idempotent: the old cut and any earlier block are removed first)
+        const pa = patchArticle(stripGeoThBridge(stripTeacherVideo(h1)), { lang, href: gateBase(lang, f.slice(0, -5)) });   // the "try this lesson" blocks, in place (idempotent: the old cut and any earlier block are removed first)
         const za = pa.html.indexOf("<article>"), zz = pa.html.lastIndexOf("</article>");
         h1 = setLd(pa.html, za >= 0 && zz > za ? faqLd(pa.html.slice(za, zz)) : null); kept[pa.state] = (kept[pa.state] || 0) + 1;
         if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
@@ -597,6 +598,7 @@ if (!fetched) {
         h1 = patchLearningGuide(h1, lang, f.slice(0, -5));
         h1 = patchArticlePublisher(h1, lang);
         h1 = patchTeacherVideo(h1, lang, f.slice(0, -5));
+        h1 = patchGeoThBridge(h1, lang, f.slice(0, -5), SITE);
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }

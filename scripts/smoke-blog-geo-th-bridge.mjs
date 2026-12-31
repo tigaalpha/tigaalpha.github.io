@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { GEO_TH_SLUGS, GEO_FOREIGN_PATHS, patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
+import { articleHtml } from "./build-blog-pages.mjs";
+const site = "https://www.tigaalpha.com";
+const marker = "<!--tg-geo-th:v1-->";
+const fixture = { lang: "th", published: true, title: "ตัวอย่าง", category: "tips", body: "เนื้อหาต้นฉบับ\n\n## ส่วนอธิบาย\n\nคำอธิบายเดิม", created_at: "2026-12-01T00:00:00Z" };
+for (const slug of GEO_TH_SLUGS) {
+  const p = {...fixture,slug};
+  const h = articleHtml(p,{th:p});
+  assert.equal(h.split(marker).length,2,slug);
+  assert.ok(h.includes('href="'+site+'/?aid=th.'+slug+'"'));
+  assert.ok(h.includes("เนื้อหาต้นฉบับ") && h.includes("คำอธิบายเดิม"));
+  assert.ok(h.indexOf(marker) < h.indexOf('class="tg-locked"') || !h.includes('class="tg-locked"'));
+  assert.equal(patchGeoThBridge(h,"th",slug),h);
+  assert.ok(!stripGeoThBridge(h).includes(marker));
+}
+for (const path of GEO_FOREIGN_PATHS) {
+  const [lang,slug] = path.split("/");
+  const file = new URL("../blog/"+path+".html",import.meta.url);
+  const h = fs.readFileSync(file,"utf8");
+  const out = patchGeoThBridge(h,lang,slug);
+  assert.equal(out.split(marker).length,2,path);
+  assert.equal(out.match(/<link rel="alternate" hreflang="th"[^>]*>/g)?.length,1,path);
+  assert.match(out, /<a lang="th" hreflang="th" href="https:\/\/www\.tigaalpha\.com\/blog\/th\/[^"]+">/);
+  assert.equal(patchGeoThBridge(out,lang,slug),out);
+  if (process.argv.includes("--patch-kept")) fs.writeFileSync(file,out);
+  else assert.equal(out,h);
+}
+assert.ok(!articleHtml({...fixture,slug:"irrelevant"},{}).includes(marker));
+console.log("GEO Thai bridge: 5 Thai article render paths and 6 exact cited foreign pages passed");
