@@ -66,13 +66,10 @@
       "publisher": {
         "@id": "https://www.tigaalpha.com/#org"
       },
-      "author": {
-        "@id": "https://www.tigaalpha.com/#teacher-aum"
-      },
       "offers": [
         {
           "@type": "Offer",
-          "name": "7\u00a0jours d'essai gratuit",
+          "name": "7 jours d'essai gratuit",
           "price": "0",
           "priceCurrency": "USD",
           "eligibleDuration": {
@@ -80,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "7\u00a0jours gratuits, puis US$24.99 par mois",
+          "description": "7 jours gratuits, puis US$24.99 par mois",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -89,7 +86,7 @@
           "name": "Abonnement mensuel",
           "price": "24.99",
           "priceCurrency": "USD",
-          "description": "7\u00a0jours gratuits, puis US$24.99 par mois",
+          "description": "7 jours gratuits, puis US$24.99 par mois",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {
@@ -138,10 +135,7 @@
       ],
       "founder": {
         "@id": "https://www.tigaalpha.com/#teacher-aum"
-      },
-      "sameAs": [
-        "https://www.tigastudio.net/"
-      ]
+      }
     },
     {
       "@type": "Person",
@@ -173,7 +167,8 @@
       "nationality": {
         "@type": "Country",
         "name": "Thailand"
-      }
+      },
+      "url": "https://www.tigaalpha.com/about/#teacher-aum"
     },
     {
       "@type": [

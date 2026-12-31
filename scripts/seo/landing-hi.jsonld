@@ -66,9 +66,6 @@
       "publisher": {
         "@id": "https://www.tigaalpha.com/#org"
       },
-      "author": {
-        "@id": "https://www.tigaalpha.com/#teacher-aum"
-      },
       "offers": [
         {
           "@type": "Offer",
@@ -138,10 +135,7 @@
       ],
       "founder": {
         "@id": "https://www.tigaalpha.com/#teacher-aum"
-      },
-      "sameAs": [
-        "https://www.tigastudio.net/"
-      ]
+      }
     },
     {
       "@type": "Person",
@@ -173,7 +167,8 @@
       "nationality": {
         "@type": "Country",
         "name": "Thailand"
-      }
+      },
+      "url": "https://www.tigaalpha.com/about/#teacher-aum"
     },
     {
       "@type": [
