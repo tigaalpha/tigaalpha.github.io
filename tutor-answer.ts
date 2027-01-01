@@ -1,3 +1,5 @@
+import {verified} from "./tutor-theory";
+import {aligned,keyLesson} from "./tutor-check";
 import {factLesson,safetyLesson} from "./tutor-facts";
 import {guidedDemo} from "./tutor-guidance";
 import {lessonCard,referenceFor,reviewPlan} from "./tutor-curriculum";
@@ -7,14 +9,21 @@ import {topicLesson} from "./tutor-lessons";
 export function directLesson(user:string,q:string,lang:string){
  const safe=safetyLesson(q,lang);
  if(safe)return safe;
- const card=(s:string)=>factLesson(s,lang)||lessonCard(s,lang)||topicLesson(s,lang);
+ const comparison=compare(q,lang);
+ if(comparison)return comparison;
+ const card=(s:string)=>{
+   const text=keyLesson(s,lang);
+   if(!text)return factLesson(s,lang)||lessonCard(s,lang)||topicLesson(s,lang);
+   const slug=/middle|กลาง/i.test(s)?"notation-of-notes-clefs-and-ledger-lines":/minor|ไมเน/i.test(s)?"minor-scales":"major-scales";
+   return {role:"ai",noSeq:true,text,reference:{title:"Open Music Theory",url:"https://viva.pressbooks.pub/openmusictheory/chapter/"+slug+"/"}};
+ };
  const parts=q.split(/(?:[?？;\n]+|\s+และ\s+|\s+and\s+|\s+กับ\s+)/i).map(s=>s.trim()).filter(Boolean);
  if(parts.length>1&&parts.length<=6){
    const answers=parts.map(part=>{
      const c=card(part);
      if(c)return c;
      const d=guidedDemo(part,"right");
-     if(d)return {text:d.label+" · "+d.spelled.join(" "),reference:referenceFor(d)};
+     if(d&&verified(d.baseDemo)&&aligned(d))return {text:d.label+" · "+d.spelled.join(" "),reference:referenceFor(d)};
      return null;
    });
    if(answers.every(Boolean))return {role:"ai",noSeq:true,
@@ -22,4 +31,18 @@ export function directLesson(user:string,q:string,lang:string){
    if(answers.some(Boolean)&&/[?？;\n].+/.test(q))return null;
  }
  return reviewPlan(user,q,lang)||card(q);
+}
+
+function compare(q:string,lang:string){
+ const th=lang==="th";
+ const parts=q.replace(/^(?:ช่วย)?(?:เปรียบเทียบ|compare)\s*/i,"").replace(/\s*(?:ต่างกันยังไง|ต่างกันอย่างไร|ต่างกันตรงไหน|แตกต่างกันอย่างไร|ต่างกันมั้ย|ต่างกันไหม)[?？]*$/,"").split(/\s*(?:เทียบกับ|กับ|และ|\bvs\.?\s|\bversus\b|\band\b)\s*/i);
+ if(parts.length!==2||!/ต่างกัน|เปรียบเทียบ|เทียบกับ|compare|\bvs\b|versus/i.test(q))return null;
+ const ds=parts.map(p=>guidedDemo(p.trim(),"right"));
+ const [a,b]=ds;
+ if(!a||!b||!ds.every(d=>d&&verified(d.baseDemo)&&aligned(d)))return {role:"ai",noSeq:true,text:th?"ขอชื่อคอร์ดหรือสเกลทั้งสองแบบ เช่น C/E กับ C/G":"Please name both chords or scales, e.g. C/E vs C/G."};
+ const only=(x,y)=>[...new Set(x.spelled.filter(n=>!y.spelled.includes(n)))].join(" ");
+ const diff=only(a,b)||only(b,a);
+ return {role:"ai",noSeq:true,references:ds.map(referenceFor),text:ds.map(d=>d!.label+" · "+d!.spelled.join(" ")+(d!.mode==="chord"?(th?" · เบส ":" · bass ")+d!.spelled[0]:"")).join("\n")+"\n"+
+ (diff?(th?"โน้ตเฉพาะแต่ละชุด":"Unique spellings")+" · "+(only(a,b)||"—")+" / "+(only(b,a)||"—"):
+ (th?"ใช้โน้ตชุดเดียวกัน ลองเล่นทั้งสองแบบช้า ๆ แล้วฟังเสียงต่ำสุด":"Same notes. Play both slowly and listen to the lowest pitch."))};
 }

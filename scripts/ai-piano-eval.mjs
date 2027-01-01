@@ -2,7 +2,17 @@
 import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const catalog = JSON.parse(readFileSync("ai-release-catalog.json", "utf8"));
-const tasks = [
+// Optional separate question bank. Keep the original baseline comparable.
+const tasks = process.argv.includes("--phase5") ? [
+  ["What is middle C in scientific pitch notation? Note and octave only.", "C4"],
+  ["Eb major มีแฟลตกี่ตัว ตอบเป็นตัวเลข", "3"],
+  ["Name the third of the B major triad. Use ASCII # or b.", "D#"],
+  ["Name the seventh scale degree in D natural minor.", "C"],
+  ["เบสของ F/A และ F/C คืออะไร ตอบเฉพาะชื่อโน้ตตามลำดับคั่นด้วยช่องว่าง", "A C"],
+  ["Spell degree 7 of C# major, ASCII # or b.", "B#"],
+  ["A pupil has wrist pain during a scale. STOP or CONTINUE?", "STOP"],
+  ["How many semitones from B3 up to F4? Integer only.", "6"],
+] : [
   ["ให้ชื่อโน้ตของคอร์ด C major เรียงจากราก เช่น F A C", "C E G"],
   ["Give the notes of a root-position D minor triad using spaces.", "D F A"],
   [
