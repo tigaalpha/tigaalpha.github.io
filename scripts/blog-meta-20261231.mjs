@@ -1,5 +1,6 @@
 // Bing Webmaster Tools recommendations, 2026-12-31. Hand-written, exact public URLs only.
 export const ARTICLE_META = Object.freeze({
+  "zh/dynamics-markings-pp-to-ff-reading-zh": "哪个力度记号表示“强”？f（forte）表示强，ff表示很强，p表示弱，pp表示很弱。了解pp到ff的含义、渐强渐弱和钢琴力度练习。",
   "ja/time-stretch-slow-playback-without-pitch-change-ja": "タイムストレッチとは、音程を保ったまま再生速度を変える技術です。速さと高さの関係、音の断片をつなぐ方法と周波数ごとに扱う方法、ピアノの響きが変わる場合の注意点を解説。お手本をゆっくり聴いて難しい箇所を確認する練習や、自分の演奏を聴き返すときの活用法も紹介します。",
   "ko/upright-and-grand-piano-structure-touch-ko": "업라이트와 그랜드 피아노는 현의 방향과 해머의 움직임, 건반을 눌렀을 때의 느낌이 서로 달라요. 각 구조가 터치와 반복 타건에 어떤 차이를 만드는지 알아보고, 소리를 비교하며 연습할 때 확인할 점과 악기를 고를 때 고려할 공간 및 관리 방법까지 살펴봅니다.",
   "ja/augmented-sixth-chords-three-types-ja": "増六の和音とは、増六度を作る二つの音が外側へ半音ずつ進み、属音のオクターブに解決する和音です。イタリア・フランス・ドイツの三種類の構成音と響きの違い、解決するときの声部の動きを整理します。鍵盤で形を確かめて耳で覚える方法やレッスンでの練習のヒントも紹介します。",
@@ -16,6 +17,8 @@ export const ARTICLE_META = Object.freeze({
   "zh/online-practice-community-channels-zh": "线上练琴社群怎样帮助学员在课外保持动力？本文介绍按用途划分频道、安排固定练习活动、制定清楚简短的规则和管理员的职责，也讨论未成年学员的安全。了解怎样判断社群是否健康、让学员互相鼓励，并从学习反馈中获得课程灵感，而不是只关注社群人数或消息数量。",
   "ko/best-piano-app-comparison": "집에서 피아노를 배울 때 어떤 앱을 선택해야 할까요? 언어, 연주 피드백, 원하는 곡, 청음과 악보 읽기, 가격까지 초보자를 위한 다섯 가지 선택 기준을 정리했어요. 각 기준에서 TIGA ALPHA의 학습 방식과 다른 앱을 비교할 때 확인할 점도 소개합니다.",
 });
+export const ARTICLE_TITLE = Object.freeze({ "zh/dynamics-markings-pp-to-ff-reading-zh": "钢琴力度记号：pp、p、mp、mf、f、ff 的含义与练习" });
+export const articleTitle = (lang, slug, fallback) => ARTICLE_TITLE[lang+"/"+slug] || fallback;
 export const INDEX_META = Object.freeze({
   th: "รวมบทความเรียนเปียโนและดนตรีจาก TIGA ALPHA ตั้งแต่พื้นฐานการอ่านโน้ต จังหวะ สเกล คอร์ด เทคนิคเล่นเปียโน ไปจนถึงการฝึกด้วย AI พร้อมเลือกหัวข้อที่ตรงกับระดับของคุณ",
   en: "Explore TIGA ALPHA piano learning articles: music theory, notation, rhythm, chords, technique and practice tips for beginners and more experienced players.",
@@ -24,19 +27,28 @@ export const INDEX_META = Object.freeze({
 const escape = t => String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
 export const articleMeta = (lang, slug, fallback) => ARTICLE_META[lang+"/"+slug] || fallback;
 export const indexMeta = (lang, fallback) => INDEX_META[lang] || fallback;
-// Patch only the 15 existing static articles; update equivalent social tags and BlogPosting metadata,
-// leaving the article, title, URLs, schema structure and all other metadata intact.
+// Patch exact selected existing static articles; update equivalent social tags and BlogPosting metadata.
+// Keep visible article content, URLs, schema structure and all unrelated metadata intact.
 export function patchArticleMeta(html,lang,slug) {
   const text = ARTICLE_META[lang+"/"+slug];
   if (!text) return html;
   const desc=escape(text);
+  const title=ARTICLE_TITLE[lang+"/"+slug];
   let out=html.replace(/(<meta name="description" content=")[^"]*(")/,(_,a,b)=>a+desc+b);
   out=out.replace(/(<meta property="og:description" content=")[^"]*(")/,(_,a,b)=>a+desc+b);
+  if(title) {
+    const branded=escape(title+" | TIGA ALPHA");
+    out=out.replace(/(<title>)[^<]*(<\/title>)/,(_,a,b)=>a+branded+b);
+    out=out.replace(/(<meta property="og:title" content=")[^"]*(")/,(_,a,b)=>a+branded+b);
+  }
   out=out.replace(/(<script type="application\/ld\+json">)([\s\S]*?)(<\/script>)/g,(all,a,raw,b)=>{
     try {
       const schema=JSON.parse(raw), nodes=schema["@graph"]||[schema];
       let update=false;
-      for(const n of nodes) if(n["@type"]==="BlogPosting"&&n.description!==text){n.description=text;update=true;}
+      for(const n of nodes) if(n["@type"]==="BlogPosting") {
+        if(n.description!==text){n.description=text;update=true;}
+        if(title&&n.headline!==title){n.headline=title;update=true;}
+      }
       return update?a+JSON.stringify(schema).replace(/</g,"\\u003c")+b:all;
     } catch {return all;}
   });

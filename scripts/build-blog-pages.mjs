@@ -17,7 +17,7 @@ import { ctaHref } from "./blog-cta-map.mjs";
 import { patchTeacherVideo, stripTeacherVideo } from "./blog-teacher-videos.mjs";
 import { patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
 import { renderThaiPracticeDiscovery, stripThaiPracticeDiscovery, patchThaiPracticeDiscovery } from "./blog-th-practice-discovery.mjs";
-import { articleMeta, indexMeta, patchArticleMeta } from "./blog-meta-20261231.mjs";
+import { articleMeta, articleTitle, indexMeta, patchArticleMeta } from "./blog-meta-20261231.mjs";
 import { patchThaiIntent, stripThaiIntent, renderThaiIntentHub } from "./blog-th-intent.mjs";
 export { STATIC_LANGS };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -346,12 +346,12 @@ export function articleHtml(p, set, related = []) {
   const g = ctaTail(body(p.body, p.lang, p.title) + relatedHtml(p.lang, related) + `<p><a class="cta" href="${SITE}/">${L.cta}</a></p>`, { lang: p.lang, href: gateBase(p.lang, p.slug) });
   const faq = faqLd(body(p.body, p.lang, p.title));
   const ld = { "@context": "https://schema.org", "@graph": [
-    { "@type": "BlogPosting", "@id": canon + "#article", headline: p.title, keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/og-card.png` }, publisher: { "@id": SITE + "/#org" } },
+    { "@type": "BlogPosting", "@id": canon + "#article", headline: articleTitle(p.lang, p.slug, p.title), keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/og-card.png` }, publisher: { "@id": SITE + "/#org" } },
     { "@type": "Person", "@id": SITE + "/#teacher-aum", name: AUM[p.lang], url: SITE + "/about/#teacher-aum", jobTitle: "Founder & CEO, TIGA ALPHA", worksFor: { "@id": SITE + "/#org" }, },
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = altForLang(p.cover_alt, p.lang, p.title);
-  const html = patchGeoThBridge(patchTeacherVideo(head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}${renderThaiPracticeDiscovery(p.lang, p.slug, SITE)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug), p.lang, p.slug, SITE);
+  const html = patchGeoThBridge(patchTeacherVideo(head(p.lang, `${articleTitle(p.lang, p.slug, p.title)} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}${renderThaiPracticeDiscovery(p.lang, p.slug, SITE)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug), p.lang, p.slug, SITE);
   return patchThaiIntent(html, p.lang, p.slug, SITE);
 }
 export const INDEX_PAGE = 48;
