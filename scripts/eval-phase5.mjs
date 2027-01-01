@@ -48,7 +48,13 @@ test("scale and finger validation",40000,i=>{
  const d=cache[i%192],f=Array.from({length:8},(_,j)=>1+(Math.floor(i/192/5**j)%5));
  const j=Math.floor(i/192)%8;
  if(i%3)f[j]=i%2?6:0;
- return !!drillFingers(d,f)===(i%3===0)&&aligned(d,f)===(i%3===0);
+ // A digit in 1..5 alone does not make a scale fingering valid.
+ const patterns=d.hand==="left"
+   ? ["54321321","32143213","54321321","32143213","54321321","54321321","43213214","54321321","32143213","54321321","32143213","43214321"]
+   : ["12312345","23123412","12312345","31234123","12312345","12341234","23412312","12312345","34123123","12312345","21231234","12312345"];
+ const base=[...patterns[i%12]].map(Number),expected=d.down?[...base].reverse():base;
+ return drillFingers(d,base)?.join()===expected.join()&&aligned(d,expected)
+   &&!!drillFingers(d,f)===(f.join()===base.join())&&aligned(d,f)===(f.join()===expected.join());
 });
 test("technique timing",20000,i=>{
  const gap=i%200,bpm=40+Math.floor(i/200);

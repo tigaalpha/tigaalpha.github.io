@@ -277,9 +277,32 @@
 }
 .tutor-strip span {flex:1;max-height:4.5em;overflow:auto;line-height:1.45}
 #root .tutor-strip button {padding:6px 9px;min-height:36px;background:#082341;border:1px solid #21c9ed;border-radius:12px;color:#73ffff;font:inherit}
-#root .tutor-strip button:last-child {background:#931353;color:white;border-color:#fd5ab1}
+#root .tutor-strip button.practice-toggle {background:#931353;color:white;border-color:#fd5ab1}
 #root .tg .neon-chat .neon-keys :is(.gpw,.gpb).lit[style*="--kc"] {background:var(--kc);box-shadow:0 0 12px var(--kc)}
 #root .tg .neon-chat .neon-keys :is(.gpw,.gpb).wrongk {background:#ff425e;box-shadow:0 0 12px #ff425e}
 #root .neon-chat .tutor-strip {flex-wrap:wrap}
 #root .neon-chat .tutor-strip span {min-width:100px;max-height:5.4em}
 #root .neon-chat .tutor-strip select {font-size:12px;max-width:84px}
+#root .neon-chat .tutor-strip .expand-chat {
+ display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;
+ margin-inline-start:auto;color:#67fbff;box-shadow:inset 0 0 10px #00edff26;
+}
+#root .tg .mov.neon-chat.expanded {
+ --edge:clamp(6px,1.5vw,24px);position:fixed;inset:0;width:100%;max-width:none;
+ height:100dvh;box-sizing:border-box;padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom);
+}
+#root .tg .mov.neon-chat.expanded > :is(.room-dock,.mhdr){display:none!important}
+#root .neon-chat.expanded .gprow {height:clamp(72px,25dvh,240px)}
+#root .neon-chat.expanded .gpw span {font-size:clamp(7px,1.9vw,13px)}
+#root .neon-chat.expanded .mmsgs {min-height:0}
+@media(max-width:480px){
+ #root .neon-chat .tutor-strip {gap:4px}
+ #root .neon-chat .tutor-strip button {padding-inline:6px}
+ #root .neon-chat .tutor-strip span {min-width:56px;overflow-wrap:anywhere}
+ #root .neon-chat .tutor-strip select {max-width:68px}
+}
+@media(max-height:500px){
+ #root .neon-chat.expanded .miw .qnote {display:none}
+ #root .neon-chat.expanded .tutor-strip span {max-height:3em}
+}
+#root .tg .neon-chat .neon-keys :is(.gpw,.gpb){min-width:0;padding-inline:0;box-sizing:border-box}

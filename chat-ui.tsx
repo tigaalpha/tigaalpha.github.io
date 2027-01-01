@@ -377,7 +377,7 @@ export const Msg = memo(function Msg({ m, idx, reviewAsk = null, lang, activeSpk
           something — a button on every reply is a button nobody reads. The
           destination is resolved by PianoApp's own resolveCoachStep, so there
           is exactly one routing table in the app. */}
-      {m.role === "ai" && act && !waiting && !m.error && onGoStep && (
+      {m.role === "ai" && act && act.key !== "play" && !waiting && !m.error && onGoStep && (
         <div className="mact">
           <button className="actbtn" onClick={() => onGoStep(act.step)}>
             <span aria-hidden="true">{act.icon}</span><span>{act.label}</span>

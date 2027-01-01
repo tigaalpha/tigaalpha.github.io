@@ -1,0 +1,30 @@
+import assert from "node:assert/strict";
+import {build} from "esbuild";
+const b=await build({stdin:{contents:["answer","facts","guidance","theory","timing","check"].map(m=>'export * from "./tutor-'+m+'";').join(''),resolveDir:process.cwd()},bundle:true,write:false,format:"esm"});
+const {explain,spanOnly,aligned,guidedDemo,carryQuestion,drillFingers}=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].contents).toString('base64'));
+const teach=(q,prev=null)=>guidedDemo(carryQuestion(q,prev?[{seq:prev}]:[]),"right",true);
+const one=teach("สอนสเกล C เมเจอร์");
+assert.equal(one.notes.length,15);
+assert.equal(one.notes[7],"C5");
+assert.equal(one.notes[14],"C4");
+for(const q of ["เอาสองออกเตฟ","สองอ็อกเทฟ","ขอ 2 ออกเทฟ","two octaves","2 octaves"]){
+ assert.ok(spanOnly(q),q);
+ const d=teach(q,one);
+ assert.equal(d.notes.length,29,q);
+ assert.equal(d.notes[14],"C6");
+ assert.equal(d.notes.filter(n=>n==="C6").length,1);
+ assert.deepEqual(d.notes.slice(15),d.notes.slice(0,14).reverse());
+ assert.equal(teach("เอาหนึ่งออกเตฟ",d).notes.length,15);
+ const f=drillFingers(d,[1,2,3,1,2,3,4,5]);
+ assert.equal(f.length,29);
+ assert.ok(aligned(d,f));
+ assert.match(explain(d,"th",false,f),/ขาขึ้น C4 → C6[\s\S]*ขาลง C6 → C4/);
+}
+const minor=teach("A melodic minor scale two octaves");
+assert.deepEqual(minor.spelled.slice(12,17),["F#","G#","A","G","F"]);
+assert.equal(teach("C major scale 2 octaves both hands").partner.length,29);
+assert.equal(teach("สเกล G เมเจอร์ สองออกเตฟ มือซ้าย").notes[14],"G5");
+assert.equal(teach("C major scale descending").notes.length,8);
+assert.equal(teach("C major scale ascending").notes.length,8);
+assert.equal(teach("C major chord").notes.length,3);
+console.log("Chat scales passed");

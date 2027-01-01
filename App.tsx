@@ -18,6 +18,7 @@ import { bioAvailable, bioEnrolled, bioEnroll, bioVerify } from "./biometric-loc
 import { Capacitor } from "@capacitor/core";
 import { PATHWAY, PATHWAY_PRACTICE, PATHWAY_ORDER } from "./pathway-data";
 import TutorKeys from "./TutorKeys";
+import {rememberRound} from "./tutor-curriculum";
 import PianoWelcome from "./PianoWelcome";
 import { personalAsks } from "./chat-starters";
 import { SONGS, SONG_GENRES, SONG_TIMESIG, SONG_ERAS, CLASSICAL_IDS } from "./songs-data";
@@ -11742,6 +11743,38 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   }, [modal, msgs, chatDemo]);
   const chatLights = litSet?.length ? litSet : litNote ? [litNote] : (chatLesson?.notes||[]).concat(chatLesson?.partner||[]);
   const [chatPiano, setChatPiano] = useState(true);
+  const chatPanel=useRef<HTMLDivElement>(null);
+  const [fullChat,setFullChat]=useState(false);
+  function closeFullChat(){
+    setFullChat(false);
+    if(document.fullscreenElement && document.fullscreenElement===chatPanel.current)
+      document.exitFullscreen().catch(()=>{});
+  }
+  function toggleFullChat(){
+    if(fullChat)return closeFullChat();
+    setFullChat(true);
+    // Keep the viewport layout on browsers without element fullscreen.
+    try { chatPanel.current?.requestFullscreen?.().catch(()=>{}); } catch {}
+  }
+  useEffect(()=>{
+    if(!fullChat)return;
+    if(!modal||!chatPiano){closeFullChat();return;}
+    const changed=()=>{if(document.fullscreenElement!==chatPanel.current)setFullChat(false)};
+    const escape=(e:KeyboardEvent)=>{if(e.key==="Escape")closeFullChat()};
+    document.addEventListener("fullscreenchange",changed);
+    document.addEventListener("keydown",escape);
+    return ()=>{
+      document.removeEventListener("fullscreenchange",changed);
+      document.removeEventListener("keydown",escape);
+    };
+  },[fullChat,modal,chatPiano]);
+  const expandChatButton=<button type="button" className="expand-chat" aria-pressed={fullChat}
+    aria-label={fullChat?pickT(lang,"ย่อหน้าจอ","Exit fullscreen","退出全屏"):pickT(lang,"เต็มหน้าจอ","Fullscreen","全屏")}
+    onClick={toggleFullChat}>
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d={fullChat?"M3 8h5V3m8 0v5h5M3 16h5v5m8 0v-5h5":"M8 3H3v5m18 0V3h-5M3 16v5h5m8 0h5v-5"}/>
+    </svg>
+  </button>;
   // Folding is temporary. Reset while the chat is closed so it opens with keys on the first frame.
   useEffect(() => { if (!modal) setChatPiano(true); }, [modal]);
   const markUnderstood = useCallback((acc, ask) => {
@@ -11910,6 +11943,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
      scripts/smoke-app-boot.mjs). Do not move it up. */
   const [planTick, setPlanTick] = useState(0);
   useEffect(() => { setPlanTick(t => t + 1); }, [practiceOpen, !!practiceResult]);
+  useEffect(()=>{
+    if(practiceResult)rememberRound(uid,practiceResult,!!(lastSeq.current?.stageId||lastSeq.current?.doorId||practiceResult.pathUnlocked));
+  },[!!practiceResult]);
   /* Landing on this page re-reads it: homework can be ticked off on the plan
      page, which does not touch any state this component holds. */
   const onSenseiPage = page === "sensei";
@@ -13798,7 +13834,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
       </nav>
 
       {/* MODAL (sensei expanded) */}
-      <div className={`mov neon-chat${modal ? " open" : ""}`}>
+      <div ref={chatPanel} className={`mov neon-chat${fullChat?" expanded":""}${modal ? " open" : ""}`}>
         <div className="mhdr">
           <div className="mhdr-l">
             <button className="vmback" onClick={() => { playUi("click"); setNavOpen(true); }} aria-expanded={navOpen} aria-label={pickT(lang,"เมนู","Menu","菜单")}>
@@ -13832,9 +13868,9 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
           </>}
         </div>
         {modal && chatPiano && (chatLesson?.trainer ?
-          <TutorKeys learnerId={uid} key={uid+"-"+chatThreadId.current+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
-            {(target, press, wrong) => <ChatKeys wrong={wrong} guide={target} lights={target || chatLights} range={chatLesson.notes.concat(chatLesson.partner||[])} fingers={fingerMap} onNote={press} />}
-          </TutorKeys> : <ChatKeys lights={chatLights} fingers={fingerMap} />)}
+          <TutorKeys expandButton={expandChatButton} learnerId={uid} key={uid+"-"+chatThreadId.current+"-"+msgs.length+"-"+chatLesson.label} d={chatLesson} lang={lang} stop={clearSeq}>
+            {(target, press, wrong) => <ChatKeys expanded={fullChat} wrong={wrong} guide={target} lights={target || chatLights} range={chatLesson.notes.concat(chatLesson.partner||[])} fingers={fingerMap} onNote={press} />}
+          </TutorKeys> : <>{fullChat&&<div className="tutor-strip">{expandChatButton}</div>}<ChatKeys expanded={fullChat} lights={chatLights} fingers={fingerMap} /></>)}
         <div className="miw">
           <Input val={input} onChange={setInput} onSend={send} loading={loading} ph={pickT(lang,"ถาม TIGA…","Ask TIGA…","问 TIGA…")} note={chatNote} noteOut={chatLeft === 0} />
         </div>
@@ -14835,7 +14871,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
   );
 }
 
-function ChatKeys({lights, fingers, range=lights, onNote=null,wrong=null,guide=null}) {
+function ChatKeys({expanded=false,lights, fingers, range=lights, onNote=null,wrong=null,guide=null}) {
   const [wide, setWide] = useState(() => window.innerWidth >= 768);
   useEffect(() => {
     const resize = () => setWide(window.innerWidth >= 768);
@@ -14843,8 +14879,8 @@ function ChatKeys({lights, fingers, range=lights, onNote=null,wrong=null,guide=n
     return () => window.removeEventListener("resize", resize);
   }, []);
   const octaves = range.map(n => Number(String(n).slice(-1))).filter(Number.isFinite);
-  const octs = Math.max(wide?4:2,Math.max(...octaves)-Math.min(...octaves)+1);
-  const base = Math.min(Math.min(wide ? 3 : 4, ...octaves), 8 - octs);
+  const octs = Math.max(expanded||wide?4:2,Math.max(...octaves)-Math.min(...octaves)+1);
+  const base = Math.min(Math.min(expanded||wide ? 3 : 4, ...octaves), 8 - octs);
   return <div className="neon-keys"><GamePiano fullWidth octs={octs}
     baseOct={Math.max(base, ...octaves.map(o => o - octs + 1))}
     litSet={lights} wrongNote={wrong} litColors={guide?Object.fromEntries(guide.map(n=>[n,"#10e99a"])):null} onNote={onNote} fingerMap={fingers} /></div>;
