@@ -18,6 +18,7 @@ import { patchTeacherVideo, stripTeacherVideo } from "./blog-teacher-videos.mjs"
 import { patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
 import { renderThaiPracticeDiscovery, stripThaiPracticeDiscovery, patchThaiPracticeDiscovery } from "./blog-th-practice-discovery.mjs";
 import { articleMeta, indexMeta, patchArticleMeta } from "./blog-meta-20261231.mjs";
+import { patchThaiIntent, stripThaiIntent, renderThaiIntentHub } from "./blog-th-intent.mjs";
 export { STATIC_LANGS };
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = (process.env.SITE_URL || "https://www.tigaalpha.com").replace(/\/+$/, "");
@@ -350,7 +351,8 @@ export function articleHtml(p, set, related = []) {
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
   const coverAlt = altForLang(p.cover_alt, p.lang, p.title);
-  return patchGeoThBridge(patchTeacherVideo(head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}${renderThaiPracticeDiscovery(p.lang, p.slug, SITE)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug), p.lang, p.slug, SITE);
+  const html = patchGeoThBridge(patchTeacherVideo(head(p.lang, `${p.title} | TIGA ALPHA`, desc, canon, (isFictionalSlug(p.slug) ? NOINDEX_FOLLOW_META + "\n" : "") + alts, ld) + `<body>${topbar(p.lang)}<main><article><p class="meta"><a href="${SITE}/blog/${p.lang}/">${arrowBack(p.lang)} ${L.back}</a></p><h1>${esc(p.title)}</h1>${articlePublisher(p.lang)}<p class="meta">${esc(CATN[p.category || "tips"] ? CATN[p.category || "tips"][p.lang] : "")} · <time datetime="${d}">${d}</time></p>${safeUrl(p.cover_url || "") ? blogImgHtml(safeUrl(p.cover_url), esc(coverAlt), { lazy: false }) : ""}${g.html}${guideArticle(p.lang, p.slug)}${renderThaiPracticeDiscovery(p.lang, p.slug, SITE)}</article></main>${gateHtml(p.lang, p.slug)}</body></html>\n`, p.lang, p.slug), p.lang, p.slug, SITE);
+  return patchThaiIntent(html, p.lang, p.slug, SITE);
 }
 export const INDEX_PAGE = 48;
 const MORE = { th: "หน้าถัดไป", en: "Next page", zh: "下一页", ja: "次のページ", ko: "다음 페이지", ru: "Следующая страница", hi: "अगला पृष्ठ", es: "Página siguiente", fr: "Page suivante", ar: "الصفحة التالية", de: "Nächste Seite" };
@@ -398,7 +400,7 @@ export function indexHtml(lang, list, page = 1, opts = {}) {
   const links = `${prev ? `<link rel="prev" href="${prev}">` : ""}${next ? `<link rel="next" href="${next}">` : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${articleBase}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
   const pager = `<nav class="pager">${prev ? `<a href="${prev}">${esc(PREV[lang])}</a>` : ""}${next ? `<a href="${next}">${esc(MORE[lang])}</a>` : ""}</nav>`;
-  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, metaDescription, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
+  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, metaDescription, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${renderThaiIntentHub(lang, p, category, SITE)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
 }
 export function feedXml(lang, list) {
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug).slice(0, 40);
@@ -596,7 +598,7 @@ if (!fetched) {
       const fp = path.join(dir, f), h0 = fs.readFileSync(fp, "utf8");
       if (h0.includes("</body>")) {
         let h1 = h0.replace(OLD_GATE, "").replace(lastBody, () => gateHtml(lang, f.slice(0, -5)) + "</body>");
-        const pa = patchArticle(stripThaiPracticeDiscovery(stripGeoThBridge(stripTeacherVideo(h1))), { lang, href: gateBase(lang, f.slice(0, -5)) });   // the "try this lesson" blocks, in place (idempotent: the old cut and any earlier block are removed first)
+        const pa = patchArticle(stripThaiIntent(stripThaiPracticeDiscovery(stripGeoThBridge(stripTeacherVideo(h1)))), { lang, href: gateBase(lang, f.slice(0, -5)) });   // the "try this lesson" blocks, in place (idempotent: the old cut and any earlier block are removed first)
         const za = pa.html.indexOf("<article>"), zz = pa.html.lastIndexOf("</article>");
         h1 = setLd(pa.html, za >= 0 && zz > za ? faqLd(pa.html.slice(za, zz)) : null); kept[pa.state] = (kept[pa.state] || 0) + 1;
         if (pa.state === "skipped") console.log("build-blog-pages: could not patch " + lang + "/" + f + " (" + pa.why + ")");
@@ -608,6 +610,7 @@ if (!fetched) {
         h1 = patchGeoThBridge(h1, lang, f.slice(0, -5), SITE);
         h1 = patchThaiPracticeDiscovery(h1, lang, f.slice(0, -5), SITE);
         h1 = patchArticleMeta(h1, lang, f.slice(0, -5));
+        h1 = patchThaiIntent(h1, lang, f.slice(0, -5), SITE);
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }

@@ -209,9 +209,10 @@ const PAGE_LASTMOD = new Map([
   ["/compare/simply-piano/", "2027-01-01"],
   ["/compare/flowkey/", "2027-01-01"],
   ["/faq/", "2027-01-01"],
+  ["/faq/en/", "2027-01-01"],
   ["/learn-piano-online/", "2027-01-01"],
-  ["/piano-course-online/", "2026-12-31"],
-  ["/piano-teaching-online/", "2026-12-31"],
+  ["/piano-course-online/", "2027-01-01"],
+  ["/piano-teaching-online/", "2027-01-01"],
 ]);
 const pageLastmod = href => {
   const day = PAGE_LASTMOD.get(new URL(href).pathname);
