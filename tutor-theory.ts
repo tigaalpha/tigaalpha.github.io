@@ -152,7 +152,13 @@ export function explain(d:NonNullable<ReturnType<typeof theoryDemo>> & {trip?:bo
   const names=d.spelled;
   const steps=d.notes.map(n=>keys.indexOf(n.slice(0,-1))+12*Number(n.slice(-1)));
   const lines=[d.label+"\n"+names.join(" · ")];
-  if(d.trip) lines.push(t("ไล่ขึ้นแล้วลง ไม่ซ้ำตัวบน","Up then down, play the top note once","上下行，最高音只弹一次"));
+  if(d.trip){
+    const peak=(names.length-1)/2;
+    lines.splice(0,1,d.label,
+      t("ขาขึ้น ","Up ","上行 ")+d.notes[0]+" → "+d.notes[peak]+"\n"+names.slice(0,peak+1).join(" · "),
+      t("ขาลง ","Down ","下行 ")+d.notes[peak]+" → "+d.notes.at(-1)+"\n"+names.slice(peak).join(" · "),
+      t("ไล่ขึ้นแล้วลง ไม่ซ้ำตัวบน","Up then down, play the top note once","上下行，最高音只弹一次"));
+  }
   else if(d.mode==="scale") lines.push((d.down?t("ไล่ลงจาก ","Descend from ","向下弹 "):t("ไล่ขึ้นจาก ","Ascend from ","向上弹 "))+names[0]+" · "+d.notes[0]+" → "+d.notes.at(-1));
   else lines.push(t("ซ้อมทีละตัวจากต่ำไปสูง แล้วกดพร้อมกัน เสียงต่ำสุดคือ ","Practise low to high, then play together. Lowest note: ","从低到高练，再同时弹。最低音是 ")+names[0]);
   if(d.mode==="chord" && d.notes.length>1 && steps[steps.length-1]-steps[0]>12)

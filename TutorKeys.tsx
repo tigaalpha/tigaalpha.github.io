@@ -3,7 +3,7 @@ import {saveResult} from "./tutor-curriculum";
 import React, {useState,useRef} from "react";
 import {explain, tutorLevel} from "./tutor-theory";
 
-export default function TutorKeys({learnerId,d, lang, stop, children}) {
+export default function TutorKeys({learnerId,d, lang, stop, expandButton, children}) {
   const [detail,setDetail]=useState(tutorLevel);
   const [pos,setPos]=useState(-1);
   const [wrong,setWrong]=useState("");
@@ -53,8 +53,12 @@ export default function TutorKeys({learnerId,d, lang, stop, children}) {
     setPos(pos+1);
   }
   const expected=pair?targets.filter(n=>n!==partial).join(" + "):d.spelled[pos];
+  const pitch=(n:string)=>12*Number(n.slice(-1))+"C C# D D# E F F# G G# A A# B".split(" ").indexOf(n.slice(0,-1));
+  const delta=wrong&&running&&!pair?pitch(wrong)-pitch(d.notes[pos]):0;
   const diagnosis=wrong && d.quality==="maj7" && !d.turn && !d.shell && pos===3 && d.root==="C" && /^A#/.test(wrong)
-    ?t("B♭ เป็นเสียงของ C7 ใช้ B สำหรับ Cmaj7","B♭ gives C7. Use B for Cmaj7.","降B是C7，请弹B。"):"";
+    ?t("B♭ เป็นเสียงของ C7 ใช้ B สำหรับ Cmaj7","B♭ gives C7. Use B for Cmaj7.","降B是C7，请弹B。"):
+    delta&&delta%12===0?t("ถูกชื่อโน้ต แต่ต่างอ็อกเทฟ","Right pitch class, wrong octave","八度不同")+" · "+d.notes[pos]:
+    delta?(delta>0?t("สูงไป ","High by ","偏高 "):t("ต่ำไป ","Low by ","偏低 "))+Math.abs(delta)+t(" ครึ่งเสียง"," semitones"," 半音"):"";
   const guidance=explain(d,lang,true).split("\n").slice(d.mode==="chord"?-2:-1);
   return <>
     <div className="tutor-strip">
@@ -65,8 +69,9 @@ export default function TutorKeys({learnerId,d, lang, stop, children}) {
         (syncHint?syncHint+" · ":"")+(pos+1)+"/"+d.notes.length+" · "+(wrong?wrong+" → ":"")+t("กด ","Play ","弹 ")+expected+(diagnosis?" · "+diagnosis:"") :
         done ? (miss||log.current.sync?t("พลาด ","Misses ","错误 ")+miss+t(" · ลองช้าลง"," · Try slower"," · 慢练"):t("ถูกครบ ✓ ลองเล่นจากความจำ","Perfect ✓ Try from memory","全对 ✓ 试试背奏"))+" · "+summary :
         d.partner?.length?t("กดคู่ใน 100 ms","Pair within 100 ms","双手相差不超过100 ms"):detail?guidance.join(" · "):t("ลองทีละคีย์","Try one key at a time","逐键练习")}</span>
-      <button onClick={()=>{stop();setSyncHint("");log.current={held:"",sync:0,misses:[],times:[],first:0};setPartial("");setWrong("");setMiss(0);setMissed("");setPos(running?-1:0)}}>
+      <button className="practice-toggle" onClick={()=>{stop();setSyncHint("");log.current={held:"",sync:0,misses:[],times:[],first:0};setPartial("");setWrong("");setMiss(0);setMissed("");setPos(running?-1:0)}}>
         {running?t("หยุด","Stop","停止"):t("ฝึก","Practise","练习")}</button>
+      {expandButton}
     </div>
     {children(running?targets.filter(n=>n!==partial):null,press,wrong)}
   </>;

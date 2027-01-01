@@ -1,7 +1,7 @@
 import {aligned} from "./tutor-check";
 import {directLesson} from "./tutor-answer";
 
-import {guidedDemo,carryQuestion,drillFingers} from "./tutor-guidance";
+import {spanOnly,guidedDemo,carryQuestion,drillFingers} from "./tutor-guidance";
 
 import { progressHint, referenceFor } from "./tutor-curriculum";
 import { clarification, resolveFollowUp } from "./tutor-language";
@@ -655,16 +655,18 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
     lessonKey.current = null; // free-typed: don't force a lesson key, detect from text
     if (!fromChip) setInput("");
     setMsgs(prev => [...prev, { role: "user", text: t }]);
-    const card=directLesson(learnerId,t,lang);
+    const resolved=carryQuestion(resolveFollowUp(t,msgs.at(-1)?.clarify),msgs);
+    const card=directLesson(learnerId,/^(?:แล้ว)?(?:ขั้นที่|degree)\s*\d+/i.test(t)?resolved:t,lang);
     if(card) {
       setMsgs(prev=>[...prev,card]);
       if("seq" in card && card.seq) playSequence(card.seq);
       payForAsk();
       return;
     }
-    const resolved=carryQuestion(resolveFollowUp(t,msgs.at(-1)?.clarify),msgs);
-    const d = guidedDemo(resolved,hand);
-    const question=!d && clarification(resolved,lang);
+    const d = guidedDemo(resolved,hand,true);
+    const question=!d && (spanOnly(t)||(/(?:สเกล|scale)/i.test(t)&&/(?:ออกเตฟ|อ็อกเทฟ|ออกเทฟ|octaves?)/i.test(t))
+      ? (lang==="th"?"อยากฝึกสเกลไหนครับ เช่น C เมเจอร์ สองอ็อกเทฟ":lang==="zh"?"想练哪个音阶？例如 C 大调两个八度。":"Which scale? For example, C major scale, two octaves.")
+      : clarification(resolved,lang));
     if(question) {
       setMsgs(prev=>[...prev,{role:"ai",text:question,clarify:resolved,noSeq:true,nonLesson:true}]);
       return;
@@ -672,7 +674,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
     if (d && verified(d.baseDemo)) {
       const baseFingers = d.mode==="scale" && ["major","minor"].includes(d.quality)
         ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",d.hand)
-        : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
+        : d.mode==="chord" && d.notes.length===3 && !d.shell && !d.extra && d.root==="C" && d.quality==="major"
           ? (d.hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
       const fingers=drillFingers(d,baseFingers);
       if(!aligned(d,fingers)){
