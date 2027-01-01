@@ -1,3 +1,4 @@
+import {factGuard,aligned} from "./tutor-check";
 import {wrongFact} from "./tutor-facts";
 import {audit} from "./tutor-audit";
 import {normalQuestion,requestOptions} from "./tutor-language";
@@ -126,6 +127,8 @@ export function checkClaim(text:string, hand="right"): {seq:ReturnType<typeof th
 
 export function screenReply(text:string,hand:string,lang:string) {
   text=text.split("\n").filter(l=>!/^\s*\[\?/.test(l)).join("\n").trim();
+  const correction=factGuard(text,lang);
+  if(correction)return {text:correction,seq:null,corrected:true};
   const fact=wrongFact(text,lang);
   if(fact)return {...fact,seq:null,corrected:true};
   const result=checkClaim(text,hand);
@@ -134,6 +137,7 @@ export function screenReply(text:string,hand:string,lang:string) {
     const facts=text.split("\n").map(l=>checkClaim(l,hand)).filter(Boolean);
     return {...result,text:facts.map(f=>f!.text).join("\n")};
   }
+  if(result?.seq&&!aligned(result.seq))return {text:lang==="th"?"ยังยืนยันโน้ตไม่ได้ กรุณาระบุคีย์อีกครั้ง":"Please specify the key to verify the notes.",seq:null,corrected:true};
   if(result)return result;
   const list=/(?:^|[\s:=(])(?:[A-G][b#♭♯]{0,2}\d?[ ,·–-]+){2,}[A-G][b#♭♯]{0,2}\d?(?=$|[ ,.)\n])/m;
   if(list.test(text))return {seq:null,corrected:false,text:text+"\n"+(lang==="th"?"ยังยืนยันชุดโน้ตนี้ไม่ได้ กรุณาระบุชื่อคอร์ดหรือสเกลเพื่อเช็กอีกครั้ง":lang==="zh"?"音符尚未验证，请指定和弦或音阶。":"Unverified notes. Specify the chord or scale to check them.")};

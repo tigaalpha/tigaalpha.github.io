@@ -1,3 +1,4 @@
+import {aligned} from "./tutor-check";
 import {directLesson} from "./tutor-answer";
 
 import {guidedDemo,carryQuestion,drillFingers} from "./tutor-guidance";
@@ -674,6 +675,10 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
         : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
           ? (d.hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
       const fingers=drillFingers(d,baseFingers);
+      if(!aligned(d,fingers)){
+        setMsgs(prev=>[...prev,{role:"ai",text:lang==="th"?"ยังยืนยันคีย์และนิ้วไม่ได้ ลองระบุชื่อสเกลและมืออีกครั้ง":"Please specify the scale and hand to verify the keys and fingering.",noSeq:true,nonLesson:true}]);
+        return;
+      }
       const seq = {...d, fingers:fingers || []};
       const text = explain(d,lang,tutorLevel(),fingers)+progressHint(learnerId,d,lang);
       setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);

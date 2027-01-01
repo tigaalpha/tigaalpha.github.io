@@ -52,7 +52,18 @@ export function saveResult(user:string,d,errors:number,missed:string,metrics:any
 }
 export function progressHint(user:string,d,lang:string){
  const r=read(user)[d.hand+"|"+d.label];
+ if(!["th","en"].includes(lang)&&!r)return "";
+ const th=lang==="th";
+ const tip=(a:string,b:string)=>"\n"+(th?a:b);
  if(!r)return "";
+ if(r.needsWork){
+   const focus=Object.entries(r.misses||{}).sort((a,b)=>Number(b[1])-Number(a[1]))[0]?.[0]||r.missed;
+   if(r.sync)return tip("ลองแยกมือ แล้วกดโน้ตคู่เดิมพร้อมกันช้า ๆ","Separate the hands, then land the same pair together slowly.");
+   if(r.errors&&focus)return tip("ซ้อมช่วงก่อนถึง "+focus+" และโน้ตถัดไปช้า ๆ 3 รอบ","Loop the approach to "+focus+" and the following note slowly three times.");
+   if(r.timing>120)return tip("จังหวะยังคลาดเคลื่อน ลองนับออกเสียงที่ 60 BPM หนึ่งโน้ตต่อจังหวะ","Count aloud at 60 BPM, one note per beat.");
+ }
+ if(r.streak>=3)return tip("ขั้นสูง · ลองจากความจำ แล้วเปลี่ยนน้ำหนักเสียงโดยรักษาจังหวะเดิม","Advanced · Play from memory and vary dynamics at a steady pulse.");
+ if(r.streak)return tip("ระดับกลาง · ซ้อมให้สม่ำเสมออีกหนึ่งรอบก่อนเพิ่มความเร็ว","Intermediate · Repeat evenly once before increasing the tempo.");
  const stats=r.clean+"/"+r.runs;
  return lang==="th"?"\nเล่นถูกครบ "+stats+" รอบ"+(r.errors?" · ซ้อมช้า ๆ ที่ "+r.missed:" · ลองเล่นจากความจำ"):
  lang==="zh"?"\n全对 "+stats+(r.errors?" · 慢练 "+r.missed:" · 试着背奏"):
