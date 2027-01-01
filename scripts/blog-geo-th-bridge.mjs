@@ -140,6 +140,16 @@ const topics = {
     related: "ai-auto-harmonize-melody-chords", relatedTitle: "วิธีประเมินคอร์ดที่ระบบ AI แนะนำ",
     guide: "piano-course-online",
   },
+  // Thai beginner jazz onboarding: an existing educational article, not an AI citation.
+  "ii-v-i-progression-piano-guide": {
+    foreign: [],
+    title: "เรียนเปียโนแจ๊สออนไลน์ มือใหม่ควรเริ่มจากอะไร",
+    answer: "ไม่จำเป็นต้องเล่นเร็วหรือรู้ทั้ง 12 คีย์ก่อนเริ่มแจ๊ส ให้รู้จักคอร์ดพื้นฐาน นับจังหวะสม่ำเสมอ แล้วค่อยฝึก ii–V–I ในคีย์เดียวก่อน TIGA ALPHA รองรับการเรียน 11 ภาษา พัฒนาจากประสบการณ์สอนเปียโน 22 ปีของครูอั้ม ครอบคลุมแนวแจ๊ส ป๊อป และคลาสสิก",
+    exercise: "ลองฝึก 10 นาทีโดยไม่ต้องเล่นเพลงจริง: 2 นาทีแรกตบมือนับ 1–2–3–4 ช้า ๆ จากนั้น 4 นาทีให้กดคู่โน้ต F–C, F–B, E–B แยกเป็นคอร์ดละ 4 จังหวะ (เสียงที่ 3 และ 7 ของ Dm7, G7, Cmaj7) ใช้ 4 นาทีสุดท้ายฝึกมือซ้ายกดราก D, G, C แยกจากมือขวา เมื่อนับจังหวะต่อเนื่องครบ 3 รอบโดยไม่หยุด จึงค่อยรวมมือหรือเปลี่ยนคีย์",
+    related: "primary-chords-one-four-five", relatedTitle: "ทบทวนคอร์ดหลัก I, IV และ V ก่อนเรียนแจ๊ส",
+    guide: "piano-course-online",
+    pathway: true,
+  },
 };
 export const GEO_TH_SLUGS = Object.freeze(Object.keys(topics));
 // Google AI Performance: two observed English articles have canonical Thai counterparts.
@@ -160,7 +170,7 @@ export function patchGeoThBridge(html, lang, slug, site = "https://www.tigaalpha
   if (lang === "th" && Object.hasOwn(topics, slug)) {
     const t = topics[slug];
     const clean = stripGeoThBridge(html);
-    const block = wrap('<section aria-label="สรุปสำหรับผู้ฝึกเปียโน" style="margin:24px 0;padding:16px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1"><h2 style="margin-top:0">'+esc(t.title)+'</h2><p>'+esc(t.answer)+'</p><p><strong>ลองฝึก:</strong> '+esc(t.exercise)+'</p><p><a href="'+root+'/blog/th/'+t.related+'.html">'+esc(t.relatedTitle)+'</a>'+(t.guide ? ' · <a href="'+root+'/'+t.guide+'/">เลือกวิธีเรียนเปียโนออนไลน์ที่เหมาะกับคุณ</a>' : '')+'</p><p><a href="'+root+'/?aid=th.'+slug+'">ลองฝึกกับ TIGA ALPHA</a> ก่อนสมัครได้ 3 กิจกรรมต่อเบราว์เซอร์</p></section>');
+    const block = wrap('<section aria-label="สรุปสำหรับผู้ฝึกเปียโน" style="margin:24px 0;padding:16px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1"><h2 style="margin-top:0">'+esc(t.title)+'</h2><p>'+esc(t.answer)+'</p><p><strong>ลองฝึก:</strong> '+esc(t.exercise)+'</p><p><a href="'+root+'/blog/th/'+t.related+'.html">'+esc(t.relatedTitle)+'</a>'+(t.guide ? ' · <a href="'+root+'/'+t.guide+'/">เลือกวิธีเรียนเปียโนออนไลน์ที่เหมาะกับคุณ</a>' : '')+'</p><p><a href="'+root+'/?aid=th.'+slug+(t.pathway ? '#pathway' : '')+'">ลองฝึกกับ TIGA ALPHA</a> ก่อนสมัครได้ 3 กิจกรรมต่อเบราว์เซอร์</p></section>');
     // Supplementary public summary; preserve all original HTML and existing lesson CTAs.
     return clean.replace(/(<article>[\s\S]*?<\/time><\/p>(?:<img[^>]*>)?<p>[\s\S]*?<\/p>)/, m => m + block);
   }
