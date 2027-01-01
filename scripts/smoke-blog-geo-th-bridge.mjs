@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { GEO_TH_SLUGS, GEO_FOREIGN_PATHS, GEO_GOOGLE_AI_PAIRS, patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
+import { GEO_BING_LINK_PAIRS, GEO_TH_SLUGS, GEO_FOREIGN_PATHS, GEO_GOOGLE_AI_PAIRS, patchGeoThBridge, stripGeoThBridge } from "./blog-geo-th-bridge.mjs";
 import { articleHtml } from "./build-blog-pages.mjs";
 const site = "https://www.tigaalpha.com";
 const marker = "<!--tg-geo-th:v1-->";
@@ -52,6 +52,22 @@ for (const path of GEO_FOREIGN_PATHS) {
   assert.equal(patchGeoThBridge(out,lang,slug),out);
   if (process.argv.includes("--patch-kept")) fs.writeFileSync(file,out);
   else assert.equal(out,h);
+}
+for (const [path,thSlug] of GEO_BING_LINK_PAIRS) {
+  const [lang,slug] = path.split("/");
+  const th = {...fixture,slug:thSlug};
+  const other = {...fixture,lang,slug};
+  const thai = articleHtml(th,{th});
+  assert.ok(thai.includes(site+"/blog/"+path+".html"),path);
+  assert.equal(patchGeoThBridge(thai,"th",thSlug),thai);
+  const generated = articleHtml(other,{[lang]:other});
+  assert.ok(generated.includes(site+"/blog/th/"+thSlug+".html"),path);
+  assert.equal(patchGeoThBridge(generated,lang,slug),generated);
+  const file=new URL("../blog/"+path+".html",import.meta.url);
+  if(fs.existsSync(file)){
+    const kept=fs.readFileSync(file,"utf8");
+    assert.equal(patchGeoThBridge(kept,lang,slug),kept,path);
+  }
 }
 assert.ok(!articleHtml({...fixture,slug:"irrelevant"},{}).includes(marker));
 const adult = articleHtml({...fixture,slug:"adult-beginner-piano-first-weeks"},{});

@@ -211,8 +211,14 @@ const PAGE_LASTMOD = new Map([
   ["/faq/", "2027-01-01"],
   ["/faq/en/", "2027-01-01"],
   ["/learn-piano-online/", "2027-01-01"],
+  ["/learn-piano-online/en/", "2027-01-01"],
+  ["/learn-piano-online/zh/", "2027-01-01"],
   ["/piano-course-online/", "2027-01-01"],
+  ["/piano-course-online/en/", "2027-01-01"],
+  ["/piano-course-online/zh/", "2027-01-01"],
   ["/piano-teaching-online/", "2027-01-01"],
+  ["/piano-teaching-online/en/", "2027-01-01"],
+  ["/piano-teaching-online/zh/", "2027-01-01"],
 ]);
 const pageLastmod = href => {
   const day = PAGE_LASTMOD.get(new URL(href).pathname);
