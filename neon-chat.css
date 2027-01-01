@@ -280,3 +280,6 @@
 #root .tutor-strip button:last-child {background:#931353;color:white;border-color:#fd5ab1}
 #root .tg .neon-chat .neon-keys :is(.gpw,.gpb).lit[style*="--kc"] {background:var(--kc);box-shadow:0 0 12px var(--kc)}
 #root .tg .neon-chat .neon-keys :is(.gpw,.gpb).wrongk {background:#ff425e;box-shadow:0 0 12px #ff425e}
+#root .neon-chat .tutor-strip {flex-wrap:wrap}
+#root .neon-chat .tutor-strip span {min-width:100px;max-height:5.4em}
+#root .neon-chat .tutor-strip select {font-size:12px;max-width:84px}

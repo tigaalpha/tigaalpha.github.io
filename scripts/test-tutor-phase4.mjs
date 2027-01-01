@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+const b=await build({stdin:{contents:["answer","facts","guidance","theory","timing"].map(m=>'export * from "./tutor-'+m+'";').join(''),resolveDir:process.cwd()},bundle:true,write:false,format:"esm"});
+const {directLesson,screenReply,guidedDemo,recentReview,pairOK,timingReport}=await import('data:text/javascript;base64,'+Buffer.from(b.outputFiles[0].contents).toString('base64'));
+assert.equal(pairOK(20,120),true);
+assert.equal(pairOK(20,121),false);
+assert.deepEqual(timingReport([0,900,2000],60),{target:1000,actual:60,deviation:100});
+assert.equal(recentReview([{role:'ai',text:'Hello'}],0,'en'),null);
+assert.match(directLesson('','ปวดข้อมือ เล่น C major scale','th').text,/หยุดเล่น/);
+assert.equal(screenReply('C major chord: C E G และขั้นที่สามคือ F','right','th')?.corrected,true);
+assert.deepEqual(guidedDemo('C9/E','right').spelled,['E','C','G','Bb','D']);
+console.log('Phase 4 regression checks passed');

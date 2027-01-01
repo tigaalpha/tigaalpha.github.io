@@ -1,4 +1,3 @@
-import {safeReview} from "./tutor-facts";
 import { History, Search, Star, Trash2, Ellipsis, Plus, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -302,7 +301,7 @@ export function ChatProgress({ lang, streak, askedToday, questCount, questGoal, 
 }
 
 /* ── Message (memoized: only re-renders when its own props change) ── */
-export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSpk, setActiveSpk, onPlay, onRetry, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null }) {
+export const Msg = memo(function Msg({ m, idx, reviewAsk = null, lang, activeSpk, setActiveSpk, onPlay, onRetry, onMore = null, speakMode = "off", onSpeakLocked = null, onMark = null, onGoStep = null }) {
   // parse notes only when the message text or language actually changes
   const parsed = useMemo(
     () => (m.role === "ai" && !m.streaming && m.text && !m.noSeq ? (m.seq && Array.isArray(m.seq.notes) && m.seq.notes.length ? m.seq : extractNotes(m.text)) : null),
@@ -327,10 +326,7 @@ export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSp
      while the answer streams in. */
   const split = useMemo(() => (m.role === "ai" && m.text && !m.error ? splitAskLine(m.text) : null), [m.role, m.text, m.error]);
   const bodyText = split ? split.text : (m.text || "");
-  const ask = useMemo(() => {
-    if (!reviewDue || !split || m.streaming || m.live === false || m.error) return null;
-    return safeReview(m.seq,split.text,lang,idx);
-  }, [reviewDue, split, m, idx, lang]);
+  const ask = m.streaming || m.error ? null : reviewAsk;
   const act = useMemo(() => (m.role === "ai" && !m.error && !waiting && onGoStep ? nextActionOf(String(m.text || ""), lang) : null), [m.role, m.text, m.error, waiting, onGoStep, lang]);
   /* The tutor now answers short on purpose; under the newest live answer a
      tap asks for the long version. Not on errors, chapters or local replies. */
@@ -370,8 +366,8 @@ export const Msg = memo(function Msg({ m, idx, reviewDue = false, lang, activeSp
           </button>
         </div>
       )}
-      {m.role==="ai" && m.reference && /^https:\/\/(?:viva\.pressbooks\.pub\/openmusictheory|www\.yamaha\.com\/en\/musical_instrument_guide)\//.test(m.reference.url) &&
-        <a style={{color:"#60e8ff",fontSize:12}} href={m.reference.url} target="_blank" rel="noopener noreferrer">{m.reference.title} ↗</a>}
+      {m.role==="ai" && (m.references||[m.reference]).filter(ref=>ref&&/^https:\/\/(?:viva\.pressbooks\.pub\/openmusictheory|www\.yamaha\.com\/en\/musical_instrument_guide)\//.test(ref.url)).map((ref,i)=>
+        <a key={i} style={{color:"#60e8ff",fontSize:12}} href={ref.url} target="_blank" rel="noopener noreferrer">{lang==="th"?(ref.url.includes("yamaha.com")?"ผู้ผลิต":"ตำราเปิด"):"Reference"} · {ref.title} ↗</a>)}
       {m.role === "ai" && ask && !waiting && (
         <AskRow ask={ask} lang={lang}
           onAnswer={(ok) => { if (onMark) onMark(ok ? 100 : 55, ask); }}

@@ -1,7 +1,8 @@
-import {topicLesson} from "./tutor-lessons";
-import {guidedDemo,carryQuestion} from "./tutor-guidance";
-import {factLesson} from "./tutor-facts";
-import { reviewPlan, lessonCard, progressHint, referenceFor } from "./tutor-curriculum";
+import {directLesson} from "./tutor-answer";
+
+import {guidedDemo,carryQuestion,drillFingers} from "./tutor-guidance";
+
+import { progressHint, referenceFor } from "./tutor-curriculum";
 import { clarification, resolveFollowUp } from "./tutor-language";
 import { reviewPrompt } from "./chat-coach";
 import { verified, screenReply, explain, tutorLevel } from "./tutor-theory";
@@ -653,7 +654,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
     lessonKey.current = null; // free-typed: don't force a lesson key, detect from text
     if (!fromChip) setInput("");
     setMsgs(prev => [...prev, { role: "user", text: t }]);
-    const card=reviewPlan(learnerId,t,lang)||factLesson(t,lang)||lessonCard(t,lang)||topicLesson(t,lang);
+    const card=directLesson(learnerId,t,lang);
     if(card) {
       setMsgs(prev=>[...prev,card]);
       if("seq" in card && card.seq) playSequence(card.seq);
@@ -672,7 +673,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
         ? getFingers(d.root.toLowerCase()+" "+d.quality+" scale","scale",d.hand)
         : d.mode==="chord" && d.notes.length===3 && !d.shell && d.root==="C" && d.quality==="major"
           ? (d.hand==="left" ? (d.turn===2?[5,2,1]:[5,3,1]) : (d.turn===1?[1,2,5]:[1,3,5])) : undefined;
-      const fingers=d.partner.length?undefined:d.trip&&baseFingers?[...baseFingers,...baseFingers.slice(0,-1).reverse()]:d.down&&baseFingers?[...baseFingers].reverse():baseFingers;
+      const fingers=drillFingers(d,baseFingers);
       const seq = {...d, fingers:fingers || []};
       const text = explain(d,lang,tutorLevel(),fingers)+progressHint(learnerId,d,lang);
       setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);
