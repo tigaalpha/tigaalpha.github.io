@@ -210,6 +210,7 @@ const PAGE_LASTMOD = new Map([
   ["/compare/flowkey/", "2027-01-01"],
   ["/faq/", "2027-01-01"],
   ["/faq/en/", "2027-01-01"],
+  ["/faq/zh/", "2027-01-01"],
   ["/learn-piano-online/", "2027-01-01"],
   ["/learn-piano-online/en/", "2027-01-01"],
   ["/learn-piano-online/zh/", "2027-01-01"],

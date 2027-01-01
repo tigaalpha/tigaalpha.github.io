@@ -4,7 +4,7 @@
    application/ld+json untouched); landing-locales.mjs swaps it for the
    en/zh/ja/ko/ru/hi/es/fr/ar/de block, so url + inLanguage always match the page they ship on.
    Facts only: no ratings or reviews. The public offer is one price:
-   7 days free, then 799 THB per month, for everyone.
+   eligible new accounts receive 7 days free without a card; the localized price applies only if they choose to subscribe.
    The graphs live in scripts/seo/landing-{th,en,zh,ja,ko,ru,hi,es,fr,ar,de}.jsonld so the ten
    pages cannot drift apart from the approved copy. th / en / zh are the
    original approved graphs; ja / ko / ru (2026-11-11) and hi / es / fr / ar

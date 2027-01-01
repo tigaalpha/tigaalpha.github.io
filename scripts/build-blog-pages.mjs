@@ -375,11 +375,13 @@ function thaiCategoryNav(categories, active) {
   return `<nav aria-label="หมวดหมู่บทความ" style="display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 20px">${chips.map(([cat, label]) => `<a href="${cat ? thaiCategoryBase(cat) : SITE + "/blog/th/"}"${(active || "") === cat ? ' aria-current="page"' : ''} style="padding:6px 10px;border:1px solid #eadfd4;border-radius:8px;background:#fff">${esc(label)}</a>`).join("")}</nav>`;
 }
 // Give readers and crawlers shortcuts to older groups, without linking every page on every page.
-function thaiPageLinks(base, p, pages) {
+const PAGE_NAV_LABEL = {"th":"เลือกหน้าบทความ","en":"Choose article page","zh":"选择文章页","ja":"記事ページを選択","ko":"글 페이지 선택","ru":"Выбрать страницу статей","hi":"लेखों का पृष्ठ चुनें","es":"Elegir página de artículos","fr":"Choisir une page d’articles","ar":"اختر صفحة المقالات","de":"Artikelseite auswählen"};
+export function articlePageLinks(lang, base, p, pages) {
   if (pages < 2) return "";
   const numbers = new Set([1, pages, p, p - 2, p - 1, p + 1, p + 2]);
-  for (let n = 10; n < pages; n += 10) numbers.add(n);
-  return `<nav aria-label="เลือกหน้าบทความ" style="display:flex;flex-wrap:wrap;gap:12px;margin:18px 0">${[...numbers].filter(n => n >= 1 && n <= pages).sort((a,b)=>a-b).map(n => n === p ? `<strong aria-current="page">${n}</strong>` : `<a href="${pageUrl(base,n)}">${n}</a>`).join("")}</nav>`;
+  const step = Math.max(10, Math.ceil(pages / 10 / 5) * 5);
+  for (let n = step; n < pages; n += step) numbers.add(n);
+  return `<nav aria-label="${esc(PAGE_NAV_LABEL[lang] || PAGE_NAV_LABEL.en)}" style="display:flex;flex-wrap:wrap;gap:12px;margin:18px 0">${[...numbers].filter(n => n >= 1 && n <= pages).sort((a,b)=>a-b).map(n => n === p ? `<strong aria-current="page">${n}</strong>` : `<a href="${pageUrl(base,n)}">${n}</a>`).join("")}</nav>`;
 }
 export function indexHtml(lang, list, page = 1, opts = {}) {
   const L = LG[lang];
@@ -400,7 +402,7 @@ export function indexHtml(lang, list, page = 1, opts = {}) {
   const links = `${prev ? `<link rel="prev" href="${prev}">` : ""}${next ? `<link rel="next" href="${next}">` : ""}`;
   const ld = { "@context": "https://schema.org", "@type": "Blog", "@id": base + "#blog", name: "TIGA ALPHA " + name, inLanguage: L.html, url: base, publisher: ORG, blogPost: slice.map(x => ({ "@type": "BlogPosting", headline: x.title, url: `${articleBase}${encodeURIComponent(x.slug)}.html`, datePublished: x.created_at })) };
   const pager = `<nav class="pager">${prev ? `<a href="${prev}">${esc(PREV[lang])}</a>` : ""}${next ? `<a href="${next}">${esc(MORE[lang])}</a>` : ""}</nav>`;
-  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, metaDescription, canon, (category ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${renderThaiIntentHub(lang, p, category, SITE)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${lang === "th" ? thaiPageLinks(base, p, pages) : ""}</main>${idxHtml(lang)}</body></html>\n`;
+  return head(lang, `${name}${category && p > 1 ? " — หน้า " + p : ""} | TIGA ALPHA`, metaDescription, canon, (category || p > 1 ? "" : indexAlts(lang)) + links, ld) + `<body>${topbar(lang)}<main><h1>${name}</h1><p class="meta">${description}</p>${lang === "th" ? thaiCategoryNav(opts.categories || thaiCategories(rows), category) : ""}${category ? "" : guideIndex(lang)}${renderThaiIntentHub(lang, p, category, SITE)}${slice.map(x => `<a class="card" href="${SITE}/blog/${lang}/${encodeURIComponent(x.slug)}.html"><b>${esc(x.title)}</b>${x.excerpt ? `<span>${esc(x.excerpt)}</span>` : ""}<span style="font-size:13px;color:#a39486">${esc((CATN[x.category || "tips"] || {})[lang] || "")}</span></a>`).join("")}${pager}${articlePageLinks(lang, base, p, pages)}</main>${idxHtml(lang)}</body></html>\n`;
 }
 export function feedXml(lang, list) {
   const rows = (list || []).filter(p => p && p.lang === lang && p.slug).slice(0, 40);

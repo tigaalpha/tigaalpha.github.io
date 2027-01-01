@@ -88,7 +88,7 @@ const LOCALES = {
   ko: {
     dir: "landing-ko",
     title: "AI 선생님과 피아노 레슨 체험 — TIGA ALPHA",
-    desc: "TIGA ALPHA에서 AI 피아노 선생님과 스케일, 코드, 3화음을 한국어로 배우고 건반 시범을 따라 연습해 보세요. 화면 건반, 마이크 또는 MIDI 피아노를 사용할 수 있어요. 설치 없이 브라우저에서 먼저 체험하고, 회원 가입 후 7일간 무료 체험할 수 있어요.",
+    desc: "TIGA ALPHA에서 AI 피아노 선생님과 스케일, 코드, 3화음을 한국어로 배우고 건반 시범을 따라 연습해 보세요. 화면 건반, 마이크 또는 MIDI 피아노를 사용할 수 있어요. 설치 없이 브라우저에서 먼저 체험하고, 대상 신규 계정은 카드 등록 없이 7일간 무료 체험할 수 있어요.",
     ogTitle: "AI 선생님과 피아노 레슨 체험 — TIGA ALPHA",
     ogDesc: "지금 바로 건반을 눌러 보고 AI 선생님께 질문해 보세요. 답을 손가락 하나하나 쳐서 보여줘요. 가입도 설치도 필요 없어요.",
     boot: "피아노를 준비하고 있어요",
@@ -219,80 +219,80 @@ const SEO_NEW = {
   ja: seoBlock({
     blogDir: "ja", h1: "TIGA ALPHA AIピアノ学習アプリ",
     intro: "TIGA ALPHAは、タイで作られたピアノ学習アプリです。AI先生と一緒に、11言語（タイ語・英語・中国語・アラビア語・日本語・ロシア語・スペイン語・フランス語・ヒンディー語・韓国語・ドイツ語）でピアノを学べます。創業者はAum先生で、20年のキャリアを持つピアノ講師です。",
-    price: "7日間無料、その後は月額US$24.99。", cta: "無料で始める", faqHead: "よくある質問", blog: "ブログ",
+    price: "対象となる新規アカウントはカード登録なしでPremiumを7日間無料体験。継続する場合は月額US$24.99。", cta: "無料で始める", faqHead: "よくある質問", blog: "ブログ",
     qa: [
       ["TIGA ALPHAとは", "AIがピアノを教えるアプリです。画面上の鍵盤、マイク、MIDIピアノで練習できます。"],
-      ["料金は", "7日間無料、その後は月額US$24.99です。"],
+      ["料金は", "対象となる新規アカウントはカード登録なしでPremiumを7日間無料体験。継続する場合は月額US$24.99。"],
       ["対応言語は", "11言語（タイ語・英語・中国語・アラビア語・日本語・ロシア語・スペイン語・フランス語・ヒンディー語・韓国語・ドイツ語）です。"],
     ],
   }),
   ko: seoBlock({
     blogDir: "ko", h1: "TIGA ALPHA AI 피아노 학습 앱",
     intro: "TIGA ALPHA는 태국에서 만든 피아노 학습 앱이에요. AI 선생님과 함께 11개 언어(태국어, 영어, 중국어, 아랍어, 일본어, 러시아어, 스페인어, 프랑스어, 힌디어, 한국어, 독일어)로 피아노를 배울 수 있어요. 창립자는 Aum 선생님으로, 20년 경력의 피아노 강사예요.",
-    price: "7일 무료, 이후 월 US$24.99.", cta: "무료로 시작하기", faqHead: "자주 묻는 질문", blog: "블로그",
+    price: "대상 신규 계정은 카드 등록 없이 Premium 7일 무료 체험. 구독을 선택하면 월 US$24.99.", cta: "무료로 시작하기", faqHead: "자주 묻는 질문", blog: "블로그",
     qa: [
       ["TIGA ALPHA는 무엇인가요", "AI로 피아노를 가르치는 앱이에요. 화면 건반, 마이크, MIDI 피아노로 연습할 수 있어요."],
-      ["요금은 얼마인가요", "7일 무료, 이후 월 US$24.99예요."],
+      ["요금은 얼마인가요", "대상 신규 계정은 카드 등록 없이 Premium 7일 무료 체험. 구독을 선택하면 월 US$24.99."],
       ["어떤 언어를 지원하나요", "11개 언어(태국어, 영어, 중국어, 아랍어, 일본어, 러시아어, 스페인어, 프랑스어, 힌디어, 한국어, 독일어)를 지원해요."],
     ],
   }),
   ru: seoBlock({
     blogDir: "ru", h1: "TIGA ALPHA — приложение для обучения игре на пианино с ИИ",
     intro: "TIGA ALPHA — приложение для обучения игре на пианино, созданное в Таиланде. Учитесь с ИИ-учителем на 11 языках: тайском, английском, китайском, арабском, японском, русском, испанском, французском, хинди, корейском и немецком. Основатель — преподаватель Aum, педагог-пианист с 20-летним опытом.",
-    price: "7 дней бесплатно, затем US$24.99 в месяц.", cta: "Начать бесплатно", faqHead: "Частые вопросы", blog: "Блог",
+    price: "Новым аккаунтам, имеющим право на пробный период, доступны 7 дней Premium без карты; при выборе подписки — US$24.99 в месяц.", cta: "Начать бесплатно", faqHead: "Частые вопросы", blog: "Блог",
     qa: [
       ["Что такое TIGA ALPHA", "Приложение, в котором ИИ учит играть на пианино. Заниматься можно на экранной клавиатуре, с микрофоном или на MIDI-пианино."],
-      ["Сколько это стоит", "7 дней бесплатно, затем US$24.99 в месяц."],
+      ["Сколько это стоит", "Новым аккаунтам, имеющим право на пробный период, доступны 7 дней Premium без карты; при выборе подписки — US$24.99 в месяц."],
       ["На каких языках можно учиться", "На 11 языках: тайском, английском, китайском, арабском, японском, русском, испанском, французском, хинди, корейском и немецком."],
     ],
   }),
   hi: seoBlock({
     blogDir: "hi", h1: "TIGA ALPHA — AI से पियानो सिखाने वाला ऐप",
     intro: "TIGA ALPHA थाईलैंड में बना पियानो सिखाने वाला ऐप है। AI शिक्षक के साथ आप 11 भाषाओं में पियानो सीख सकते हैं: थाई, अंग्रेज़ी, चीनी, अरबी, जापानी, रूसी, स्पेनिश, फ़्रेंच, हिन्दी, कोरियाई और जर्मन। संस्थापक शिक्षक Aum हैं, जिन्हें पियानो सिखाने का 20 साल का अनुभव है।",
-    price: "7 दिन मुफ़्त, फिर US$24.99 प्रति माह।", cta: "मुफ़्त शुरू करें", faqHead: "अक्सर पूछे जाने वाले सवाल", blog: "ब्लॉग",
+    price: "पात्र नए खातों के लिए बिना कार्ड के Premium 7 दिन मुफ़्त; सदस्यता चुनने पर US$24.99 प्रति माह।", cta: "मुफ़्त शुरू करें", faqHead: "अक्सर पूछे जाने वाले सवाल", blog: "ब्लॉग",
     qa: [
       ["TIGA ALPHA क्या है?", "ऐसा ऐप जिसमें AI पियानो सिखाता है। आप ऑन-स्क्रीन कीबोर्ड, माइक्रोफ़ोन या MIDI पियानो से अभ्यास कर सकते हैं।"],
-      ["इसकी कीमत क्या है?", "7 दिन मुफ़्त, फिर US$24.99 प्रति माह।"],
+      ["इसकी कीमत क्या है?", "पात्र नए खातों के लिए बिना कार्ड के Premium 7 दिन मुफ़्त; सदस्यता चुनने पर US$24.99 प्रति माह।"],
       ["किन भाषाओं में सीख सकते हैं?", "11 भाषाओं में: थाई, अंग्रेज़ी, चीनी, अरबी, जापानी, रूसी, स्पेनिश, फ़्रेंच, हिन्दी, कोरियाई और जर्मन।"],
     ],
   }),
   es: seoBlock({
     blogDir: "es", h1: "TIGA ALPHA — app para aprender piano con IA",
     intro: "TIGA ALPHA es una app para aprender piano creada en Tailandia. Aprende con un profesor IA en 11 idiomas: tailandés, inglés, chino, árabe, japonés, ruso, español, francés, hindi, coreano y alemán. Fue fundada por Aum, docente de piano con 20 años de experiencia.",
-    price: "7 días gratis, luego US$24.99 al mes.", cta: "Empezar gratis", faqHead: "Preguntas frecuentes", blog: "Blog",
+    price: "Las nuevas cuentas elegibles reciben 7 días de Premium sin tarjeta; si eliges suscribirte, US$24.99 al mes.", cta: "Empezar gratis", faqHead: "Preguntas frecuentes", blog: "Blog",
     qa: [
       ["¿Qué es TIGA ALPHA?", "Una app en la que una IA te enseña piano. Puedes practicar con el teclado en pantalla, con el micrófono o con un piano MIDI."],
-      ["¿Cuánto cuesta?", "7 días gratis, luego US$24.99 al mes."],
+      ["¿Cuánto cuesta?", "Las nuevas cuentas elegibles reciben 7 días de Premium sin tarjeta; si eliges suscribirte, US$24.99 al mes."],
       ["¿En qué idiomas puedo aprender?", "En 11 idiomas: tailandés, inglés, chino, árabe, japonés, ruso, español, francés, hindi, coreano y alemán."],
     ],
   }),
   fr: seoBlock({
     blogDir: "fr", h1: "TIGA ALPHA — l'application pour apprendre le piano avec un prof IA",
     intro: "TIGA ALPHA est une application pour apprendre le piano, conçue en Thaïlande. Apprenez avec un prof IA en 11\u00a0langues\u00a0: thaï, anglais, chinois, arabe, japonais, russe, espagnol, français, hindi, coréen et allemand. TIGA ALPHA a été fondée par Aum, professeur de piano avec 20\u00a0ans d'expérience.",
-    price: "7\u00a0jours d'essai gratuit, puis US$24.99 par mois.", cta: "Commencer gratuitement", faqHead: "Questions fréquentes", blog: "Blog",
+    price: "Les nouveaux comptes éligibles bénéficient de 7 jours de Premium sans carte ; en cas d’abonnement, US$24.99 par mois.", cta: "Commencer gratuitement", faqHead: "Questions fréquentes", blog: "Blog",
     qa: [
       ["Qu'est-ce que TIGA ALPHA\u00a0?", "Une application où une IA enseigne le piano. Entraînez-vous sur le clavier à l'écran, avec le micro de votre appareil ou sur un piano MIDI."],
-      ["Combien ça coûte\u00a0?", "7\u00a0jours d'essai gratuit, puis US$24.99 par mois."],
+      ["Combien ça coûte\u00a0?", "Les nouveaux comptes éligibles bénéficient de 7 jours de Premium sans carte ; en cas d’abonnement, US$24.99 par mois."],
       ["Dans quelles langues peut-on apprendre\u00a0?", "En 11\u00a0langues\u00a0: thaï, anglais, chinois, arabe, japonais, russe, espagnol, français, hindi, coréen et allemand."],
     ],
   }),
   ar: seoBlock({
     blogDir: "ar", h1: "TIGA ALPHA — تطبيق لتعلّم البيانو بالذكاء الاصطناعي",
     intro: "TIGA ALPHA تطبيق لتعلّم البيانو صُنع في تايلاند. يمكنك أن تتعلّم مع معلّم يعمل بالذكاء الاصطناعي بإحدى 11 لغة: التايلاندية والإنجليزية والصينية والعربية واليابانية والروسية والإسبانية والفرنسية والهندية والكورية والألمانية. تأسس التطبيق على يد Aum، وتمتد خبرة Aum في تدريس البيانو 20 عامًا.",
-    price: "7 أيام مجانًا، ثم US$24.99 شهريًا.", cta: "ابدأ مجانًا", faqHead: "الأسئلة الشائعة", blog: "المدوّنة",
+    price: "الحسابات الجديدة المؤهلة تحصل على 7 أيام Premium مجانًا دون بطاقة؛ عند اختيار الاشتراك US$24.99 شهريًا.", cta: "ابدأ مجانًا", faqHead: "الأسئلة الشائعة", blog: "المدوّنة",
     qa: [
       ["ما هو TIGA ALPHA؟", "تطبيق يعلّمك فيه الذكاء الاصطناعي العزف على البيانو. يمكنك التدرّب على المفاتيح التي تظهر على الشاشة، أو باستخدام الميكروفون، أو على بيانو MIDI."],
-      ["كم التكلفة؟", "7 أيام مجانًا، ثم US$24.99 شهريًا."],
+      ["كم التكلفة؟", "الحسابات الجديدة المؤهلة تحصل على 7 أيام Premium مجانًا دون بطاقة؛ عند اختيار الاشتراك US$24.99 شهريًا."],
       ["ما اللغات المتاحة للتعلّم؟", "11 لغة: التايلاندية والإنجليزية والصينية والعربية واليابانية والروسية والإسبانية والفرنسية والهندية والكورية والألمانية."],
     ],
   }),
   de: seoBlock({
     blogDir: "de", h1: "TIGA ALPHA — die App zum Klavierlernen mit KI-Lehrer",
     intro: "TIGA ALPHA ist eine App zum Klavierlernen, entwickelt in Thailand. Lerne mit einem KI-Lehrer in 11 Sprachen: Thai, Englisch, Chinesisch, Arabisch, Japanisch, Russisch, Spanisch, Französisch, Hindi, Koreanisch und Deutsch. Gegründet wurde TIGA ALPHA von Aum, mit 20 Jahren Erfahrung im Klavierunterricht.",
-    price: "7 Tage kostenlos testen, danach US$24.99 pro Monat.", cta: "Kostenlos starten", faqHead: "Häufige Fragen", blog: "Blog",
+    price: "Berechtigte neue Konten können Premium 7 Tage ohne Karte kostenlos testen; bei freiwilligem Abo US$24.99 pro Monat.", cta: "Kostenlos starten", faqHead: "Häufige Fragen", blog: "Blog",
     qa: [
       ["Was ist TIGA ALPHA?", "Eine App, in der dir eine KI das Klavierspielen beibringt. Du kannst auf der Bildschirmtastatur, mit dem Mikrofon oder an einem MIDI-Klavier üben."],
-      ["Was kostet es?", "7 Tage kostenlos testen, danach US$24.99 pro Monat."],
+      ["Was kostet es?", "Berechtigte neue Konten können Premium 7 Tage ohne Karte kostenlos testen; bei freiwilligem Abo US$24.99 pro Monat."],
       ["In welchen Sprachen kann ich lernen?", "In 11 Sprachen: Thai, Englisch, Chinesisch, Arabisch, Japanisch, Russisch, Spanisch, Französisch, Hindi, Koreanisch und Deutsch."],
     ],
   }),
@@ -325,36 +325,36 @@ for (const [lang, L] of Object.entries(LOCALES)) {
     article: `<article id="seo-copy">
       <h1>TIGA ALPHA AI钢琴教学App</h1>
       <p>TIGA ALPHA 是泰国团队做的钢琴教学App，可以用 11 种语言跟 AI 老师学钢琴：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语、韩语和德语。创始人是 Aum 老师，有 20 年钢琴教学经验。</p>
-      <p>高级版免费 7 天，之后每月 ¥176。</p>
+      <p>符合条件的新账户可免费试用高级版 7 天，无需银行卡；之后若选择订阅，每月 ¥176。</p>
       <p><a href="https://www.tigaalpha.com/">免费开始学</a></p>
       <h2>常见问题</h2>
       <h3>TIGA ALPHA 是什么</h3>
       <p>用 AI 教钢琴的应用，可以用屏幕键盘、麦克风或 MIDI 钢琴练习。</p>
       <h3>怎么收费</h3>
-      <p>高级版免费 7 天，之后每月 ¥176。</p>
+      <p>符合条件的新账户可免费试用高级版 7 天，无需银行卡；之后若选择订阅，每月 ¥176。</p>
       <h3>有哪些语言</h3>
       <p>11 种语言：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语、韩语和德语。</p>
       <p><a href="https://www.tigaalpha.com/learn-piano-online/zh/">在线学钢琴</a> · <a href="https://www.tigaalpha.com/piano-course-online/zh/">在线钢琴课程</a> · <a href="https://www.tigaalpha.com/piano-teaching-online/zh/">在线钢琴老师</a> · <a href="https://www.tigaalpha.com/blog/zh/">博客</a> · <a href="https://www.tigaalpha.com/faq/zh/">更多问题</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
     </article>`,
-    noscript: `<noscript><p>TIGA ALPHA AI钢琴教学App。高级版免费 7 天，之后每月 ¥176。<a href="https://www.tigaalpha.com/blog/zh/">博客</a></p></noscript>`,
-    faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"TIGA ALPHA 是什么","acceptedAnswer":{"@type":"Answer","text":"用 AI 教钢琴的应用，可以用屏幕键盘、麦克风或 MIDI 钢琴练习。"}},{"@type":"Question","name":"怎么收费","acceptedAnswer":{"@type":"Answer","text":"高级版免费 7 天，之后每月 ¥176。"}},{"@type":"Question","name":"有哪些语言","acceptedAnswer":{"@type":"Answer","text":"11 种语言：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语、韩语和德语。"}}]}</script>`,
+    noscript: `<noscript><p>TIGA ALPHA AI钢琴教学App。符合条件的新账户可免费试用高级版 7 天，无需银行卡；之后若选择订阅，每月 ¥176。<a href="https://www.tigaalpha.com/blog/zh/">博客</a></p></noscript>`,
+    faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"TIGA ALPHA 是什么","acceptedAnswer":{"@type":"Answer","text":"用 AI 教钢琴的应用，可以用屏幕键盘、麦克风或 MIDI 钢琴练习。"}},{"@type":"Question","name":"怎么收费","acceptedAnswer":{"@type":"Answer","text":"符合条件的新账户可免费试用高级版 7 天，无需银行卡；之后若选择订阅，每月 ¥176。"}},{"@type":"Question","name":"有哪些语言","acceptedAnswer":{"@type":"Answer","text":"11 种语言：中文、英文、泰语、阿拉伯语、日语、俄语、西班牙语、法语、印地语、韩语和德语。"}}]}</script>`,
   } : {
     article: `<article id="seo-copy">
       <h1>TIGA ALPHA, the AI piano teaching app</h1>
       <p>TIGA ALPHA is a piano-teaching app made in Thailand. Learn piano with an AI teacher in 11 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German. The founder is Teacher Aum, a piano teacher with 20 years of experience.</p>
-      <p>Premium is free for 7 days, then US$24.99 a month.</p>
+      <p>Eligible new accounts get 7 days of Premium free without a card; the USD plan is US$24.99/month if you choose to subscribe.</p>
       <p><a href="https://www.tigaalpha.com/">Start free</a></p>
       <h2>Questions</h2>
       <h3>What is TIGA ALPHA</h3>
       <p>An AI piano teaching app. Practise on the on-screen keys, a microphone, or a MIDI piano.</p>
       <h3>What does it cost</h3>
-      <p>Premium is free for 7 days, then US$24.99 a month.</p>
+      <p>Eligible new accounts get 7 days of Premium free without a card; the USD plan is US$24.99/month if you choose to subscribe.</p>
       <h3>Which languages</h3>
       <p>11 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German.</p>
       <p><a href="https://www.tigaalpha.com/learn-piano-online/en/">Learn piano online</a> · <a href="https://www.tigaalpha.com/piano-course-online/en/">Online piano course</a> · <a href="https://www.tigaalpha.com/piano-teaching-online/en/">Online piano teacher</a> · <a href="https://www.tigaalpha.com/blog/en/">Blog</a> · <a href="https://www.tigaalpha.com/faq/en/">More questions</a> · <a href="https://www.tigastudio.net/">TIGA Studio</a></p>
     </article>`,
-    noscript: `<noscript><p>TIGA ALPHA, the AI piano teaching app. Premium is free for 7 days, then US$24.99 a month. <a href="https://www.tigaalpha.com/blog/en/">Blog</a></p></noscript>`,
-    faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is TIGA ALPHA","acceptedAnswer":{"@type":"Answer","text":"An AI piano teaching app. Practise on the on-screen keys, a microphone, or a MIDI piano."}},{"@type":"Question","name":"What does it cost","acceptedAnswer":{"@type":"Answer","text":"Premium is free for 7 days, then US$24.99 a month."}},{"@type":"Question","name":"Which languages","acceptedAnswer":{"@type":"Answer","text":"11 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German."}}]}</script>`,
+    noscript: `<noscript><p>TIGA ALPHA, the AI piano teaching app. Eligible new accounts get 7 days of Premium free without a card; the USD plan is US$24.99/month if you choose to subscribe. <a href="https://www.tigaalpha.com/blog/en/">Blog</a></p></noscript>`,
+    faq: `<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"What is TIGA ALPHA","acceptedAnswer":{"@type":"Answer","text":"An AI piano teaching app. Practise on the on-screen keys, a microphone, or a MIDI piano."}},{"@type":"Question","name":"What does it cost","acceptedAnswer":{"@type":"Answer","text":"Eligible new accounts get 7 days of Premium free without a card; the USD plan is US$24.99/month if you choose to subscribe."}},{"@type":"Question","name":"Which languages","acceptedAnswer":{"@type":"Answer","text":"11 languages: English, Thai, Mandarin, Arabic, Japanese, Russian, Spanish, French, Hindi, Korean and German."}}]}</script>`,
   };
   out = out.replace(/<article id="seo-copy">[\s\S]*?<\/article>/, SEO.article);
   out = out.replace(/<noscript>[\s\S]*?<\/noscript>/, SEO.noscript);

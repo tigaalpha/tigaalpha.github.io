@@ -77,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "高级版免费使用7天，之后每月¥176",
+          "description": "符合条件的新账户可免费试用高级版 7 天，无需银行卡；若选择订阅，每月 ¥176。",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -86,7 +86,7 @@
           "name": "高级版",
           "price": "176",
           "priceCurrency": "CNY",
-          "description": "高级版免费使用7天，之后每月¥176",
+          "description": "符合条件的新账户可免费试用高级版 7 天，无需银行卡；若选择订阅，每月 ¥176。",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {

@@ -51,7 +51,7 @@
         "@type": "Country",
         "name": "Thailand"
       },
-      "description": "TIGA ALPHA ist eine App zum Klavierlernen mit einem KI-Lehrer, entwickelt in Thailand: Lerne online in 11 Sprachen (Thai, Englisch, Chinesisch, Arabisch, Japanisch, Russisch, Spanisch, Französisch, Hindi oder Koreanisch). Gegründet wurde TIGA ALPHA von Aum, mit 20 Jahren Erfahrung im Klavierunterricht.",
+      "description": "TIGA ALPHA ist eine App zum Klavierlernen mit einem KI-Lehrer, entwickelt in Thailand: Lerne online in 11 Sprachen (Thai, Englisch, Chinesisch, Arabisch, Japanisch, Russisch, Spanisch, Französisch, Hindi, Koreanisch oder Deutsch). Gegründet wurde TIGA ALPHA von Aum, mit 20 Jahren Erfahrung im Klavierunterricht.",
       "keywords": "Klavierunterricht, Klavier lernen, Klavierkurs, Klavier spielen, Musikunterricht, Klavier online lernen, Klavierkurs online, App zum Klavierlernen, KI-Klavierlehrer, Klavierlern-App, Klavierkurs online mit KI",
       "featureList": [
         "AI piano teacher that explains and plays the answer on the keyboard",
@@ -69,7 +69,7 @@
       "offers": [
         {
           "@type": "Offer",
-          "name": "7 jours d'essai gratuit",
+          "name": "7 Tage kostenlos testen",
           "price": "0",
           "priceCurrency": "USD",
           "eligibleDuration": {
@@ -77,16 +77,16 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "7 jours gratuits, puis US$24.99 par mois",
+          "description": "Berechtigte neue Konten erhalten 7 Tage Premium ohne Karte; bei freiwilligem Abo US$24.99 pro Monat.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
         {
           "@type": "Offer",
-          "name": "Abonnement mensuel",
+          "name": "Monatsabo",
           "price": "24.99",
           "priceCurrency": "USD",
-          "description": "7 jours gratuits, puis US$24.99 par mois",
+          "description": "Berechtigte neue Konten erhalten 7 Tage Premium ohne Karte; bei freiwilligem Abo US$24.99 pro Monat.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {

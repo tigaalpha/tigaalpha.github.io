@@ -77,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "7일 무료, 이후 월 US$24.99",
+          "description": "대상 신규 계정은 카드 등록 없이 Premium 7일 무료 체험. 구독을 선택하면 월 US$24.99.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -86,7 +86,7 @@
           "name": "월 구독",
           "price": "24.99",
           "priceCurrency": "USD",
-          "description": "7일 무료, 이후 월 US$24.99",
+          "description": "대상 신규 계정은 카드 등록 없이 Premium 7일 무료 체험. 구독을 선택하면 월 US$24.99.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {

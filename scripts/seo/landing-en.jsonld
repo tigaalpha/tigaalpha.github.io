@@ -77,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "Premium free for 7 days, then US$24.99 per month",
+          "description": "Eligible new accounts get 7 days of Premium free without a card; US$24.99/month only if they choose to subscribe.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -86,7 +86,7 @@
           "name": "Premium",
           "price": "24.99",
           "priceCurrency": "USD",
-          "description": "Premium free for 7 days, then US$24.99 per month",
+          "description": "Eligible new accounts get 7 days of Premium free without a card; US$24.99/month only if they choose to subscribe.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {

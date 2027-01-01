@@ -77,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "ทุกคนใช้แพ็กเกจพรีเมียมฟรี 7 วัน จากนั้นเดือนละ 799 บาท",
+          "description": "บัญชีใหม่ที่มีสิทธิ์ทดลอง Premium ฟรี 7 วันโดยไม่ต้องผูกบัตร หากเลือกสมัครต่อเดือนละ 799 บาท",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -86,7 +86,7 @@
           "name": "แพ็กเกจพรีเมียม",
           "price": "799",
           "priceCurrency": "THB",
-          "description": "ทุกคนใช้แพ็กเกจพรีเมียมฟรี 7 วัน จากนั้นเดือนละ 799 บาท",
+          "description": "บัญชีใหม่ที่มีสิทธิ์ทดลอง Premium ฟรี 7 วันโดยไม่ต้องผูกบัตร หากเลือกสมัครต่อเดือนละ 799 บาท",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {

@@ -51,7 +51,7 @@
         "@type": "Country",
         "name": "Thailand"
       },
-      "description": "TIGA ALPHA es una app para aprender piano con un profesor IA, creada en Tailandia: aprende en línea, en 11 idiomas (tailandés, inglés, chino, árabe, japonés, ruso, español, francés, hindi o coreano). Fundada por Aum, docente de piano con 20 años de experiencia.",
+      "description": "TIGA ALPHA es una app para aprender piano con un profesor IA, creada en Tailandia: aprende en línea, en 11 idiomas (tailandés, inglés, chino, árabe, japonés, ruso, español, francés, hindi, coreano o alemán). Fundada por Aum, docente de piano con 20 años de experiencia.",
       "keywords": "enseñanza de piano, aprender piano, curso de piano, tocar el piano, tocar música, clases de música, clases de piano online, clases de piano en línea, aprender piano online, aprender música, app para aprender piano, profesor de piano con IA, app de clases de piano, curso de piano online con IA",
       "featureList": [
         "AI piano teacher that explains and plays the answer on the keyboard",
@@ -77,7 +77,7 @@
             "value": 7,
             "unitCode": "DAY"
           },
-          "description": "7 días gratis, luego US$24.99 al mes",
+          "description": "Las nuevas cuentas elegibles reciben 7 días de Premium sin tarjeta; si eliges suscribirte, US$24.99 al mes.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock"
         },
@@ -86,7 +86,7 @@
           "name": "Suscripción mensual",
           "price": "24.99",
           "priceCurrency": "USD",
-          "description": "7 días gratis, luego US$24.99 al mes",
+          "description": "Las nuevas cuentas elegibles reciben 7 días de Premium sin tarjeta; si eliges suscribirte, US$24.99 al mes.",
           "url": "https://www.tigaalpha.com/",
           "availability": "https://schema.org/InStock",
           "priceSpecification": {
