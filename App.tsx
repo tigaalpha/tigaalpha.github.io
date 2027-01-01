@@ -1,3 +1,4 @@
+import {recentReview} from "./tutor-facts";
 import { reviewSchedule } from "./chat-coach";
 import "./neon-chat.css";
 import { Piano as PianoIcon } from "lucide-react";
@@ -13818,7 +13819,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         <div className="mmsgs">
           {chatDemo && !loading ? <PianoWelcome lang={lang} ask={q => sendText(q, { fromChip: true })} /> : <>
           {msgs.map((m, i) => (
-            <Msg key={i} reviewDue={reviews.due.has(i)} m={m} idx={i} lang={lang}
+            <Msg key={i} reviewAsk={reviews.due.has(i)?recentReview(msgs,i,lang):null} m={m} idx={i} lang={lang}
               activeSpk={activeSpk} setActiveSpk={setActiveSpk} onPlay={playSequence} onRetry={retryLast}
               speakMode="off" onSpeakLocked={onSpeakLocked}
               onMark={markUnderstood} onGoStep={handleCoachNavigate}

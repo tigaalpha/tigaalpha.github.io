@@ -1,3 +1,4 @@
+import {pairOK,timingReport,pairTolerance} from "./tutor-timing";
 import {saveResult} from "./tutor-curriculum";
 import React, {useState,useRef} from "react";
 import {explain, tutorLevel} from "./tutor-theory";
@@ -13,29 +14,41 @@ export default function TutorKeys({learnerId,d, lang, stop, children}) {
   const done=pos===d.notes.length;
   const [partial,setPartial]=useState("");
   const [summary,setSummary]=useState("");
-  const log=useRef({misses:[] as string[],times:[] as number[],first:0});
+  const [syncHint,setSyncHint]=useState("");
+  const [bpm,setBpm]=useState(60);
+  const log=useRef({held:"",sync:0,misses:[] as string[],times:[] as number[],first:0});
   const pair=d.partner?.[pos];
   const targets=[pair,d.notes[pos]].filter(Boolean);
   function press(n) {
     if(!running) return;
     const now=performance.now();
     const state=log.current;
-    if(!targets.includes(n)||partial===n){
+    if(!targets.includes(n)||state.held===n){
+      state.held="";setPartial("");
       state.misses.push(targets.find(note=>note!==partial));
       setWrong(n);setMissed(d.spelled[pos]);setMiss(m=>m+1);return;
     }
     setWrong("");
-    if(pair && !partial){state.first=now;setPartial(n);return}
+    if(pair && !state.held){state.first=now;state.held=n;setPartial(n);return}
+    state.held="";
+    if(pair&&!pairOK(state.first,now)){
+      state.sync++;
+      setPartial("");
+      setSyncHint(t("ช้าไป กดทั้งคู่ใหม่","Retry both keys","请同时重弹")+" ≤ "+pairTolerance+" ms");
+      return;
+    }
+    setSyncHint("");
     state.times.push(pair?state.first:now);
     setPartial("");
     if(pos+1===d.notes.length){
-      const gaps=state.times.slice(1).map((at,i)=>at-state.times[i]);
-      const mean=gaps.reduce((a,b)=>a+b,0)/gaps.length;
-      const timing=Math.round(gaps.reduce((a,b)=>a+Math.abs(b-mean),0)/gaps.length);
+      const report=timingReport(state.times,bpm);
+      const timing=report?.deviation;
       const hits=d.notes.length*(pair?2:1);
       const accuracy=Math.round(100*hits/(hits+state.misses.length));
-      saveResult(learnerId,d,state.misses.length,missed,{accuracy,timing,misses:state.misses});
-      setSummary(accuracy+"% · "+t("ช่วงเวลาคลาดเฉลี่ย ","Gap variation ","间隔偏差 ")+timing+" ms · "+t("พิมพ์ แผนฝึก","Type practice plan","输入复习计划"));
+      saveResult(learnerId,d,state.misses.length,missed,{accuracy,timing,bpm,sync:state.sync,misses:state.misses});
+      setSummary(t("โน้ต ","Notes ","音符 ")+accuracy+"%"+
+        (pair?t(" · ไม่พร้อมกัน "," · Late pairs "," · 不同步 ")+state.sync:"")+
+        (report?" · "+report.actual+"/"+bpm+" BPM · ±"+timing+" ms":"")+" · "+t("พิมพ์ แผนฝึก","Type practice plan","输入复习计划"));
     }
     setPos(pos+1);
   }
@@ -45,13 +58,14 @@ export default function TutorKeys({learnerId,d, lang, stop, children}) {
   const guidance=explain(d,lang,true).split("\n").slice(d.mode==="chord"?-2:-1);
   return <>
     <div className="tutor-strip">
+      {!running&&!done&&<select aria-label="BPM" value={bpm} style={{background:"#072140",color:"#8dfaff",borderRadius:6,height:34}} onChange={e=>setBpm(Number(e.target.value))}>{[40,60,80,100,120].map(n=><option key={n} value={n}>{n} BPM</option>)}</select>}
       <button onClick={()=>{setDetail(!detail);try{localStorage.setItem("tg_theory_detail",detail?"0":"1")}catch{}}}
         aria-pressed={detail}>{detail?t("พื้นฐาน","Basic","基础"):t("เจาะลึก","Deep dive","进阶")}</button>
       <span aria-live="polite">{running ?
-        (pos+1)+"/"+d.notes.length+" · "+(wrong?wrong+" → ":"")+t("กด ","Play ","弹 ")+expected+(diagnosis?" · "+diagnosis:"") :
-        done ? (miss?t("พลาด ","Misses ","错误 ")+miss+t(" · ลองช้าลง"," · Try slower"," · 慢练"):t("ถูกครบ ✓ ลองเล่นจากความจำ","Perfect ✓ Try from memory","全对 ✓ 试试背奏"))+" · "+summary :
-        detail?guidance.join(" · "):t("ลองทีละคีย์","Try one key at a time","逐键练习")}</span>
-      <button onClick={()=>{stop();log.current={misses:[],times:[],first:0};setPartial("");setWrong("");setMiss(0);setMissed("");setPos(running?-1:0)}}>
+        (syncHint?syncHint+" · ":"")+(pos+1)+"/"+d.notes.length+" · "+(wrong?wrong+" → ":"")+t("กด ","Play ","弹 ")+expected+(diagnosis?" · "+diagnosis:"") :
+        done ? (miss||log.current.sync?t("พลาด ","Misses ","错误 ")+miss+t(" · ลองช้าลง"," · Try slower"," · 慢练"):t("ถูกครบ ✓ ลองเล่นจากความจำ","Perfect ✓ Try from memory","全对 ✓ 试试背奏"))+" · "+summary :
+        d.partner?.length?t("กดคู่ใน 100 ms","Pair within 100 ms","双手相差不超过100 ms"):detail?guidance.join(" · "):t("ลองทีละคีย์","Try one key at a time","逐键练习")}</span>
+      <button onClick={()=>{stop();setSyncHint("");log.current={held:"",sync:0,misses:[],times:[],first:0};setPartial("");setWrong("");setMiss(0);setMissed("");setPos(running?-1:0)}}>
         {running?t("หยุด","Stop","停止"):t("ฝึก","Practise","练习")}</button>
     </div>
     {children(running?targets.filter(n=>n!==partial):null,press,wrong)}
