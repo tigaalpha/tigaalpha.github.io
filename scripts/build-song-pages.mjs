@@ -206,6 +206,8 @@ const PAGE_LASTMOD = new Map([
   ["/", "2026-12-31"],
   ["/about/", "2026-12-31"],
   ["/landing-ko/", "2026-12-31"],
+  ["/compare/simply-piano/", "2027-01-01"],
+  ["/compare/flowkey/", "2027-01-01"],
   ["/faq/", "2027-01-01"],
   ["/learn-piano-online/", "2027-01-01"],
   ["/piano-course-online/", "2026-12-31"],
