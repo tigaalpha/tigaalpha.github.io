@@ -106,15 +106,17 @@ export const GUEST_PROFILE_KEY = "tg_guest_profile";
 export const LANDING_ORIGIN_KEY = "tg_landing_origin";
 const LAND_LANGS = /^(th|en|zh|ja|ko|ru|hi|es|fr|ar|de)$/;   // ja / ko / ru joined th / en / zh on 2026-11-11, hi / es / fr / ar on 2026-11-13, de on 2026-11-20
 
-/* A tagged first-party blog practice link knows the language of the article.
+/* A tagged first-party blog or guide practice link knows the page language.
    Only uninitialized guest profiles use this hint; never replace a stored
    guest profile or an existing device language, and never touch a member row. */
 export function selectBlogEntryLanguage(search: string, rawGuest: string | null, hint: string | null): string | null {
   if (rawGuest !== null) return null;
   const q = new URLSearchParams(search);
   const lg = q.get("lg") || "", slug = q.get("utm_campaign") || "";
-  if (q.get("utm_source") !== "blog" || q.get("utm_medium") !== "seo" || !LAND_LANGS.test(lg)
-      || !/^[a-z0-9][a-z0-9._-]{0,199}$/i.test(slug) || q.get("aid") !== lg + "." + slug) return null;
+  const source = q.get("utm_source") || "", medium = q.get("utm_medium");
+  const blog = source === "blog" && medium === "seo" && /^[a-z0-9][a-z0-9._-]{0,199}$/i.test(slug) && q.get("aid") === lg + "." + slug;
+  const guide = ["learn-piano-online", "piano-course-online", "piano-teaching-online"].includes(source) && medium === "organic" && slug === lg && (lg === "en" || lg === "zh") && q.get("aid") === lg + "." + source;
+  if (!LAND_LANGS.test(lg) || (!blog && !guide)) return null;
   return hint && LAND_LANGS.test(hint) ? hint : lg;
 }
 export function readBlogEntryLanguage(): string | null {
