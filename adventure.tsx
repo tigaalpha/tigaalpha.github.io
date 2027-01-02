@@ -1,3 +1,4 @@
+import { evolution } from "./adventure-evolution";
 import moonRidge from "./assets/ridge-moon.webp";
 import marsRidge from "./assets/ridge-mars.webp";
 import { ArtReady } from "./adventure-art-ready";
@@ -602,6 +603,9 @@ export const CSS = `
 .ab-row small{grid-column:1/2;opacity:.85;font-size:11px}.ab-row em{font-style:normal;font-size:10px;opacity:.8;grid-column:1/2}.ab-btns{grid-column:2/3;grid-row:1/4;display:flex;flex-direction:column;gap:4px;justify-content:center}.ab-btns button{padding:5px 8px;border-radius:8px;border:0;font-weight:800;font-size:11px;background:#2b3a5a;color:#fff}.ab-btns button.on{background:#d9a21b}.ab-btns button:disabled{opacity:.45}
 .adv-ship{position:absolute;inset:0;z-index:5;background:#02030c}.adv-ship canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .adv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+.adv-evolved{position:absolute;display:none;bottom:0;left:50%;margin-left:-82%;width:164%;height:102.5%;background-size:600% 100%;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #021728a6)}
+.adv-px[data-form]>:not(.adv-evolved){visibility:hidden!important}
+.adv-px[data-form]>.adv-evolved{display:block}
 .adv-px{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
 .adv-px svg{width:100%;height:100%;display:block;overflow:visible}.adv-wpn{position:absolute;left:46%;top:43%;width:62%;height:22%;pointer-events:none;transform-origin:16% 55%}.adv-wpn svg{width:100%;height:100%}
 .adv-top{position:absolute;left:0;right:0;top:0;display:flex;gap:8px;align-items:center;padding:8px 10px;padding-top:calc(8px + env(safe-area-inset-top,0px));background:linear-gradient(180deg,rgba(0,8,14,.7),rgba(0,8,14,0));z-index:4}
@@ -1642,7 +1646,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
     const PARTS: [string, string, string] = ({ lunarbase: ["โมดูลที่พัก", "habitat modules", "居住舱 "], titancolony: ["โมดูลอาณานิคม", "colony modules", "殖民舱 "], arkbuild: ["ส่วนของยาน", "Ark sections", "方舟舱段 "] } as any)[P.id] || ["แผงไดสัน", "Dyson panels", "戴森板 "]; const dframes: any[] = DYS ? [1000, 2200, 3400, 4500].map(x => ({ x, built: false })) : []; const PANEL_ORE = 5; let flareT = 0, flareWarn = false;
     let cargo = 0; const CARGO_CAP = DYS ? 20 : 18, ORE_NEED = 10, PAD_X = WORLD - 220; let launched = 0, padHint = 0;
     const stations: any[] = CAPM ? [900, 2000, 3300].map(x => ({ x, p: 0, done: false })) : []; const CAP_T = 10; let capWave = 3;
-    const digNodes = (power: number, reach = 120) => { for (const n of nodes) { if (n.done) continue; const dx = (n.x - pl.x) * pl.face; if (dx > -20 && dx < reach && pl.y < 60) { n.hp -= power; n.hit = 0.15; for (let a = 0; a < 6; a++) addPart(n.x, GROUND - 20, (Math.random() - 0.5) * 200, -Math.random() * 180, 0.5, "180,220,255", 2.5); sfx.play("hit");
+    const digNodes = (power: number, reach = 120) => { for (const n of nodes) { if (n.done) continue; const dx = (n.x - pl.x) * pl.face; if (dx > -20 && dx < reach && pl.y < 60) { n.hp -= power + core.bonus("drill"); n.hit = 0.15; for (let a = 0; a < 6; a++) addPart(n.x, GROUND - 20, (Math.random() - 0.5) * 200, -Math.random() * 180, 0.5, "180,220,255", 2.5); sfx.play("hit");
         if (n.hp <= 0) { n.done = true; const g = Math.min(CARGO_CAP - cargo, 4); cargo += g; if (net && g) net.sendEv("ore", g); pop(n.x, GROUND - 70, g ? "+" + g + " ORE" : "CARGO FULL", g ? "#9fe8ff" : "#ffb070"); sfx.play("pickup"); } } } };
     const bolts: any[] = [], rockets: any[] = [], smoke: any[] = [], blasts: any[] = [], fires: any[] = [], arcs: any[] = [], parts: any[] = [], pops: any[] = [], shots: any[] = [], slashes: any[] = [], beams: any[] = [], drops: any[] = [], waves: any[] = [], pet: any[] = [];
     let crystals = readCrystals();
@@ -1666,12 +1670,14 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
     let teamDone = false; const teamGoal = () => 10 * ((net ? net.peers.size : 0) + 1);
     const teamCheck = () => { if (!net || WAR || teamDone || kills < teamGoal()) return; teamDone = true; const n = Math.min(12, 4 * (net.peers.size + 1)); gainCry(n); sfx.play("win"); setBanner({ k: Date.now(), a: T3(lang, "เป้าหมายทีมสำเร็จ!", "Team goal reached!", "团队目标达成！"), b: "◆ +" + n }); logUsage("adv", "team-goal:" + P.id + ":" + (net.peers.size + 1)); };
     let drawMs = 0, drawN = 0; let kills = 0, time = 0, last = performance.now(), acc = 0, raf = 0, shake = 0, hitStop = 0, slowT = 0, hudT = 0, finished = false;
+    const core = evolution(P.id,learner,lang,!!P.survival,WAR);
+    if(pxRef.current)delete pxRef.current.dataset.form;
     let heroLastX = 0, heroDist = 0;
     const step = HI() ? 1 / 60 : 1 / 30;
 
     const pop = (x, y, txt, col) => pops.push({ x, y, txt, col, life: 0.9 });
     let wpnBoost = 1;   // a levelled-up weapon hits harder: set around the shot that is being made
-    const dmgOf = (mult = 1) => { const base = (9 + info.lv * 1.5) * mods.dmg * mult * wpnBoost * (1 + 0.05 * UPS.atk) * (1 + PASS.atk); const crit = Math.random() < 0.08 + mods.crit + PASS.crit; return { v: Math.round(base * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)), crit }; };
+    const dmgOf = (mult = 1) => { const base = (9 + info.lv * 1.5) * mods.dmg * mult * wpnBoost * (1 + core.bonus("power")) * (1 + 0.05 * UPS.atk) * (1 + PASS.atk); const crit = Math.random() < 0.08 + mods.crit + PASS.crit + core.bonus("crit"); return { v: Math.round(base * (0.9 + Math.random() * 0.2) * (crit ? 1.6 : 1)), crit }; };
     let spellG = 0;
     chargeSpell.current = () => {
       spellG = Math.min(100,spellG + 25);
@@ -1965,7 +1971,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
     };
     const hurtPlayer = (v, from) => {
       if (pl.inv > 0 || pl.dead) return;
-      v = Math.max(1, Math.round(v * (1 - PASS.guard)));
+      v = Math.max(1, Math.round(v * (1 - PASS.guard) * (1 - core.bonus("guard"))));
       sfx.play("hurt");
       pl.hp -= v; pl.inv = 0.7; pl.vy = 0; pl.x += Math.sign(pl.x - from) * 26; shake = Math.max(shake, 4);
       pop(pl.x, GROUND - pl.y - 100, "-" + v, "#ff6b81");
@@ -1990,13 +1996,17 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
       const kk = keys.current;
       if (pl.dead > 0) { pl.dead -= dt; if (pl.dead <= 0) { if (P.survival && !surv.done) { surv.t = 0; surv.wave = 0; surv.next = 2; mons.length = 0; shots.length = 0; } pl.dead = 0; if (revived) { revived = false; pl.hp = hpMaxOf(info.lv) / 2; pl.inv = 2; } else { pl.hp = hpMaxOf(info.lv); pl.x = 160; pl.y = 0; pl.inv = 1.5; camX = 0; } setDown(false); } }
       else {
+        if(core.tick(pl.x,pl.y,time)){
+          sfx.play("pickup");
+
+        }
         let dx = 0; if (kk.l) dx -= 1; if (kk.r) dx += 1;
         pl.holdT = dx ? (pl.holdT || 0) + dt : 0;   // held for 0.35 s = a sprint (owner, 2026-10-11)
-        const sprint = pl.holdT > 0.35; const sp = 150 * mods.walk * (1 + PASS.speed) * (buff.haste > 0 ? 1.45 : 1) * (sprint ? 1.7 : 1);
+        const sprint = pl.holdT > 0.35; const sp = 150 * mods.walk * (1 + core.bonus("speed")) * (1 + PASS.speed) * (buff.haste > 0 ? 1.45 : 1) * (sprint ? 1.7 : 1);
         if (sprint && pl.ground && Math.random() < 0.5) addPart(pl.x - dx * 14, GROUND - 4, -dx * 40, -20 - Math.random() * 30, 0.3, "200,230,255", 2);
         pl.x = Math.max(boss.active && !boss.dead ? ARENA : 40, Math.min(WORLD - 60, pl.x + dx * sp * dt)); if (dx) pl.face = dx;
         if (!boss.active && !boss.dead && pl.x > ARENA + 60) { boss.active = true; if (mus) mus.setBoss(true); logUsage("adv", "boss-wake:" + P.id); setBanner({ k: Date.now(), a: T3(lang, P.boss[0], P.boss[1], P.boss[2]), b: t("บอสท้ายด่าน — ประตูด้านหลังปิดแล้ว", "End-of-map boss — the way back is shut", "本图首领——退路已封闭") }); }
-        if (kk.jump && pl.ground) { pl.vy = 360; pl.ground = false; sfx.play("jump"); }
+        if (kk.jump && pl.ground) { pl.vy = 360 * (1 + core.bonus("jump")); pl.ground = false; sfx.play("jump"); }
         if (kk.atk) attack(); if (kk.dig) digMove(); if (kk.skl) castSlot(0); if (kk.fire) fireBolt(); if (kk.kick) kickMove(); if (kk.rocket) fireRocket(); if (kk.zap) zapBolt();
         if (kk.spell && spellG >= 100 && !quizOn.current) { kk.l = kk.r = kk.atk = kk.skl = kk.jump = kk.fire = kk.kick = kk.spell = false; musicElapsed=0; quizOn.current = true; if (castRef.current) castRef.current(); }
         const tap=directionTap.current;
@@ -2005,9 +2015,9 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
         if (touchDash && pl.dashCd<=0) pl.face=touchDash;
         if ((kk.dash || touchDash) && pl.dashCd <= 0) { sfx.play("dash"); pl.dashCd = 1.2; pl.dashT = 0.18; pl.inv = Math.max(pl.inv, 0.3); for (let i = 0; i < (HI() ? 8 : 3); i++) addPart(pl.x, GROUND - pl.y - 30, -pl.face * (80 + Math.random() * 120), (Math.random() - 0.5) * 60, 0.3, "160,255,230", 2.5); }
         if (pl.dashT > 0) { pl.dashT -= dt; pl.x = Math.max(boss.active && !boss.dead ? ARENA : 40, Math.min(WORLD - 60, pl.x + pl.face * 560 * dt)); }
-        { const hm = buff.haste > 0 ? 1.4 : 1; pl.dashCd -= dt * hm; pl.fireCd -= dt * hm; pl.rockCd -= dt * hm; pl.zapCd = (pl.zapCd || 0) - dt * hm; pl.kickCd -= dt * hm; } pl.comboT -= dt; if (pl.comboT <= 0) pl.combo = 0;
+        { const hm = buff.haste > 0 ? 1.4 : 1; pl.dashCd -= dt * hm; pl.fireCd -= dt * hm; pl.rockCd -= dt * hm * (1 + core.bonus("rocket")); pl.zapCd = (pl.zapCd || 0) - dt * hm; pl.kickCd -= dt * hm; } pl.comboT -= dt; if (pl.comboT <= 0) pl.combo = 0;
         pl.vy -= 900 * dt; pl.y += pl.vy * dt; if (pl.y <= 0) { pl.y = 0; pl.vy = 0; pl.ground = true; }
-        pl.atkCd -= dt; pl.sklCd -= dt; pl.inv -= dt; pl.swing -= dt; pl.digCd = (pl.digCd || 0) - dt;
+        pl.atkCd -= dt; pl.sklCd -= dt * (1 + core.bonus("haste")); pl.inv -= dt; pl.swing -= dt; pl.digCd = (pl.digCd || 0) - dt;
         for (let i = 0; i < 3; i++) slotCd[i] -= dt * (1 + PASS.cdr) * (buff.haste > 0 ? 1.4 : 1);
         buff.haste -= dt; shieldT -= dt; if (shieldT > 0) pl.inv = Math.max(pl.inv, 0.1); if (PASS.regen > 0 && pl.hp > 0) pl.hp = Math.min(hpMaxOf(info.lv), pl.hp + hpMaxOf(info.lv) * PASS.regen * dt);
         if (kk.s2) castSlot(1); if (kk.s3) castSlot(2);
@@ -2371,6 +2381,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
         }
         ctx.restore();
       }
+      core.draw(ctx,GROUND,time,pl.x,pl.y);
       // the shadow under the robot
       if (!hxDone) { ctx.fillStyle = "rgba(0,0,0,.35)"; ctx.beginPath(); ctx.ellipse(pl.x, GROUND + 3, 26 - Math.min(10, pl.y * 0.05), 5, 0, 0, 7); ctx.fill(); }
       for (const b of beacons) { if (b.x < camX - 40 || b.x > camX + vw + 40) continue; if (P.id === "kindred" || P.id === "darkforge") { paintKindred(ctx, b.x, GROUND, tm, b.used); continue; } const a = b.used ? 0.25 : 0.55 + 0.25 * Math.sin(tm * 3);
@@ -2422,6 +2433,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
         else if (act.name !== "ready") want = act.name;
         else if (!pl.ground) want = "jump";
         else if (moving) want = (pl.holdT > 0.35 ? "run" : "walk") + (Math.floor(heroDist / STRIDE_PX) % WALK_N);
+        core.pose(px,want,heroDist,pl.swing);
         const fig = FIGURES_OK ? figureOf(advBotKey(me, colorway, want)) : null, hs = heroSvgRef.current, hi = heroImgRef.current, base = px.firstElementChild as HTMLElement | null;
         if (fig && hs && hi && base) {
           if (hi.getAttribute("href") !== fig.url) { const [rx, ry, rw, rh] = fig.reg; hi.setAttribute("href", fig.url); hi.setAttribute("x", String(rx)); hi.setAttribute("y", String(ry)); hi.setAttribute("width", String(rw)); hi.setAttribute("height", String(rh)); }
@@ -2516,6 +2528,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
         })()}
         <svg ref={heroSvgRef} className="ca" viewBox="-20 -16 160 416" overflow="visible" aria-hidden="true" style={{ display: "none" }}><image ref={heroImgRef} preserveAspectRatio="none" /></svg>
         <div ref={wpnRef} className="adv-wpn" style={{"--gun-shell":colorway?.armorA,"--gun-base":colorway?.armorB} as any} aria-hidden="true" />
+        <div className="adv-evolved"/>
       </div>
       <div className="adv-top">
         <button className="adv-btn" onClick={() => { playUi && playUi("click"); onExit(); }} aria-label="map">←</button>
