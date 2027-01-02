@@ -603,7 +603,7 @@ export const CSS = `
 .ab-row small{grid-column:1/2;opacity:.85;font-size:11px}.ab-row em{font-style:normal;font-size:10px;opacity:.8;grid-column:1/2}.ab-btns{grid-column:2/3;grid-row:1/4;display:flex;flex-direction:column;gap:4px;justify-content:center}.ab-btns button{padding:5px 8px;border-radius:8px;border:0;font-weight:800;font-size:11px;background:#2b3a5a;color:#fff}.ab-btns button.on{background:#d9a21b}.ab-btns button:disabled{opacity:.45}
 .adv-ship{position:absolute;inset:0;z-index:5;background:#02030c}.adv-ship canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
 .adv canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
-.adv-evolved{position:absolute;display:none;bottom:0;left:50%;margin-left:-82%;width:164%;height:102.5%;background-size:600% 100%;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #021728a6)}
+.adv-evolved{position:absolute;display:none;bottom:0;left:50%;margin-left:-94.3%;width:188.6%;height:117.875%;background-size:600% 100%;background-repeat:no-repeat;filter:drop-shadow(0 1px 2px #021728a6)}
 .adv-px[data-form]>:not(.adv-evolved){visibility:hidden!important}
 .adv-px[data-form]>.adv-evolved{display:block}
 .adv-px{position:absolute;left:0;top:0;will-change:transform;pointer-events:none}
