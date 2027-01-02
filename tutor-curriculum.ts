@@ -318,6 +318,24 @@ export function reviewPlan(user: string, q: string, lang: string) {
   if (/^(?:แผนที่ทักษะ|skill map)$/i.test(q.trim())) {
     const th = lang === "th",
       data = Object.values(read(user)) as any[];
+    const priorities = ["reading", "ear", "improv", "harmony"]
+      .map((k, i) => {
+        const [hits, total] = labScore(user, k).split("/").map(Number);
+        return {
+          total,
+          ratio: hits / total,
+          cmd: (th
+            ? ["อ่านโน้ตทันที", "ฝึกฟัง", "ด้นสด", "ฝึกฮาร์โมนี"]
+            : [
+                "sight reading",
+                "ear training",
+                "improvisation",
+                "harmony drill",
+              ])[i],
+        };
+      })
+      .filter((r) => r.total >= 3 && r.ratio < 0.8)
+      .sort((a, b) => a.ratio - b.ratio);
     const names = (
       th
         ? "ความแม่นโน้ต|จังหวะ|สเกล|คอร์ด|มือซ้าย|มือขวา|สองมือ|อ่านโน้ต|ฝึกฟัง|ฮาร์โมนี|ด้นสด|แรงกด MIDI"
@@ -345,7 +363,7 @@ export function reviewPlan(user: string, q: string, lang: string) {
           r.mode === key ||
           r.hand === key
       );
-      if (["reading", "ear", "improv"].includes(key))
+      if (["reading", "ear", "improv", "harmony"].includes(key))
         return (
           names[i] +
           (key === "improv" ? (th ? " (จบด้วย C)" : " (ends on C)") : "") +
@@ -378,7 +396,10 @@ export function reviewPlan(user: string, q: string, lang: string) {
           ? "ผลล่าสุดของแต่ละแบบฝึก · — ยังไม่มีข้อมูล"
           : "Latest per drill · — unmeasured",
         ...lines,
-        data.some((r) => r.needsWork)
+        priorities.length
+          ? (th ? "แนะนำให้ฝึกต่อ พิมพ์ " : "Practise next — type ") +
+            priorities[0].cmd
+          : data.some((r) => r.needsWork)
           ? th
             ? "แนะนำให้ทวนจุดที่พลาดก่อนเพิ่มความเร็ว"
             : "Review mistakes before speeding up"

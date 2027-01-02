@@ -1,3 +1,4 @@
+import { independentAudit } from "./tutor-integrity";
 import { descends, ascends } from "./tutor-verify";
 import { audit } from "./tutor-audit";
 import { degreeLesson, degreeName, namedKeys } from "./tutor-degrees";
@@ -371,7 +372,7 @@ function registerOK(d) {
   });
 }
 export function aligned(d, f?: number[]) {
-  if (!registerOK(d)) return false;
+  if (!independentAudit(d) || !registerOK(d)) return false;
   if (f && d.mode === "chord") {
     const expected =
       d.hand === "left"

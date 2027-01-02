@@ -10,7 +10,7 @@ export function TutorLab({
   lang,
 }: {
   learnerId: string;
-  kind: "ear" | "read" | "improv";
+  kind: "ear" | "read" | "improv" | "harmony";
   lang: string;
 }) {
   const ear = kind === "ear",
@@ -67,6 +67,56 @@ export function TutorLab({
         (_, i) => i === index || i === (index + 2) % 9 || i === (index + 5) % 9
       );
   const [phrase, update] = useState<string[]>([]);
+  if (kind === "harmony") {
+    const tasks = [
+      ["Am", "E7", "G# → A"],
+      ["Dm", "A7", "C# → D"],
+      ["G", "D7", "F# → G"],
+      ["Em", "B7", "D# → E"],
+      ["F", "C7", "E → F"],
+    ];
+    const [goal, chord, guide] = tasks[score.rounds % tasks.length];
+    return (
+      <section className="tutor-lab">
+        <strong>
+          {th ? "คอร์ดไหนเป็น V7 ของ " : "Which is V7 of "}
+          {goal}?
+        </strong>
+        <div>
+          {["A7", "B7", "C7", "D7", "E7"].map((n) => (
+            <button
+              key={n}
+              disabled={!!answer}
+              onClick={() => {
+                setAnswer(n);
+                labScore(learnerId, "harmony", n === chord);
+                setScore({
+                  hits: score.hits + Number(n === chord),
+                  rounds: score.rounds,
+                });
+              }}
+            >
+              {n}
+            </button>
+          ))}
+        </div>
+        {answer && (
+          <div aria-live="polite">
+            {answer === chord ? "✓" : "✗"} {chord} → {goal} · {guide} ·{" "}
+            {score.hits}/{score.rounds + 1}
+            <button
+              onClick={() => {
+                setAnswer("");
+                setScore({ ...score, rounds: score.rounds + 1 });
+              }}
+            >
+              {th ? "ข้อถัดไป" : "Next"}
+            </button>
+          </div>
+        )}
+      </section>
+    );
+  }
   if (kind === "improv")
     return (
       <section className="tutor-lab">

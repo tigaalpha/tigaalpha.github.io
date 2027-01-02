@@ -1,4 +1,5 @@
-import {harmonyCard} from "./tutor-harmony";
+import { extraLesson } from "./tutor-integrity";
+import { harmonyCard } from "./tutor-harmony";
 import { namedKeys } from "./tutor-degrees";
 import { cleanMusic } from "./tutor-check";
 import { studioCard } from "./tutor-studio";
@@ -13,6 +14,8 @@ import { topicLesson } from "./tutor-lessons";
 export function directLesson(user: string, q: string, lang: string) {
   const safe = safetyLesson(q, lang);
   if (safe) return safe;
+  const extra = extraLesson(q, lang);
+  if (extra) return extra;
   const plan = reviewPlan(user, q, lang);
   if (plan) return plan;
   const combined = keyLesson(q, lang);
@@ -34,7 +37,8 @@ export function directLesson(user: string, q: string, lang: string) {
   const comparison = compare(q, lang);
   if (comparison) return comparison;
   const card = (s: string) => {
-    const harmony=harmonyCard(s,lang); if(harmony)return harmony;
+    const harmony = harmonyCard(s, lang);
+    if (harmony) return harmony;
     const studio = studioCard(s, lang);
     if (studio) return studio;
     const text = keyLesson(s, lang);
