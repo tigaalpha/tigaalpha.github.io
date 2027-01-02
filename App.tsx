@@ -13877,7 +13877,7 @@ function PianoApp({ session, profile, setProfile, onSignOut }) {
         <div className="mmsgs">
           {chatDemo && !loading ? <PianoWelcome lang={lang} ask={q => sendText(q, { fromChip: true })} /> : <>
           {msgs.map((m, i) => (
-            <Msg key={i} reviewAsk={reviews.due.has(i)?recentReview(msgs,i,lang):null} m={m} idx={i} lang={lang}
+            <Msg learnerId={uid} key={i} reviewAsk={reviews.due.has(i)?recentReview(msgs,i,lang):null} m={m} idx={i} lang={lang}
               activeSpk={activeSpk} setActiveSpk={setActiveSpk} onPlay={playSequence} onRetry={retryLast}
               speakMode="off" onSpeakLocked={onSpeakLocked}
               onMark={markUnderstood} onGoStep={handleCoachNavigate}

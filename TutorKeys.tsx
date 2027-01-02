@@ -36,9 +36,47 @@ export default function TutorKeys({
   });
   const pair = d.partner?.[pos];
   const targets = [pair, d.notes[pos]].filter(Boolean);
-  function press(n) {
+  const [midi, connect] = useState<MIDIAccess | null>(null);
+  const [notice, notify] = useState("");
+  const velocities = useRef<number[]>([]);
+  const handler = useRef(press);
+  React.useEffect(() => {
+    handler.current = press;
+  });
+  React.useEffect(() => {
+    if (!running || !midi) return;
+    const inputs = new Set<MIDIInput>();
+    function receive(e: MIDIMessageEvent) {
+      const [status, key, value] = e.data || [];
+      if ((status & 240) !== 144 || !value || key < 21 || key > 108) return;
+      velocities.current.push(value);
+      notify("MIDI · " + value);
+      handler.current(
+        "C C# D D# E F F# G G# A A# B".split(" ")[key % 12] +
+          (Math.floor(key / 12) - 1),
+        e.timeStamp
+      );
+    }
+    function refresh() {
+      for (const input of inputs)
+        input.removeEventListener("midimessage", receive);
+      inputs.clear();
+      midi.inputs.forEach((input) => {
+        inputs.add(input);
+        input.addEventListener("midimessage", receive);
+      });
+    }
+    refresh();
+    midi.addEventListener("statechange", refresh);
+    return () => {
+      midi.removeEventListener("statechange", refresh);
+      for (const input of inputs)
+        input.removeEventListener("midimessage", receive);
+    };
+  }, [running, midi]);
+  function press(n, now = performance.now()) {
     if (!running) return;
-    const now = performance.now();
+
     const state = log.current;
     if (!targets.includes(n) || state.held === n) {
       state.held = "";
@@ -88,6 +126,9 @@ export default function TutorKeys({
         setFocus(slowAt ? errors.indexOf(Math.max(...errors)) + 1 : -1);
       if (!short)
         saveResult(learnerId, d, state.misses.length, missed, {
+          velocity: velocities.current.length
+            ? [Math.min(...velocities.current), Math.max(...velocities.current)]
+            : null,
           slowAt,
           accuracy,
           timing,
@@ -156,6 +197,7 @@ export default function TutorKeys({
   function begin(section: boolean) {
     stop();
     setSyncHint("");
+    velocities.current = [];
     log.current = { held: "", sync: 0, misses: [], times: [], first: 0 };
     setPartial("");
     setWrong("");
@@ -179,6 +221,26 @@ export default function TutorKeys({
             {d.notes.slice(Math.max(0, focus - 1), focus + 2).join(" → ")}
           </button>
         </div>
+      )}
+      {running && typeof navigator.requestMIDIAccess === "function" && (
+        <button
+          aria-pressed={!!midi}
+          onClick={async () => {
+            if (midi) {
+              connect(null);
+              notify("");
+              return;
+            }
+            try {
+              connect(await navigator.requestMIDIAccess({ sysex: false }));
+              notify("MIDI ✓");
+            } catch {
+              notify(lang === "th" ? "เปิด MIDI ไม่ได้" : "MIDI unavailable");
+            }
+          }}
+        >
+          {notice || "MIDI +"}
+        </button>
       )}
       <div className="tutor-strip">
         {!running && !done && (
