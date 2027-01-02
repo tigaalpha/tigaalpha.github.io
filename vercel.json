@@ -80,7 +80,7 @@
     { "source": "/blog/:lang/", "destination": "/api/blog-page?lang=:lang" },
     { "source": "/blog/:lang/:rest*", "destination": "/api/blog-page?lang=:lang&rest=:rest*" },
     { "source": "/blog/:slug", "destination": "/api/blog-page?slug=:slug" },
-    { "source": "/((?!sw\\.js|manifest\\.webmanifest|icon\\.svg|updates/|api/|llms\\.txt$|llms-full\\.txt$|sitemap-blog\\.xml$|sitemap-blog-[a-z]+\\.xml$).*)", "destination": "/index.html" }
+    { "source": "/((?!sw\\.js|manifest\\.webmanifest|icon\\.svg|favicon\\.ico|tiga-studio-|updates/|api/|llms\\.txt$|llms-full\\.txt$|sitemap-blog\\.xml$|sitemap-blog-[a-z]+\\.xml$).*)", "destination": "/index.html" }
   ],
   "functions": {
     "api/blog-page.js": { "includeFiles": "{supabase-client.ts,api/blog-live-catalog.json,data/blog-cover-migration/manifest.json,blog-cover-img.mjs,blog-cover-img-data.mjs}", "maxDuration": 30 },

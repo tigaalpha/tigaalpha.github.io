@@ -122,11 +122,20 @@ const arrowBack = (lang) => (dirOf(lang) === "rtl" ? "→" : "←");
 const head = (lang, title, desc, canon, extra, ld) => `<!doctype html>
 <html lang="${LG[lang].html}"${dirAttr(lang)}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(title)}</title><meta name="description" content="${esc(desc)}"><link rel="canonical" href="${canon}">
-${extra}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="article"><meta property="og:url" content="${canon}"><meta property="og:image" content="${SITE}/og-card.png"><meta property="og:locale" content="${LG[lang].loc}">
-<meta name="twitter:card" content="summary_large_image"><link rel="icon" href="/icon.svg" type="image/svg+xml">
+${extra}<meta property="og:title" content="${esc(title)}"><meta property="og:description" content="${esc(desc)}"><meta property="og:type" content="article"><meta property="og:url" content="${canon}"><meta property="og:image" content="${SITE}/tiga-studio-share-202701.png"><meta property="og:locale" content="${LG[lang].loc}">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${SITE}/tiga-studio-share-202701.png"><link rel="icon" type="image/png" sizes="48x48" href="/tiga-studio-icon-48-202701.png" />
 <link rel="alternate" type="application/rss+xml" title="${esc(LG[lang].name)}" href="${SITE}/blog/${lang}/feed.xml">
 <script type="application/ld+json">${JSON.stringify(ld).replace(/</g, "\\u003c")}</script><style>${forLang(CSS, lang)}${CTA_CSS}.rel{margin-top:28px}.rel a{display:block;margin:6px 0}.pager{display:flex;gap:16px;margin:18px 0}${langCss(lang)}</style><script src="/ga.js" defer></script></head>
 `;
+
+/* Retained static pages may have been built before the brand refresh.
+   Restrict the change to head metadata; never rewrite article-body links. */
+function refreshDefaultBrandHead(html) {
+  return html.replace(/<head>[\s\S]*?<\/head>/i, head => head
+    .replaceAll("/og-card.png", "/tiga-studio-share-202701.png")
+    .replace(/<link\s+rel="icon"\s+(?:href="\/icon\.svg"\s+type="image\/svg\+xml"|type="image\/svg\+xml"\s+href="\/icon\.svg")\s*\/?>/g,
+      '<link rel="icon" type="image/png" sizes="48x48" href="/tiga-studio-icon-48-202701.png">'));
+}
 const topbar = (lang) => `<header class="top"><div><a href="${SITE}/">TIGA ALPHA</a><a href="${SITE}/blog/${lang}/" style="font-weight:600">${LG[lang].name}</a></div></header>`;
 const KW = { th: "สอนเปียโน, เรียนเปียโน, คอร์สเรียนเปียโน, เล่นเปียโน, เล่นดนตรี, สอนดนตรี, คอร์สเปียโน, เรียนเปียโนออนไลน์, เรียนดนตรี, แอปพลิเคชันสอนเปียโนออนไลน์, สอนเปียโนด้วยเอไอ, แอปสอนเปียโน, แอปสอนเปียโนออนไลน์, แอปสอนเปียโน AI, คอร์สเรียนเปียโนออนไลน์ AI", en: "piano teaching, learn piano, piano learning course, play piano, play music, music teaching, piano course, learn piano online, learn music, online piano teaching application, piano teaching with AI, piano teaching app, online piano lessons app, AI piano teaching app, AI online piano course", zh: "钢琴教学, 学钢琴, 钢琴学习课程, 弹钢琴, 演奏音乐, 音乐教学, 钢琴课程, 在线学钢琴, 学音乐, 在线钢琴教学应用, 用AI教钢琴, 钢琴教学App, 在线钢琴教学App, AI钢琴教学App, AI在线钢琴课程",
   ja: "ピアノ指導, ピアノを習う, ピアノ学習コース, ピアノを弾く, 音楽を演奏する, 音楽指導, ピアノレッスン, オンラインでピアノを習う, 音楽を学ぶ, オンラインピアノ指導アプリ, AIでピアノを教える, ピアノ学習アプリ, オンラインピアノレッスンアプリ, AIピアノ学習アプリ, AIオンラインピアノコース",
@@ -137,7 +146,7 @@ const KW = { th: "สอนเปียโน, เรียนเปียโน
   fr: "enseignement du piano, apprendre le piano, cours de piano, jouer du piano, jouer de la musique, enseignement de la musique, formation au piano, apprendre le piano en ligne, apprendre la musique, application d'apprentissage du piano en ligne, apprendre le piano avec l'IA, appli pour apprendre le piano, appli de cours de piano en ligne, appli de piano avec IA, cours de piano en ligne avec IA",
   ar: "تعليم البيانو, تعلّم البيانو, دورة تعلّم البيانو, عزف البيانو, عزف الموسيقى, تعليم الموسيقى, دورة بيانو, تعلّم البيانو أونلاين, تعلّم الموسيقى, تطبيق تعليم البيانو أونلاين, تعليم البيانو بالذكاء الاصطناعي, تطبيق تعليم البيانو, تطبيق دروس بيانو أونلاين, تطبيق بيانو بالذكاء الاصطناعي, دورة بيانو أونلاين بالذكاء الاصطناعي",
   de: "Klavierunterricht, Klavier lernen, Klavierkurs, Klavier spielen, Musik machen, Musikunterricht, Klavierstunden, Klavier online lernen, Musik lernen, Online-Klavier-Lernapp, Klavier lernen mit KI, Klavier-Lernapp, App für Online-Klavierstunden, KI-Klavier-App, Online-Klavierkurs mit KI" };
-const ORG = { "@type": "Organization", "@id": SITE + "/#org", name: "TIGA ALPHA", url: SITE + "/", logo: { "@type": "ImageObject", url: SITE + "/og-card.png" }, founder: { "@id": SITE + "/#teacher-aum" } };
+const ORG = { "@type": "Organization", "@id": SITE + "/#org", name: "TIGA ALPHA", url: SITE + "/", logo: { "@type": "ImageObject", url: SITE + "/tiga-studio-share-202701.png" }, founder: { "@id": SITE + "/#teacher-aum" } };
 const AUM = { th: "ครูอั้ม", en: "Teacher Aum", zh: "Aum 老师", ja: "アウム先生", ko: "아움 선생님", ru: "Учитель Aum", hi: "टीचर Aum", es: "Profe Aum", fr: "Prof Aum", ar: "المعلّم Aum", de: "Aum" };
 // The index pages are listed as hreflang alternates (in each index and in the static sitemap) only for languages that HAVE one: th / en / zh are rendered on demand and always exist; a source-file language
 // (STATIC_LANGS) counts once it has an article. writeBlog() sets the list from what it found, so an empty blog-src/<lang>/ folder never leaves an alternate that points at a 404. The on-demand page (blog-live.mjs)
@@ -346,7 +355,7 @@ export function articleHtml(p, set, related = []) {
   const g = ctaTail(body(p.body, p.lang, p.title) + relatedHtml(p.lang, related) + `<p><a class="cta" href="${SITE}/">${L.cta}</a></p>`, { lang: p.lang, href: gateBase(p.lang, p.slug) });
   const faq = faqLd(body(p.body, p.lang, p.title));
   const ld = { "@context": "https://schema.org", "@graph": [
-    { "@type": "BlogPosting", "@id": canon + "#article", headline: articleTitle(p.lang, p.slug, p.title), keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/og-card.png` }, publisher: { "@id": SITE + "/#org" } },
+    { "@type": "BlogPosting", "@id": canon + "#article", headline: articleTitle(p.lang, p.slug, p.title), keywords: KW[p.lang], isPartOf: { "@id": `${SITE}/blog/${p.lang}/#blog` }, about: { "@id": SITE + "/#app" }, articleSection: (CATN[p.category || "tips"] || {})[p.lang] || undefined, description: desc, articleBody, wordCount: words, inLanguage: L.html, datePublished: p.created_at, dateModified: p.updated_at || p.created_at, mainEntityOfPage: { "@type": "WebPage", "@id": canon }, url: canon, image: { "@type": "ImageObject", url: safeUrl(rewriteBlogImageUrl(p.cover_url || "")) || `${SITE}/tiga-studio-share-202701.png` }, publisher: { "@id": SITE + "/#org" } },
     { "@type": "Person", "@id": SITE + "/#teacher-aum", name: AUM[p.lang], url: SITE + "/about/#teacher-aum", jobTitle: "Founder & CEO, TIGA ALPHA", worksFor: { "@id": SITE + "/#org" }, },
     ...(faq ? [faq] : []), { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "TIGA ALPHA", item: SITE + "/" }, { "@type": "ListItem", position: 2, name: L.name, item: `${SITE}/blog/${p.lang}/` }, { "@type": "ListItem", position: 3, name: p.title, item: canon }] }, ORG] };
   const d = new Date(p.created_at).toISOString().slice(0, 10);
@@ -613,12 +622,13 @@ if (!fetched) {
         h1 = patchThaiPracticeDiscovery(h1, lang, f.slice(0, -5), SITE);
         h1 = patchArticleMeta(h1, lang, f.slice(0, -5));
         h1 = patchThaiIntent(h1, lang, f.slice(0, -5), SITE);
+        h1 = refreshDefaultBrandHead(h1);
         if (h1 !== h0) fs.writeFileSync(fp, h1);
       }
     }
     // the list page of this language: same view numbers on its cards
     const ip = path.join(dir, "index.html");
-    if (!emittedIndex.has(lang) && fs.existsSync(ip)) { const i0 = fs.readFileSync(ip, "utf8"); const i1 = i0.replace(OLD_IDX, "").replace(lastBody, () => idxHtml(lang) + "</body>"); if (i1 !== i0) fs.writeFileSync(ip, i1); }
+    if (!emittedIndex.has(lang) && fs.existsSync(ip)) { const i0 = fs.readFileSync(ip, "utf8"); const i1 = refreshDefaultBrandHead(i0.replace(OLD_IDX, "").replace(lastBody, () => idxHtml(lang) + "</body>")); if (i1 !== i0) fs.writeFileSync(ip, i1); }
   }
 }
 if (!fetched) console.log("build-blog-pages: kept pages " + JSON.stringify(kept));

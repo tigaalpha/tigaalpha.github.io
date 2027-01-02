@@ -111,7 +111,10 @@ ${alt}
 <meta property="og:description" content="${esc(desc)}">
 <meta property="og:type" content="website">
 <meta property="og:url" content="${canonical}">
-<meta property="og:image" content="${SITE}/og-card.png">
+<meta property="og:image" content="${SITE}/tiga-studio-share-202701.png">
+<link rel="icon" type="image/png" sizes="48x48" href="/tiga-studio-icon-48-202701.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="${SITE}/tiga-studio-share-202701.png">
 <script type="application/ld+json">${JSON.stringify(ld)}</script>
 <link rel="stylesheet" href="/songs/page.css">
 <script src="/ga.js" defer></script>

@@ -29,7 +29,7 @@ const HASHED = /\/bundle\/[^/]*-[A-Za-z0-9_-]{8,}\.[a-z0-9]+$/;
 const SPRITE_CACHE = "tiga-sprites-v1";
 const SPRITE_MAX = 300;
 const SPRITE = /\/sprites\/[^/]+\.[0-9a-f]{10}\.webp$/;
-const ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg"];
+const ASSETS = ["/", "/index.html", "/manifest.webmanifest", "/icon.svg", "/tiga-studio-icon-48-202701.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
