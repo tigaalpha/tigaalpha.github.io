@@ -44,6 +44,13 @@ export function carryQuestion(q: string, msgs: any[]) {
     if (previous?.mode === "scale")
       return previous.root + " " + previous.quality + " " + q;
   }
+  const follow = q
+    .trim()
+    .replace(/(?:หน่อย|ด้วย|ครับ|ค่ะ|คะ|นะ|ที|[?？! ])+$/g, "")
+    .replace(/^แล้ว(?:ถ้า)?(?:ขอ|เอา|ลอง)?/, "")
+    .replace(/^(?:เอา|ขอ|ลอง|เปลี่ยนเป็น)?(?:ข้าง)?ซ้าย$/, "มือซ้าย")
+    .replace(/^(?:เอา|ขอ|ลอง|เปลี่ยนเป็น)?(?:ข้าง)?ขวา$/, "มือขวา")
+    .replace(/^(?:เอา|ขอ)?(?:ขา)?กลับ$/, "ขาลง");
   const change = q
     .trim()
     .match(
@@ -79,7 +86,7 @@ export function carryQuestion(q: string, msgs: any[]) {
       );
     }
   }
-  let tail = normalQuestion(normalizeSpan(q))
+  let tail = normalQuestion(normalizeSpan(follow))
     .replace(
       /^(?:คอร์ดเดิม|สเกลเดิม|เหมือนเดิม|อันเดิม|same chord|same scale)?\s*(?:แต่|เปลี่ยนเป็น|เปลี่ยน|ใช้|ด้วย|แบบ|เล่น|ขอ|again|with|using|now|the| )*/i,
       ""

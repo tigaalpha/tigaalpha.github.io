@@ -62,9 +62,17 @@ export default function TutorKeys({
         input.removeEventListener("midimessage", receive);
       inputs.clear();
       midi.inputs.forEach((input) => {
+        if (input.state === "disconnected") return;
         inputs.add(input);
         input.addEventListener("midimessage", receive);
       });
+      notify(
+        inputs.size
+          ? "MIDI ✓"
+          : lang === "th"
+          ? "MIDI · รออุปกรณ์"
+          : "MIDI · waiting"
+      );
     }
     refresh();
     midi.addEventListener("statechange", refresh);
