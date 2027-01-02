@@ -44,6 +44,41 @@ export function carryQuestion(q: string, msgs: any[]) {
     if (previous?.mode === "scale")
       return previous.root + " " + previous.quality + " " + q;
   }
+  const change = q
+    .trim()
+    .match(
+      /^(?:แล้ว)?(?:ถ้าเป็น|เปลี่ยนเป็น|เปลี่ยนไป|ย้ายไป|เปลี่ยน|what about|switch to)\s*(?:คีย์|key)?\s*([A-G][#b♭♯]?)\s*(?:ล่ะ|ละ|ครับ|ค่ะ|\?)?$/i
+    );
+  if (change) {
+    const prior =
+      last?.seq?.request === prev ? last.seq : guidedDemo(prev, "right", true);
+    if (prior?.notes?.length && !prior.turn && !prior.extra && !prior.shell) {
+      const root = change[1],
+        reg = prior.notes[0].slice(-1);
+      const range =
+        prior.mode === "scale"
+          ? " " +
+            prior.count +
+            " octaves starting at " +
+            root +
+            reg +
+            (prior.trip
+              ? " up and down"
+              : prior.down
+              ? " descending"
+              : " ascending")
+          : " octave " + reg;
+      return (
+        root +
+        " " +
+        prior.quality +
+        " " +
+        prior.mode +
+        range +
+        (prior.partner?.length ? " both hands" : " " + prior.hand + " hand")
+      );
+    }
+  }
   let tail = normalQuestion(normalizeSpan(q))
     .replace(
       /^(?:คอร์ดเดิม|สเกลเดิม|เหมือนเดิม|อันเดิม|same chord|same scale)?\s*(?:แต่|เปลี่ยนเป็น|เปลี่ยน|ใช้|ด้วย|แบบ|เล่น|ขอ|again|with|using|now|the| )*/i,

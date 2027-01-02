@@ -306,3 +306,8 @@
  #root .neon-chat.expanded .tutor-strip span {max-height:3em}
 }
 #root .tg .neon-chat .neon-keys :is(.gpw,.gpb){min-width:0;padding-inline:0;box-sizing:border-box}
+#root .neon-chat .tutor-lab {margin:8px 0;padding:12px;background:#061932;border:1px solid #24849f;border-radius:14px;color:#e8faff}
+#root .tutor-lab small {float:right;color:#58efed}
+#root .tutor-lab svg {display:block;width:100%;height:104px}
+#root .tutor-lab button {color:#89ffff;border:1px solid #2ab5d6;background:#0b2646;padding:7px 10px;min-height:40px;margin:5px 3px;border-radius:10px}
+#root .tutor-lab button:disabled {opacity:.55}

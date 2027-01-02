@@ -664,7 +664,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
       payForAsk();
       return;
     }
-    const d = guidedDemo(resolved,hand,true);
+    const d = guidedDemo(resolved.replace(/(?:ไม่ต้อง(?:เล่น|สาธิต)|อธิบายอย่างเดียว|no demo|without playing|explain only)/gi," ").trim(),hand,true);
     const question=!d && (spanOnly(t)||(/(?:สเกล|scale)/i.test(t)&&/(?:ออกเตฟ|อ็อกเทฟ|ออกเทฟ|octaves?)/i.test(t))
       ? (lang==="th"?"อยากฝึกสเกลไหนครับ เช่น C เมเจอร์ สองอ็อกเทฟ":lang==="zh"?"想练哪个音阶？例如 C 大调两个八度。":"Which scale? For example, C major scale, two octaves.")
       : clarification(resolved,lang));
@@ -685,7 +685,7 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
       const seq = {...d,bpm:demoTempo(learnerId,d), fingers:fingers || []};
       const text = explain(d,lang,tutorLevel(),fingers)+"\n"+(lang==="th"?"สาธิต ":lang==="zh"?"示范 ":"Demo ")+seq.bpm+" BPM"+progressHint(learnerId,d,lang);
       setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);
-      playSequence(seq);
+      if(!/ไม่ต้อง(?:เล่น|สาธิต)|อธิบายอย่างเดียว|no demo|without playing|explain only/i.test(t))playSequence(seq);
       payForAsk();
       return;
     }
