@@ -1,4 +1,4 @@
-// Each biome awards its own reactor. These modifiers never replace inventory.
+// Shared campaign progression. Existing equipment and skill trees remain separate.
 const forms = [
   ["Vanguard", "#48eaff", "power", 0.06],
   ["Saber", "#00ffdb", "speed", 0.06],
@@ -11,26 +11,6 @@ const forms = [
   ["Prospector", "#77ffaf", "drill", 1],
   ["Solar King", "#ffd35b", "power", 0.09],
 ] as const;
-export const reactors: Record<string, number> = {
-  moonhe3: 9,
-  moonbase: 1,
-  marscolony: 3,
-  mercury: 6,
-  titanassault: 7,
-  titancolony: 1,
-  luma: 2,
-  ferro: 3,
-  jovia: 5,
-  kryo: 7,
-  pyra: 6,
-  nexa: 8,
-  cobalt: 9,
-  helios: 4,
-  dyson: 10,
-  ashfall: 1,
-  kindred: 5,
-  darkforge: 10,
-};
 const labels = {
   power: ["พลังโจมตี", "Damage", "攻击"],
   speed: ["ความเร็ว", "Speed", "速度"],
@@ -42,51 +22,82 @@ const labels = {
   drill: ["แรงขุด", "Dig", "挖掘"],
 };
 export function evolution(
-  stage: string,
+  _stage: string,
   learner: string,
   lang: string,
   survival: boolean,
   war: boolean
 ) {
-  const id = war ? 0 : reactors[stage] || 0;
-  const [name, color, type, boost] = forms[(id || 1) - 1];
-  const tag = String(id).padStart(2, "0");
-  const url = "/evolution/tiger-" + tag + ".webp";
-  const key =
-    "tg_adv_evo_v1:" + encodeURIComponent(learner || "guest") + ":" + id;
-  let rank = 0,
-    pulse = -5;
-  const pickups = id ? (survival ? [315, 590, 850] : [310, 1500, 3180]) : [];
-  const art = id ? new Image() : null;
-  if (art) art.src = url;
+  const key = "tg_adv_evolution_v2:" + encodeURIComponent(learner || "guest");
+  const limit = 3 * (forms.length - 1);
+  const read = () => {
+    try {
+      return Math.min(
+        limit,
+        Math.max(0, Math.floor(Number(localStorage.getItem(key)) || 0))
+      );
+    } catch {
+      return 0;
+    }
+  };
+  let total = war ? 0 : read(),
+    pulse = -10,
+    transformed = false;
+  const level = () => Math.floor(total / 3);
+  const tag = () => String(level() + 1).padStart(2, "0");
+  const shards: { x: number; birth: number; count: number }[] = [];
+  const images = new Map<number, HTMLImageElement>();
+  function preload() {
+    if (war) return;
+    for (const i of images.keys()) if (i < level()) images.delete(i);
+    for (const i of [level(), level() + 1]) {
+      if (i >= forms.length || images.has(i)) continue;
+      const art = new Image();
+      art.src =
+        "/evolution/tiger-" + String(i + 1).padStart(2, "0") + ".webp?v=2";
+      images.set(i, art);
+    }
+  }
+  preload();
+  if (!war && total < limit)
+    for (const x of survival ? [310, 595, 850] : [310, 1500, 3180])
+      shards.push({ x, birth: -1, count: 1 });
   const reduced =
     typeof matchMedia !== "undefined" &&
     matchMedia("(prefers-reduced-motion: reduce)").matches;
   function bonus(stat: string) {
-    return type === stat ? rank * boost : 0;
+    if (war) return 0;
+    let sum = 0;
+    for (let i = 0; i <= level(); i++)
+      if (forms[i][2] === stat) sum += forms[i][3];
+    return sum;
+  }
+  function drop(x: number, time: number, boss = false) {
+    if (war || total >= limit) return;
+    const at = Math.min(5130, Math.max(55, x));
+    const near = shards.find((s) => s.birth >= 0 && Math.abs(s.x - at) < 24);
+    if (near) near.count += boss ? 3 : 1;
+    else shards.push({ x: at, birth: time, count: boss ? 3 : 1 });
   }
   function tick(x: number, y: number, time: number) {
-    const index = pickups.findIndex((p) => Math.abs(x - p) <= 42 && y < 82);
-    if (index < 0) return;
-    pickups.splice(index, 1);
-    const first = !rank;
-    let saved = rank;
+    if (war || total >= limit || y >= 82) return;
+    const i = shards.findIndex(
+      (s) => Math.abs(s.x - x) < 42 && (s.birth < 0 || time - s.birth >= 0.32)
+    );
+    if (i < 0) return;
+    const before = level();
+    total = Math.min(
+      limit,
+      Math.max(total, read()) + shards.splice(i, 1)[0].count
+    );
     try {
-      saved = Math.max(
-        saved,
-        Math.min(
-          3,
-          Math.max(0, parseInt(localStorage.getItem(key) || "0", 10) || 0)
-        )
-      );
-    } catch {}
-    rank = Math.min(3, first ? Math.max(1, saved) : saved + 1);
-    try {
-      localStorage.setItem(key, String(rank));
+      localStorage.setItem(key, String(total));
     } catch {}
     pulse = time;
-    if (rank === 3) pickups.length = 0;
-    return { name, rank, color };
+    transformed = level() > before;
+    if (transformed) preload();
+    if (total === limit) shards.length = 0;
+    return { form: level() + 1, total, transformed };
   }
   function draw(
     ctx: CanvasRenderingContext2D,
@@ -95,62 +106,70 @@ export function evolution(
     x: number,
     y: number
   ) {
-    if (!id) return;
+    if (war) return;
+    const [name, color, type, boost] = forms[level()];
     ctx.save();
-    ctx.lineWidth = 2;
+    ctx.font = "bold 11px system-ui";
     ctx.textAlign = "center";
-    ctx.font = "bold 10px system-ui";
-    for (const pos of pickups) {
+    for (const s of shards) {
+      const age = time - s.birth;
+      const hop =
+        s.birth >= 0 && age < 0.45 ? Math.sin((age / 0.45) * Math.PI) * 45 : 0;
       ctx.save();
-      ctx.translate(pos, ground - 48 + (reduced ? 0 : Math.sin(time * 3) * 4));
-      ctx.strokeStyle = color;
-      ctx.shadowColor = color;
-      ctx.shadowBlur = 9;
-      ctx.fillStyle = "#061429";
+      ctx.translate(
+        s.x,
+        ground - 42 - (reduced ? 0 : hop + 4 * Math.sin(time * 3))
+      );
+      ctx.strokeStyle = s.birth < 0 ? "#62faff" : "#ffcf54";
+      ctx.shadowColor = ctx.strokeStyle;
+      ctx.shadowBlur = 7;
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      for (let i = 0; i < 6; i++)
+      for (let j = 0; j < 6; j++)
         ctx.lineTo(
-          20 * Math.sin((i * Math.PI) / 3),
-          20 * Math.cos((i * Math.PI) / 3)
+          15 * Math.sin((j * Math.PI) / 3),
+          15 * Math.cos((j * Math.PI) / 3)
         );
       ctx.closePath();
+      ctx.fillStyle = "#071223";
       ctx.fill();
       ctx.stroke();
-      ctx.shadowBlur = 0;
-      ctx.fillStyle = color;
-      ctx.fillText(rank ? "↑" : tag, 0, 4);
-      ctx.font = "bold 11px system-ui";
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = "#08121f";
-      const title = rank ? "Lv " + (rank + 1) : name;
-      ctx.strokeText(title, 0, -26);
-      ctx.fillText(title, 0, -26);
+      ctx.fillStyle = ctx.strokeStyle;
+      ctx.fillText("◆", 0, 4);
+      if (s.count > 1) ctx.fillText("×" + s.count, 0, -19);
       ctx.restore();
     }
     const age = time - pulse;
-    if (rank && age < 2.2) {
-      ctx.translate(x, ground - y - 65);
-      if (!reduced && age < 0.7) {
-        ctx.globalAlpha = 1 - age / 0.7;
-        ctx.strokeStyle = color;
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.arc(0, 0, 26 + age * 104, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.globalAlpha = Math.min(1, (2.2 - age) * 3);
-      const stat = labels[type][lang === "th" ? 0 : lang === "zh" ? 2 : 1];
-      const text =
-        stat +
-        " +" +
-        (type === "drill" ? rank : Math.round(boost * rank * 100) + "%");
-      ctx.fillStyle = "#051029ec";
-      ctx.translate(0, y + 165);
-      ctx.fillRect(-60, -88, 120, 32);
-      ctx.fillStyle = color;
-      ctx.fillText(name + " · Lv " + rank, 0, -75);
+    if (transformed && age < 0.7 && !reduced) {
+      ctx.save();
+      ctx.globalAlpha = 1 - age / 0.7;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(x, ground - y - 62, 22 + age * 115, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    const info =
+      tag() +
+      " · " +
+      name +
+      "   ◆ " +
+      (total === limit ? "MAX" : (total % 3) + "/3");
+    ctx.translate(x, ground + 10);
+    ctx.fillStyle = "#051029ea";
+    ctx.fillRect(-74, 0, 148, transformed && age < 2 ? 34 : 18);
+    ctx.fillStyle = color;
+    ctx.fillText(info, 0, 13);
+    if (transformed && age < 2) {
       ctx.fillStyle = "white";
-      ctx.fillText(text, 0, -62);
+      ctx.fillText(
+        labels[type][lang === "th" ? 0 : lang === "zh" ? 2 : 1] +
+          " +" +
+          (type === "drill" ? 1 : Math.round(boost * 100) + "%"),
+        0,
+        28
+      );
     }
     ctx.restore();
   }
@@ -160,12 +179,17 @@ export function evolution(
     distance: number,
     swing: number
   ) {
-    if (!rank || !art?.complete || !art.naturalWidth) return;
+    const art = images.get(level());
+    if (!art?.complete || !art.naturalWidth) return;
     const layer = px.lastElementChild as HTMLElement;
     if (!layer.classList.contains("adv-evolved")) return;
-    if (!px.dataset.form) {
-      layer.style.backgroundImage = 'url("' + url + '")';
-      px.dataset.form = tag;
+    if (px.dataset.form !== tag()) {
+      layer.style.backgroundImage = 'url("' + art.src + '")';
+      px.dataset.form = tag();
+      layer.style.filter =
+        "drop-shadow(0 1px 2px #021728a6) drop-shadow(0 0 2px " +
+        forms[level()][1] +
+        "88)";
     }
     const frame = /front|round|sweep|kick/.test(action)
       ? 5
@@ -179,10 +203,6 @@ export function evolution(
     layer.style.backgroundPosition = frame * 20 + "% center";
     layer.style.transform =
       action === "down" ? "translateY(28%) rotate(74deg)" : "";
-    if(layer.dataset.rank!==String(rank)){
-      layer.dataset.rank = String(rank);
-      layer.style.filter="drop-shadow(0 1px 2px #021728a6) drop-shadow(0 0 "+rank+"px "+color+"88)";
-    }
   }
-  return { tick, draw, bonus, pose };
+  return { tick, draw, bonus, pose, drop };
 }

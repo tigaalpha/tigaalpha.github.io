@@ -1698,6 +1698,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
       pop(m.x, GROUND - m.y - 60, String(v), crit ? "#ffd23f" : "#ffffff");
       for (let i = 0; i < (HI() ? 7 : 3); i++) addPart(m.x, GROUND - m.y - 20, (Math.random() - 0.5) * 220, -Math.random() * 160, 0.45, crit ? "255,210,60" : "255,255,255", 2.5);
       if (m.hp <= 0) {
+        if(!remote && !m.dead) core.drop(m.x,time);
         m.dead = 1; m.resp = 14; kills++; sfx.play("pop"); teamCheck();
         const d = MON[m.type];
         const gain = Math.round(d.exp * (P.hard || 1) * RW * (remote ? 0.5 : 1)); const rpg = addRpgExpX(me, gain); addSkillSp(cls, Math.max(1, Math.round(gain / 3)));
@@ -1731,6 +1732,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
       pop(boss.x, GROUND - 140, String(v), crit ? "#ffd23f" : "#ffffff");
       for (let i = 0; i < (HI() ? 6 : 2); i++) addPart(boss.x, GROUND - 70, (Math.random() - 0.5) * 220, -Math.random() * 160, 0.45, "255,255,255", 2.5);
       if (boss.hp <= 0) {
+        if(!remote)core.drop(boss.x,time,true);
         boss.dead = 1; boss.hp = 0; if (mus) mus.setBoss(false); shots.length = 0; waves.length = 0; kills++;
         const gain = Math.round(220 * (P.hard || 1) * RW); const rpg = addRpgExpX(me, gain); addSkillSp(cls, Math.round(gain / 3));
         for (let i = 0; i < 12; i++) drops.push({ x: boss.x + (i - 6) * 16, y: 40 + i * 6, vy: 220, t: "cry" });

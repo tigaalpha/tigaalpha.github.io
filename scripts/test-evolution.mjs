@@ -1,32 +1,32 @@
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
 import {build} from "esbuild";
 const output=await build({entryPoints:["adventure-evolution.ts"],write:false,bundle:true,format:"esm"});
-const {reactors,evolution}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
+const {evolution}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
 const store=new Map();
 globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
-globalThis.Image=class{complete=true;naturalWidth=1536};
-assert.equal(new Set(Object.values(reactors)).size,10);
-for(const [stage,id] of Object.entries(reactors)){
- const tag=String(id).padStart(2,"0");
- const atlas=readFileSync("public/evolution/tiger-"+tag+".webp");
- assert.equal(atlas.subarray(8,12).toString(),"WEBP");
- const start=(learner=stage,war=false)=>evolution(stage,learner,'en',false,war);
- const evo=start();
- assert.equal(evo.tick(160,0,0),undefined);
- assert.equal(evo.tick(310,120,1),undefined);
- for(const [i,x] of [310,1500,3180].entries()){
-  assert.equal(evo.tick(x,0,i+2).rank,i+1);
-  assert.equal(evo.tick(x,0,i+2),undefined);
- }
- const layer={classList:{contains:()=>true},dataset:{},style:{}};
- const px={dataset:{},lastElementChild:layer};
- evo.pose(px,"ready",0,0);
- assert.equal(px.dataset.form,tag);
- assert.equal(layer.dataset.rank,"3");
- assert.equal(start().tick(310,0,0).rank,3);
- assert.equal(start(stage+'2').tick(310,0,0).rank,1);
- assert.equal(start(stage,true).tick(310,0,0),undefined);
+globalThis.Image=class{complete=true;naturalWidth=1728};
+const start=(user="test",war=false)=>evolution("moonhe3",user,"en",false,war);
+let evo=start();
+const layer={classList:{contains:()=>true},dataset:{},style:{}};
+const px={dataset:{},lastElementChild:layer};
+const check=n=>{evo.pose(px,"ready",0,0);assert.equal(px.dataset.form,String(n).padStart(2,"0"));};
+check(1);
+assert.equal(evo.tick(310,120,0),undefined);
+assert.equal(evo.tick(310,0,1).total,1);
+assert.equal(evo.tick(310,0,2),undefined);
+evo.drop(410,2);assert.equal(evo.tick(410,0,2.1),undefined);
+assert.equal(evo.tick(410,0,3).total,2);
+evo.drop(510,4);assert.ok(evo.tick(510,0,5).transformed);
+check(2);
+evo=evolution("luma","test","en",false,false);check(2);
+for(let i=3;i<=10;i++){
+ evo.drop(1000,0,true);
+ assert.equal(evo.tick(1000,0,1).total,3*(i-1));check(i);
 }
-assert.equal(evolution('departure','a','th',false,false).tick(310,0,0),undefined);
-console.log("10 forms,",Object.keys(reactors).length,"maps, collection, persistence, isolation and war exclusion passed");
+assert.equal(evo.bonus('drill'),1);
+assert.ok(evo.bonus('power')>.14);
+assert.equal(evo.tick(1500,0,10),undefined);
+evo=start();check(10);
+evo=start('other');check(1);
+evo=start('test',true);evo.drop(100,0);assert.equal(evo.tick(100,0,1),undefined);assert.equal(evo.bonus('power'),0);
+console.log("10 sequential forms, trail items, monster and boss loot, cap, account isolation, war and cross-stage progress passed");
