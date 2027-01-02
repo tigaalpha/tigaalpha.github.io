@@ -106,7 +106,7 @@ export function studioCard(raw: string, lang: string) {
       ? "ด้นสด · ใช้ C D E G A สร้างวลีสองห้องใน 4/4 ที่ 60 BPM เว้นช่องว่าง 1 จังหวะ แล้วตอบด้วยวลีใหม่ที่จบด้วย C ลองซ้ำโดยเปลี่ยนเฉพาะจังหวะ"
       : "Improvise two bars in 4/4 at 60 BPM with C D E G A. Leave one beat silent. Answer with a new phrase ending on C, then vary only the rhythm.";
     return {
-      exercise: ear ? "ear" : read ? "read" : undefined,
+      exercise: ear ? "ear" : read ? "read" : "improv",
       ...card(
         text,
         ear ? "Intervals" : read ? "Notation" : "Major scales",

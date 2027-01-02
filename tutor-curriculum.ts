@@ -129,6 +129,7 @@ export function saveResult(
   const loop =
     at < 0 ? "" : d.notes.slice(Math.max(0, at - 1), at + 2).join(" → ");
   const result = {
+    velocity: metrics.velocity,
     slowAt: metrics.slowAt,
     loop,
     mode: d.mode,
@@ -160,6 +161,7 @@ export function saveResult(
       accuracy: metrics.accuracy,
       timing: metrics.timing,
       errors,
+      velocity: metrics.velocity,
       slowAt: metrics.slowAt,
       missed,
     });
@@ -297,7 +299,95 @@ function evidence(user: string, all: [string, any][], th: boolean) {
   } catch {}
   return rows;
 }
+export function labScore(user: string, skill: string, correct?: boolean) {
+  const key = storageKey(user) + ":lab:" + skill;
+  try {
+    const score = JSON.parse(
+      localStorage.getItem(key) || '{"hits":0,"rounds":0}'
+    );
+    if (correct !== undefined) {
+      score.hits += Number(correct);
+      score.rounds++;
+      localStorage.setItem(key, JSON.stringify(score));
+    }
+    if (score.rounds) return score.hits + "/" + score.rounds;
+  } catch {}
+  return "—";
+}
 export function reviewPlan(user: string, q: string, lang: string) {
+  if (/^(?:แผนที่ทักษะ|skill map)$/i.test(q.trim())) {
+    const th = lang === "th",
+      data = Object.values(read(user)) as any[];
+    const names = (
+      th
+        ? "ความแม่นโน้ต|จังหวะ|สเกล|คอร์ด|มือซ้าย|มือขวา|สองมือ|อ่านโน้ต|ฝึกฟัง|ฮาร์โมนี|ด้นสด|แรงกด MIDI"
+        : "Note accuracy|Timing|Scales|Chords|Left|Right|Both hands|Reading|Ear|Harmony|Improvisation|MIDI velocity"
+    ).split("|");
+    const lines = [
+      "all",
+      "timing",
+      "scale",
+      "chord",
+      "left",
+      "right",
+      "both",
+      "reading",
+      "ear",
+      "harmony",
+      "improv",
+      "velocity",
+    ].map((key, i) => {
+      const rows = data.filter(
+        (r) =>
+          key === "all" ||
+          key === "timing" ||
+          key === "velocity" ||
+          r.mode === key ||
+          r.hand === key
+      );
+      if (["reading", "ear", "improv"].includes(key))
+        return (
+          names[i] +
+          (key === "improv" ? (th ? " (จบด้วย C)" : " (ends on C)") : "") +
+          " · " +
+          labScore(user, key)
+        );
+      const values = rows
+        .map((r) => (key === "timing" ? r.timing : r.accuracy))
+        .filter(Number.isFinite);
+      const velocities = rows.flatMap((r) => r.velocity || []);
+      return (
+        names[i] +
+        " · " +
+        (key === "velocity"
+          ? velocities.length
+            ? Math.min(...velocities) + "–" + Math.max(...velocities)
+            : "—"
+          : values.length
+          ? Math.round(values.reduce((a, b) => a + b, 0) / values.length) +
+            (key === "timing" ? " ms" : "%")
+          : "—")
+      );
+    });
+    return {
+      role: "ai",
+      noSeq: true,
+      nonLesson: true,
+      text: [
+        th
+          ? "ผลล่าสุดของแต่ละแบบฝึก · — ยังไม่มีข้อมูล"
+          : "Latest per drill · — unmeasured",
+        ...lines,
+        data.some((r) => r.needsWork)
+          ? th
+            ? "แนะนำให้ทวนจุดที่พลาดก่อนเพิ่มความเร็ว"
+            : "Review mistakes before speeding up"
+          : th
+          ? "ลองพิมพ์ ฝึกฟัง"
+          : "Try ear training",
+      ].join("\n"),
+    };
+  }
   const period = q
     .trim()
     .match(
