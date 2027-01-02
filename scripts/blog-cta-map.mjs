@@ -24,6 +24,7 @@ export const TH_PRACTICE_CTA = Object.freeze([
   "primary-chords-one-four-five",
   "beginner-black-keys-groups-of-two-and-three",
   "microphone-vs-midi-how-an-app-hears-piano",
+  "beam-grouping-eighth-notes",
 ]);
 
 // [pattern on the article slug, SONGS id in songs-data.ts] — checked in order; a song named in the slug beats a general topic
@@ -40,11 +41,13 @@ export function lessonFor(slug) {
 }
 export const articleId = (lang, slug) => `${lang}.${slug}`;
 /* `songPage(lang, slug)` (optional) says whether /songs/<lang>/<slug>.html exists; without it step 2 is skipped. */
-export const ES_INTENT_CTA = Object.freeze({"arpeggio-practice-thumb-passing-broken-chord-piano-es":"pathway","practicing-scales-with-a-relaxed-thumb-es":"scale","scale-degrees-tonic-and-dominant-es":"scale","shifting-accents-for-even-scales-piano-es":"scale","block-chords-before-broken-chords-practice-es":"pathway","chord-inversions-first-and-second-es":"pathway","dominant-seventh-chord-tension-and-rest-es":"pathway","ai-generated-sight-reading-exercises-es":"pathway"});
+export const ES_INTENT_CTA = Object.freeze({"arpeggio-practice-thumb-passing-broken-chord-piano-es":"pathway","practicing-scales-with-a-relaxed-thumb-es":"scale","scale-degrees-tonic-and-dominant-es":"scale","shifting-accents-for-even-scales-piano-es":"scale","block-chords-before-broken-chords-practice-es":"pathway","chord-inversions-first-and-second-es":"pathway","dominant-seventh-chord-tension-and-rest-es":"pathway","ai-generated-sight-reading-exercises-es":"pathway","eighth-note-beams-grouping-to-read-rhythm-es":"pathway","calando-quieter-and-slower-piano-es":"pathway"});
+export const FR_PATHWAY_CTA = Object.freeze(["repeated-notes-changing-fingers-fr"]);
 export function ctaHref(lang, slug, songPage) {
   const utm = `utm_source=blog&utm_medium=seo&utm_campaign=${encodeURIComponent(slug)}&lg=${lang}&aid=${encodeURIComponent(articleId(lang, slug))}`;
   if (lang === "th" && TH_PRACTICE_CTA.includes(slug)) return `${SITE}/?${utm}#pathway`;
   if (lang === "es" && Object.hasOwn(ES_INTENT_CTA, slug)) return ES_INTENT_CTA[slug] === "scale" ? `${SITE}/?song=scale&${utm}` : `${SITE}/?${utm}#pathway`;
+  if (lang === "fr" && FR_PATHWAY_CTA.includes(slug)) return `${SITE}/?${utm}#pathway`;
   const id = lessonFor(slug);
   if (id) return `${SITE}/?song=${encodeURIComponent(id)}&${utm}`;
   if (songPage) {

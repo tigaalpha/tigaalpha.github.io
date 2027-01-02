@@ -1,4 +1,4 @@
-import { ES_INTENT_CTA } from "./blog-cta-map.mjs";
+import { ES_INTENT_CTA, FR_PATHWAY_CTA } from "./blog-cta-map.mjs";
 /* blog-gate.mjs — the blog's "try it now" blocks (D3, owner 2026-11-30). It replaces the preview gate (30% free, 70% behind a log-in, 2026-11-21): the whole article is in the page for every reader and every
    crawler, nothing is hidden, nothing asks for an account before the text. cutPoint() still finds the block boundary that used to be the cut (about FREE_SHARE of the text); ctaTail() puts a
    "Try this lesson now, no sign-up" block there and another after the last body block. patchArticle() brings a page rendered earlier to the same state in place (it strips the old cut and any
@@ -55,9 +55,11 @@ export const CTA_T = {
 export const CTA_CSS = `.tg-cta{margin:26px 0;padding:16px 18px;border:1px solid #eadfd4;border-radius:14px;background:#fff7f1;text-align:center}.tg-cta a{display:inline-block;min-height:44px;box-sizing:border-box;padding:11px 18px;border-radius:12px;background:#b4492a;color:#fff;font-weight:700;font-size:16px;line-height:1.4;text-decoration:none}.tg-cta a:focus-visible{outline:3px solid #2a211b;outline-offset:3px}@media print{.tg-cta{display:none}}`;
 export function ctaHtml(lang, href, where) {
   const esIntent = lang === "es" && Object.keys(ES_INTENT_CTA).some(slug => href.includes("utm_campaign="+encodeURIComponent(slug)+"&"));
+  const frIntent = lang === "fr" && FR_PATHWAY_CTA.some(slug => href.includes("utm_campaign="+encodeURIComponent(slug)+"&"));
   const label = lang === "th" && href.endsWith("#pathway")
     ? "เปิดเส้นทางเรียนเปียโน เลือกแบบฝึกได้โดยไม่ต้องสมัคร"
     : esIntent && href.endsWith("#pathway") ? "Abre la ruta de aprendizaje: 3 actividades por navegador antes de registrarte"
+    : frIntent && href.endsWith("#pathway") ? "Ouvrez le parcours d’apprentissage : 3 activités par navigateur avant de vous inscrire"
     : esIntent && href.includes("?song=scale&") ? "Practica la escala básica: 3 actividades por navegador antes de registrarte"
     : CTA_T[lang] || CTA_T.en;
   return `${CTA_MARK}<aside class="tg-cta" data-cta="${where}"><a href="${esc(href)}">${esc(label)}</a></aside>${CTA_END}`;
