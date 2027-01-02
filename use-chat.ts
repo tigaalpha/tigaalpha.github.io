@@ -1,3 +1,4 @@
+import {demoTempo} from "./tutor-curriculum";
 import {aligned} from "./tutor-check";
 import {directLesson} from "./tutor-answer";
 
@@ -681,8 +682,8 @@ export function useChat({ learnerId = "", initiallyOpen = false, lang, hand, pla
         setMsgs(prev=>[...prev,{role:"ai",text:lang==="th"?"ยังยืนยันคีย์และนิ้วไม่ได้ ลองระบุชื่อสเกลและมืออีกครั้ง":"Please specify the scale and hand to verify the keys and fingering.",noSeq:true,nonLesson:true}]);
         return;
       }
-      const seq = {...d, fingers:fingers || []};
-      const text = explain(d,lang,tutorLevel(),fingers)+progressHint(learnerId,d,lang);
+      const seq = {...d,bpm:demoTempo(learnerId,d), fingers:fingers || []};
+      const text = explain(d,lang,tutorLevel(),fingers)+"\n"+(lang==="th"?"สาธิต ":lang==="zh"?"示范 ":"Demo ")+seq.bpm+" BPM"+progressHint(learnerId,d,lang);
       setMsgs(prev=>[...prev,{role:"ai",text,seq,reference:referenceFor(d)}]);
       playSequence(seq);
       payForAsk();

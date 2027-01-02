@@ -81,7 +81,14 @@ const inRange = (n: string) =>
   n === "B0" ||
   n === "C8";
 export function guidedDemo(raw: string, hand: string, teachBoth = false) {
-  raw = normalizeSpan(raw);
+  raw = normalizeSpan(raw)
+    .replace(/jazz melodic minor/gi, "jazz minor")
+    .replace(/(สเกล|คอร์ด|^)(\s*)มี(?=\s*(?:เมเจ|ไมเน))/g, "$1$2E")
+    .replace(
+      /(?:on (?:the )?descent|on the way down|going down)/gi,
+      "descending"
+    );
+
   const paired = both.test(raw);
   let trip = roundTrip.test(raw);
   let q = clean(clean(raw, both), roundTrip)

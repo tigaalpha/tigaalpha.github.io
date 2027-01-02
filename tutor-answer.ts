@@ -1,3 +1,4 @@
+import { studioCard } from "./tutor-studio";
 import { verified } from "./tutor-theory";
 import { aligned, keyLesson } from "./tutor-check";
 import { factLesson, safetyLesson } from "./tutor-facts";
@@ -28,6 +29,8 @@ export function directLesson(user: string, q: string, lang: string) {
   const comparison = compare(q, lang);
   if (comparison) return comparison;
   const card = (s: string) => {
+    const studio = studioCard(s, lang);
+    if (studio) return studio;
     const text = keyLesson(s, lang);
     if (!text)
       return factLesson(s, lang) || lessonCard(s, lang) || topicLesson(s, lang);
@@ -48,14 +51,22 @@ export function directLesson(user: string, q: string, lang: string) {
     };
   };
   const parts = q
-    .split(/(?:[?？;\n]+|\s+และ\s+|\s+and\s+|\s+กับ\s+)/i)
+    .split(/(?:[?？;\n]+|\s*และ\s*|\s+and\s+|\s+กับ\s+)/i)
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts.length > 1 && parts.length <= 6) {
     const answers = parts.map((part) => {
       const c = card(part);
       if (c) return c;
-      const d = guidedDemo(part, "right");
+      const d = guidedDemo(
+        part
+          .replace(
+            /(?:มีโน้ตอะไรบ้าง|มีโน้ตอะไร|มีโน๊ตอะไรบ้าง|มีอะไรบ้าง)[?？]*$/,
+            ""
+          )
+          .trim(),
+        "right"
+      );
       if (d && verified(d.baseDemo) && aligned(d))
         return {
           text: d.label + " · " + d.spelled.join(" "),
@@ -70,7 +81,11 @@ export function directLesson(user: string, q: string, lang: string) {
         text: answers.map((a, i) => i + 1 + ". " + a.text).join("\n"),
         references: answers.map((a) => a.reference).filter(Boolean),
       };
-    if (answers.some(Boolean) && /[?？;\n].+/.test(q)) {
+    if (
+      answers.some(Boolean) &&
+      (/[?？;\n].+/.test(q) ||
+        (!combined && /และ| and /i.test(q) && !guidedDemo(q, "right")))
+    ) {
       return {
         role: "ai",
         noSeq: true,

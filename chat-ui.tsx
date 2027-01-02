@@ -1,3 +1,4 @@
+import {AnswerReport} from "./AnswerReport";
 import { History, Search, Star, Trash2, Ellipsis, Plus, X } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -368,6 +369,7 @@ export const Msg = memo(function Msg({ m, idx, reviewAsk = null, lang, activeSpk
       )}
       {m.role==="ai" && (m.references||[m.reference]).filter(ref=>ref&&/^https:\/\/(?:viva\.pressbooks\.pub\/openmusictheory|www\.yamaha\.com\/en\/musical_instrument_guide)\//.test(ref.url)).map((ref,i)=>
         <a key={i} style={{color:"#60e8ff",fontSize:12}} href={ref.url} target="_blank" rel="noopener noreferrer">{lang==="th"?(ref.url.includes("yamaha.com")?"ผู้ผลิต":"ตำราเปิด"):"Reference"} · {ref.title} ↗</a>)}
+      {m.role==="ai"&&!waiting&&!m.streaming&&!m.error&&!m.upsell&&bodyText&&idx>0&&<AnswerReport key={bodyText.slice(0,60)} lang={lang} answer={bodyText}/>}
       {m.role === "ai" && ask && !waiting && (
         <AskRow ask={ask} lang={lang}
           onAnswer={(ok) => { if (onMark) onMark(ok ? 100 : 55, ask); }}

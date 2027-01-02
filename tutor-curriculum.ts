@@ -129,6 +129,7 @@ export function saveResult(
   const loop =
     at < 0 ? "" : d.notes.slice(Math.max(0, at - 1), at + 2).join(" → ");
   const result = {
+    slowAt: metrics.slowAt,
     loop,
     mode: d.mode,
     hand: d.hand,
@@ -277,7 +278,11 @@ function evidence(user: string, all: [string, any][], th: boolean) {
   return rows;
 }
 export function reviewPlan(user: string, q: string, lang: string) {
+  const days = q
+    .trim()
+    .match(/^(?:แผน(?:การเรียน|ฝึก)|practice plan)\s*(7|30)\s*(?:วัน|days?)$/i);
   if (
+    !days &&
     !/^(?:ทักษะของฉัน|ผลการฝึก|my skills|แผนฝึก|แผนทบทวน|ทบทวน|วันนี้ฝึกอะไรดี|review plan|practice plan|复习计划)[?？]?$/i.test(
       q.trim()
     )
@@ -294,6 +299,54 @@ export function reviewPlan(user: string, q: string, lang: string) {
     .slice(0, 3);
   const th = lang === "th";
   const stats = evidence(user, all, th);
+  if (days) {
+    const focus = chosen[0]?.[1],
+      topic = focus?.request || "C major scale";
+    const tasks = th
+      ? [
+          "เล่นช้า ๆ ทีละมือ",
+          "นับจังหวะออกเสียง",
+          "ฝึกฟัง",
+          "เล่นจากความจำ",
+          "อ่านโน้ตทันที",
+          "ด้นสด",
+          "ทดสอบซ้ำและจดโน้ตที่พลาด",
+        ]
+      : [
+          "Hands separately",
+          "Count aloud",
+          "Ear training",
+          "Play from memory",
+          "Sight reading",
+          "Improvisation",
+          "Retest and log misses",
+        ];
+    const rows = Array.from({ length: Number(days[1]) }, (_, i) => {
+      const r =
+        chosen[Math.floor(i / 7) % Math.max(1, chosen.length)]?.[1] || focus;
+      const task = tasks[i % 7];
+      return (
+        i +
+        1 +
+        ". " +
+        task +
+        ([2, 4, 5].includes(i % 7)
+          ? ""
+          : " · " + (i % 7 === 1 && r?.loop ? r.loop : r?.request || topic))
+      );
+    });
+    return {
+      role: "ai",
+      noSeq: true,
+      nonLesson: true,
+      text: [
+        th
+          ? "วันละ 10 นาที · พิมพ์ชื่อบทเพื่อเริ่ม"
+          : "10 minutes daily · Type a lesson name to start",
+        ...rows,
+      ].join("\n"),
+    };
+  }
   const rows = chosen.map(([id, r], i) => {
     const focus = Object.entries(r.misses || {}).sort(
       (a, b) => Number(b[1]) - Number(a[1])
@@ -307,6 +360,11 @@ export function reviewPlan(user: string, q: string, lang: string) {
       r.clean +
       "/" +
       r.runs +
+      (r.slowAt
+        ? (th
+            ? " · จังหวะคลาดมากสุดก่อน "
+            : " · Largest timing error before ") + r.slowAt
+        : "") +
       (r.loop
         ? " · " + r.loop + " ×3"
         : r.errors && focus
@@ -356,4 +414,14 @@ export function reviewPlan(user: string, q: string, lang: string) {
         ? "เริ่มจากคอร์ด C เมเจอร์ กดฝึกแล้วเล่นให้จบหนึ่งรอบ เพื่อสร้างแผนทบทวน"
         : "Start with C major chord. Complete one practice round to build a review plan.",
   };
+}
+
+export function demoTempo(user: string, d) {
+  const r = read(user)[d.hand + "|" + d.label];
+  if (!r) return 60;
+  const speed = Number(r.bpm) || 60;
+  return Math.max(
+    40,
+    Math.min(120, speed + (r.needsWork ? -10 : r.streak >= 2 ? 5 : 0))
+  );
 }
