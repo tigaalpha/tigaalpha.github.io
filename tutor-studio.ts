@@ -14,6 +14,28 @@ export function studioCard(raw: string, lang: string) {
       url: book + slug + "/",
     },
   });
+  if (/voice leading|เดินแนวเสียง|นำแนวเสียง/i.test(q)) {
+    if (
+      !/\bC\s*(?:major)?\s*(?:ไป|ถึง|to|→)\s*F\s*(?:major)?(?![a-z0-9#])/i.test(
+        q
+      )
+    )
+      return {
+        role: "ai",
+        noSeq: true,
+        nonLesson: true,
+        text: th
+          ? "ลองตัวอย่างสามเสียง C ไป F ด้วยคำว่า voice leading C to F"
+          : "Try the three-voice example: voice leading C to F.",
+      };
+    return card(
+      th
+        ? "C เมเจอร์ → F เมเจอร์ · ค้าง C4 ไว้ เลื่อน E4 ขึ้น F4 และ G4 ขึ้น A4 จะได้ C4 F4 A4 ซึ่งเป็น F/C ลองฟังแต่ละแนวแยกกันก่อนกดพร้อมกัน"
+        : "C major → F major · Hold C4. Move E4 to F4 and G4 to A4. The result C4 F4 A4 is F/C. Hear each voice before playing the chord.",
+      "Triads",
+      "triads"
+    );
+  }
   const iv = intervalName(q, th);
   if (iv) return card(iv, "Intervals", "intervals");
   if (/roman numeral|เลขโรมัน|คอร์ดในคีย์|diatonic triads/i.test(q)) {
@@ -45,10 +67,18 @@ export function studioCard(raw: string, lang: string) {
         " · " +
         [1, 3, 5].map((n) => degreeName(root, mode, i + n)).join(" ")
     );
+    const requested = q.match(/\b(?:vii|vi|iv|v|iii|ii|i)\b/gi) || [];
+    const selected = requested
+      .map((token) =>
+        labels.findIndex(
+          (n) => n.replace(/[°+]/g, "").toLowerCase() === token.toLowerCase()
+        )
+      )
+      .filter((n) => n >= 0);
     return card(
       [
         root + " " + (mode === "minor" ? "natural minor" : mode),
-        ...rows,
+        ...(selected.length ? selected.map((i) => rows[i]) : rows),
         th
           ? "ลองกดคอร์ด I หรือ i ทีละตัว แล้วกดพร้อมกัน ฟังว่าโน้ตตัวกลางทำให้สีเสียงต่างกันอย่างไร"
           : "Play the tonic one note at a time, then together. Listen to the third.",
@@ -75,14 +105,17 @@ export function studioCard(raw: string, lang: string) {
       : th
       ? "ด้นสด · ใช้ C D E G A สร้างวลีสองห้องใน 4/4 ที่ 60 BPM เว้นช่องว่าง 1 จังหวะ แล้วตอบด้วยวลีใหม่ที่จบด้วย C ลองซ้ำโดยเปลี่ยนเฉพาะจังหวะ"
       : "Improvise two bars in 4/4 at 60 BPM with C D E G A. Leave one beat silent. Answer with a new phrase ending on C, then vary only the rhythm.";
-    return card(
-      text,
-      ear ? "Intervals" : read ? "Notation" : "Major scales",
-      ear
-        ? "intervals"
-        : read
-        ? "notation-of-notes-clefs-and-ledger-lines"
-        : "major-scales"
-    );
+    return {
+      exercise: ear ? "ear" : read ? "read" : undefined,
+      ...card(
+        text,
+        ear ? "Intervals" : read ? "Notation" : "Major scales",
+        ear
+          ? "intervals"
+          : read
+          ? "notation-of-notes-clefs-and-ledger-lines"
+          : "major-scales"
+      ),
+    };
   }
 }

@@ -1,3 +1,5 @@
+import { namedKeys } from "./tutor-degrees";
+import { cleanMusic } from "./tutor-check";
 import { studioCard } from "./tutor-studio";
 import { verified } from "./tutor-theory";
 import { aligned, keyLesson } from "./tutor-check";
@@ -10,6 +12,8 @@ import { topicLesson } from "./tutor-lessons";
 export function directLesson(user: string, q: string, lang: string) {
   const safe = safetyLesson(q, lang);
   if (safe) return safe;
+  const plan = reviewPlan(user, q, lang);
+  if (plan) return plan;
   const combined = keyLesson(q, lang);
   if (
     combined &&
@@ -55,7 +59,15 @@ export function directLesson(user: string, q: string, lang: string) {
     .map((s) => s.trim())
     .filter(Boolean);
   if (parts.length > 1 && parts.length <= 6) {
+    let subject = "";
     const answers = parts.map((part) => {
+      const keys = namedKeys(cleanMusic(part));
+      if (keys.length === 1) subject = keys[0].root + " " + keys[0].mode;
+      else if (
+        subject &&
+        /^(?:ขั้นที่|degree|ลำดับที่|[0-9]+(?:rd|th|st|nd) degree)/i.test(part)
+      )
+        part = subject + " " + part;
       const c = card(part);
       if (c) return c;
       const d = guidedDemo(
@@ -105,7 +117,7 @@ export function directLesson(user: string, q: string, lang: string) {
       };
     }
   }
-  return reviewPlan(user, q, lang) || card(q);
+  return card(q);
 }
 
 function compare(q: string, lang: string) {

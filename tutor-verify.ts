@@ -43,11 +43,7 @@ export const descends = (s: string) =>
 export const ascends = (s: string) =>
   /ขาขึ้น|ไล่ขึ้น|ascending|ascent|upward|way up|going up|上行/i.test(s);
 export function intervalName(q: string, th: boolean) {
-  if (
-    !/interval|คู่เสียง|ขั้นคู่|เป็นคู่|คู่ไหน/i.test(q) ||
-    /semitone|ครึ่งเสียง/.test(q)
-  )
-    return;
+  if (!/interval|คู่เสียง|ขั้นคู่|เป็นคู่|คู่ไหน/i.test(q)) return;
   const matches = [
     ...q.matchAll(
       /([A-G](?:##?|bb?)?)([0-8]?)\s*(?:ไป|ถึง|กับ|to|→|–|-)\s*([A-G](?:##?|bb?)?)([0-8]?)(?![a-z])/g
@@ -72,7 +68,22 @@ export function intervalName(q: string, th: boolean) {
     (ascends(q) && half < 0) ||
     distance * half < 0
   )
-    return clarify;
+    return x && y
+      ? (th ? "ทิศทางไม่ตรงกัน " : "The direction conflicts with the notes. ") +
+          a +
+          x +
+          " → " +
+          b +
+          y +
+          (half > 0 ? " ↑" : " ↓") +
+          (th ? " ต้องการสลับเป็น " : " Reverse to ") +
+          b +
+          y +
+          " → " +
+          a +
+          x +
+          "?"
+      : clarify;
   const i = Math.abs(distance) % 7;
   const offset =
     Math.abs(half) -

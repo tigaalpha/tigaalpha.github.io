@@ -119,7 +119,15 @@ export function factGuard(raw: string, lang: string) {
   let k = null,
     modified = false,
     mode = null;
-  for (const s of text.split(/[.!?;\n]+/)) {
+  // A direction belongs to the assertion it introduces, not the whole sentence.
+  const clauses = text
+    .replace(
+      /(?:,?\s+\b(?:and|but)\b\s+|,\s*|\s*และ\s*|\s*แต่\s*)(?=(?:ascending|descending|on (?:the )?(?:ascent|descent)|ขาขึ้น|ขาลง|not\b|ไม่ใช่|rather than|instead of))/gi,
+      ";"
+    )
+    .replace(/\s+(?=(?:rather than|instead of|ไม่ใช่)\s)/gi, ";")
+    .split(/[.!?;\n]+/);
+  for (const s of clauses) {
     if (
       /(?:middle\s*c|โดกลาง|ซีกลาง)\s*(?:is|คือ|=|:|อยู่ที่)\s*C(?!4)[0-9]/i.test(
         s
@@ -304,13 +312,12 @@ export function scaleFingers(d) {
   if (!chart || d.partner?.length) return;
   const base = chart.split("").map(Number);
   const count = d.count || 1;
-  if (count > 1 && !(d.root === "C" && d.quality === "major")) return;
+  if (count > 1 && !["major", "minor"].includes(d.quality)) return;
   const up = base.slice();
   for (let i = 1; i < count; i++) {
-    up[up.length - 1] = 1;
-    up.push(
-      ...(d.hand === "left" ? [4, 3, 2, 1, 3, 2, 1] : [2, 3, 1, 2, 3, 4, 5])
-    );
+    // RH repeats the first seven ascending fingers. LH retains the last seven.
+    up[up.length - 1] = d.hand === "left" ? base[7] : base[0];
+    up.push(...base.slice(1));
   }
   return d.trip
     ? up.concat(up.slice(0, -1).reverse())

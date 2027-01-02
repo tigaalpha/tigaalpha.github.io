@@ -151,6 +151,26 @@ export function saveResult(
   };
   data[id] = result;
   try {
+    const key = storageKey(user) + ":log";
+    const log = JSON.parse(localStorage.getItem(key) || "[]");
+    log.push({
+      at: Date.now(),
+      mode: d.mode,
+      hand: d.partner?.length ? "both" : d.hand,
+      accuracy: metrics.accuracy,
+      timing: metrics.timing,
+      errors,
+      slowAt: metrics.slowAt,
+      missed,
+    });
+    localStorage.setItem(
+      key,
+      JSON.stringify(
+        log.filter((r) => r.at > Date.now() - 30 * 86400000).slice(-2000)
+      )
+    );
+  } catch {}
+  try {
     localStorage.setItem(storageKey(user), JSON.stringify(data));
   } catch {}
   return result;
@@ -278,9 +298,74 @@ function evidence(user: string, all: [string, any][], th: boolean) {
   return rows;
 }
 export function reviewPlan(user: string, q: string, lang: string) {
+  const period = q
+    .trim()
+    .match(
+      /^(?:สรุป(?:ผล)?(?:การฝึก)?(?:ราย)?\s*(วันนี้|วัน|สัปดาห์|เดือน)|(?:my )?(daily|weekly|monthly) progress)$/i
+    );
+  if (period) {
+    const duration = /เดือน|monthly/i.test(q)
+      ? 30
+      : /สัปดาห์|weekly/i.test(q)
+      ? 7
+      : 1;
+    let log = [];
+    try {
+      log = JSON.parse(localStorage.getItem(storageKey(user) + ":log") || "[]");
+    } catch {}
+    const th = lang === "th",
+      now = new Date();
+    const start = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() - duration + 1
+    ).getTime();
+    const rows = log.filter(
+      (r) => r.at >= start && Number.isFinite(r.accuracy)
+    );
+    const lines = [
+      th
+        ? "สรุปการฝึกในแชต " + duration + " วัน · " + rows.length + " รอบ"
+        : "Chat practice · " + duration + " days · " + rows.length + " rounds",
+    ];
+    for (const group of ["scale", "chord", "left", "right", "both"]) {
+      const hits = rows.filter((r) => r.mode === group || r.hand === group);
+      if (hits.length)
+        lines.push(
+          group +
+            " · " +
+            Math.round(hits.reduce((n, r) => n + r.accuracy, 0) / hits.length) +
+            "% (" +
+            hits.length +
+            ")"
+        );
+    }
+    const slow = rows.map((r) => r.slowAt).filter(Boolean);
+    if (slow.length)
+      lines.push(
+        (th ? "จังหวะคลาดมากล่าสุดก่อน " : "Recent timing issue before ") +
+          slow.at(-1)
+      );
+    const missed = rows.map((r) => r.missed).filter(Boolean);
+    const repeated = missed.filter((n, i) => missed.indexOf(n) !== i);
+    if (repeated.length)
+      lines.push(
+        (th ? "พลาดซ้ำ · " : "Repeated misses · ") +
+          [...new Set(repeated)].join(", ")
+      );
+    if (!rows.length)
+      lines.push(
+        th
+          ? "จบแบบฝึกหนึ่งรอบเพื่อเริ่มเก็บผล"
+          : "Finish a practice round to start tracking."
+      );
+    return { role: "ai", noSeq: true, nonLesson: true, text: lines.join("\n") };
+  }
   const days = q
     .trim()
-    .match(/^(?:แผน(?:การเรียน|ฝึก)|practice plan)\s*(7|30)\s*(?:วัน|days?)$/i);
+    .match(
+      /^(?:แผน(?:การเรียน|ฝึก)|practice plan)\s*(7|30)\s*(?:วัน|days?)(?:\s+(?:เน้น\s*)?(ฝึกฟัง|อ่านโน้ต|คอร์ด|สเกล|ear training|sight reading|chords|scales))?$/i
+    );
   if (
     !days &&
     !/^(?:ทักษะของฉัน|ผลการฝึก|my skills|แผนฝึก|แผนทบทวน|ทบทวน|วันนี้ฝึกอะไรดี|review plan|practice plan|复习计划)[?？]?$/i.test(
@@ -290,7 +375,14 @@ export function reviewPlan(user: string, q: string, lang: string) {
     return null;
   const all = Object.entries(read(user)) as [string, any][];
   const now = Date.now();
+  const goal = days?.[2] || "";
+  const target = /คอร์ด|chord/i.test(goal)
+    ? "chord"
+    : /สเกล|scale/i.test(goal)
+    ? "scale"
+    : "";
   const chosen = all
+    .filter(([, r]) => !target || r.mode === target)
     .sort(
       ([, a], [, b]) =>
         Number(!!b.needsWork) - Number(!!a.needsWork) ||
@@ -301,7 +393,9 @@ export function reviewPlan(user: string, q: string, lang: string) {
   const stats = evidence(user, all, th);
   if (days) {
     const focus = chosen[0]?.[1],
-      topic = focus?.request || "C major scale";
+      topic =
+        focus?.request ||
+        (target === "chord" ? "C major chord" : "C major scale");
     const tasks = th
       ? [
           "เล่นช้า ๆ ทีละมือ",
@@ -324,6 +418,19 @@ export function reviewPlan(user: string, q: string, lang: string) {
     const rows = Array.from({ length: Number(days[1]) }, (_, i) => {
       const r =
         chosen[Math.floor(i / 7) % Math.max(1, chosen.length)]?.[1] || focus;
+      const specialty = /ฟัง|ear/i.test(goal)
+        ? tasks[2]
+        : /อ่าน|sight/i.test(goal)
+        ? tasks[4]
+        : null;
+      if (specialty && [0, 3, 5].includes(i % 7))
+        return (
+          i +
+          1 +
+          ". " +
+          specialty +
+          (th ? " · 5 ข้อ จดจำนวนที่ถูก" : " · 5 items, record correct answers")
+        );
       const task = tasks[i % 7];
       return (
         i +
