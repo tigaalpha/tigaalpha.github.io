@@ -22,16 +22,18 @@ const labels = {
   drill: ["แรงขุด", "Dig", "挖掘"],
 };
 function progress(learner:string){
-  const key = "tg_adv_evolution_v2:" + encodeURIComponent(learner || "guest");
+  const id = encodeURIComponent(learner || "guest");
+  const key = "tg_adv_evolution_v3:" + id;
   const limit = 3 * (forms.length - 1);
   const read = () => {
     try {
-      return Math.min(
-        limit,
-        Math.max(0, Math.floor(Number(localStorage.getItem(key)) || 0))
-      );
+      const saved = JSON.parse(localStorage.getItem(key) || "null");
+      const raw = saved?.total ?? localStorage.getItem("tg_adv_evolution_v2:" + id);
+      const total = Math.min(limit, Math.max(0, Math.floor(Number(raw) || 0)));
+      const stages: string[] = Array.isArray(saved?.stages) ? saved.stages : [];
+      return {total, stages};
     } catch {
-      return 0;
+      return {total: 0, stages: [] as string[]};
     }
   };
   return {key,limit,read};
@@ -40,17 +42,19 @@ function atlas(i:number){
  return "/evolution/tiger-"+String(i+1).padStart(2,"0")+".webp?v=3";
 }
 export function firstTiger(learner:string){
- return atlas(Math.floor(progress(learner).read()/3));
+ return atlas(Math.floor(progress(learner).read().total/3));
 }
 export function evolution(
-  _stage: string,
+  stage: string,
   learner: string,
   lang: string,
   survival: boolean,
   war: boolean, initial?: HTMLImageElement
 ) {
   const {key,limit,read}=progress(learner);
-  let total = war ? 0 : read(),
+  const saved = read();
+  let claimed = saved.stages.includes(stage);
+  let total = war ? 0 : saved.total,
     pulse = -10,
     transformed = false;
   const level = () => Math.floor(total / 3);
@@ -69,7 +73,7 @@ export function evolution(
     }
   }
   preload();
-  if (!war && total < limit)
+  if (!war && !claimed && total < limit)
     for (const x of survival ? [310, 595, 850] : [310, 1500, 3180])
       shards.push({ x, birth: -1, count: 1 });
   const reduced =
@@ -83,30 +87,40 @@ export function evolution(
     return sum;
   }
   function drop(x: number, time: number, boss = false) {
-    if (war || total >= limit) return;
+    if (war || claimed || total >= limit) return;
     const at = Math.min(5130, Math.max(55, x));
     const near = shards.find((s) => s.birth >= 0 && Math.abs(s.x - at) < 24);
     if (near) near.count += boss ? 3 : 1;
     else shards.push({ x: at, birth: time, count: boss ? 3 : 1 });
   }
   function tick(x: number, y: number, time: number) {
-    if (war || total >= limit || y >= 82) return;
+    if (war || claimed || total >= limit || y >= 82) return;
     const i = shards.findIndex(
       (s) => Math.abs(s.x - x) < 42 && (s.birth < 0 || time - s.birth >= 0.32)
     );
     if (i < 0) return;
     const before = level();
-    total = Math.min(
-      limit,
-      Math.max(total, read()) + shards.splice(i, 1)[0].count
-    );
+    const latest = read();
+    if (latest.stages.includes(stage) || latest.total >= limit) {
+      total = latest.total;
+      claimed = true;
+      shards.length = 0;
+      preload();
+      return;
+    }
+    // Never carry excess boss shards into a second form on the same map.
+    const base = Math.max(total, latest.total);
+    const next = (Math.floor(base / 3) + 1) * 3;
+    total = Math.min(next, base + shards.splice(i, 1)[0].count);
+    claimed = total === next;
+    if (claimed) latest.stages.push(stage);
     try {
-      localStorage.setItem(key, String(total));
+      localStorage.setItem(key, JSON.stringify({total, stages: latest.stages}));
     } catch {}
     pulse = time;
     transformed = level() > before;
     if (transformed) preload();
-    if (total === limit) shards.length = 0;
+    if (claimed) shards.length = 0;
     return { form: level() + 1, total, transformed };
   }
   function draw(
@@ -165,12 +179,12 @@ export function evolution(
       " · " +
       name +
       "   ◆ " +
-      (total === limit ? "MAX" : (total % 3) + "/3");
+      (total === limit ? "MAX" : claimed ? (lang === "th" ? "ด่านอื่น" : lang === "zh" ? "换关" : "Next map") : (total % 3) + "/3");
     ctx.translate(x, ground + 10);
     ctx.fillStyle = "#051029ea";
     ctx.fillRect(-74, 0, 148, transformed && age < 2 ? 34 : 18);
     ctx.fillStyle = color;
-    ctx.fillText(info, 0, 13);
+    ctx.fillText(info, 0, 13, 142);
     if (transformed && age < 2) {
       ctx.fillStyle = "white";
       ctx.fillText(

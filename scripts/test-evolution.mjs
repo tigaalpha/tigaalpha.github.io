@@ -18,10 +18,20 @@ evo.drop(410,2);assert.equal(evo.tick(410,0,2.1),undefined);
 assert.equal(evo.tick(410,0,3).total,2);
 evo.drop(510,4);assert.ok(evo.tick(510,0,5).transformed);
 check(2);
-evo=evolution("luma","test","en",false,false);check(2);
+const locked = () => {
+  evo.drop(1000,0,true);
+  assert.equal(evo.tick(1000,0,1),undefined);
+  assert.equal(evo.tick(310,0,2),undefined);
+  assert.equal(evo.tick(1500,0,3),undefined);
+};
+locked();
+evo=start();check(2);locked();
+const maps=["moonbase","marscolony","mercury","titanassault","titancolony","luma","ferro","jovia"];
 for(let i=3;i<=10;i++){
+ evo=evolution(maps[i-3],"test","en",false,false);
+ assert.equal(evo.tick(310,0,0).total,3*(i-2)+1);
  evo.drop(1000,0,true);
- assert.equal(evo.tick(1000,0,1).total,3*(i-1));check(i);
+ assert.equal(evo.tick(1000,0,1).total,3*(i-1));check(i);locked();
 }
 assert.equal(evo.bonus('drill'),1);
 assert.ok(evo.bonus('power')>.14);
@@ -31,4 +41,11 @@ assert.match(firstTiger("test"),/tiger-10\.webp/);
 assert.match(firstTiger("other"),/tiger-01\.webp/);
 evo=start('other');check(1);
 evo=start('test',true);evo.drop(100,0);assert.equal(evo.tick(100,0,1),undefined);assert.equal(evo.bonus('power'),0);
+store.set("tg_adv_evolution_v2:legacy","8");
+evo=evolution("marscolony","legacy","en",true,false);check(3);
+assert.equal(evo.tick(595,0,1).form,4);
+evo=evolution("marscolony","legacy","en",true,false);check(4);locked();
+evo=evolution("moonbase","legacy","en",false,false);
+assert.equal(evo.tick(310,0,1).total,10);
+evo=evolution("marscolony","legacy","en",true,false);locked();
 console.log("10 sequential forms, trail items, monster and boss loot, cap, account isolation, war and cross-stage progress passed");

@@ -824,7 +824,9 @@ export const CSS = `
 .adv-menu .adv-grp{margin:0 0 10px;border:1px solid var(--bd2,rgba(0,0,0,.12));border-radius:22px;background:var(--card,#fff);padding:0 12px}.adv-menu .adv-grp>summary{cursor:pointer;min-height:48px;display:flex;align-items:center;font-weight:800;font-size:14px;color:var(--text)}.adv-menu .adv-grp[open]>summary{border-bottom:1px solid var(--bd2,rgba(0,0,0,.1));margin-bottom:8px}
 .adv-menu .adv-grp .adv-shop{background:transparent;border:0;padding:4px 0;margin:4px 0}
 .adv-menu .adv-how{background:var(--card2,#f3f3f3);padding:8px 12px;border-radius:16px}
-.adv-pad.simple .pvpact.rocket,.adv-pad.simple .pvpact.zap,.adv-pad.simple .pvpact.kick,.adv-pad.simple .pvpact.ult,.adv-pad.simple .pvpact.spell{display:none!important}
+.adv-pad.ground-pad .pvppad-r{grid-template-rows:repeat(3,auto)}
+.adv-pad.ground-pad .pvppad-r .pvpact.slash{grid-area:1/4;color:white;background:linear-gradient(140deg,#10e6eb,#0866bf 60%,#382ea4);box-shadow:inset 0 0 0 1px #8ffaff,0 0 10px #18eeff55}
+.adv-pad.simple:not(.ground-pad) .pvpact.rocket,.adv-pad.simple .pvpact.zap,.adv-pad.simple .pvpact.kick,.adv-pad.simple .pvpact.ult,.adv-pad.simple .pvpact.spell{display:none!important}
 .adv-clear .ac-stats{display:flex;gap:8px;justify-content:center;margin:4px 0}.adv-clear .ac-stats span{display:flex;flex-direction:column;align-items:center;min-width:76px;padding:6px 10px;border-radius:16px;background:rgba(255,255,255,.1)}.adv-clear .ac-stats em{font-style:normal;font-size:16px}.adv-clear .ac-stats b{font-size:20px;color:#fff;letter-spacing:0}.adv-clear .ac-stats small{font-size:10.5px;opacity:.85}.adv-clear{animation:advpop .45s cubic-bezier(.2,1.4,.4,1)}@keyframes advpop{0%{opacity:0;transform:translateX(-50%) scale(.7)}100%{opacity:1;transform:translateX(-50%) scale(1)}}@media (prefers-reduced-motion:reduce){.adv-clear{animation:none}}
 @media (max-height:520px){.adv-qcard{max-height:100%;padding:14px 22px calc(14px + env(safe-area-inset-bottom,0px));gap:12px;border-radius:18px 18px 0 0}.adv-qq{font-size:18px;margin-bottom:4px}.adv-qres{padding:10px 14px;font-size:15px}.adv-qgo{min-height:46px;height:46px;font-size:16px}.adv-qopt{min-height:46px;font-size:15.5px}.adv-qpiano{margin-top:10px;padding:4px 0}}
 .adv-clear{top:max(64px,6%);max-height:calc(100% - 76px);overflow-y:auto;overscroll-behavior:contain}
@@ -1840,12 +1842,19 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
       beams.push({ x1: ox, y1: GROUND - oy, x2: endX, y2: GROUND - oy, life: pierce ? 0.24 : 0.1, max: pierce ? 0.24 : 0.1, w, col });
       blasts.push({ x: ox + pl.face * 16, y: oy, r: 20 + w, life: 0.1, max: 0.1, flash: true }); warHit(Math.abs(endX - ox) + 20, mult);
     };
-    const fireBolt = () => {
+    const fireBolt = (slash = false) => {
       if (pl.dead || pl.fireCd > 0) return;
-      wpnBoost = wBoostOf(LOAD.gun);
-      if ((LOAD.gun !== "minigun" && LOAD.gun !== "flame") || firedN % 3 === 0) sfx.play("fire", rv); firedN++; warHit(520, 0.8);
+      const g = slash ? "sword" : LOAD.gun;
+      wpnBoost = wBoostOf(g);
+      if (g === "sword") {
+        warHit(190, 1);
+      } else {
+        if ((g !== "minigun" && g !== "flame") || firedN % 3 === 0) sfx.play("fire", rv);
+        firedN++;
+        warHit(520, 0.8);
+      }
       pl.swing = 0.12; setPose("attack"); setTimeout(() => setPose("ready"), 140);
-      const ox = pl.x + pl.face * 30, oy = pl.y + 46, g = LOAD.gun;
+      const ox = pl.x + pl.face * 30, oy = pl.y + 46;
       if (g === "minigun") {
         pl.fireCd = 0.032 * mods.cdMul; const d = dmgOf(0.15); bolts.push({ x: ox, y: oy + (Math.random() - 0.5) * 10, vx: pl.face * 760, vy: (Math.random() - 0.5) * 90, life: 0.5, v: d.v, crit: d.crit });   // owner 2026-10-12: faster, a real spray
         blasts.push({ x: ox + pl.face * 14, y: oy, r: 18, life: 0.07, max: 0.07, flash: true }); addPart(ox, GROUND - oy + 6, -pl.face * (30 + Math.random() * 50), -60 - Math.random() * 60, 0.5, "255,220,120", 2); shake = Math.max(shake, 1.2);
@@ -1870,7 +1879,7 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
         for (let a = 0; a < 3; a++) addPart(ox + pl.face * 12, GROUND - oy, pl.face * (60 + Math.random() * 140), (Math.random() - 0.5) * 100, 0.4, "170,230,255", 2);
       } else if (g === "sword") {
         pl.fireCd = 0.36 * mods.cdMul; pl.swing = 0.3; sfx.play("kick", rv);
-        slashes.push({ x: pl.x + pl.face * 70, y: pl.y + 50, face: pl.face, life: 0.22, max: 0.22, col: "#8affc8" });
+        slashes.push({ blade: true, x: pl.x + pl.face * 38, y: pl.y + 62, face: pl.face, life: 0.28, max: 0.28, col: "#24edff" });
         for (const m of mons) { if (m.dead) continue; const dx = (m.x - pl.x) * pl.face; if (dx > -14 && dx < 190 + MON[m.type].w / 2 && Math.abs(m.y - pl.y) < 90) { const d = dmgOf(1.7); hurtMon(m, d.v, d.crit, pl.face * 220); } }
         { const dx = (boss.x - pl.x) * pl.face; if (boss.active && !boss.dead && dx > -14 && dx < 230 && pl.y < 100) { const d = dmgOf(1.7); hurtBoss(d.v, d.crit, pl.face * 160); } }
       } else if (g === "scatter") {
@@ -2009,7 +2018,7 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
         pl.x = Math.max(boss.active && !boss.dead ? ARENA : 40, Math.min(WORLD - 60, pl.x + dx * sp * dt)); if (dx) pl.face = dx;
         if (!boss.active && !boss.dead && pl.x > ARENA + 60) { boss.active = true; if (mus) mus.setBoss(true); logUsage("adv", "boss-wake:" + P.id); setBanner({ k: Date.now(), a: T3(lang, P.boss[0], P.boss[1], P.boss[2]), b: t("บอสท้ายด่าน — ประตูด้านหลังปิดแล้ว", "End-of-map boss — the way back is shut", "本图首领——退路已封闭") }); }
         if (kk.jump && pl.ground) { pl.vy = 360 * (1 + core.bonus("jump")); pl.ground = false; sfx.play("jump"); }
-        if (kk.atk) attack(); if (kk.dig) digMove(); if (kk.skl) castSlot(0); if (kk.fire) fireBolt(); if (kk.kick) kickMove(); if (kk.rocket) fireRocket(); if (kk.zap) zapBolt();
+        if (kk.atk) attack(); if (kk.dig) digMove(); if (kk.skl) castSlot(0); if (kk.slash || kk.fire) fireBolt(!!kk.slash); if (kk.kick) kickMove(); if (kk.rocket) fireRocket(); if (kk.zap) zapBolt();
         if (kk.spell && spellG >= 100 && !quizOn.current) { kk.l = kk.r = kk.atk = kk.skl = kk.jump = kk.fire = kk.kick = kk.spell = false; musicElapsed=0; quizOn.current = true; if (castRef.current) castRef.current(); }
         const tap=directionTap.current;
         const touchDash=performance.now()-tap.time<260 ? tap.dash : 0;
@@ -2343,7 +2352,24 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
       for (const s of slashes) {
         const q = Math.max(0, Math.min(1, 1 - s.life / (s.max || (s.nova ? 0.3 : 0.18)))); ctx.save(); ctx.globalCompositeOperation = "lighter";
         const col = s.col || "#ffe6a0"; ctx.strokeStyle = col; ctx.fillStyle = col; ctx.globalAlpha = Math.max(0, 1 - q);
-        if (s.nova) {
+        if (s.blade) {
+          ctx.translate(s.x, GROUND - s.y);
+          ctx.scale(s.face, 1);
+          const angle = -1.1 + 1.73 * q;
+          ctx.lineCap = "round";
+          ctx.shadowColor = col;
+          ctx.shadowBlur = 12;
+          ctx.globalAlpha = 0.32 * (1 - q);
+          ctx.lineWidth = 24;
+          ctx.beginPath();
+          ctx.arc(0, 0, 132, Math.max(-1.1, angle - 0.78), angle);
+          ctx.stroke();
+          ctx.rotate(angle);
+          ctx.globalAlpha = Math.min(1, (1 - q) * 5);
+          ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(151, 0);
+          ctx.lineWidth = 11; ctx.stroke();
+          ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.stroke();
+        } else if (s.nova) {
           const R = 30 + q * (s.big ? 260 : 170); ctx.lineWidth = 5 * (1 - q) + 1;
           if (s.st === 1) { for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2 + q; ctx.beginPath(); ctx.moveTo(s.x + Math.cos(a) * R * 0.4, GROUND - s.y + Math.sin(a) * R * 0.4); ctx.lineTo(s.x + Math.cos(a) * R, GROUND - s.y + Math.sin(a) * R); ctx.stroke(); } }
           else if (s.st === 2) { ctx.beginPath(); ctx.arc(s.x, GROUND - s.y, R, 0, 7); ctx.stroke(); ctx.beginPath(); ctx.arc(s.x, GROUND - s.y, R * 0.6, 0, 7); ctx.stroke(); }
@@ -2489,7 +2515,7 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
     const kd = (e, v) => {
       const kk = keys.current; const c = e.code;
       if (c === "ArrowLeft" || c === "KeyA") kk.l = v; else if (c === "ArrowRight" || c === "KeyD") kk.r = v;
-      else if (c === "ArrowUp" || c === "KeyW" || c === "Space") kk.jump = v; else if (c === "KeyJ" || c === "KeyZ") kk.atk = v; else if (c === "KeyK" || c === "KeyX") kk.skl = v; else if (c === "KeyV") kk.dig = v; else if (c === "KeyH") kk.s2 = v; else if (c === "KeyG") kk.s3 = v; else if (c === "KeyY") kk.rocket = v; else if (c === "KeyB") kk.zap = v; else if (c === "KeyO") kk.spell = v; else if (c === "KeyI") kk.fire = v; else if (c === "KeyU") kk.kick = v; else if (c === "KeyL" || c === "ShiftLeft" || c === "ShiftRight") kk.dash = v; else return;
+      else if (c === "ArrowUp" || c === "KeyW" || c === "Space") kk.jump = v; else if (c === "KeyJ" || c === "KeyZ") kk.atk = v; else if (c === "KeyK" || c === "KeyX") kk.skl = v; else if (c === "KeyV") kk.dig = v; else if (c === "KeyH") kk.s2 = v; else if (c === "KeyG") kk.s3 = v; else if (c === "KeyF") kk.slash = v; else if (c === "KeyY") kk.rocket = v; else if (c === "KeyB") kk.zap = v; else if (c === "KeyO") kk.spell = v; else if (c === "KeyI") kk.fire = v; else if (c === "KeyU") kk.kick = v; else if (c === "KeyL" || c === "ShiftLeft" || c === "ShiftRight") kk.dash = v; else return;
       e.preventDefault();
     };
     const dn = (e) => kd(e, true), up = (e) => kd(e, false);
@@ -2573,7 +2599,7 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
       }} onConfirm={() => { const cur = quiz; const q = cur.qs[cur.i].q; answerQuiz(judgeKeys(q, cur.sel.map((x) => x.pc))); }}
         onChoice={(ok) => answerQuiz(ok)} onNext={nextQuiz} onSkip={() => finishQuiz(quiz)} />}
       {/* the same buttons as PvP: ◀ ▶ on the left (+ dash); shoot, jump, punch, kick and the class skill on the right */}
-      <div className={"adv-pad" + (simplePad ? " simple" : "")}>
+      <div className={"adv-pad ground-pad" + (simplePad ? " simple" : "")}>
         <div className="pvppad-l">
           <button className="pvpdir" aria-label="left" title={t("แตะสองครั้งเพื่อพุ่ง","Double tap to dash","双击冲刺")} {...hold("l")}>◀</button>
           <button className="pvpdir" aria-label="right" title={t("แตะสองครั้งเพื่อพุ่ง","Double tap to dash","双击冲刺")} {...hold("r")}>▶</button>
@@ -2583,11 +2609,10 @@ const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onRewa
           <button className="pvpact jump" aria-label="jump" {...hold("jump")}><b>⤴</b><i>{t("กระโดด", "JUMP", "跳跃")}</i></button>
           <button className="pvpact punch" aria-label="attack" {...hold("atk")}><b>👊</b><i>{t("ต่อย", "PUNCH", "拳击")}</i></button>
           {DIGBTN && <button className={"pvpact dig"} aria-label="dig" data-dig="1" {...hold("dig")}><b>⛏</b><i>{t("ขุด", "DIG", "挖掘")}</i></button>}
+          <button className="pvpact slash" aria-label="slash" {...hold("slash")}><b>🗡️</b><i>{t("ฟัน", "SLASH", "挥剑")}</i></button>
           <button className={"pvpact rocket" + (hud.rockCd > 0 ? " cool" : "")} aria-label="rocket" {...hold("rocket")}><b>🚀</b><i>{t("จรวด", "ROCKET", "火箭")}</i></button>
           <button className="pvpact zap" aria-label="lightning" {...hold("zap")}><b>⚡</b><i>{t("สายฟ้า", "BOLT", "闪电")}</i></button>
           <button className="pvpact kick" aria-label="kick" {...hold("kick")}><b>🦵</b><i>{t("เตะ", "KICK", "踢击")}</i></button>
-          {[0, 1, 2].map(i => (hud.sl && hud.sl[i]) ? <button key={i} className={"pvpact ult" + (hud.sl[i].cd > 0 ? " cool" : "")} aria-label={"skill" + (i + 1)} data-slot={i} {...hold(i === 0 ? "skl" : i === 1 ? "s2" : "s3")}><b>✦{i + 1}</b><i>{hud.sl[i].n}</i></button> : null)}
-          <button className={"pvpact spell" + ((hud.spell || 0) >= 100 ? " ready" : " cool")} aria-label="spell" style={{ "--sp": (hud.spell || 0) + "%" } as any} {...hold("spell")}><b>🎹</b><i>{(hud.spell || 0) >= 100 ? t("เวทย์คอร์ด", "SPELL", "和弦术") : (hud.spell || 0) + "%"}</i></button>
         </div>
       </div>
     </>
