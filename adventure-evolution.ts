@@ -21,13 +21,7 @@ const labels = {
   haste: ["เร่งสกิล", "Cooldown rate", "冷却速度"],
   drill: ["แรงขุด", "Dig", "挖掘"],
 };
-export function evolution(
-  _stage: string,
-  learner: string,
-  lang: string,
-  survival: boolean,
-  war: boolean
-) {
+function progress(learner:string){
   const key = "tg_adv_evolution_v2:" + encodeURIComponent(learner || "guest");
   const limit = 3 * (forms.length - 1);
   const read = () => {
@@ -40,6 +34,22 @@ export function evolution(
       return 0;
     }
   };
+  return {key,limit,read};
+}
+function atlas(i:number){
+ return "/evolution/tiger-"+String(i+1).padStart(2,"0")+".webp?v=3";
+}
+export function firstTiger(learner:string){
+ return atlas(Math.floor(progress(learner).read()/3));
+}
+export function evolution(
+  _stage: string,
+  learner: string,
+  lang: string,
+  survival: boolean,
+  war: boolean, initial?: HTMLImageElement
+) {
+  const {key,limit,read}=progress(learner);
   let total = war ? 0 : read(),
     pulse = -10,
     transformed = false;
@@ -47,14 +57,14 @@ export function evolution(
   const tag = () => String(level() + 1).padStart(2, "0");
   const shards: { x: number; birth: number; count: number }[] = [];
   const images = new Map<number, HTMLImageElement>();
+  if(initial && !war && initial.getAttribute("src")===atlas(level())) images.set(level(),initial);
   function preload() {
     if (war) return;
     for (const i of images.keys()) if (i < level()) images.delete(i);
     for (const i of [level(), level() + 1]) {
       if (i >= forms.length || images.has(i)) continue;
       const art = new Image();
-      art.src =
-        "/evolution/tiger-" + String(i + 1).padStart(2, "0") + ".webp?v=2";
+      art.src = atlas(i);
       images.set(i, art);
     }
   }
