@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {build} from "esbuild";
 const output=await build({entryPoints:["adventure-evolution.ts"],write:false,bundle:true,format:"esm"});
-const {evolution}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
+const {evolution,firstTiger}=await import('data:text/javascript;base64,'+Buffer.from(output.outputFiles[0].contents).toString('base64'));
 const store=new Map();
 globalThis.localStorage={getItem:k=>store.get(k),setItem:(k,v)=>store.set(k,v)};
 globalThis.Image=class{complete=true;naturalWidth=1728};
@@ -27,6 +27,8 @@ assert.equal(evo.bonus('drill'),1);
 assert.ok(evo.bonus('power')>.14);
 assert.equal(evo.tick(1500,0,10),undefined);
 evo=start();check(10);
+assert.match(firstTiger("test"),/tiger-10\.webp/);
+assert.match(firstTiger("other"),/tiger-01\.webp/);
 evo=start('other');check(1);
 evo=start('test',true);evo.drop(100,0);assert.equal(evo.tick(100,0,1),undefined);assert.equal(evo.bonus('power'),0);
 console.log("10 sequential forms, trail items, monster and boss loot, cap, account isolation, war and cross-stage progress passed");

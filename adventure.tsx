@@ -1,4 +1,4 @@
-import { evolution } from "./adventure-evolution";
+import { evolution, firstTiger } from "./adventure-evolution";
 import moonRidge from "./assets/ridge-moon.webp";
 import marsRidge from "./assets/ridge-mars.webp";
 import { ArtReady } from "./adventure-art-ready";
@@ -1271,8 +1271,8 @@ const SECT_OF: Record<string, string> = {departure: "solar", moonhe3: "solar", m
         ["dogfight", "launch", "belt", "skim", "harvest", "evade", "solar", "warp", "blackhole"].includes(planet.mission) ? <Suspense fallback={<div className="adv-cine" />}><AdventureShip skin={colorway} key={planet.id} ctl={shipCtl} P={planet} lang={lang} ups={shipUps.current} upgrade={(close: any) => <UpgradePanel me={me} petNow={petNow} lang={lang} playUi={playUi} shopOnly onStats={() => { Object.assign(shipUps.current, readUps()); }} onClose={close} />} glow={colorway && colorway.glow ? colorway.glow : "127,232,255"} onExit={() => { settleShip(null, planet, onReward); setPlanet(null); }}
           onWin={(res) => { const sale = settleShip(res, planet, onReward); try { const rpg = addRpgExpX(me, Math.round(260 * (planet.hard || 1) * readDiff().rw)); void rpg; } catch (e) {} const nx = nextOf(planet); setShipDone({ ...res, ...sale, next: nx }); }} /></Suspense> :
         planet.mission === "strike" && !strike ? <StrikePhase P={planet} lang={lang} playUi={playUi} onDone={(mask) => setStrike({ mask })} onBack={() => setPlanet(null)} /> :
-        <ArtReady key={planet.id} exit={()=>setPlanet(null)} urls={planet.id==="moonhe3" ? [moonRidge] : planet.id==="marscolony" ? [marsRidge] : []}>
-          {([ridge])=><Run ridge={ridge} learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
+        <ArtReady key={planet.id} exit={()=>setPlanet(null)} urls={[...(net?.war ? [] : [firstTiger(learner)]),...(planet.id==="moonhe3" ? [moonRidge] : planet.id==="marscolony" ? [marsRidge] : [])]}>
+          {(images)=><Run initialTiger={net?.war ? undefined : images[0]} ridge={images[net?.war ? 0 : 1]} learner={learner} key={planet.id} net={net} onReward={onReward} strikeMask={strike ? strike.mask : null} P={planet} gfx={gfx} lang={lang} me={me} colorway={colorway} held={held} hat={hat} acc={acc} petNow={petNow}
           getNext={() => (net ? null : nextOf(planet))} onNext={(Q) => { KEEP_FS = true; enterFs(); setStrike(null); setPlanet(Q); }} onExit={() => setPlanet(null)} playUi={playUi} onGfx={() => setGfx(g => (g === "high" ? "standard" : "high"))} />}
         </ArtReady>
         }</AdvGuard>
@@ -1494,7 +1494,7 @@ function StrikePhase({ P, lang, playUi, onDone, onBack }: any) {
 }
 
 /** One run on one planet. The game state lives in refs and a canvas: React only draws the HUD (a few times a second). */
-const Run = memo(function Run({ ridge, learner, net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
+const Run = memo(function Run({ initialTiger, ridge, learner, net = null, onReward = null, getNext = null, onNext = null, strikeMask = null, P, gfx, lang, me, colorway, held, hat, acc, petNow, onExit, playUi, onGfx }: any) {
   const high = gfx === "high"; const highRef = useRef(high); highRef.current = high;
   const statRef = useRef<any>(null);
   useEffect(() => { try { window.dispatchEvent(new Event("resize")); } catch (e) {} }, [gfx]);
@@ -1670,7 +1670,7 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
     let teamDone = false; const teamGoal = () => 10 * ((net ? net.peers.size : 0) + 1);
     const teamCheck = () => { if (!net || WAR || teamDone || kills < teamGoal()) return; teamDone = true; const n = Math.min(12, 4 * (net.peers.size + 1)); gainCry(n); sfx.play("win"); setBanner({ k: Date.now(), a: T3(lang, "เป้าหมายทีมสำเร็จ!", "Team goal reached!", "团队目标达成！"), b: "◆ +" + n }); logUsage("adv", "team-goal:" + P.id + ":" + (net.peers.size + 1)); };
     let drawMs = 0, drawN = 0; let kills = 0, time = 0, last = performance.now(), acc = 0, raf = 0, shake = 0, hitStop = 0, slowT = 0, hudT = 0, finished = false;
-    const core = evolution(P.id,learner,lang,!!P.survival,WAR);
+    const core = evolution(P.id,learner,lang,!!P.survival,WAR,initialTiger);
     if(pxRef.current)delete pxRef.current.dataset.form;
     let heroLastX = 0, heroDist = 0;
     const step = HI() ? 1 / 60 : 1 / 30;
@@ -2524,12 +2524,14 @@ const Run = memo(function Run({ ridge, learner, net = null, onReward = null, get
       <div ref={comboRef} className="adv-combo" data-on="0" data-tier="0" aria-hidden="true"><b></b><i><u></u></i><small></small></div>
       <div ref={petRef} className="adv-px" aria-hidden="true">{petNow ? (() => { const live = <PetArt species={petNow.species} level={petLevel(petNow.bond).lv} mood={petNow.mood} />; return live; })() : null}</div>
       <div ref={pxRef} className="adv-px" aria-hidden="true">
+        {net?.war && <>
         {(() => {   // profiled 2026-10-11: the live SVG robot cost half the frame on a slow CPU; a stored picture per pose costs almost nothing (same cache PvP uses on phones)
           const live = <CyberAvatar model={me} yaw={52} pose={pose} {...colorway} held={null} />;
           return FIGURES_OK ? <FigurePic fkey={botKey(pose)} kind="bot" el={live} cls="ca" vb="-20 -16 160 416" /> : live;
         })()}
         <svg ref={heroSvgRef} className="ca" viewBox="-20 -16 160 416" overflow="visible" aria-hidden="true" style={{ display: "none" }}><image ref={heroImgRef} preserveAspectRatio="none" /></svg>
         <div ref={wpnRef} className="adv-wpn" style={{"--gun-shell":colorway?.armorA,"--gun-base":colorway?.armorB} as any} aria-hidden="true" />
+        </>}
         <div className="adv-evolved"/>
       </div>
       <div className="adv-top">
