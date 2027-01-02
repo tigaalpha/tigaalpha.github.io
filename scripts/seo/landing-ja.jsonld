@@ -33,7 +33,7 @@
       "operatingSystem": "Web browser (Android, iOS, Windows, macOS)",
       "browserRequirements": "Requires a modern web browser with JavaScript",
       "url": "https://www.tigaalpha.com/",
-      "image": "https://www.tigaalpha.com/og-card.png",
+      "image": "https://www.tigaalpha.com/tiga-studio-share-202701.png",
       "inLanguage": [
         "th",
         "en",
@@ -111,9 +111,9 @@
       "url": "https://www.tigaalpha.com/",
       "logo": {
         "@type": "ImageObject",
-        "url": "https://www.tigaalpha.com/og-card.png"
+        "url": "https://www.tigaalpha.com/tiga-studio-share-202701.png"
       },
-      "image": "https://www.tigaalpha.com/og-card.png",
+      "image": "https://www.tigaalpha.com/tiga-studio-share-202701.png",
       "description": "TIGA ALPHA is a Thai high-tech AI education company that makes an AI piano teaching app teaching in 11 languages: Thai, English, Mandarin, Arabic, Japanese, Russian and 5 more.",
       "foundingLocation": {
         "@type": "Place",
