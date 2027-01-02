@@ -3,7 +3,12 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 const catalog = JSON.parse(readFileSync("ai-release-catalog.json", "utf8"));
 // Optional separate question bank. Keep the original baseline comparable.
-const tasks = process.argv.includes("--phase5") ? [
+function privateExam(){
+  const rows=JSON.parse(readFileSync(process.env.TIGA_PRIVATE_EXAM,"utf8"));
+  if(!Array.isArray(rows)||rows.length!==8||!rows.every(r=>Array.isArray(r)&&r.length===2&&r.every(v=>typeof v==="string"&&v.trim()&&v.length<=160)))throw Error("Expected eight synthetic prompt and answer pairs.");
+  return rows;
+}
+const tasks = process.argv.includes("--phase7") ? privateExam() : process.argv.includes("--phase5") ? [
   ["What is middle C in scientific pitch notation? Note and octave only.", "C4"],
   ["Eb major มีแฟลตกี่ตัว ตอบเป็นตัวเลข", "3"],
   ["Name the third of the B major triad. Use ASCII # or b.", "D#"],

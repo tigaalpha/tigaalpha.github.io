@@ -1,3 +1,4 @@
+import { agrees, descends, ascends } from "./tutor-verify";
 // Diatonic offsets relative to the major scale. Spell each degree by letter.
 const changes: Record<string, number[]> = {
   major: [],
@@ -15,7 +16,7 @@ const changes: Record<string, number[]> = {
   locrian: [2, 3, 5, 6, 7],
 };
 const modes =
-  /\b([A-G][#b]?)\s*((?:(?:natural|harmonic|melodic|jazz)\s*)?minor|major|ionian|aeolian|dorian|lydian|phrygian|mixolydian|locrian)\b/gi;
+  /\b([A-G](?:##?|bb?)?)\s*((?:jazz\s+melodic\s+|(?:natural|harmonic|melodic|jazz)\s*)?minor|major|ionian|aeolian|dorian|lydian|phrygian|mixolydian|locrian)\b/gi;
 const offsets = [0, 2, 4, 5, 7, 9, 11],
   letters = "CDEFGAB";
 const names =
@@ -28,18 +29,22 @@ export function degreeName(root: string, mode: string, n: number) {
   if (!alteration || r < 0 || !Number.isSafeInteger(n) || n < 1) return null;
   const delta =
     offsets[r] +
-    (root[1] === "#" ? 1 : root[1] === "b" ? -1 : 0) +
+    (root.length - 1) * (root[1] === "#" ? 1 : -1) +
     offsets[i] -
     Number(alteration.includes(i + 1)) +
     Number(alteration.includes(-i - 1)) -
     offsets[j] -
     (j < r ? 12 : 0);
-  return letters[j] + (delta < 0 ? "b" : "#").repeat(Math.abs(delta));
+  const note = letters[j] + (delta < 0 ? "b" : "#").repeat(Math.abs(delta));
+  return agrees(root, mode, n, note) ? note : null;
 }
 export function namedKeys(text: string) {
   return [...text.matchAll(modes)].map((m) => ({
     root: m[1][0].toUpperCase() + m[1].slice(1),
-    mode: m[2].toLowerCase().replace(/(\w)minor$/, "$1 minor"),
+    mode: m[2]
+      .toLowerCase()
+      .replace(/jazz\s+melodic/, "jazz")
+      .replace(/(\w)minor$/, "$1 minor"),
     index: m.index!,
   }));
 }
@@ -73,8 +78,34 @@ export function degreeLesson(
         k.root,
         k.mode.includes("minor") || k.mode === "aeolian"
       );
-      if (sig && /minor|major|aeolian|ionian/.test(k.mode)) lines.push(sig);
-      else {
+      if (sig && /minor|major|aeolian|ionian/.test(k.mode)) {
+        lines.push(sig);
+        if (/harmonic|melodic|jazz/.test(k.mode)) {
+          const melodic = k.mode === "melodic minor";
+          for (const down of melodic ? [false, true] : [false]) {
+            const ns = Array.from(
+              { length: 7 },
+              (_, j) => degreeName(k.root, down ? "minor" : k.mode, j + 1)!
+            );
+            const altered = ns.filter(
+              (n) => n.includes("#") || n.includes("b")
+            );
+            lines.push(
+              k.root +
+                " " +
+                k.mode +
+                (melodic ? (down ? " ↓" : " ↑") : "") +
+                " · " +
+                (th ? "ในสเกล " : "In scale ") +
+                altered.filter((n) => n.includes("#")).length +
+                " ♯, " +
+                altered.filter((n) => n.includes("b")).length +
+                " ♭ · " +
+                (altered.join(" ") || "—")
+            );
+          }
+        }
+      } else {
         const notes = Array.from(
           { length: 7 },
           (_, j) => degreeName(k.root, k.mode, j + 1)!
@@ -114,7 +145,7 @@ export function degreeLesson(
     if (!ask) continue;
     for (const m of degs) {
       const n = Number(m[1]) || names.indexOf(m[1]) + 1;
-      const downward = /ขาลง|descending/i.test(s);
+      const downward = descends(s);
       const note = degreeName(
         k.root,
         k.mode === "melodic minor" && downward ? "minor" : k.mode,
@@ -125,7 +156,7 @@ export function degreeLesson(
           ? "ระบุขั้นเสียงตั้งแต่ 1 ขึ้นไป"
           : "Specify a positive degree.";
       const other =
-        k.mode === "melodic minor" && !downward && !/ขาขึ้น|ascending/i.test(s)
+        k.mode === "melodic minor" && !downward && !ascends(s)
           ? degreeName(k.root, "minor", n)
           : null;
       lines.push(

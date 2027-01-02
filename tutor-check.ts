@@ -1,3 +1,4 @@
+import { descends, ascends } from "./tutor-verify";
 import { audit } from "./tutor-audit";
 import { degreeLesson, degreeName, namedKeys } from "./tutor-degrees";
 // Derive key spellings from the circle of fifths independently of the interval engine.
@@ -27,12 +28,34 @@ export function cleanMusic(q: string) {
     บี: "B",
     โด: "C",
     เร: "D",
+    มี: "E",
     ฟา: "F",
     ซอล: "G",
     ลา: "A",
     ที: "B",
   };
   return q
+    .replace(/(^|สเกล|คีย์|\s)มี(?=\s*(?:เมเจ|ไมเน|ฮาร์โม|เมโล))/g, "$1E ")
+    .replace(/𝄪/g, "##")
+    .replace(/𝄫/g, "bb")
+    .replace(
+      /([A-G])\s*double[ -]?(sharp|flat)/gi,
+      (_, n, a) => n + (a.toLowerCase() === "flat" ? "bb" : "##")
+    )
+    .replace(/\b(\d+)(?:st|nd|rd|th)\s+(?:scale\s+)?degree/gi, "degree $1")
+    .replace(
+      /\b(eighth|ninth|tenth|eleventh|twelfth|thirteenth)\b(?=\s+(?:degree|is|of))/gi,
+      (_, w) =>
+        "degree " +
+        (8 +
+          "eighth ninth tenth eleventh twelfth thirteenth"
+            .split(" ")
+            .indexOf(w.toLowerCase()))
+    )
+    .replace(
+      /\b(first|second|third|fourth|fifth|sixth|seventh|degree \d+)\s+of\s+([A-G][#b]?\s+(?:(?:harmonic|melodic|jazz)\s+)?(?:major|minor))\s+(?:scale\s+)?is\s+/gi,
+      "$2 $1 is "
+    )
     .replace(/♯/g, "#")
     .replace(/♭/g, "b")
     .replace(
@@ -87,7 +110,11 @@ function describe(k, th: boolean) {
 const ord = "first second third fourth fifth sixth seventh".split(" ");
 const thai = "หนึ่ง สอง สาม สี่ ห้า หก เจ็ด".split(" ");
 export function factGuard(raw: string, lang: string) {
-  const text = cleanMusic(raw.replace(/\*\*/g, ""));
+  const text = cleanMusic(raw.replace(/\*\*/g, "")).replace(
+    /(?:\b(?:and|but)|และ)\s*(?=\d+\s*(?:sharp|flat))/gi,
+    " and has "
+  );
+
   const th = lang === "th";
   let k = null,
     modified = false,
@@ -100,6 +127,7 @@ export function factGuard(raw: string, lang: string) {
       !/midi software|yamaha|alternative|บางระบบ/i.test(s)
     )
       return "Middle C = C4 (Scientific Pitch Notation) · MIDI 60";
+    if (/\b(?:not|rather than|instead of)\b|ไม่ใช่/i.test(s)) continue;
     const subjects = namedKeys(s);
     if (subjects.length > 1) {
       for (const [i, subject] of subjects.entries()) {
@@ -133,6 +161,17 @@ export function factGuard(raw: string, lang: string) {
       /\b[A-G][#b]?\s*(major|minor)\b.*\b[A-G][#b]?\s*(major|minor)\b/i.test(s)
     )
       continue;
+    if (
+      k.signs &&
+      !modified &&
+      !/chord|คอร์ด|ไม่มี|\bnot\b|instead of/i.test(s)
+    ) {
+      for (const m of s.matchAll(/\b(\d+)\s*(sharps?|flats?)\b/gi)) {
+        const sign = m[2].toLowerCase().startsWith("flat") ? "b" : "#";
+        if (k.signs.filter((n) => n.endsWith(sign)).length !== Number(m[1]))
+          return describe(k, th);
+      }
+    }
     const count = s.match(
       /(?:has|contains|มี|signature\s*[:=])\s*(\d+)\s*(sharp|flat)|(?:มี|has)\s*(sharp|flat)s?\s*(\d+)/i
     );
@@ -175,7 +214,7 @@ export function factGuard(raw: string, lang: string) {
       const note = s
         .slice(m.index! + m[0].length)
         .match(
-          /^\s*(?:scale degree|degree|note)?\s*(?:is|คือ|เป็น|=|:)\s*([A-G][#b]?)(?![a-zA-Z#])/
+          /^\s*(?:scale degree|degree|note)?\s*(?:is|คือ|เป็น|=|:)\s*([A-G](?:##?|bb?)?)(?![a-zA-Z#])/
         );
       const i = m[2]
         ? ord.indexOf(m[2].toLowerCase())
@@ -183,13 +222,19 @@ export function factGuard(raw: string, lang: string) {
         ? thai.indexOf(m[1])
         : Number(m[1]) - 1;
       const idx = i;
-      const natural =
-        mode.mode === "melodic minor" && /ขาลง|descending/i.test(s);
+      const natural = mode.mode === "melodic minor" && descends(s);
       const correct = degreeName(
         mode.root,
         natural ? "minor" : mode.mode,
         idx + 1
       );
+      if (
+        mode.mode === "melodic minor" &&
+        note &&
+        ((!descends(s) && !ascends(s)) || (descends(s) && ascends(s))) &&
+        degreeName(mode.root, "minor", idx + 1) === note[1]
+      )
+        continue;
       if (note && correct && note[1] !== correct)
         return (
           k.label +

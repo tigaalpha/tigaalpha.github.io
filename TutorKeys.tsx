@@ -15,7 +15,7 @@ export default function TutorKeys({learnerId,d, lang, stop, expandButton, childr
   const [partial,setPartial]=useState("");
   const [summary,setSummary]=useState("");
   const [syncHint,setSyncHint]=useState("");
-  const [bpm,setBpm]=useState(60);
+  const [bpm,setBpm]=useState(d.bpm||60);
   const log=useRef({held:"",sync:0,misses:[] as string[],times:[] as number[],first:0});
   const pair=d.partner?.[pos];
   const targets=[pair,d.notes[pos]].filter(Boolean);
@@ -45,8 +45,10 @@ export default function TutorKeys({learnerId,d, lang, stop, expandButton, childr
       const timing=report?.deviation;
       const hits=d.notes.length*(pair?2:1);
       const accuracy=Math.round(100*hits/(hits+state.misses.length));
-      saveResult(learnerId,d,state.misses.length,missed,{accuracy,timing,bpm,sync:state.sync,misses:state.misses});
-      setSummary(t("โน้ต ","Notes ","音符 ")+accuracy+"%"+
+      const errors=state.times.slice(1).map((x,i)=>Math.abs(x-state.times[i]-60000/bpm));
+      const slowAt=timing>120?d.notes[errors.indexOf(Math.max(...errors))+1]:null;
+      saveResult(learnerId,d,state.misses.length,missed,{slowAt,accuracy,timing,bpm,sync:state.sync,misses:state.misses});
+      setSummary((slowAt?t("ซ้อมก่อนถึง ","Practise into ","练习到 ")+slowAt+" · ":"")+t("โน้ต ","Notes ","音符 ")+accuracy+"%"+
         (pair?t(" · ไม่พร้อมกัน "," · Late pairs "," · 不同步 ")+state.sync:"")+
         (report?" · "+report.actual+"/"+bpm+" BPM · ±"+timing+" ms":"")+" · "+t("พิมพ์ แผนฝึก","Type practice plan","输入复习计划"));
     }
@@ -62,7 +64,7 @@ export default function TutorKeys({learnerId,d, lang, stop, expandButton, childr
   const guidance=explain(d,lang,true).split("\n").slice(d.mode==="chord"?-2:-1);
   return <>
     <div className="tutor-strip">
-      {!running&&!done&&<select aria-label="BPM" value={bpm} style={{background:"#072140",color:"#8dfaff",borderRadius:6,height:34}} onChange={e=>setBpm(Number(e.target.value))}>{[40,60,80,100,120].map(n=><option key={n} value={n}>{n} BPM</option>)}</select>}
+      {!running&&!done&&<select aria-label="BPM" value={bpm} style={{background:"#072140",color:"#8dfaff",borderRadius:6,height:34}} onChange={e=>setBpm(Number(e.target.value))}>{Array.from({length:17},(_,i)=>40+5*i).map(n=><option key={n} value={n}>{n} BPM</option>)}</select>}
       <button onClick={()=>{setDetail(!detail);try{localStorage.setItem("tg_theory_detail",detail?"0":"1")}catch{}}}
         aria-pressed={detail}>{detail?t("พื้นฐาน","Basic","基础"):t("เจาะลึก","Deep dive","进阶")}</button>
       <span aria-live="polite">{running ?

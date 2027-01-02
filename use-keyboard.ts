@@ -232,7 +232,7 @@ export function useKeyboard() {
       fingerOrder = fUp.concat(fDown);
     }
 
-    const interval = mode === "chord" ? 398 : mode === "prog" ? 430 : 1094;  // 50% slower per request (was 199/547)
+    const interval = parsed.trainer && parsed.bpm ? 60000/Math.min(120,Math.max(40,parsed.bpm)) : mode === "chord" ? 398 : mode === "prog" ? 430 : 1094;  // 50% slower per request (was 199/547)
     const dur = mode === "chord" ? 2.5 : mode === "prog" ? 1.7 : 1.54;       // note length scaled to match
 
     // prog mode breathes between chords: notes inside a chord come at `interval`,
