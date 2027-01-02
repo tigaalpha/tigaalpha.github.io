@@ -1,7 +1,7 @@
 import { mirrorUsage } from "./analytics";
 import { powerFromActivity } from "./game-power";
 import { sb } from "./supabase-client";
-import { anonId, trafficSource, uaKind, deviceInfo, deviceWidth, setSkipOnboard, consumeSkipOnboard, GUEST_PROFILE_KEY, readLandingOrigin, clearLandingOrigin } from "./local-identity";
+import { anonId, trafficSource, uaKind, deviceInfo, deviceWidth, setSkipOnboard, consumeSkipOnboard, GUEST_PROFILE_KEY, readLandingOrigin, clearLandingOrigin, readBlogEntryLanguage } from "./local-identity";
 import { xl } from "./lang-extra";
 export { anonId, trafficSource, uaKind, deviceInfo, deviceWidth, setSkipOnboard, consumeSkipOnboard, GUEST_PROFILE_KEY, readLandingOrigin, clearLandingOrigin };
 /* anonId/trafficSource/uaKind and the skip-onboard flag moved VERBATIM to
@@ -269,12 +269,13 @@ export function freshGuestProfile() {
     progress: {}, created_at: new Date().toISOString(),
   };
 }
-export function loadGuestProfile() {
+export function loadGuestProfile(fromBlogArrival = false) {
   try {
     const raw = localStorage.getItem(GUEST_PROFILE_KEY);
     if (raw) return { ...freshGuestProfile(), ...JSON.parse(raw) };
   } catch (e) {}
-  return freshGuestProfile();
+  const lang = fromBlogArrival ? readBlogEntryLanguage() : null;
+  return lang ? { ...freshGuestProfile(), lang } : freshGuestProfile();
 }
 export function saveGuestProfile(p) {
   try { localStorage.setItem(GUEST_PROFILE_KEY, JSON.stringify(p)); } catch (e) {}

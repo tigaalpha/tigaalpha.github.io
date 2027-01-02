@@ -10465,7 +10465,7 @@ export default function App() {
     if (session && session.user && session.user.id) loadProfile(session.user.id);
     // no session (fresh visitor, or just signed out) = guest mode, not a locked
     // door — same synthetic profile object PianoApp already knows how to read.
-    else { stopCloudSync(); setProfile(loadGuestProfile()); setProfileReady(true); }
+    else { stopCloudSync(); setProfile(loadGuestProfile(true)); setProfileReady(true); }
   }, [session, loadProfile]);
   /* A reader who logged in from the unlock card of a blog article (scripts/blog-gate.mjs saved tg_blog_return when they tapped it) is taken back to that article once the account and the profile are
      loaded: the whole text is theirs now (owner 2026-11-21). Only a blog article path of this site, within an hour of the tap, once (blog-return.ts). */

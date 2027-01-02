@@ -11,7 +11,7 @@ import { logUsage } from "./shared-infra";
 // learning-data.ts is fire-and-forget and swallows its own errors (§20): boot
 // never waits on it, and nothing user-facing can fail because of it.
 import { initLearningData } from "./learning-data";
-import { adoptHandoff, attributionEvent } from "./local-identity";
+import { adoptHandoff, attributionEvent, readBlogEntryLanguage } from "./local-identity";
 import { isExtraLang, loadCatalog, LANG_META, dirOf, applyDigitRule } from "./lang-extra";
 import { loadClassicalSongs } from "./songs-data";
 /* A visitor who tapped "open in your browser" inside Facebook/Instagram arrives
@@ -27,7 +27,7 @@ await loadClassicalSongs();
 // Japanese / Korean / Russian / Hindi / Spanish / French / Arabic: the chosen language's catalog is loaded before the first paint (App remembers it in tg_lang_hint), so nothing is
 // built from English and then kept. A slow network does not hold the app: after 2.5 s it starts and the catalog joins when it arrives.
 try {
-  const hint = localStorage.getItem("tg_lang_hint");
+  const hint = localStorage.getItem("tg_lang_hint") || readBlogEntryLanguage();
   // document language and direction before the first paint (App sets them again on every change): an Arabic reader's first frame is already right-to-left
   if (hint && LANG_META[hint]) { const el = document.documentElement; el.lang = LANG_META[hint].html; el.dir = dirOf(hint); applyDigitRule(hint); }   // Arabic: Western digits for every number the first paint prints (lang-extra.ts)
   if (isExtraLang(hint)) await Promise.race([loadCatalog(hint), new Promise(r => setTimeout(r, 2500))]);

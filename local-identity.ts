@@ -105,6 +105,23 @@ export const GUEST_PROFILE_KEY = "tg_guest_profile";
    without dragging supabase-js in. Value: one of th, en, zh, ja, ko, ru, hi, es, fr, ar, de. */
 export const LANDING_ORIGIN_KEY = "tg_landing_origin";
 const LAND_LANGS = /^(th|en|zh|ja|ko|ru|hi|es|fr|ar|de)$/;   // ja / ko / ru joined th / en / zh on 2026-11-11, hi / es / fr / ar on 2026-11-13, de on 2026-11-20
+
+/* A tagged first-party blog practice link knows the language of the article.
+   Only uninitialized guest profiles use this hint; never replace a stored
+   guest profile or an existing device language, and never touch a member row. */
+export function selectBlogEntryLanguage(search: string, rawGuest: string | null, hint: string | null): string | null {
+  if (rawGuest !== null) return null;
+  const q = new URLSearchParams(search);
+  const lg = q.get("lg") || "", slug = q.get("utm_campaign") || "";
+  if (q.get("utm_source") !== "blog" || q.get("utm_medium") !== "seo" || !LAND_LANGS.test(lg)
+      || !/^[a-z0-9][a-z0-9._-]{0,199}$/i.test(slug) || q.get("aid") !== lg + "." + slug) return null;
+  return hint && LAND_LANGS.test(hint) ? hint : lg;
+}
+export function readBlogEntryLanguage(): string | null {
+  try { return selectBlogEntryLanguage(window.location.search, localStorage.getItem(GUEST_PROFILE_KEY), localStorage.getItem("tg_lang_hint")); }
+  catch (e) { return null; }
+}
+
 export function stampLandingOrigin(lg) {
   if (!LAND_LANGS.test(String(lg))) return;
   try { localStorage.setItem(LANDING_ORIGIN_KEY, lg); } catch (e) {}
